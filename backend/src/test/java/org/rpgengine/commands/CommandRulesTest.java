@@ -1,18 +1,12 @@
 package org.rpgengine.commands;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -20,25 +14,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
-import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.PackRegistry;
-import org.rpgengine.content.PackStaging;
-import org.rpgengine.identity.OwnerProfile;
-import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,7 +40,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest
 class CommandRulesTest {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private OperationAdmissionService admissions;
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CanonicalCommitService commits;
@@ -63,6 +49,7 @@ class CommandRulesTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
+    private RulePackFixture fixture;
     private UUID owner;
     private UUID adventure;
     private UUID revision;
@@ -75,44 +62,27 @@ class CommandRulesTest {
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     CommandRulesTest() { }
 
-    /**
-     * Register the dependency and root packs through real staging and sealing, create one campaign
-     * through the production creation service, then place a public and a secret NPC beside the player.
-     */
+    /** Build the campaign of {@link RulePackFixture}. */
     @BeforeEach
     void prepare() throws Exception {
         clear();
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
-            var profile = OwnerProfile.create("Owner", Instant.now());
-            entities.persist(profile);
-            owner = profile.getId();
-            var workspace = AdventureWorkspace.create(owner, "Rules", "rules", SupportedLocale.EN, Instant.now());
-            entities.persist(workspace);
-            adventure = workspace.getId();
-        });
-        var fixture = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
-                Path.of(getClass().getResource("/packs/fantasy-exploration").toURI())).files());
-        var dependency = register(dependencyPack(fixture), "test:dep", List.of());
-        revision = register(rootPack(fixture), "test:rules", List.of(pin(dependency))).revisionId();
-        var created = creation.create(owner, adventure, request(revision));
-        campaign = created.campaignId();
-        player = created.actorId();
+        fixture = new RulePackFixture(registry, creation, entities, manager);
+        var world = fixture.create();
+        owner = world.owner();
+        adventure = world.adventure();
+        revision = world.revision();
+        campaign = world.campaign();
+        player = world.player();
+        warden = world.warden();
+        lurker = world.lurker();
         vigor = jdbc.queryForObject("select id from actor_resource where actor_id = ? and resource_key = 'vigor'",
                 UUID.class, player);
-        warden = npc(campaign, "warden", "Warden", "trailhead");
-        lurker = npc(campaign, "lurker", "Lurker", "trailhead");
     }
 
     /** Remove disposable test rows, preserving production constraints and triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
-                + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
-                + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
-                + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
-                + "operation_journal, actor_resource, actor, presentation_campaign_settings, campaign, "
-                + "content_revision_report, content_revision_file, content_revision, adventure_workspace, "
-                + "identity_owner_profile");
+        RulePackFixture.clear(jdbc);
     }
 
     /**
@@ -154,9 +124,9 @@ class CommandRulesTest {
     @Test
     void speechRequiresAPerceivedCoPresentRecipient() throws Exception {
         admit(new TypedCommand.Speak(warden, "Good morning"));
-        UUID foreign = creation.create(owner, adventure, request(revision)).actorId();
-        UUID unknownOrigin = npc(campaign, "ghost", "Ghost", "trailhead");
-        UUID elsewhere = npc(campaign, "warden", "Second warden", "grove");
+        UUID foreign = creation.create(owner, adventure, RulePackFixture.request(revision)).actorId();
+        UUID unknownOrigin = fixture.npc(campaign, "ghost", "Ghost", "trailhead");
+        UUID elsewhere = fixture.npc(campaign, "warden", "Second warden", "grove");
         var before = snapshot();
         for (UUID recipient : List.of(player, lurker, foreign, unknownOrigin, elsewhere, UUID.randomUUID())) {
             assertFailure(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE,
@@ -225,7 +195,7 @@ class CommandRulesTest {
      */
     @Test
     void commitRederivesRulesAndRequiresAttributableEffects() {
-        UUID bystander = npc(campaign, null, "Bystander", "grove");
+        UUID bystander = fixture.npc(campaign, null, "Bystander", "grove");
         UUID wardenPool = resource(warden, 4);
         UUID bystanderPool = resource(bystander, 4);
         var input = envelope(use("focus", warden));
@@ -404,15 +374,6 @@ class CommandRulesTest {
                 + "where id = ?", amount, vigor);
     }
 
-    /** Persist one campaign NPC with an optional authored origin at a location. */
-    private UUID npc(UUID campaignId, String definition, String name, String location) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaignId, ActorKind.NPC, definition, name, location, 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
-    }
-
     /** Persist a bounded resource pool for an existing actor. */
     private UUID resource(UUID actor, long current) {
         return new TransactionTemplate(manager).execute(status -> {
@@ -478,158 +439,5 @@ class CommandRulesTest {
     /** Assert a fixed sanitized category without inspecting raw SQL or submitted text. */
     private static void assertFailure(OperationAdmissionFailure.Kind kind, org.junit.jupiter.api.function.Executable action) {
         assertEquals(kind, assertThrows(OperationAdmissionFailure.class, action).kind());
-    }
-
-    /** Preset creation request; every call creates an independent campaign in the same adventure. */
-    private static CampaignCreationService.Request request(UUID content) {
-        return new CampaignCreationService.Request(UUID.randomUUID(), content, "Campaign", SupportedLocale.EN,
-                new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null, null));
-    }
-
-    /** Dependency pack: the fixture plus a costed ability whose "vigor" belongs to this pack's own rules. */
-    private static Map<String, byte[]> dependencyPack(Map<String, byte[]> fixture) {
-        var files = new TreeMap<>(fixture);
-        var abilities = definitions(files, "abilities.json");
-        abilities.add(ability("mend", "self", 1, Map.of(), List.of(), 1));
-        put(files, "abilities.json", abilities);
-        var rules = definitions(files, "rules.json");
-        rules.add(restRule("dep-breath"));
-        put(files, "rules.json", rules);
-        return files;
-    }
-
-    /** A rest rule restoring vigor; both packs declare their own, so the unqualified key means two different things. */
-    private static Map<String, Object> restRule(String policy) {
-        return Map.of("id", "rules.rest", "kind", "rule", "data", Map.of("ruleType", "rest", "policies", List.of(
-                Map.of("id", policy, "name", "Rest", "minutes", 10,
-                        "restores", List.of(Map.of("resource", "vigor", "amount", 2))))));
-    }
-
-    /**
-     * Root pack: open, blocked and secret links plus an unlinked location; public and secret NPC
-     * origins; and abilities covering every rule. The creation profile grants all abilities except
-     * {@code ward}, including two from the dependency.
-     */
-    private static Map<String, byte[]> rootPack(Map<String, byte[]> fixture) {
-        var files = new TreeMap<>(fixture);
-        put(files, "locations.json", List.of(
-                location("trailhead", null, link("grove", true), link("ridge", false), link("cellar", true)),
-                location("grove", null, link("trailhead", true)),
-                location("ridge", null, link("trailhead", true)),
-                location("cellar", "secret", link("trailhead", true)),
-                location("tower", null)));
-        put(files, "npcs.json", List.of(npcDefinition("warden", "Trail keeper", null),
-                npcDefinition("lurker", "Hidden watcher", "secret")));
-        var abilities = definitions(files, "abilities.json");
-        abilities.add(ability("focus", "single", 1, Map.of("fieldwork", 1), List.of("steady"), 3));
-        abilities.add(ability("surge", "self", 1, Map.of("fieldwork", 3), List.of(), 0));
-        abilities.add(ability("ward", "self", 1, Map.of(), List.of(), 0));
-        abilities.add(ability("rally", "self", 1, Map.of(), List.of("ward"), 0));
-        abilities.add(ability("volley", "multiple", 2, Map.of(), List.of(), 9));
-        abilities.add(ability("quake", "area", 1, Map.of(), List.of(), 0));
-        put(files, "abilities.json", abilities);
-        var rules = definitions(files, "rules.json");
-        rules.add(restRule("breath"));
-        put(files, "rules.json", rules);
-        var creationProfiles = definitions(files, "creation.json");
-        @SuppressWarnings("unchecked")
-        var data = (Map<String, Object>) creationProfiles.getFirst().get("data");
-        data.put("startingAbilities", List.of("steady", "focus", "surge", "rally", "volley", "quake",
-                "test:dep#mend", "test:dep#steady"));
-        put(files, "creation.json", creationProfiles);
-        var manifest = document(files, "adventure.json");
-        @SuppressWarnings("unchecked")
-        var listed = new java.util.ArrayList<>((List<Object>) manifest.get("files"));
-        listed.add(Map.of("path", "npcs.json", "category", "npcs"));
-        manifest.put("files", listed);
-        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
-        return files;
-    }
-
-    /** One authored location with an optional knowledge visibility and ordered links. */
-    @SafeVarargs
-    private static Map<String, Object> location(String id, String knowledge, Map<String, Object>... links) {
-        var data = new LinkedHashMap<String, Object>(Map.of("name", "Place " + id, "description", "Fixture " + id,
-                "links", List.of(links)));
-        if (knowledge != null) {
-            data.put("knowledge", knowledge);
-        }
-        return Map.of("id", id, "kind", "location", "data", data);
-    }
-
-    /** One authored link with explicit accessibility. */
-    private static Map<String, Object> link(String to, boolean accessible) {
-        return Map.of("to", to, "accessible", accessible);
-    }
-
-    /** One authored NPC standing at the entry location, optionally secret. */
-    private static Map<String, Object> npcDefinition(String id, String role, String knowledge) {
-        var data = new LinkedHashMap<String, Object>(Map.of("name", "NPC " + id, "role", role, "location", "trailhead"));
-        if (knowledge != null) {
-            data.put("knowledge", knowledge);
-        }
-        return Map.of("id", id, "kind", "npc", "data", data);
-    }
-
-    /** One ability contract with prerequisites, an optional vigor cost and a target policy. */
-    private static Map<String, Object> ability(String id, String policy, int maxTargets, Map<String, Integer> skills,
-            List<String> abilities, int vigorCost) {
-        var data = new LinkedHashMap<String, Object>();
-        data.put("name", "Ability " + id);
-        data.put("description", "Fixture ability " + id);
-        data.put("prerequisites", Map.of("skills", skills.entrySet().stream()
-                .map(need -> Map.of("skill", need.getKey(), "rank", need.getValue())).toList(), "abilities", abilities));
-        data.put("costs", vigorCost == 0 ? List.of() : List.of(Map.of("resource", "vigor", "amount", vigorCost)));
-        data.put("target", Map.of("policy", policy, "maxTargets", maxTargets));
-        data.put("effects", List.of(Map.of("type", "modifyResource", "resource", "vigor", "amount", 1)));
-        return Map.of("id", id, "kind", "ability", "data", data);
-    }
-
-    /** Return a mutable copy of a definition file's entries; malformed fixture input fails setup. */
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> definitions(Map<String, byte[]> files, String path) {
-        return new java.util.ArrayList<>((List<Map<String, Object>>) document(files, path).get("definitions"));
-    }
-
-    /** Replace one definition file with exactly these entries. */
-    private static void put(Map<String, byte[]> files, String path, List<Map<String, Object>> definitions) {
-        files.put(path, JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", definitions)));
-    }
-
-    /** Parse one fixture JSON object for controlled mutations. */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> document(Map<String, byte[]> files, String path) {
-        return JSON.readValue(files.get(path), Map.class);
-    }
-
-    /** Preserve a dependency's exact registered coordinates in a manifest declaration. */
-    private static Map<String, Object> pin(PackRegistry.Registration registration) {
-        var pack = registration.pack();
-        return Map.of("id", pack.packId(), "version", pack.packVersion(), "hash", pack.contentHash());
-    }
-
-    /**
-     * Register a fixture variant through real ZIP staging and sealing, without bypassing any database
-     * protection. Uncompressed entries keep archive ratio limits irrelevant to these small files.
-     */
-    private PackRegistry.Registration register(Map<String, byte[]> original, String id,
-            List<Map<String, Object>> dependencies) throws Exception {
-        var files = new TreeMap<>(original);
-        var manifest = document(files, "adventure.json");
-        manifest.put("id", id);
-        manifest.put("version", "1.0.0");
-        manifest.put("dependencies", dependencies);
-        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
-        var output = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(output)) {
-            zip.setLevel(0);
-            for (var file : files.entrySet()) {
-                zip.putNextEntry(new ZipEntry(file.getKey()));
-                zip.write(file.getValue());
-                zip.closeEntry();
-            }
-        }
-        return registry.register(adventure, new PackStaging(PackStaging.Limits.standard())
-                .archive(new ByteArrayInputStream(output.toByteArray())));
     }
 }

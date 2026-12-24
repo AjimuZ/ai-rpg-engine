@@ -41,13 +41,8 @@ final class CommandSemantics {
         if (states.isEmpty()) { fail(OperationAdmissionFailure.Kind.SCOPE_UNAVAILABLE); }
         State state = states.getFirst();
         String mode = command instanceof TypedCommand.Tactical ? "ENCOUNTER" : "EXPLORATION";
-        if (!mode.equals(state.mode())) { fail(OperationAdmissionFailure.Kind.MODE_ILLEGAL); }
-        if (state.decision() != null && !StartingDecision.supports(JSON.readTree(state.decision()))) {
-            fail(OperationAdmissionFailure.Kind.DECISION_UNAVAILABLE);
-        }
-        if (state.player() == null || !"CHARACTER".equals(state.kind())) {
-            fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
-        }
+        OperationAdmissionFailure.Kind refusal = refusal(state, mode);
+        if (refusal != null) { fail(refusal); }
         if (command instanceof TypedCommand.Speak speech
                 && !Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from actor "
                         + "where campaign_id = ? and id = ?)", Boolean.class, campaign, speech.recipientActorId()))) {
@@ -67,23 +62,50 @@ final class CommandSemantics {
      *         character
      */
     static UUID explorer(JdbcTemplate jdbc, UUID campaign) {
+        return exploration(jdbc, campaign).player();
+    }
+
+    /**
+     * {@link #explorer} with the reason when nobody may act, for a projection that explains an empty list.
+     *
+     * @param jdbc JDBC access joined to the caller's (possibly read-only) transaction
+     * @param campaign campaign already authorized by the caller
+     * @return the player, or the category an exploration command would be refused with now
+     */
+    static Explorer exploration(JdbcTemplate jdbc, UUID campaign) {
         var states = jdbc.query("select c.mode, c.pending_decision::text, cc.actor_id, a.kind from campaign c "
                         + "left join campaign_creation cc on cc.campaign_id = c.id "
                         + "left join actor a on a.campaign_id = c.id and a.id = cc.actor_id where c.id = ?",
                 (row, index) -> new State(row.getString(1), row.getString(2), row.getObject(3, UUID.class),
                         row.getString(4)), campaign);
-        if (states.isEmpty()) { return null; }
+        if (states.isEmpty()) { return new Explorer(null, OperationAdmissionFailure.Kind.SCOPE_UNAVAILABLE); }
         State state = states.getFirst();
-        if (!"EXPLORATION".equals(state.mode())
-                || state.decision() != null && !StartingDecision.supports(JSON.readTree(state.decision()))
-                || state.player() == null || !"CHARACTER".equals(state.kind())) {
-            return null;
+        OperationAdmissionFailure.Kind refusal = refusal(state, "EXPLORATION");
+        return new Explorer(refusal == null ? state.player() : null, refusal);
+    }
+
+    /** The first eligibility rule the state breaks for a command of this mode, or null when the bound player may act. */
+    private static OperationAdmissionFailure.Kind refusal(State state, String mode) {
+        if (!mode.equals(state.mode())) { return OperationAdmissionFailure.Kind.MODE_ILLEGAL; }
+        if (state.decision() != null && !StartingDecision.supports(JSON.readTree(state.decision()))) {
+            return OperationAdmissionFailure.Kind.DECISION_UNAVAILABLE;
         }
-        return state.player();
+        if (state.player() == null || !"CHARACTER".equals(state.kind())) {
+            return OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE;
+        }
+        return null;
     }
 
     /** Throw a sanitized category; escaping the caller's transaction guarantees rollback. */
     private static void fail(OperationAdmissionFailure.Kind kind) { throw new OperationAdmissionFailure(kind); }
+
+    /**
+     * Result of {@link #exploration}; exactly one component is present.
+     *
+     * @param player the creation player who may act
+     * @param refusal why no exploration command is eligible
+     */
+    record Explorer(UUID player, OperationAdmissionFailure.Kind refusal) { }
 
     /** Call-local committed eligibility fields; never exposed through a public projection. */
     private record State(String mode, String decision, UUID player, String kind) { }

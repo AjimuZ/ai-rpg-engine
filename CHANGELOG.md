@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — The engine can list what the player could do (P08.8-A), 24 December 2026
+
+- Nothing changes for players yet. For developers: `ExplorationOptions.read` lists the places, people, abilities and waiting
+  time open to the player now, and `ExplorationOptions.refusal` says whether one command would be admitted. Both use the
+  admission rules themselves, so the list and a submission cannot disagree. A page that offers these actions comes next.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — Adventure packs can declare advancement, rewards and loot (P13.6-A), 24 December 2026
 
 - For pack authors: a pack can define one `progression` profile, an encounter can name the challenge it settles, a hostile

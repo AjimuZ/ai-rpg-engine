@@ -171,6 +171,17 @@ public final class OperationAdmissionFailure extends RuntimeException {
         /** An active effect prevents this action, its movement or its Focus cost (HTTP 422, P11.4). */
         ACTION_PREVENTED,
         /** No offer with this identity is on the table: it was never made, was answered or has lapsed (HTTP 422, P11.5). */
-        OFFER_UNAVAILABLE
+        OFFER_UNAVAILABLE;
+
+        /**
+         * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting
+         * anything. {@code CampaignCreationController} keeps its own literal mapping, which the repository checks scan; a test
+         * compares the two.
+         *
+         * @return {@code COMMAND_} and the constant's name, except {@code COMMAND_INVALID} for {@link #INVALID_COMMAND}
+         */
+        public String code() {
+            return this == INVALID_COMMAND ? "COMMAND_INVALID" : "COMMAND_" + name();
+        }
     }
 }
