@@ -1,6 +1,8 @@
 # ADR 0048: The bundled sample offers one unchecked, free truce
 
 - Status: Accepted (conservative choice within the owner decision of 20 November 2026 recorded in [ADR 0046](0046-automatic-first-start-provisioning-of-the-owner-and-a-sample-adventure.md)); implemented in P14.1-D (21 November 2026).
+  Decision 5 is superseded by [ADR 0071](0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md) (24 December 2026): an
+  installation with an earlier sample revision receives the action with version 1.1.0, beside the revision it already holds.
 - Date: 21 November 2026
 - Changes: the content of the bundled `sample:lantern-ford` pack. No rule, schema, migration or route changed.
 

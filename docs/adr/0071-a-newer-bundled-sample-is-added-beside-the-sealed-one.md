@@ -3,7 +3,8 @@
 - Status: Accepted (24 December 2026), implemented in P15.7-C
 - Supersedes in part: [ADR 0046](0046-automatic-first-start-provisioning-of-the-owner-and-a-sample-adventure.md), decision 5,
   second point ("a sample workspace that already has a revision never receives another one"), and the last sentence of decision
-  3 of [ADR 0055](0055-first-start-seals-two-neutral-sample-adventures.md). Every other rule of both stands.
+  3 of [ADR 0055](0055-first-start-seals-two-neutral-sample-adventures.md). Every other rule of both stands. It also ends
+  decision 5 of [ADR 0048](0048-the-bundled-sample-offers-one-unchecked-free-truce.md), which rested on the first one.
 
 ## Context
 

@@ -579,8 +579,9 @@ class ManagedAssetsTest {
 
     /**
      * The bundled sample plus the authored image, which the presentation file does not bind, so a sealed revision ships
-     * one asset file it declares nowhere. With {@code spoiler}, version 1.1.0 additionally binds a new image as map
-     * {@code spoiler-map} and a new track for mood {@code combat}.
+     * one asset file it declares nowhere. With {@code spoiler}, a later version additionally binds a new image as map
+     * {@code spoiler-map} and a new track for mood {@code combat}. That version must differ from the bundled one, because one
+     * version of a pack always means the same bytes, so it is far above any the sample will reach.
      */
     @SuppressWarnings("unchecked")
     private static Map<String, byte[]> pack(boolean spoiler) throws Exception {
@@ -591,7 +592,7 @@ class ManagedAssetsTest {
         listed.add(Map.of("path", "assets/map.png", "category", "asset"));
         files.put("assets/map.png", resource(AUTHORED));
         if (spoiler) {
-            manifest.put("version", "1.1.0");
+            manifest.put("version", "9.0.0");
             listed.add(Map.of("path", "assets/spoiler.png", "category", "asset"));
             listed.add(Map.of("path", "assets/spoiler.wav", "category", "asset"));
             files.put("assets/spoiler.png", png(SPOILER_SHADE));

@@ -6808,6 +6808,10 @@ this update. No combat runtime/browser result is claimed.
       keeps playing; nothing for an equal or higher installed version) and one in `PackDiagnosticsTest`.
     - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
       `all: 0 finding(s)`.
+    - Corrected after a second reading (24 December 2026). The new sample version equalled the one that
+      `ManagedAssetsTest#neverListsOrServesTheFilesOfAnUnpinnedRevision` gives its changed copy, so the test would have failed
+      with `HASH_CONFLICT`; the copy is now 9.0.0. `artwork-journey.mjs` and `music-journey.mjs` choose the highest listed
+      version, because an updated installation lists two and preselects none. ADR 0048 and the ADR index name ADR 0071.
     - Not proven: compilation, every test, and the update of a real installation.
 
 **Exit:** all supported gameplay modules have typed data, rules, projections, and meaningful integration coverage. **Checks:** QA-21–22 and full requirement-specific scenarios. **Suggested commit:** `Complete reusable world companion and optional ability modules`.
