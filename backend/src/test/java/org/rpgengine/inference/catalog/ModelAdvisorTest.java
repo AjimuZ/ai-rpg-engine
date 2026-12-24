@@ -90,7 +90,7 @@ class ModelAdvisorTest {
         assertThat(noobai.defaultEligible()).as("no longer the owner's default").isFalse();
         assertThat(noobai.requiredBytes()).isEqualTo(7_105_349_958L + 2560 * MIB);
         Assessment anima = of(advice.image(), ANIMA);
-        assertThat(anima.defaultEligible()).as("the owner declared this restricted entry (ADR 0072)").isTrue();
+        assertThat(anima.defaultEligible()).as("the owner declared this restricted entry (ADR 0062)").isTrue();
         assertThat(anima.notes()).as("the recommendation hides nothing")
                 .contains(Note.STYLE_ANIME, Note.LICENSE_RESTRICTED, Note.HASH_UNVERIFIED, Note.NSFW_CAPABLE);
         assertThat(anima.requiredBytes()).as("the text encoder and the decoder are files of their own")

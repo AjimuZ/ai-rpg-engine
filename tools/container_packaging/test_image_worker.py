@@ -438,7 +438,7 @@ class CatalogTest(unittest.TestCase):
                        json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]}
 
     def test_recommended_and_alternatives(self) -> None:
-        """The worker's default equals ADR 0072's choice, by name, version and file."""
+        """The worker's default equals ADR 0062's choice, by name, version and file."""
         self.assertEqual("anima-aesthetic-v1.1", worker.RECOMMENDED.catalog_id)
         self.assertEqual({"noobai-xl-1.1", "realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl",
                           "sdxl-base-1.0"}, {p.catalog_id for p in worker.ALTERNATIVES})

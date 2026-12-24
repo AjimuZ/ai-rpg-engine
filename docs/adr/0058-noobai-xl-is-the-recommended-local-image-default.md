@@ -1,7 +1,7 @@
 # ADR 0058: NoobAI-XL 1.1 is the recommended local image default
 
 - Status: Accepted (owner decision, 24 December 2026), implemented in P21.5-D; no test was run with the change.
-  The choice of the model is superseded by [ADR 0072](0072-anima-aesthetic-is-the-recommended-local-image-default.md)
+  The choice of the model is superseded by [ADR 0062](0062-anima-aesthetic-is-the-recommended-local-image-default.md)
 - Supersedes: decision 1 of [ADR 0057](0057-owner-may-select-a-restricted-image-checkpoint.md), and for the `image` slot
   the default and the license rule of [ADR 0021](0021-inference-backends-and-model-selection.md)
 

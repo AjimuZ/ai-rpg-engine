@@ -14,7 +14,7 @@
 - **If you already use local images:** fetch it with `./start.sh --models fetch anima-aesthetic-v1.1`, or keep the old model by
   choosing it for the image slot in Settings → Models or with `IMAGE_CHECKPOINT=noobai-xl-1.1` in `.env`. All earlier models stay available.
 - Its license allows only non-commercial use of the model; the images may be used commercially
-  ([decision](docs/adr/0072-anima-aesthetic-is-the-recommended-local-image-default.md)).
+  ([decision](docs/adr/0062-anima-aesthetic-is-the-recommended-local-image-default.md)).
 - Settings → Models now calls an image model installed only when all its files are there.
 - Checked: the publisher's file facts and the headers of the files, without downloading the weights; the repository checks pass.
   Not checked: the code was read, not compiled, not run; the new tests were not executed and no picture was made.

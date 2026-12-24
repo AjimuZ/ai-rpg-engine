@@ -64,7 +64,7 @@ public record CatalogEntry(String id, Kind kind, String displayName, String form
      * MIT) and {@code USE_RESTRICTED} (OpenRAIL-style open weights with a list of prohibited uses,
      * which includes FAIPL-1.0-SD) rank equally; {@code RESTRICTED} adds conditions such as a ban
      * on monetized use. Neither {@code RESTRICTED} nor {@code UNKNOWN} supplies a default, except the
-     * one entry the owner declared ({@link ModelAdvisor#OWNER_DEFAULT_IMAGE}, ADR 0072).
+     * one entry the owner declared ({@link ModelAdvisor#OWNER_DEFAULT_IMAGE}, ADR 0062).
      */
     public enum LicenseClass {
         PERMISSIVE, USE_RESTRICTED, RESTRICTED, UNKNOWN

@@ -1,4 +1,4 @@
-# ADR 0072: Anima Aesthetic v1.1 is the recommended local image default
+# ADR 0062: Anima Aesthetic v1.1 is the recommended local image default
 
 - Status: Accepted (owner decision, 24 December 2026), implemented in P21.5-I and P21.5-J; read, not compiled, not run
 - Supersedes: [ADR 0058](0058-noobai-xl-is-the-recommended-local-image-default.md) for the choice of the model. Its form,

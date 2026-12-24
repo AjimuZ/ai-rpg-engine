@@ -237,7 +237,7 @@ class CheckpointProfile:
 # Tags, steps and guidance of the model card, which reads both tags and sentences. It has no score
 # tags in the Aesthetic version. The checkpoint holds the image model only: the text encoder and
 # the VAE are files of their own. Its license forbids commercial use of the model, not of the
-# images; it is `RECOMMENDED` by the owner's decision (ADR 0072).
+# images; it is `RECOMMENDED` by the owner's decision (ADR 0062).
 ANIMA_AESTHETIC = CheckpointProfile(
     "anima-aesthetic-v1.1", "anima-aesthetic-v1.1.safetensors", "qwen_image_vae.safetensors",
     ("masterpiece", "best quality"), ("safe",),
