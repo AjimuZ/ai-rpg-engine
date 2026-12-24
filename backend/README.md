@@ -683,7 +683,11 @@ owner receives two sample workspaces, created together: the one above and one fo
 `sample:cyberpunk-neon-alley` ("Neon Alley", `src/main/resources/sample-adventure-2/`,
 English with a reviewed Italian overlay, genre `city`). An owner who already has a
 workspace, including an installation provisioned earlier with Lantern Ford only, keeps
-what it has and gets no second sample.
+what it has and gets no second sample. Since P15.7-C
+([ADR 0071](../docs/adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md); written, not
+compiled, not run) a start also registers a bundled sample whose version is higher than every
+version of that pack in the sample's own workspace. The earlier revisions stay, and campaigns
+keep the one they pin.
 Bootstrap returns a CSRF token and a separate HttpOnly SameSite=Strict cookie;
 send both plus the exact Origin with UTF-8 JSON creation requests. Sessions
 expire after 30 minutes or process restart, with at most 32 live sessions and

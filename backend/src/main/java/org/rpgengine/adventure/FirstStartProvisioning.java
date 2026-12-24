@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.rpgengine.content.PackDiagnostics;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -27,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * First-start provisioning of a packaged installation (ADR 0046, ADR 0055): the configured single owner and
+ * First-start provisioning of a packaged installation (ADR 0046, ADR 0055, ADR 0071): the configured single owner and
  * one workspace per sample adventure bundled in the image, each sealed through the normal registration path.
  *
  * <p>It runs once per start, after persistence initialization and before the web server, only when
@@ -39,9 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
  *     workspaces are created together, in one transaction, only when that owner has no workspace at all.
  *     So an owner who already has adventures, including an installation provisioned by an earlier image
  *     with one sample, is never given another one: only a fresh installation receives every sample;</li>
- * <li>each bundled pack is registered only into its own workspace and only while that workspace holds no
- *     revision, which also repairs a start interrupted between the steps. A later image with other sample
- *     bytes never adds a revision to a workspace that already has one.</li>
+ * <li>each bundled pack is registered only into its own workspace: while that workspace holds no revision, which also
+ *     repairs a start interrupted between the steps, and when the bundled version is higher than every version of the
+ *     same pack there (ADR 0071). The earlier revisions stay, and campaigns keep the one they pin. An equal or lower
+ *     version, or a workspace that holds only other packs, gets nothing.</li>
  * </ul>
  *
  * <p>Failures propagate and abort startup: a database that already belongs to a different owner (the
@@ -59,6 +61,7 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
     private static final String OWNER_NAME = "Owner";
     private final JdbcTemplate jdbc;
     private final PackRegistry registry;
+    private final PackDiagnostics diagnostics;
     private final TransactionTemplate transactions;
     private final boolean enabled;
     private final String ownerId;
@@ -71,10 +74,12 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
      */
     @Autowired
     public FirstStartProvisioning(JdbcTemplate jdbc, PlatformTransactionManager manager, PackRegistry registry,
+            PackDiagnostics diagnostics,
             @Value("${engine.provisioning.enabled:false}") boolean enabled,
             @Value("${engine.http.owner-id:}") String ownerId) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         transactions = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transactions.setTimeout(30);
@@ -91,10 +96,11 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
     }
 
     /**
-     * Ensure the owner, its sample workspaces and their sealed sample revisions exist.
+     * Ensure the owner, its sample workspaces and their sealed sample revisions exist, and add a newer bundled version of a
+     * sample beside the ones its workspace holds.
      *
      * @param owner the single owner of this installation
-     * @return what this call created; nothing created on a restart of a provisioned installation
+     * @return what this call created; nothing created on a restart of the same image
      * @throws IllegalStateException when the database holds another owner but not this one, or inside a
      *         transaction
      * @throws org.rpgengine.content.PackException when a bundled pack does not seal on this build
@@ -104,7 +110,8 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
         var bundles = new java.util.ArrayList<Bundle>();
         for (int index = 0; index < SAMPLE_ROOTS.size(); index++) {
             Map<String, byte[]> files = sampleFiles(SAMPLE_ROOTS.get(index));
-            bundles.add(new Bundle(sampleWorkspace(owner, index), files, labels(files.get("adventure.json"))));
+            byte[] manifest = files.get("adventure.json");
+            bundles.add(new Bundle(sampleWorkspace(owner, index), files, labels(manifest), coordinates(manifest)));
         }
         Step step = transactions.execute(status -> {
             // Serializes concurrent starts on one database; released at commit.
@@ -150,7 +157,8 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
         var outcomes = new java.util.ArrayList<Sample>();
         for (SampleStep sample : step.samples()) {
             boolean revisionCreated = false;
-            if (sample.register()) {
+            // Two starts at once decide the same, and repeating identical bytes registers nothing.
+            if (sample.empty() || newer(sample.bundle())) {
                 // Registration owns its transaction and seals bytes only after every check passes.
                 var staged = new PackStaging(PackStaging.Limits.standard())
                         .archive(new ByteArrayInputStream(zip(sample.bundle().files())));
@@ -159,6 +167,12 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
             outcomes.add(new Sample(sample.bundle().workspace(), sample.workspaceCreated(), revisionCreated));
         }
         return new Result(step.ownerCreated(), List.copyOf(outcomes), sampleWorkspace(owner));
+    }
+
+    /** Whether the bundled version is an update of the versions of the same pack that its workspace holds. */
+    private boolean newer(Bundle bundle) {
+        return PackDiagnostics.updates(bundle.coordinates().version(),
+                diagnostics.versions(bundle.workspace(), bundle.coordinates().packId()));
     }
 
     /**
@@ -193,9 +207,7 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
         Map<String, byte[]> files = new TreeMap<>();
         byte[] manifest = resource(root, "adventure.json");
         files.put("adventure.json", manifest);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> values = JsonMapper.builder().build().readValue(manifest, Map.class);
-        for (Object entry : (List<?>) values.get("files")) {
+        for (Object entry : (List<?>) values(manifest).get("files")) {
             String path = (String) ((Map<?, ?>) entry).get("path");
             files.put(path, resource(root, path));
         }
@@ -212,8 +224,7 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
      * @throws IllegalStateException when the manifest has no usable title, which is a build defect
      */
     static Labels labels(byte[] manifest) {
-        @SuppressWarnings("unchecked")
-        Map<String, Object> values = JsonMapper.builder().build().readValue(manifest, Map.class);
+        Map<String, Object> values = values(manifest);
         if (!(values.get("title") instanceof String title) || title.isBlank()) {
             throw new IllegalStateException("bundled sample adventure has no title");
         }
@@ -224,6 +235,18 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
             genre = theme.strip();
         }
         return new Labels(title.strip(), genre);
+    }
+
+    /** Pack ID and version of a bundled manifest; registration checks their form. */
+    private static Coordinates coordinates(byte[] manifest) {
+        Map<String, Object> values = values(manifest);
+        return new Coordinates((String) values.get("id"), (String) values.get("version"));
+    }
+
+    /** The members of a bundled manifest, unchecked. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> values(byte[] manifest) {
+        return JsonMapper.builder().build().readValue(manifest, Map.class);
     }
 
     /** One bundled file; a missing resource is a build defect. */
@@ -254,7 +277,11 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
     }
 
     /** One bundled sample read from the classpath, with the workspace it belongs in. */
-    private record Bundle(UUID workspace, Map<String, byte[]> files, Labels labels) {
+    private record Bundle(UUID workspace, Map<String, byte[]> files, Labels labels, Coordinates coordinates) {
+    }
+
+    /** Identity of a bundled pack version. */
+    private record Coordinates(String packId, String version) {
     }
 
     /**
@@ -269,9 +296,9 @@ public class FirstStartProvisioning implements SmartInitializingSingleton {
     /**
      * Database step outcome of one sample.
      *
-     * @param register the sample workspace holds no revision yet, so the bundled pack must be sealed
+     * @param empty the sample workspace holds no revision yet, so the bundled pack must be sealed
      */
-    private record SampleStep(Bundle bundle, boolean workspaceCreated, boolean register) {
+    private record SampleStep(Bundle bundle, boolean workspaceCreated, boolean empty) {
     }
 
     /**

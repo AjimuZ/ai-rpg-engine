@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -20,11 +21,14 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignProjectionService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.campaign.CreatedNpcs;
+import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
+import org.rpgengine.content.PackRegistry;
+import org.rpgengine.content.PackStaging;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.memory.ResumeCards;
@@ -33,9 +37,10 @@ import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Real PostgreSQL acceptance of first-start provisioning (P14.1-A.1, ADR 0046, ADR 0055): the configured owner,
+ * Real PostgreSQL acceptance of first-start provisioning (P14.1-A.1, ADR 0046, ADR 0055, ADR 0071): the configured owner,
  * one workspace per bundled sample and their sealed adventures are created once and never again; an owner who
  * already has adventures gets no sample; a database of another owner refuses provisioning; a campaign created
  * from the provisioned fantasy revision enters the bundled encounter at its starting location through production
@@ -45,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest
 class FirstStartProvisioningTest {
     private static final UUID OWNER = UUID.fromString("00000000-0000-4000-8000-000000000146");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private FirstStartProvisioning provisioning;
     @Autowired private CampaignCreationService creation;
     @Autowired private CommandExecutionService executions;
@@ -55,6 +61,7 @@ class FirstStartProvisioningTest {
     @Autowired private PlayPanels playPanels;
     @Autowired private ManagedAssets assets;
     @Autowired private KnowledgeView knowledge;
+    @Autowired private PackRegistry registry;
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     FirstStartProvisioningTest() { }
@@ -198,6 +205,64 @@ class FirstStartProvisioningTest {
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
                 fantasy), provisioning.provision(OWNER));
         assertEquals(1, jdbc.queryForObject("select count(*) from adventure_workspace", Integer.class));
+    }
+
+    /**
+     * A later image adds its newer sample beside the one an installation holds (ADR 0071): once, only to that sample's own
+     * workspace, and without moving the campaign that pins the earlier revision.
+     */
+    @Test
+    void aNewerSampleIsAddedBesideTheEarlierOne() throws Exception {
+        UUID fantasy = FirstStartProvisioning.sampleWorkspace(OWNER);
+        UUID earlier = installed("0.9.0");
+        UUID campaign = creation.create(OWNER, fantasy, new CampaignCreationService.Request(UUID.randomUUID(), earlier,
+                "Old watch", SupportedLocale.EN, new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null)))
+                .campaignId();
+        assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, true)),
+                fantasy), provisioning.provision(OWNER));
+        assertEquals(List.of("0.9.0", "1.1.0"), jdbc.queryForList("select pack_version from content_revision where "
+                + "adventure_id = ? order by pack_version", String.class, fantasy));
+        assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
+                fantasy), provisioning.provision(OWNER));
+        assertEquals(2, jdbc.queryForObject("select count(*) from content_revision", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(*) from adventure_workspace", Integer.class));
+        assertEquals(earlier, jdbc.queryForObject("select content_revision_id from campaign where id = ?", UUID.class, campaign));
+        send(campaign, 0, new TypedCommand.Wait(60));
+    }
+
+    /** An earlier image started on a newer installation adds nothing, and neither does the same version with other bytes. */
+    @Test
+    void anEqualOrLowerSampleIsNeverAdded() throws Exception {
+        for (String version : List.of("9.0.0", "1.1.0")) {
+            clear();
+            UUID held = installed(version);
+            var result = provisioning.provision(OWNER);
+            assertEquals(List.of(new FirstStartProvisioning.Sample(FirstStartProvisioning.sampleWorkspace(OWNER), false, false)),
+                    result.samples(), version);
+            assertEquals(List.of(held), jdbc.queryForList("select id from content_revision", UUID.class), version);
+        }
+    }
+
+    /**
+     * An installation provisioned by another image: the owner and the first sample's workspace, holding the bundled pack under
+     * the given version and with another summary.
+     *
+     * @return the sealed revision
+     */
+    private UUID installed(String version) throws Exception {
+        jdbc.update("insert into identity_owner_profile (id, display_name, ui_locale, created_at, updated_at) "
+                + "values (?, 'Owner', 'en', now(), now())", OWNER);
+        UUID fantasy = FirstStartProvisioning.sampleWorkspace(OWNER);
+        jdbc.update("insert into adventure_workspace (id, owner_id, title, genre, source_locale, created_at, updated_at) "
+                + "values (?, ?, 'Lantern Ford', 'travel', 'en', now(), now())", fantasy, OWNER);
+        var files = FirstStartProvisioning.sampleFiles(FirstStartProvisioning.SAMPLE_ROOTS.getFirst());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("version", version);
+        manifest.put("summary", "The sample of another image.");
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        return registry.register(fantasy, new PackStaging(PackStaging.Limits.standard())
+                .archive(new ByteArrayInputStream(ArmoryPack.zip(files)))).revisionId();
     }
 
     /** An owner who already has an adventure is never given the sample, on any start. */

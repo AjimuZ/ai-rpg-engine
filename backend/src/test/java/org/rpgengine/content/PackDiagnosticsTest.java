@@ -234,6 +234,24 @@ class PackDiagnosticsTest {
         assertEquals(1, (int) jdbc.queryForObject("select count(*) from content_revision", Integer.class));
     }
 
+    /** An update is higher than every registered version; equal precedence, legacy text and an unknown pack are none. */
+    @Test
+    void tellsAnUpdateFromTheRegisteredVersions() {
+        assertTrue(PackDiagnostics.updates("1.10.0", registered("1.2.0", "1.9.9")));
+        assertTrue(PackDiagnostics.updates("1.0.0", registered("1.0.0-rc.1", "legacy")));
+        assertFalse(PackDiagnostics.updates("1.2.0", registered("1.2.0")));
+        assertFalse(PackDiagnostics.updates("1.2.0+build.2", registered("1.2.0")));
+        assertFalse(PackDiagnostics.updates("1.5.0", registered("1.2.0", "2.0.0")));
+        assertFalse(PackDiagnostics.updates("1.0.0", registered()));
+        assertFalse(PackDiagnostics.updates("1.0.0", registered("legacy")));
+        assertFalse(PackDiagnostics.updates("legacy", registered("1.0.0")));
+    }
+
+    private static List<PackDiagnostics.RegisteredVersion> registered(String... versions) {
+        return java.util.Arrays.stream(versions).map(version -> new PackDiagnostics.RegisteredVersion(UUID.randomUUID(), version,
+                "0".repeat(64), true, 1, true, Instant.EPOCH, 0)).toList();
+    }
+
     /** An unknown adventure is a caller error raised before the staging step runs. */
     @Test
     void rejectsUnknownAdventureBeforeStaging() {

@@ -122,6 +122,20 @@ public class PackDiagnostics {
         return read(() -> registered(adventureId, packId));
     }
 
+    /**
+     * Whether a version is an update of the registered ones: it is higher, by SemVer precedence, than every registered SemVer
+     * version, and there is at least one of those. Equal precedence is no update, so build metadata alone never counts.
+     *
+     * @param candidate the offered pack version
+     * @param registered what {@link #versions} returned for the same pack
+     * @return false as well when the candidate or every registered version is not SemVer
+     */
+    public static boolean updates(String candidate, List<RegisteredVersion> registered) {
+        Versions.Version offered = semver(candidate);
+        var known = registered.stream().map(revision -> semver(revision.version())).filter(Objects::nonNull).toList();
+        return offered != null && !known.isEmpty() && known.stream().allMatch(version -> offered.compareTo(version) > 0);
+    }
+
     /** Registered revisions of one pack, ordered as {@link #versions} promises. */
     private List<RegisteredVersion> registered(UUID adventureId, String packId) {
         var rows = jdbc.query("select c.id, c.pack_version, c.content_hash, r.report_version, c.ruleset_hash, "

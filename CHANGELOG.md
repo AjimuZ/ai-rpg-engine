@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
+
+- When an update ships a newer version of a sample you already have, the next start adds it beside the old one. New
+  playthrough then lists both with their version, and you choose which one to play.
+- Existing playthroughs stay on the version they started with, and nothing is removed. An installation without a sample still
+  gets none ([ADR 0071](docs/adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no
+  installation was updated.
+
 ## Unreleased — People to meet in both sample adventures (P15.7-B), 24 December 2026
 
 - Lantern Ford has Mara, the ferry keeper at the camp, and Tobin, who cuts reeds on the far bank and is at the camp from 06:00
@@ -7,7 +16,6 @@
   04:00. Their roles and descriptions in Neon Alley are also in Italian.
 - Whoever sees you passes it on: Tobin hears from Mara where you are, and Sorin hears it from Ines.
 - They are residents, not companions, and no quest needs them. Both samples are now version 1.1.0.
-- A new installation gets the new version. An existing installation keeps the samples it has.
 - Known limit: the narrator is told a person's name and place, not their role or description.
 - Checked: read, not compiled, not run; the repository checks pass. Not checked: the new and changed tests were not executed.
 

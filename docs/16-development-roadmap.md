@@ -6779,6 +6779,20 @@ this update. No combat runtime/browser result is claimed.
     - Verification (24 December 2026): read only; every changed JSON file parses, the two copies of Neon Alley's people, overlay
       and lore are byte-identical, and `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: that both packs compile, and every test.
+  - P15.7-C, an installation receives newer versions of its samples, 24 December 2026 (written, not compiled and not run; this
+    box stays unchecked).
+    - **Why.** `FirstStartProvisioning` never added a revision to a sample workspace that had one, so an existing installation
+      would never have seen the people of P15.7-B.
+    - **Rule.** A start also registers a bundled sample whose version is higher than every version of the same pack in that
+      sample's workspace ([ADR 0071](adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md), which replaces one point of
+      ADR 0046). The comparison is the new pure `PackDiagnostics.updates`.
+    - **Unchanged.** Earlier revisions and the campaigns that pin them, installations without a sample workspace, routes, pages
+      and migrations.
+    - Tests (new, not executed): two cases in `FirstStartProvisioningTest` (added once beside an earlier version whose campaign
+      keeps playing; nothing for an equal or higher installed version) and one in `PackDiagnosticsTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, and the update of a real installation.
 
 **Exit:** all supported gameplay modules have typed data, rules, projections, and meaningful integration coverage. **Checks:** QA-21–22 and full requirement-specific scenarios. **Suggested commit:** `Complete reusable world companion and optional ability modules`.
 
