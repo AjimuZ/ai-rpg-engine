@@ -262,7 +262,7 @@ class SafeDefaultsTest(unittest.TestCase):
             self.assertIn(term, tags)
 
     def test_alternatives_use_their_own_vocabulary(self) -> None:
-        """Pony has rating and score tags of its own; SDXL base has no rating vocabulary at all."""
+        """Pony has rating and score tags of its own; SDXL base and RealVisXL have no rating vocabulary at all."""
         positive, negative = worker.compose_prompts(worker.PONY_V6, "castle", "", worker.POLICY_SAFE)
         self.assertTrue(positive.startswith("rating_safe, score_9, score_8_up, score_7_up, castle"), positive)
         self.assertIn("rating_explicit", worker.split_tags(negative))
@@ -270,6 +270,12 @@ class SafeDefaultsTest(unittest.TestCase):
         positive, negative = worker.compose_prompts(worker.SDXL_BASE, "castle", "", worker.POLICY_SAFE)
         self.assertEqual("high quality, castle", positive)
         self.assertIn("nsfw", worker.split_tags(negative))
+        positive, negative = worker.compose_prompts(worker.REALVIS_XL, "castle", "", worker.POLICY_SAFE)
+        self.assertEqual("photorealistic, high detail, natural light, castle", positive)
+        for term in ("nsfw", "nude", "bad hands"):
+            self.assertIn(term, worker.split_tags(negative))
+        # A character may speak or shout, so this term of the model card is no default.
+        self.assertNotIn("open mouth", worker.split_tags(negative))
 
     def test_noobai_uses_its_cards_tags_without_the_creature_terms(self) -> None:
         """Its `safe` rating tag leads; an adventure's animals must not be negated by a default."""
@@ -400,7 +406,7 @@ class CheckpointSettingTest(unittest.TestCase):
 
 
 class CatalogTest(unittest.TestCase):
-    """NoobAI-XL 1.1 is the recommended default; WAI-illustrious, Pony and SDXL base are the alternatives."""
+    """NoobAI-XL 1.1 is the recommended default; every other image entry of the catalog is an alternative."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -410,13 +416,14 @@ class CatalogTest(unittest.TestCase):
     def test_recommended_and_alternatives(self) -> None:
         """The worker's default equals ADR 0058's choice, by name, version and file."""
         self.assertEqual("noobai-xl-1.1", worker.RECOMMENDED.catalog_id)
-        self.assertEqual({"wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"},
+        self.assertEqual({"realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"},
                          {p.catalog_id for p in worker.ALTERNATIVES})
         self.assertEqual("NoobAI-XL 1.1", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
         self.assertEqual("WAI-illustrious-SDXL v17.0", self.catalog["wai-illustrious-sdxl-v17"]["displayName"])
         # The default forbids commercial use, so its fetch must always ask for the owner's confirmation.
         self.assertIs(True, self.catalog[worker.RECOMMENDED.catalog_id]["license"]["confirmationRequired"])
         self.assertEqual("Pony Diffusion V6 XL", self.catalog["pony-diffusion-v6-xl"]["displayName"])
+        self.assertEqual("RealVisXL V5.0", self.catalog["realvisxl-v5.0"]["displayName"])
 
     def test_every_catalog_image_entry_has_a_profile_with_its_exact_files(self) -> None:
         """A renamed catalog file would otherwise turn a known checkpoint into an unknown one."""
@@ -582,7 +589,8 @@ class ModelFilesTest(WorkerFixture):
         self.assertEqual(200, status)
         self.assertEqual("noobai-xl-1.1", document["recommended"])
         self.assertEqual("noobai-xl-1.1", document["selected"])
-        self.assertEqual(["wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"], document["alternatives"])
+        self.assertEqual(["realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"],
+                         document["alternatives"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual([], document["checkpoints"])
         self.assertIsNone(document["loaded"])
@@ -783,6 +791,28 @@ class GenerateTest(WorkerFixture):
         first = self.backend.first
         self.assertEqual(first.ids("safe")[0], rows.positive_first[0][1])
         self.assertIn(first.ids("nsfw")[0], rows.negative_first[0])
+
+    def test_missing_steps_and_guidance_are_the_checkpoints_own(self) -> None:
+        """A photorealistic checkpoint needs other values than an anime one, and a named value always wins."""
+        self.install(worker.REALVIS_XL.file_name)
+        self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": worker.REALVIS_XL.catalog_id})[0])
+        document = self.call("POST", "/v1/generate", {"prompt": "castle"})[1]
+        self.assertEqual((32, 5.0), (document["steps"], document["guidanceScale"]))
+        self.assertEqual((32, 5.0), (document["provenance"]["steps"], document["provenance"]["guidanceScale"]))
+        document = self.call("POST", "/v1/generate", {"prompt": "castle", "steps": 12, "guidanceScale": 7})[1]
+        self.assertEqual((12, 7.0), (document["steps"], document["guidanceScale"]))
+        for profile in (worker.RECOMMENDED, *worker.ALTERNATIVES, worker.OWNER_CHECKPOINT):
+            self.assertTrue(1 <= profile.steps <= worker.MAX_STEPS and 1.0 < profile.guidance <= worker.MAX_GUIDANCE,
+                            profile.catalog_id)
+
+    def test_a_guidance_of_one_is_refused_while_the_defaults_apply(self) -> None:
+        """With it the library drops the negative prompt, so the safe defaults would only seem to be in force."""
+        self.load_recommended()
+        self.assert_refused(422, "guidance-disables-safe-defaults", "POST", "/v1/generate",
+                            {"prompt": "castle", "guidanceScale": 1})
+        self.assertEqual([], self.backend.jobs)
+        settings = worker.generation_settings({"guidanceScale": 1}, worker.RECOMMENDED, worker.POLICY_OWNER_PRIVATE)
+        self.assertEqual(1.0, settings.guidance_scale)
 
     def test_a_request_cannot_turn_the_defaults_off(self) -> None:
         """A field asking for it is refused instead of being ignored, and nothing runs."""

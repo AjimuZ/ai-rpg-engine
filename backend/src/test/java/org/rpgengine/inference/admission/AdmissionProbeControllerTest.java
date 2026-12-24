@@ -326,7 +326,7 @@ class AdmissionProbeControllerTest {
             assertThat(task.timeout()).isEqualTo(BUDGET);
         });
         assertThat(sentImages).containsExactly(new ImageRequest("a plain grey square", "", null, ImageRequest.MIN_SIDE,
-                ImageRequest.MIN_SIDE, 1, 1.0, 0, null));
+                ImageRequest.MIN_SIDE, 1, null, 0, null));
     }
 
     @Test

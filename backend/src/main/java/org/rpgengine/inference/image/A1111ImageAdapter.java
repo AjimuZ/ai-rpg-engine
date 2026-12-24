@@ -62,6 +62,9 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
     static final String TXT2IMG_PATH = "/sdapi/v1/txt2img";
     static final String INTERRUPT_PATH = "/sdapi/v1/interrupt";
     static final String PROGRESS_PATH = "/sdapi/v1/progress?skip_current_image=true";
+    /** Sent when a request leaves the steps or the guidance open; they suit common SDXL checkpoints. */
+    static final int DEFAULT_STEPS = 28;
+    static final double DEFAULT_GUIDANCE = 6.0;
     /** The gateway profile's response bound, so that a body it would refuse is refused here too. */
     static final int MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
     /** Gateway refusals are a few bytes; an upstream error body never reaches the engine. */
@@ -287,10 +290,19 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
         return jobs.intValue() > 0;
     }
 
+    /** An owner's server does not say what suits its checkpoint, so a request that leaves the steps open gets a fixed value. */
+    private static int steps(ImageRequest request) {
+        return request.steps() == null ? DEFAULT_STEPS : request.steps();
+    }
+
+    private static double guidance(ImageRequest request) {
+        return request.guidance() == null ? DEFAULT_GUIDANCE : request.guidance();
+    }
+
     private ObjectNode body(ImageRequest request) {
         ObjectNode body = json.createObjectNode().put("prompt", request.prompt())
                 .put("negative_prompt", request.negativePrompt()).put("width", request.width())
-                .put("height", request.height()).put("steps", request.steps()).put("cfg_scale", request.guidance())
+                .put("height", request.height()).put("steps", steps(request)).put("cfg_scale", guidance(request))
                 .put("seed", request.seed()).put("batch_size", 1).put("n_iter", 1).put("send_images", true)
                 .put("save_images", false);
         if (request.sampler() != null) {
@@ -339,7 +351,7 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
             throw new Failure(invalid.wrongSize() ? "image-wrong-size" : "image-bad-png");
         }
         return ImageResult.completed(png, new ImageProvenance(BACKEND, request.model(), reportedModelHash(root),
-                request.sampler(), request.seed(), request.steps(), request.guidance(), request.width(), request.height(),
+                request.sampler(), request.seed(), steps(request), guidance(request), request.width(), request.height(),
                 sha256(request.prompt().getBytes(StandardCharsets.UTF_8)),
                 sha256(request.negativePrompt().getBytes(StandardCharsets.UTF_8)), sha256(png), png.length));
     }

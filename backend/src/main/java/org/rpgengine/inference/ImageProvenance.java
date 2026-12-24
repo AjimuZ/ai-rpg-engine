@@ -17,8 +17,9 @@ import java.util.Objects;
  * @param serverModelHash checkpoint hash reported by the server, lowercase hexadecimal, or null
  * @param sampler sampler name requested, or null for the server's default
  * @param seed seed sent with the request
- * @param steps sampling steps sent
- * @param guidance guidance scale sent
+ * @param steps sampling steps used: the ones sent, or the backend's own when the request left them open; null when the
+ *        request left them open and the backend has no such setting
+ * @param guidance guidance scale used, by the same rule as {@code steps}
  * @param width requested and validated picture width
  * @param height requested and validated picture height
  * @param promptSha256 SHA-256 of the UTF-8 prompt, lowercase hexadecimal
@@ -27,7 +28,7 @@ import java.util.Objects;
  * @param outputBytes size of the validated PNG in bytes
  */
 public record ImageProvenance(String backend, String model, String serverModelHash, String sampler, long seed,
-        int steps, double guidance, int width, int height, String promptSha256, String negativePromptSha256,
+        Integer steps, Double guidance, int width, int height, String promptSha256, String negativePromptSha256,
         String outputSha256, long outputBytes) {
     public ImageProvenance {
         Objects.requireNonNull(backend, "backend");

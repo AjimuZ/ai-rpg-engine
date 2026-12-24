@@ -134,6 +134,28 @@ class WorkerImageAdapterTest {
     }
 
     @Test
+    void settingsLeftOpenAreNotSentAndTheWorkersOwnValuesAreRecorded() throws Exception {
+        ImageRequest open = new ImageRequest(PROMPT, "blurry", null, 512, 768, null, null, 42, null);
+
+        var provenance = resultOf(adapter.submit(open)).provenance();
+
+        assertThat(json.readTree(worker.seen().getFirst().body()).propertyNames()).containsExactlyInAnyOrder("prompt",
+                "negativePrompt", "width", "height", "seed");
+        assertThat(provenance.steps()).isEqualTo(ScriptedImageWorker.OWN_STEPS);
+        assertThat(provenance.guidance()).isEqualTo(ScriptedImageWorker.OWN_GUIDANCE);
+
+        String picture = "{\"imagePngBase64\":\"" + PngFixtures.base64(PngFixtures.valid(512, 768)) + "\"";
+        for (String settings : new String[] {"", ",\"steps\":30", ",\"guidanceScale\":5.0", ",\"steps\":0,\"guidanceScale\":5.0",
+                ",\"steps\":30.5,\"guidanceScale\":5.0", ",\"steps\":30,\"guidanceScale\":\"5\"",
+                ",\"steps\":30,\"guidanceScale\":99"}) {
+            worker.replyNext("/v1/generate", 200, picture + settings + "}");
+            assertFails(adapter.submit(open), "image-malformed");
+        }
+        worker.replyNext("/v1/generate", 200, picture + ",\"steps\":30,\"guidanceScale\":5}");
+        assertThat(resultOf(adapter.submit(open)).provenance().guidance()).isEqualTo(5.0);
+    }
+
+    @Test
     void aRequestWithoutACheckpointTakesTheResidentOne() throws Exception {
         ImageResult result = resultOf(adapter.submit(request(null)));
 
@@ -277,12 +299,12 @@ class WorkerImageAdapterTest {
 
     @Test
     void aSamplerTheWorkerCannotUseIsRefusedBeforeAnyCall() throws Exception {
-        ImageRequest other = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6, 1, "dpm-2m");
+        ImageRequest other = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6.0, 1, "dpm-2m");
 
         assertFails(adapter.submit(other), "image-sampler-unsupported");
         assertThat(worker.seen()).isEmpty();
 
-        ImageRequest same = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6, 1, WorkerImageAdapter.WORKER_SAMPLER);
+        ImageRequest same = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6.0, 1, WorkerImageAdapter.WORKER_SAMPLER);
         assertThat(resultOf(adapter.submit(same)).provenance().sampler()).isEqualTo(WorkerImageAdapter.WORKER_SAMPLER);
     }
 

@@ -60,7 +60,7 @@ class ModelCatalogTest {
         assertThat(catalog.entries()).extracting(CatalogEntry::id).containsExactly(
                 "gemma-4-26b-a4b-it-qat-q4_0", "gemma-4-12b-it-qat-q4_0", "qwen3.5-9b-q4_k_m",
                 "gemma-4-e4b-it-qat-q4_0", "gemma-4-e2b-it-qat-q4_0",
-                "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1");
+                "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1", "realvisxl-v5.0");
         assertThat(catalog.entries()).filteredOn(e -> e.kind() == Kind.TEXT)
                 .allSatisfy(e -> {
                     assertThat(e.format()).isEqualTo("gguf");
@@ -76,8 +76,8 @@ class ModelCatalogTest {
                 });
         assertThat(catalog.entries()).allSatisfy(e -> {
             assertThat(e.measured()).as("no profile is measured before P21.2").isNull();
-            assertThat(e.verified()).as("only NoobAI-XL still carries just its publisher's digest: %s", e.id())
-                    .isEqualTo(!e.id().equals("noobai-xl-1.1"));
+            assertThat(e.verified()).as("never downloaded, so only the publisher's digest is known: %s", e.id())
+                    .isEqualTo(!List.of("noobai-xl-1.1", "realvisxl-v5.0").contains(e.id()));
             assertThat(e.languages()).containsKey("en");
             for (ModelFile file : e.files()) {
                 assertThat(file.url().toString()).contains(e.source().host().equals("huggingface")
@@ -104,6 +104,12 @@ class ModelCatalogTest {
                 "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b");
         assertWeights(catalog, "noobai-xl-1.1", 7_105_349_958L,
                 "6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51");
+        assertWeights(catalog, "realvisxl-v5.0", 6_938_065_488L,
+                "6a35a7855770ae9820a3c931d4964c3817b6d9e3c6f9c4dabb5b3a94e5643b80");
+        CatalogEntry realvis = catalog.entry("realvisxl-v5.0").orElseThrow();
+        assertThat(realvis.license().licenseClass()).isEqualTo(LicenseClass.USE_RESTRICTED);
+        assertThat(realvis.capabilities()).contains("photorealistic-style").doesNotContain("anime-style");
+        assertThat(realvis.contentNotes()).containsExactly("nsfw-capable");
         CatalogEntry pony = catalog.entry("pony-diffusion-v6-xl").orElseThrow();
         assertThat(pony.files()).extracting(ModelFile::role).containsExactly("weights", "vae");
         assertThat(pony.license().licenseClass()).isEqualTo(LicenseClass.RESTRICTED);
@@ -136,8 +142,8 @@ class ModelCatalogTest {
         rejects(r -> entry(r, 1).put("id", "Gemma"), "ID", "/entries/1/id");
         rejects(r -> entry(r, 2).put("id", entry(r, 1).get("id").stringValue()), "DUPLICATE_ID", "/entries/2/id");
         rejects(r -> ((ArrayNode) r.get("entries")).removeAll(), "RANGE", "/entries");
-        String text = new String(bundledBytes(), StandardCharsets.UTF_8).replaceFirst("\"revision\": 2,",
-                "\"revision\": 2, \"revision\": 3,");
+        String text = new String(bundledBytes(), StandardCharsets.UTF_8).replaceFirst("\"revision\": 3,",
+                "\"revision\": 3, \"revision\": 4,");
         assertThatThrownBy(() -> ModelCatalog.parse(text.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(CatalogException.class, e -> assertThat(e.code()).isEqualTo("SYNTAX"));
     }
@@ -206,7 +212,8 @@ class ModelCatalogTest {
     void aSlotNamesATextModelByItsFileAndAnImageModelByItsIdentifier() {
         assertThat(ModelCatalog.bundled().entries()).extracting(CatalogEntry::slotModel).containsExactly(
                 "gemma-4-26B_q4_0-it", "gemma-4-12b-it-qat-q4_0", "Qwen3.5-9B-Q4_K_M", "gemma-4-E4B_q4_0-it",
-                "gemma-4-E2B_q4_0-it", "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1");
+                "gemma-4-E2B_q4_0-it", "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1",
+                "realvisxl-v5.0");
         assertThat(ModelCatalog.bundled().entry("pony-diffusion-v6-xl").orElseThrow().weights().name())
                 .as("not its separate decoder").isEqualTo("ponyDiffusionV6XL_v6StartWithThisOne.safetensors");
     }

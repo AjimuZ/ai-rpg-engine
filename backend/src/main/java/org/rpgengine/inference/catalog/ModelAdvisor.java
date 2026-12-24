@@ -87,6 +87,10 @@ public final class ModelAdvisor {
 
     /** Explanations attached to an assessment or to the whole advice. */
     public enum Note {
+        /** The image model draws in an anime or illustrated style. */
+        STYLE_ANIME,
+        /** The image model makes pictures that look like photographs. */
+        STYLE_PHOTOREALISTIC,
         /** The driver tool found no NVIDIA GPU or is not installed. */
         NO_GPU,
         /** The driver tool returned an error. */
@@ -334,6 +338,12 @@ public final class ModelAdvisor {
         }
         if (fit == Fit.TOO_LARGE) {
             notes.add(gpuBudget > 0 ? Note.EXCEEDS_VRAM : Note.NO_GPU);
+        }
+        if (entry.capabilities().contains("anime-style")) {
+            notes.add(Note.STYLE_ANIME);
+        }
+        if (entry.capabilities().contains("photorealistic-style")) {
+            notes.add(Note.STYLE_PHOTOREALISTIC);
         }
         return assessment(entry, fit, required, gpuBudget, null, notes);
     }

@@ -201,6 +201,8 @@ export function presetLabel(preset: PresetId): string {
 
 /** Advice sentences keyed by the note code of the hardware advisor. */
 const ADVICE_NOTES: Readonly<Record<string, () => string>> = {
+  'style-anime': () => $localize`:@@models.advice.note.styleAnime:Draws in an anime or illustrated style.`,
+  'style-photorealistic': () => $localize`:@@models.advice.note.stylePhotorealistic:Makes pictures that look like photographs.`,
   'no-gpu': () => $localize`:@@models.advice.note.noGpu:No usable NVIDIA GPU was found.`,
   'gpu-tool-failed': () => $localize`:@@models.advice.note.gpuToolFailed:The NVIDIA driver tool returned an error.`,
   'container-gpu-unverified': () => $localize`:@@models.advice.note.containerGpuUnverified:GPU access from a container was not tested. Run ./start.sh --models profile --gpu-check.`,

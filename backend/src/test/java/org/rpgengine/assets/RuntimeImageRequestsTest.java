@@ -153,7 +153,7 @@ class RuntimeImageRequestsTest {
         var scene = requests.request(OWNER, adventure, campaign, AssetCategory.SCENE, "ford-camp").orElseThrow();
         assertEquals(Admission.QUEUED, scene.admission());
         assertEquals(State.PENDING, scene.subject().state());
-        assertEquals("scenic background illustration, wide establishing view, A ring of stones and a lantern post "
+        assertEquals("scenic background, wide establishing view, A ring of stones and a lantern post "
                 + "beside a shallow river crossing.", port.requests.getFirst().prompt());
         var portrait = requests.request(OWNER, adventure, campaign, AssetCategory.PORTRAIT, keeper.toString())
                 .orElseThrow();
@@ -184,7 +184,7 @@ class RuntimeImageRequestsTest {
         assertEquals(3, port.requests.size());
         assertEquals(Admission.QUEUED, requests.request(OWNER, adventure, campaign, AssetCategory.ITEM, "kit")
                 .orElseThrow().admission());
-        assertEquals("single object illustration, centered on a plain background, A green canvas pouch.",
+        assertEquals("single object, centered on a plain background, A green canvas pouch.",
                 port.requests.get(3).prompt(), "the appearance summary, never the item description");
 
         // Subjects out of view, hidden, unknown or in another scope are the same refusal and queue nothing.

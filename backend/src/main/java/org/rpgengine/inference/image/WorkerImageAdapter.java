@@ -297,11 +297,21 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
         }
     }
 
-    /** The worker refuses any field it does not know, so this holds its fields only. */
+    /**
+     * The worker refuses any field it does not know, so this holds its fields only. Steps and guidance that the request
+     * leaves open are not sent: the worker then takes the values of the loaded checkpoint and reports them.
+     */
     private ObjectNode body(ImageRequest request) {
-        return json.createObjectNode().put("prompt", request.prompt()).put("negativePrompt", request.negativePrompt())
-                .put("width", request.width()).put("height", request.height()).put("steps", request.steps())
-                .put("guidanceScale", request.guidance()).put("seed", request.seed());
+        ObjectNode body = json.createObjectNode().put("prompt", request.prompt())
+                .put("negativePrompt", request.negativePrompt()).put("width", request.width())
+                .put("height", request.height()).put("seed", request.seed());
+        if (request.steps() != null) {
+            body.put("steps", request.steps());
+        }
+        if (request.guidance() != null) {
+            body.put("guidanceScale", request.guidance());
+        }
+        return body;
     }
 
     /** Turn a generate answer into a validated result, or fail with the code of the first broken rule. */
@@ -314,6 +324,8 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
                 && !request.model().equals(WorkerClient.text(root.path("catalogId")))) {
             throw new Failure("image-wrong-checkpoint");
         }
+        Integer steps = request.steps() == null ? usedSteps(root) : request.steps();
+        Double guidance = request.guidance() == null ? usedGuidance(root) : request.guidance();
         String encoded = WorkerClient.text(root.path("imagePngBase64"));
         if (encoded.length() > MAX_BASE64_CHARACTERS) {
             throw new Failure("image-bad-png");
@@ -331,10 +343,28 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
             throw new Failure(invalid.wrongSize() ? "image-wrong-size" : "image-bad-png");
         }
         return ImageResult.completed(png, new ImageProvenance(BACKEND, request.model(), reportedModelHash(root),
-                request.sampler(), request.seed(), request.steps(), request.guidance(), request.width(), request.height(),
+                request.sampler(), request.seed(), steps, guidance, request.width(), request.height(),
                 A1111ImageAdapter.sha256(request.prompt().getBytes(StandardCharsets.UTF_8)),
                 A1111ImageAdapter.sha256(request.negativePrompt().getBytes(StandardCharsets.UTF_8)),
                 A1111ImageAdapter.sha256(png), png.length));
+    }
+
+    /** The steps the worker chose for its checkpoint; an answer without a possible number fails {@code image-malformed}. */
+    private static int usedSteps(JsonNode root) throws Failure {
+        JsonNode steps = root.path("steps");
+        if (!steps.isInt() || steps.intValue() < 1 || steps.intValue() > ImageRequest.MAX_STEPS) {
+            throw new Failure("image-malformed");
+        }
+        return steps.intValue();
+    }
+
+    /** The guidance the worker chose for its checkpoint, by the same rule as {@link #usedSteps}. */
+    private static double usedGuidance(JsonNode root) throws Failure {
+        JsonNode guidance = root.path("guidanceScale");
+        if (!guidance.isNumber() || !(guidance.doubleValue() >= 1.0 && guidance.doubleValue() <= ImageRequest.MAX_GUIDANCE)) {
+            throw new Failure("image-malformed");
+        }
+        return guidance.doubleValue();
     }
 
     /** The checkpoint hash in the worker's provenance record, or null when it reports none. */

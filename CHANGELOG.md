@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — A local image model for photorealistic pictures (P21.5-H), 24 December 2026
+
+- RealVisXL V5.0 joins the local image models, for people, places and objects that look like photographs. Fetch it with
+  `./start.sh --models fetch realvisxl-v5.0` and choose it for the image slot in Settings → Models. NoobAI-XL 1.1 stays the default.
+- Settings → Models and `--models advise` now say whether an image model draws in an anime style or makes photorealistic pictures.
+- Each local image model now uses its own number of steps and guidance; the engine no longer sends one fixed pair for all of them
+  ([details](docs/34-inference-backends-and-model-selection.md#8-local-image-worker-profile)).
+- The image worker refuses a guidance of 1 while the safe-content defaults apply, because it would switch most of them off.
+- Checked: the publisher's size and digest and the header of the file, without downloading the weights; the repository checks pass.
+  Not checked: the code was read, not compiled, not run; the new tests were not executed and no picture was made.
+
 ## Unreleased — Take what a defeated opponent carried (P13.6-E), 24 December 2026
 
 - What a defeated opponent carried now stays where the fight took place, and you can take it there with a separate action. Nothing is

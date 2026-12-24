@@ -35,6 +35,7 @@ class ModelAdvisorTest {
     static final String SDXL = "sdxl-base-1.0";
     static final String PONY = "pony-diffusion-v6-xl";
     static final String NOOBAI = "noobai-xl-1.1";
+    static final String REALVIS = "realvisxl-v5.0";
 
     final ModelCatalog catalog = ModelCatalog.bundled();
     final ModelAdvisor advisor = new ModelAdvisor();
@@ -68,10 +69,17 @@ class ModelAdvisorTest {
         assertThat(large.context()).isNull();
         assertThat(large.defaultEligible()).isFalse();
         assertThat(large.notes()).contains(Note.EXCEEDS_VRAM, Note.EXCEEDS_MEMORY);
-        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(NOOBAI, WAI, SDXL, PONY);
+        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(NOOBAI, WAI, SDXL, REALVIS, PONY);
         assertThat(advice.image()).extracting(Assessment::fit).containsOnly(Fit.GPU);
-        assertThat(of(advice.image(), WAI).notes()).containsExactly(Note.CONTAINER_GPU_UNVERIFIED, Note.ESTIMATE_ONLY,
-                Note.LICENSE_CONFIRMATION, Note.NSFW_CAPABLE);
+        assertThat(of(advice.image(), WAI).notes()).containsExactly(Note.STYLE_ANIME, Note.CONTAINER_GPU_UNVERIFIED,
+                Note.ESTIMATE_ONLY, Note.LICENSE_CONFIRMATION, Note.NSFW_CAPABLE);
+        assertThat(of(advice.image(), SDXL).notes()).as("a neutral baseline has no style of its own")
+                .doesNotContain(Note.STYLE_ANIME, Note.STYLE_PHOTOREALISTIC);
+        Assessment realvis = of(advice.image(), REALVIS);
+        assertThat(realvis.notes()).containsExactly(Note.STYLE_PHOTOREALISTIC, Note.CONTAINER_GPU_UNVERIFIED,
+                Note.ESTIMATE_ONLY, Note.HASH_UNVERIFIED, Note.LICENSE_CONFIRMATION, Note.NSFW_CAPABLE);
+        assertThat(realvis.defaultEligible()).as("its digest was never recomputed from a download").isFalse();
+        assertThat(realvis.requiredBytes()).isEqualTo(6_938_065_488L + 2560 * MIB);
         Assessment pony = of(advice.image(), PONY);
         assertThat(pony.defaultEligible()).as("a restricted license is never a default").isFalse();
         assertThat(pony.notes()).contains(Note.LICENSE_RESTRICTED);

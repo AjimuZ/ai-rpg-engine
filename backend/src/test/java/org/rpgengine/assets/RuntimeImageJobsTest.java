@@ -471,6 +471,8 @@ class RuntimeImageJobsTest {
         Ticket paid = jobs.request(first);
         ImageRequest sent = hosted.requests.getFirst();
         assertEquals("some-model", sent.model());
+        assertNull(sent.steps(), "the right values belong to the checkpoint, so nobody here names them");
+        assertNull(sent.guidance());
         hosted.complete(0, ScriptedImages.completedBy("openai-images", sent, ScriptedImages.png(sent.width(),
                 sent.height(), 130)));
         assertEquals(Outcome.ACCEPTED, settled(paid).outcome());
@@ -542,6 +544,14 @@ class RuntimeImageJobsTest {
         assertTrue(RuntimeImageJobs.review(sent, ScriptedImages.completed(sent,
                 ScriptedImages.png(sent.width(), sent.height(), 1))).isEmpty(), "an honest picture passes");
 
+        // Settings the request left open are the backend's own; a named one must come back as it was sent.
+        var open = new ImageRequest("a lantern", "", null, 512, 512, null, null, 1, null);
+        var named = new ImageRequest("a lantern", "", null, 512, 512, 30, 5.0, 1, null);
+        byte[] square = ScriptedImages.png(512, 512, 2);
+        assertTrue(RuntimeImageJobs.review(open, ScriptedImages.completed(named, square)).isEmpty());
+        assertTrue(RuntimeImageJobs.review(named, ScriptedImages.completed(named, square)).isEmpty());
+        assertEquals(Optional.of("settings"), RuntimeImageJobs.review(named, ScriptedImages.completed(open, square)));
+
         UUID policyAdventure = workspace();
         UUID policyCampaign = campaign(policyAdventure, seal(policyAdventure, Map.of("portrait", "catalogOnly",
                 "item", "disabled")));
@@ -552,6 +562,17 @@ class RuntimeImageJobsTest {
         assertEquals(Admission.QUEUED, jobs.request(new Request(policyAdventure, policyCampaign, AssetCategory.SCENE,
                 "ford", 1, "a shallow river ford")).admission(), "an undeclared category stays bounded");
         assertEquals(4, port.requests.size());
+    }
+
+    /** A checkpoint brings its own style, so only a backend without one is asked for an illustration. */
+    @Test
+    void asksForAnIllustrationOnlyWhereTheBackendHasNoStyle() {
+        for (AssetCategory category : List.of(AssetCategory.SCENE, AssetCategory.ITEM)) {
+            var request = new Request(adventure, campaign, category, "ford", 1, "a shallow river ford");
+            assertFalse(RuntimeImageJobs.imageRequest(request, null, true).prompt().contains("illustration"));
+            assertTrue(RuntimeImageJobs.imageRequest(request, null, false).prompt().contains("illustration"));
+            assertTrue(RuntimeImageJobs.imageRequest(request, null, true).prompt().endsWith("a shallow river ford"));
+        }
     }
 
     /**

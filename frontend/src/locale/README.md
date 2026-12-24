@@ -91,7 +91,8 @@ The keys, call limits and live test of hosted models (P21.3-E.7) add 47 `models.
 messages, so the catalog then held 925 units, with the same single author pass and no independent review.
 The refusal of an advancement choice (P13.6-D) adds one `campaign.error.*` message, so the catalog then held 926 units, with
 the same single author pass and no independent review.
-The refusal of a loot claim (P13.6-E) adds one more, so the catalog now holds 927 units, again with a single author pass.
+The refusal of a loot claim (P13.6-E) adds one more, which made 927 units, again with a single author pass.
+The two sentences on the style of an image model (P21.5-H) make 929.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

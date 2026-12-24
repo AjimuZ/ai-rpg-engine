@@ -1,6 +1,6 @@
 {
   "schema": "rpg-engine.model-catalog/1",
-  "revision": 2,
+  "revision": 3,
   "reviewed": "2026-10-28",
   "entries": [
     {
@@ -339,7 +339,8 @@
         "sdxl",
         "vae-integrated",
         "negative-prompt",
-        "lora"
+        "lora",
+        "anime-style"
       ],
       "slots": [
         "image"
@@ -456,7 +457,8 @@
       "capabilities": [
         "sdxl",
         "negative-prompt",
-        "lora"
+        "lora",
+        "anime-style"
       ],
       "slots": [
         "image"
@@ -512,7 +514,8 @@
         "sdxl",
         "vae-integrated",
         "negative-prompt",
-        "lora"
+        "lora",
+        "anime-style"
       ],
       "slots": [
         "image"
@@ -520,6 +523,61 @@
       "contentNotes": [
         "nsfw-capable",
         "monetized-use-forbidden"
+      ],
+      "measured": null
+    },
+    {
+      "id": "realvisxl-v5.0",
+      "kind": "image",
+      "displayName": "RealVisXL V5.0",
+      "format": "safetensors",
+      "source": {
+        "host": "huggingface",
+        "page": "https://huggingface.co/SG161222/RealVisXL_V5.0",
+        "repository": "SG161222/RealVisXL_V5.0",
+        "revision": "ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc"
+      },
+      "files": [
+        {
+          "role": "weights",
+          "name": "RealVisXL_V5.0_fp16.safetensors",
+          "url": "https://huggingface.co/SG161222/RealVisXL_V5.0/resolve/ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc/RealVisXL_V5.0_fp16.safetensors",
+          "bytes": 6938065488,
+          "sha256": "6a35a7855770ae9820a3c931d4964c3817b6d9e3c6f9c4dabb5b3a94e5643b80",
+          "verification": {
+            "method": "source-api",
+            "date": "2026-12-24"
+          }
+        }
+      ],
+      "license": {
+        "id": "openrail++",
+        "class": "use-restricted",
+        "url": "https://huggingface.co/SG161222/RealVisXL_V5.0/blob/ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc/README.md",
+        "basis": "model-card",
+        "confirmationRequired": true
+      },
+      "attribution": "RealVisXL V5.0 by SG161222, a photorealistic SDXL checkpoint, CreativeML Open RAIL++-M License with its use restrictions.",
+      "requirements": {
+        "activationBytes": 2684354560,
+        "resolution": "1024x1024",
+        "basis": "estimate"
+      },
+      "languages": {
+        "en": "unnamed"
+      },
+      "capabilities": [
+        "sdxl",
+        "vae-integrated",
+        "negative-prompt",
+        "lora",
+        "photorealistic-style"
+      ],
+      "slots": [
+        "image"
+      ],
+      "contentNotes": [
+        "nsfw-capable"
       ],
       "measured": null
     }

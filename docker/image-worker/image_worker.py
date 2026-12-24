@@ -24,7 +24,10 @@ Guarantees:
 - the safe-content defaults are applied to every job. A request has no field that changes them
   and unknown fields are refused; only the owner's `IMAGE_CONTENT_POLICY=owner-private` turns
   them off, and every answer reports the policy in force. Under `safe`, a prompt tag that the
-  defaults forbid is refused rather than overridden;
+  defaults forbid is refused rather than overridden, and so is a guidance of 1, with which the
+  library ignores the negative prompt and with it most of the defaults;
+- a job that names no steps or guidance gets those of the resident checkpoint, and the answer
+  reports the values used;
 - a load that names no checkpoint takes the selected one: the recommended default, or the catalog
   ID or file name in the owner's `IMAGE_CHECKPOINT`. A selected file that is missing is refused;
   no other checkpoint takes its place;
@@ -86,7 +89,7 @@ from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.6.0"
+WORKER_VERSION = "0.7.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
@@ -182,7 +185,8 @@ class CheckpointProfile:
 
     `catalog_id` and the file names equal `backend/.../inference/model-catalog.json`, which
     `test_image_worker.py` compares. `rating_tags` and `safe_negative` exist only under the safe
-    policy; the quality tags belong to the checkpoint and apply under both.
+    policy; the quality tags belong to the checkpoint and apply under both. `steps` and
+    `guidance` are what a job gets when it names none.
     """
 
     catalog_id: str | None
@@ -192,6 +196,8 @@ class CheckpointProfile:
     rating_tags: tuple[str, ...]
     quality_negative: tuple[str, ...]
     safe_negative: tuple[str, ...]
+    steps: int = DEFAULT_STEPS
+    guidance: float = DEFAULT_GUIDANCE
 
 
 WAI_ILLUSTRIOUS = CheckpointProfile(
@@ -217,11 +223,20 @@ NOOBAI_XL = CheckpointProfile(
     ("masterpiece", "best quality", "newest", "absurdres", "highres"), ("safe",),
     ("worst quality", "old", "early", "low quality", "lowres", "signature", "username", "logo", "bad hands",
      "mutated hands", "extra digits", "fewer digits"), SAFE_NEGATIVE_TAGS)
+# Photorealistic people, places and objects, trained on descriptions: like SDXL base it has no
+# rating tag, so only its negative prompt carries the safe defaults. The card asks for 30 steps or
+# more and lists the anatomy terms. Its `open mouth` is left out, because a character may speak or
+# shout. The card names no guidance; 5 is this project's choice and unmeasured.
+REALVIS_XL = CheckpointProfile(
+    "realvisxl-v5.0", "RealVisXL_V5.0_fp16.safetensors", None,
+    ("photorealistic", "high detail", "natural light"), (),
+    ("bad hands", "bad anatomy", "ugly", "deformed", "face asymmetry", "eyes asymmetry", "deformed eyes",
+     "deformed mouth", "cartoon", "anime", "3d render"), SAFE_NEGATIVE_TAGS, steps=32, guidance=5.0)
 # A file the owner placed in the model directory: nothing is known about its vocabulary.
 OWNER_CHECKPOINT = CheckpointProfile(None, None, None, (), ("general",), (), SAFE_NEGATIVE_TAGS)
 
 RECOMMENDED = NOOBAI_XL
-ALTERNATIVES = (WAI_ILLUSTRIOUS, PONY_V6, SDXL_BASE)
+ALTERNATIVES = (REALVIS_XL, WAI_ILLUSTRIOUS, PONY_V6, SDXL_BASE)
 
 
 def checkpoint_profile(requested: str) -> tuple[CheckpointProfile, str]:
@@ -718,8 +733,13 @@ def prompt_text(body: dict, name: str) -> str:
     return value
 
 
-def generation_settings(body: dict) -> GenerationSettings:
-    """Validate the numeric fields of a job; a missing seed gets a random one that is reported back."""
+def generation_settings(body: dict, profile: CheckpointProfile, policy: str) -> GenerationSettings:
+    """Validate the numeric fields of a job for the checkpoint of `profile`.
+
+    A missing seed gets a random one; missing steps and guidance come from the profile. All are
+    reported back. Raises `WorkerError` 422 `guidance-disables-safe-defaults` when the safe policy
+    is in force and the guidance is 1: the library then skips the negative prompt.
+    """
     sides = []
     for name, default in (("width", DEFAULT_WIDTH), ("height", DEFAULT_HEIGHT)):
         side = whole_number(body, name, default, MIN_SIDE, MAX_SIDE)
@@ -729,9 +749,11 @@ def generation_settings(body: dict) -> GenerationSettings:
     seed = body["seed"] if "seed" in body else secrets.randbelow(MAX_SEED + 1)
     if type(seed) is not int or not 0 <= seed <= MAX_SEED:
         raise WorkerError(400, "invalid-seed")
-    return GenerationSettings(sides[0], sides[1], whole_number(body, "steps", DEFAULT_STEPS, 1, MAX_STEPS),
-                              number(body.get("guidanceScale", DEFAULT_GUIDANCE), 1.0, MAX_GUIDANCE, "invalid-guidancescale"),
-                              seed)
+    steps = whole_number(body, "steps", profile.steps, 1, MAX_STEPS)
+    guidance = number(body.get("guidanceScale", profile.guidance), 1.0, MAX_GUIDANCE, "invalid-guidancescale")
+    if policy == POLICY_SAFE and guidance == 1.0:
+        raise WorkerError(422, "guidance-disables-safe-defaults")
+    return GenerationSettings(sides[0], sides[1], steps, guidance, seed)
 
 
 def event(stream: TextIO, name: str, **fields: object) -> None:
@@ -944,10 +966,11 @@ class ImageWorker:
         if not prompt.strip():
             raise WorkerError(400, "invalid-prompt")
         negative = prompt_text(body, "negativePrompt")
-        settings = generation_settings(body)
         with self._exclusive():
             if self._loaded is None:
                 raise WorkerError(409, "not-loaded")
+            # Inside the slot, because the resident checkpoint decides what a missing setting means.
+            settings = generation_settings(body, self._loaded, self._policy)
             cancel = Cancellation()
             with self._state:
                 self._running = cancel

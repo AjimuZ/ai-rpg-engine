@@ -20,7 +20,7 @@ import org.rpgengine.inference.ImageResult;
  * that implements the port, and settings that refuse an unsafe gateway address.
  */
 class ImageContractTest {
-    private static ImageRequest request(int width, int steps, double guidance, long seed) {
+    private static ImageRequest request(int width, Integer steps, Double guidance, long seed) {
         return new ImageRequest("a lantern", "", null, width, 512, steps, guidance, seed, null);
     }
 
@@ -33,7 +33,7 @@ class ImageContractTest {
 
         assertThat(components).containsExactly("prompt", "negativePrompt", "model", "width", "height", "steps",
                 "guidance", "seed", "sampler");
-        assertThat(types).containsOnly(String.class, int.class, double.class, long.class);
+        assertThat(types).containsOnly(String.class, int.class, Integer.class, Double.class, long.class);
         assertThat(Arrays.stream(A1111ImageAdapter.class.getDeclaredConstructors())
                 .flatMap(constructor -> Arrays.stream(constructor.getParameterTypes())).toList())
                 .containsOnly(A1111Settings.class, HostedDestinations.class, int.class);
@@ -59,25 +59,26 @@ class ImageContractTest {
 
     @Test
     void aRequestOutsideTheWorkersBoundsIsRefusedWithoutEchoingTheValue() {
-        List<ImageRequest> valid = List.of(request(512, 1, 1.0, 0), request(1536, 60, 12.0, ImageRequest.MAX_SEED));
-        assertThat(valid).hasSize(2);
+        List<ImageRequest> valid = List.of(request(512, 1, 1.0, 0), request(1536, 60, 12.0, ImageRequest.MAX_SEED),
+                request(512, null, null, 0));
+        assertThat(valid).hasSize(3);
         String leaked = "leaked-prompt-text";
-        assertThatThrownBy(() -> new ImageRequest(" ", "", null, 512, 512, 20, 6, 1, null))
+        assertThatThrownBy(() -> new ImageRequest(" ", "", null, 512, 512, 20, 6.0, 1, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("prompt");
         assertThatThrownBy(() -> new ImageRequest(leaked + "x".repeat(ImageRequest.MAX_PROMPT_CHARACTERS), "", null, 512,
-                512, 20, 6, 1, null)).hasMessageNotContaining(leaked);
-        assertThatThrownBy(() -> request(504, 20, 6, 1)).hasMessageContaining("width");
-        assertThatThrownBy(() -> request(1544, 20, 6, 1)).hasMessageContaining("width");
-        assertThatThrownBy(() -> request(516, 20, 6, 1)).hasMessageContaining("width");
-        assertThatThrownBy(() -> request(512, 0, 6, 1)).hasMessageContaining("steps");
-        assertThatThrownBy(() -> request(512, 61, 6, 1)).hasMessageContaining("steps");
+                512, 20, 6.0, 1, null)).hasMessageNotContaining(leaked);
+        assertThatThrownBy(() -> request(504, 20, 6.0, 1)).hasMessageContaining("width");
+        assertThatThrownBy(() -> request(1544, 20, 6.0, 1)).hasMessageContaining("width");
+        assertThatThrownBy(() -> request(516, 20, 6.0, 1)).hasMessageContaining("width");
+        assertThatThrownBy(() -> request(512, 0, 6.0, 1)).hasMessageContaining("steps");
+        assertThatThrownBy(() -> request(512, 61, 6.0, 1)).hasMessageContaining("steps");
         assertThatThrownBy(() -> request(512, 20, 0.5, 1)).hasMessageContaining("guidance");
         assertThatThrownBy(() -> request(512, 20, Double.NaN, 1)).hasMessageContaining("guidance");
-        assertThatThrownBy(() -> request(512, 20, 6, -1)).hasMessageContaining("seed");
-        assertThatThrownBy(() -> request(512, 20, 6, ImageRequest.MAX_SEED + 1)).hasMessageContaining("seed");
-        assertThatThrownBy(() -> new ImageRequest("a", "", "../model", 512, 512, 20, 6, 1, null))
+        assertThatThrownBy(() -> request(512, 20, 6.0, -1)).hasMessageContaining("seed");
+        assertThatThrownBy(() -> request(512, 20, 6.0, ImageRequest.MAX_SEED + 1)).hasMessageContaining("seed");
+        assertThatThrownBy(() -> new ImageRequest("a", "", "../model", 512, 512, 20, 6.0, 1, null))
                 .hasMessageContaining("model");
-        assertThatThrownBy(() -> new ImageRequest("a", "", null, 512, 512, 20, 6, 1, "bad\nsampler"))
+        assertThatThrownBy(() -> new ImageRequest("a", "", null, 512, 512, 20, 6.0, 1, "bad\nsampler"))
                 .hasMessageContaining("sampler");
     }
 
@@ -85,11 +86,11 @@ class ImageContractTest {
     void theNameRuleOfARequestIsTheRuleACallerCanAskFirst() {
         for (String name : List.of("noobai-xl-1.1", "ownerMix_v2.safetensors", "folder/model (v2) [fp16].safetensors")) {
             assertThat(ImageRequest.isModel(name)).as(name).isTrue();
-            assertThat(new ImageRequest("a lantern", "", name, 512, 512, 20, 6, 1, null).model()).isEqualTo(name);
+            assertThat(new ImageRequest("a lantern", "", name, 512, 512, 20, 6.0, 1, null).model()).isEqualTo(name);
         }
         for (String name : List.of("", "family:tag", "../model", "a..b", " padded", "x".repeat(201))) {
             assertThat(ImageRequest.isModel(name)).as(name).isFalse();
-            assertThatThrownBy(() -> new ImageRequest("a lantern", "", name, 512, 512, 20, 6, 1, null))
+            assertThatThrownBy(() -> new ImageRequest("a lantern", "", name, 512, 512, 20, 6.0, 1, null))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(ImageRequest.isModel(null)).isFalse();

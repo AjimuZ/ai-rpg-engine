@@ -41,6 +41,9 @@ public final class ScriptedImageWorker implements AutoCloseable {
     public static final String BASE_ID = "sdxl-base-1.0";
     public static final String OWNER_FILE = "ownerMix_v2.safetensors";
     public static final String CHECKPOINT_SHA256 = "AB".repeat(32);
+    /** What a job gets when it names no steps or guidance, as the real worker takes them from its checkpoint's profile. */
+    public static final int OWN_STEPS = 32;
+    public static final double OWN_GUIDANCE = 4.5;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Map<String, String> CATALOG = Map.of(RECOMMENDED_ID, RECOMMENDED_FILE, BASE_ID, BASE_FILE);
     private static final Set<String> INSTALLED = Set.of(RECOMMENDED_FILE, BASE_FILE, OWNER_FILE);
@@ -324,7 +327,8 @@ public final class ScriptedImageWorker implements AutoCloseable {
         ObjectNode answer = JSON.createObjectNode().put("imagePngBase64", PngFixtures.base64(PngFixtures.valid(width, height)))
                 .put("checkpoint", file).put("catalogId", catalogId(file)).put("contentPolicy", "safe")
                 .put("seed", body.path("seed").longValue()).put("width", width).put("height", height)
-                .put("steps", body.path("steps").intValue()).put("guidanceScale", body.path("guidanceScale").doubleValue())
+                .put("steps", body.has("steps") ? body.path("steps").intValue() : OWN_STEPS)
+                .put("guidanceScale", body.has("guidanceScale") ? body.path("guidanceScale").doubleValue() : OWN_GUIDANCE)
                 .put("chunks", 1);
         answer.putObject("provenance").putObject("checkpoint").put("name", file).put("sha256", CHECKPOINT_SHA256)
                 .put("catalogId", catalogId(file));

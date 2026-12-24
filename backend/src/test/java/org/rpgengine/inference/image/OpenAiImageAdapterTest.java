@@ -99,6 +99,11 @@ class OpenAiImageAdapterTest {
                 .isEqualTo(A1111ImageAdapter.sha256("text, frame".getBytes(StandardCharsets.UTF_8)));
         assertThat(provenance.outputSha256()).isEqualTo(A1111ImageAdapter.sha256(png));
         assertThat(provenance.outputBytes()).isEqualTo(png.length);
+
+        api.answers(picture(WIDTH, HEIGHT));
+        var open = await(adapter.submit(new ImageRequest("a lantern in fog", "", MODEL, WIDTH, HEIGHT, null, null, 1234, null)));
+        assertThat(open.provenance().steps()).as("this API has no such setting, so nothing is invented").isNull();
+        assertThat(open.provenance().guidance()).isNull();
     }
 
     @Test

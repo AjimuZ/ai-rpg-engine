@@ -128,11 +128,16 @@ class A1111ImageAdapterTest {
     void aRequestWithoutModelOrSamplerLeavesTheServerDefaults() throws Exception {
         server.answers(image());
 
-        run(new ImageRequest("a lantern", "", null, SIDE, SIDE, 20, 6.5, 1, null));
+        var provenance = run(new ImageRequest("a lantern", "", null, SIDE, SIDE, null, null, 1, null)).provenance();
 
         JsonNode body = JSON.readTree(server.seen().get(1).body());
         assertThat(body.has("override_settings")).isFalse();
         assertThat(body.has("sampler_name")).isFalse();
+        // The server does not say what suits its checkpoint, so open steps and guidance get this adapter's own values.
+        assertThat(body.path("steps").intValue()).isEqualTo(A1111ImageAdapter.DEFAULT_STEPS);
+        assertThat(body.path("cfg_scale").doubleValue()).isEqualTo(A1111ImageAdapter.DEFAULT_GUIDANCE);
+        assertThat(provenance.steps()).isEqualTo(A1111ImageAdapter.DEFAULT_STEPS);
+        assertThat(provenance.guidance()).isEqualTo(A1111ImageAdapter.DEFAULT_GUIDANCE);
     }
 
     @Test

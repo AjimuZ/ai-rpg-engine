@@ -198,9 +198,9 @@ public class AdmissionProbeController {
             if (adapter == null) {
                 return Pending.refused(NO_IMAGE_PORT);
             }
-            // The smallest picture the request bounds allow, with a fixed seed.
+            // The smallest picture the request bounds allow, in one step, with a fixed seed and the checkpoint's guidance.
             ImageRequest fixed = new ImageRequest("a plain grey square", "", null, ImageRequest.MIN_SIDE,
-                    ImageRequest.MIN_SIDE, 1, 1.0, 0, null);
+                    ImageRequest.MIN_SIDE, 1, null, 0, null);
             ImageHandle handle = images.submit(adapter, fixed,
                     new ImageAdmission.Ticket(WorkClass.PREPARATION, owner, imageWait));
             CompletableFuture<Map<String, String>> ended = new CompletableFuture<>();

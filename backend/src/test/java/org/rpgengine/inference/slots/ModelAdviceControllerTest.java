@@ -126,7 +126,7 @@ class ModelAdviceControllerTest {
         assertThat(advice.get("catalog").get("revision").intValue()).isPositive();
         assertThat(advice.get("hostNotes")).isEqualTo(json.readTree("[\"container-gpu-unverified\",\"single-memory-module\"]"));
         assertThat(advice.get("text")).hasSize(5);
-        assertThat(advice.get("image")).hasSize(4);
+        assertThat(advice.get("image")).hasSize(5);
         assertThat(model(advice, "text", G12)).isEqualTo(json.readTree("""
                 {"id":"gemma-4-12b-it-qat-q4_0","name":%s,"backend":"local","model":"gemma-4-12b-it-qat-q4_0","fit":"gpu",
                  "requiredMiB":8413,"context":32768,"recommended":true,"installed":null,"license":"apache-2.0",
@@ -140,6 +140,9 @@ class ModelAdviceControllerTest {
         assertThat(picture.get("requiredMiB").intValue()).isEqualTo(9337);
         assertThat(picture.get("context").isNull()).isTrue();
         assertThat(picture.get("recommended").booleanValue()).isTrue();
+        assertThat(picture.get("notes").get(0).stringValue()).as("the style leads").isEqualTo("style-anime");
+        assertThat(model(advice, "image", "realvisxl-v5.0").get("notes").get(0).stringValue())
+                .isEqualTo("style-photorealistic");
     }
 
     @Test

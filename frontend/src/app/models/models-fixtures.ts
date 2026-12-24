@@ -66,7 +66,7 @@ export function initialAdvice(): Record<string, unknown> {
     ],
     image: [
       { id: 'noobai-xl-1.1', name: 'NoobAI-XL 1.1', backend: 'local-image', model: 'noobai-xl-1.1', fit: 'gpu', requiredMiB: 9000, context: null,
-        recommended: true, installed: null, license: 'fair-ai-public-license-1.0-sd', notes: ['license-restricted', 'nsfw-capable'] },
+        recommended: true, installed: null, license: 'fair-ai-public-license-1.0-sd', notes: ['style-anime', 'license-restricted', 'nsfw-capable'] },
     ],
     presets: [
       { name: 'local-only', available: true, slots: [local('text.light'), local('text.standard'), local('text.deliberate'), image] },

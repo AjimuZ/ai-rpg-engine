@@ -75,7 +75,8 @@ public record ModelCatalog(String schema, int revision, LocalDate reviewed, List
     private static final Set<String> BASES = Set.of("estimate", "measured");
     private static final Set<String> TEXT_CAPABILITIES = Set.of("system-role", "thinking", "tool-use-format",
             "schema-enforced-output");
-    private static final Set<String> IMAGE_CAPABILITIES = Set.of("sdxl", "vae-integrated", "negative-prompt", "lora");
+    private static final Set<String> IMAGE_CAPABILITIES = Set.of("sdxl", "vae-integrated", "negative-prompt", "lora",
+            "anime-style", "photorealistic-style");
     private static final Set<String> TEXT_SLOTS = Set.of("text.light", "text.standard", "text.deliberate");
     private static final Set<String> IMAGE_SLOTS = Set.of("image");
     private static final Set<String> CONTENT_NOTES = Set.of("nsfw-capable", "sign-in-may-be-required",

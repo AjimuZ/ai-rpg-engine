@@ -7515,5 +7515,23 @@
       <target>Non è stato possibile crearla: il servizio di immagini non è configurato correttamente. Controlla Impostazioni → Modelli.</target>
       </segment>
     </unit>
+    <unit id="models.advice.note.styleAnime">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:204</note>
+      </notes>
+      <segment>
+        <source>Draws in an anime or illustrated style.</source>
+      <target>Disegna in stile anime o illustrato.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.stylePhotorealistic">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:204</note>
+      </notes>
+      <segment>
+        <source>Makes pictures that look like photographs.</source>
+      <target>Crea immagini che sembrano fotografie.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

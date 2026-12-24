@@ -130,10 +130,8 @@ public class RuntimeImageJobs implements AutoCloseable {
     /** Name and version of the acceptance review recorded in an accepted image's provenance. */
     public static final String REVIEW = "automatic-v1";
     static final String NEGATIVE_PROMPT = "text, watermark, signature, logo, frame, nsfw, gore";
-    static final int STEPS = 28;
-    static final double GUIDANCE = 6.0;
     /** The backend whose API has no such settings, and the request's settings it therefore ignores. */
-    private static final String UNSEEDED_BACKEND = "openai-images";
+    private static final String HOSTED_BACKEND = "openai-images";
     private static final List<String> NOT_APPLIED = List.of("seed", "steps", "guidance");
     static final Pattern CODE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern BACKEND = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,39}");
@@ -938,9 +936,10 @@ public class RuntimeImageJobs implements AutoCloseable {
 
     /**
      * The acceptance review every completed image passes before it may be stored ({@value #REVIEW}). It checks that
-     * the provenance describes exactly these bytes and exactly the request sent (size, seed, steps, guidance and both
-     * prompt hashes), that the bytes decode to a picture of the requested size, and that the picture is not one flat
-     * colour, as a backend's blank or filtered output is. It does not judge what the picture shows.
+     * the provenance describes exactly these bytes and exactly the request sent (size, seed, both prompt hashes, and the
+     * steps and guidance when the request named them), that the bytes decode to a picture of the requested size, and that
+     * the picture is not one flat colour, as a backend's blank or filtered output is. It does not judge what the picture
+     * shows.
      *
      * @return empty when the image passes, else the name of the first failed check (for logs only)
      */
@@ -951,8 +950,9 @@ public class RuntimeImageJobs implements AutoCloseable {
             return Optional.of("output-hash");
         }
         if (provenance.width() != sent.width() || provenance.height() != sent.height()
-                || provenance.seed() != sent.seed() || provenance.steps() != sent.steps()
-                || Double.compare(provenance.guidance(), sent.guidance()) != 0) {
+                || provenance.seed() != sent.seed()
+                || sent.steps() != null && !sent.steps().equals(provenance.steps())
+                || sent.guidance() != null && !sent.guidance().equals(provenance.guidance())) {
             return Optional.of("settings");
         }
         if (!hex(sent.prompt().getBytes(StandardCharsets.UTF_8)).equals(provenance.promptSha256())
@@ -1014,7 +1014,7 @@ public class RuntimeImageJobs implements AutoCloseable {
         record.put("negativePromptSha256", provenance.negativePromptSha256());
         record.put("outputSha256", provenance.outputSha256());
         record.put("outputBytes", provenance.outputBytes());
-        if (UNSEEDED_BACKEND.equals(provenance.backend())) {
+        if (HOSTED_BACKEND.equals(provenance.backend())) {
             record.put("notApplied", NOT_APPLIED);
         }
         record.put("review", Map.of("method", REVIEW, "result", "passed", "reviewedAt",
@@ -1107,22 +1107,28 @@ public class RuntimeImageJobs implements AutoCloseable {
     /**
      * The request every backend receives: fixed framing and size by category, the public appearance text and a seed
      * that depends only on the job's identity, so a retry of the same subject and appearance asks for the same picture.
+     * Steps and guidance stay open, because the right values belong to the checkpoint. The framing asks for an
+     * illustration only from a backend without a style of its own: a checkpoint is chosen for its style, and the word would
+     * pull a photorealistic one towards drawings.
      *
      * @param model checkpoint or model of the image slot, or null for the backend's own current one
+     * @param ownStyle whether the backend runs a checkpoint whose style the owner chose
      */
-    static ImageRequest imageRequest(Request request, String model) {
+    static ImageRequest imageRequest(Request request, String model, boolean ownStyle) {
         String framing = switch (request.category()) {
-            case SCENE -> "scenic background illustration, wide establishing view, ";
+            case SCENE -> ownStyle ? "scenic background, wide establishing view, "
+                    : "scenic background illustration, wide establishing view, ";
             case PORTRAIT -> "character portrait, head and shoulders, ";
-            case ITEM -> "single object illustration, centered on a plain background, ";
+            case ITEM -> ownStyle ? "single object, centered on a plain background, "
+                    : "single object illustration, centered on a plain background, ";
             default -> throw new IllegalArgumentException("category is not generated at runtime");
         };
         int width = request.category() == AssetCategory.SCENE ? 1216 : request.category() == AssetCategory.PORTRAIT ? 832
                 : 1024;
         int height = request.category() == AssetCategory.SCENE ? 832 : request.category() == AssetCategory.PORTRAIT ? 1216
                 : 1024;
-        return new ImageRequest(framing + request.appearance().strip(), NEGATIVE_PROMPT, model, width, height, STEPS,
-                GUIDANCE, seed(request), null);
+        return new ImageRequest(framing + request.appearance().strip(), NEGATIVE_PROMPT, model, width, height, null,
+                null, seed(request), null);
     }
 
     /** First four bytes of the SHA-256 of campaign, category, subject and appearance revision, as an unsigned seed. */
@@ -1177,7 +1183,8 @@ public class RuntimeImageJobs implements AutoCloseable {
 
         /** The same request every time, so what the review compares is what was sent. */
         ImageRequest imageRequest() {
-            return RuntimeImageJobs.imageRequest(request, route.model());
+            return RuntimeImageJobs.imageRequest(request, route.model(),
+                    !HOSTED_BACKEND.equals(route.port().backend()));
         }
 
         String key() {

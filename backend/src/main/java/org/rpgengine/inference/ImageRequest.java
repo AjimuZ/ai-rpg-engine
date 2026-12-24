@@ -17,13 +17,13 @@ import java.util.regex.Pattern;
  * @param model checkpoint name the backend should use, or null for the backend's current one
  * @param width pixels, {@value #MIN_SIDE} to {@value #MAX_SIDE} in steps of {@value #SIDE_STEP}
  * @param height pixels, same bounds as the width
- * @param steps sampling steps, 1 to {@value #MAX_STEPS}
- * @param guidance guidance scale, 1 to {@value #MAX_GUIDANCE}
+ * @param steps sampling steps, 1 to {@value #MAX_STEPS}, or null for the value the backend uses with its checkpoint
+ * @param guidance guidance scale, 1 to {@value #MAX_GUIDANCE}, or null for the value the backend uses with its checkpoint
  * @param seed 0 to {@value #MAX_SEED}; always explicit so that the provenance can replay the image
  * @param sampler sampler name, or null for the backend's default
  */
-public record ImageRequest(String prompt, String negativePrompt, String model, int width, int height, int steps,
-        double guidance, long seed, String sampler) {
+public record ImageRequest(String prompt, String negativePrompt, String model, int width, int height, Integer steps,
+        Double guidance, long seed, String sampler) {
     /** Longest accepted prompt of either kind, in characters. */
     public static final int MAX_PROMPT_CHARACTERS = 8192;
     public static final int MIN_SIDE = 512;
@@ -44,8 +44,8 @@ public record ImageRequest(String prompt, String negativePrompt, String model, i
         require(model == null || isModel(model), "model");
         require(side(width), "width");
         require(side(height), "height");
-        require(steps >= 1 && steps <= MAX_STEPS, "steps");
-        require(guidance >= 1.0 && guidance <= MAX_GUIDANCE, "guidance");
+        require(steps == null || steps >= 1 && steps <= MAX_STEPS, "steps");
+        require(guidance == null || guidance >= 1.0 && guidance <= MAX_GUIDANCE, "guidance");
         require(seed >= 0 && seed <= MAX_SEED, "seed");
         require(sampler == null || SAMPLER.matcher(sampler).matches(), "sampler");
     }

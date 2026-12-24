@@ -177,7 +177,7 @@ class WorkerModelControlTest {
         WorkerImageAdapter adapter = new WorkerImageAdapter(new WorkerSettings(worker.url(), Duration.ofSeconds(10),
                 Duration.ofSeconds(10), Duration.ofSeconds(10), 8));
         try {
-            adapter.submit(new ImageRequest("a lantern", "", null, 512, 512, 1, 6, 1, null));
+            adapter.submit(new ImageRequest("a lantern", "", null, 512, 512, 1, 6.0, 1, null));
             assertThat(worker.awaitRunningJob()).isTrue();
 
             assertCode(() -> control.load(ScriptedImageWorker.OWNER_FILE), "control-busy");
