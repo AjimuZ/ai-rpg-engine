@@ -33,6 +33,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.rpgengine.content.PackPresentation;
 import org.rpgengine.content.WorkspaceProjection;
+import org.rpgengine.inference.ImageAssignments;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageProvenance;
@@ -63,9 +64,12 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Always holds:
  * <ul>
- *   <li>nothing is generated unless the owner enabled it ({@value Settings#ENABLED}), an image port exists and the
- *       campaign's pinned pack declares the category {@link PackPresentation#BOUNDED} (the default when it declares
+ *   <li>nothing is generated unless the owner enabled it ({@value Settings#ENABLED}), the backend of the image slot is
+ *       installed ({@link #route}) and the campaign's pinned pack declares the category {@link PackPresentation#BOUNDED} (the default when it declares
  *       nothing); a refusal is an answer, never an exception, and play goes on with catalog or built-in art;</li>
+ *   <li>a job goes only to the backend and model of the image slot when it was requested; an unassigned slot means the
+ *       packaged worker with its own checkpoint and never another backend, and a slot that changes while the job waits
+ *       ends it {@link #SLOT_CHANGED} uncharged;</li>
  *   <li>a subject that already shows art for the requested appearance, accepted or authored by the pinned pack,
  *       is {@link Admission#REUSED} and costs nothing; an equal request while one is queued or running is
  *       {@link Admission#COALESCED} into the same job; a queued request for an older appearance of the same subject is
@@ -119,6 +123,8 @@ public class RuntimeImageJobs implements AutoCloseable {
     public static final String SUBMIT_FAILED = "image-job-submit-failed";
     /** Failure code of the service closing while the job waited or ran; the row stays open for the next start. */
     public static final String SHUTDOWN = "image-job-shutdown";
+    /** Failure code of a job whose image slot changed, or could not be read, before it was sent; it costs nothing. */
+    public static final String SLOT_CHANGED = "image-slot-changed";
     /** Failure code stored in place of a backend code that is not a plain lowercase word list. */
     public static final String FAILED_CODE = "image-job-failed";
     /** Name and version of the acceptance review recorded in an accepted image's provenance. */
@@ -136,8 +142,9 @@ public class RuntimeImageJobs implements AutoCloseable {
 
     private final JdbcTemplate jdbc;
     private final ManagedAssets assets;
-    private final ImageGenerationPort port;
+    private final List<ImageGenerationPort> ports;
     private final ImageAdmission admission;
+    private final ImageAssignments slot;
     private final Settings settings;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -155,31 +162,47 @@ public class RuntimeImageJobs implements AutoCloseable {
 
     /**
      * Spring wiring. Without an image port bean (no worker address or admission switch) every request is
-     * {@link Admission#UNAVAILABLE}; without an admission bean the port is called directly; without a managed-folder
-     * root accepted images stay in the database only.
+     * {@link Admission#UNAVAILABLE}; without an admission bean the port is called directly; without stored slots the
+     * image slot is unassigned; without a managed-folder root accepted images stay in the database only.
      *
      * @throws IllegalStateException when a setting is out of range; the message names the setting only
      */
     @Autowired
     public RuntimeImageJobs(JdbcTemplate jdbc, PlatformTransactionManager manager, ManagedAssets assets,
             ObjectProvider<ImageGenerationPort> ports, ObjectProvider<ImageAdmission> admissions,
-            ObjectProvider<WorkspaceProjection> projections, Environment environment) {
-        this(jdbc, manager, assets, ports.getIfUnique(), admissions.getIfAvailable(ImageAdmission::direct),
-                Settings.from(environment), Clock.systemUTC(), projections.getIfAvailable());
+            ObjectProvider<ImageAssignments> slots, ObjectProvider<WorkspaceProjection> projections,
+            Environment environment) {
+        this(jdbc, manager, assets, ports.orderedStream().toList(), admissions.getIfAvailable(ImageAdmission::direct),
+                slots.getIfAvailable(ImageAssignments::none), Settings.from(environment), Clock.systemUTC(),
+                projections.getIfAvailable());
     }
 
     /**
+     * An unassigned image slot over at most one port.
+     *
      * @param port the image port, or null when no image capability is configured
-     * @param clock source of the budget window's time and of the rows' instants
-     * @param projection managed-folder writer for accepted images, or null when folders are not configured
      */
     RuntimeImageJobs(JdbcTemplate jdbc, PlatformTransactionManager manager, ManagedAssets assets,
             ImageGenerationPort port, ImageAdmission admission, Settings settings, Clock clock,
             WorkspaceProjection projection) {
+        this(jdbc, manager, assets, port == null ? List.of() : List.of(port), admission, ImageAssignments.none(), settings,
+                clock, projection);
+    }
+
+    /**
+     * @param ports the installed image backends, each with its own name; empty when no image capability is configured
+     * @param slot the owner's choice among them
+     * @param clock source of the budget window's time and of the rows' instants
+     * @param projection managed-folder writer for accepted images, or null when folders are not configured
+     */
+    RuntimeImageJobs(JdbcTemplate jdbc, PlatformTransactionManager manager, ManagedAssets assets,
+            List<ImageGenerationPort> ports, ImageAdmission admission, ImageAssignments slot, Settings settings,
+            Clock clock, WorkspaceProjection projection) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.assets = Objects.requireNonNull(assets, "assets");
-        this.port = port;
+        this.ports = List.copyOf(ports);
         this.admission = Objects.requireNonNull(admission, "admission");
+        this.slot = Objects.requireNonNull(slot, "slot");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.projection = projection;
@@ -300,7 +323,7 @@ public class RuntimeImageJobs implements AutoCloseable {
          * for the category is not {@link PackPresentation#BOUNDED}.
          */
         DISABLED,
-        /** No image capability is configured. */
+        /** The backend of the image slot is not installed, or the slot names a model no request can carry. */
         UNAVAILABLE,
         /** The campaign already has its full queue waiting. */
         QUEUE_FULL,
@@ -406,7 +429,8 @@ public class RuntimeImageJobs implements AutoCloseable {
         if (!settings.enabled() || !CATEGORIES.contains(request.category())) {
             return Ticket.of(Admission.DISABLED, null);
         }
-        if (port == null) {
+        Optional<Route> route = route();
+        if (route.isEmpty()) {
             return Ticket.of(Admission.UNAVAILABLE, null);
         }
         var row = jdbc.query("select state_revision, content_revision_id, recovery_generation from campaign "
@@ -428,7 +452,7 @@ public class RuntimeImageJobs implements AutoCloseable {
         var superseded = new ArrayList<Job>();
         Ticket ticket;
         synchronized (this) {
-            ticket = admit(request, row.get(), superseded);
+            ticket = admit(request, row.get(), route.get(), superseded);
         }
         Settled replaced = new Settled(Outcome.SUPERSEDED, null, null);
         superseded.forEach(job -> job.settled.complete(replaced));
@@ -440,7 +464,7 @@ public class RuntimeImageJobs implements AutoCloseable {
      * Decide under the lock and record the decision in one transaction; detaches the queued jobs the new one supersedes
      * into {@code superseded}.
      */
-    private Ticket admit(Request request, Snapshot snapshot, List<Job> superseded) {
+    private Ticket admit(Request request, Snapshot snapshot, Route route, List<Job> superseded) {
         if (closed) {
             return Ticket.of(Admission.UNAVAILABLE, null);
         }
@@ -480,7 +504,7 @@ public class RuntimeImageJobs implements AutoCloseable {
         if (decision.ticket().admission() != Admission.QUEUED) {
             return decision.ticket();
         }
-        Job job = new Job(id, request, snapshot);
+        Job job = new Job(id, request, snapshot, route);
         active.put(job.key(), job);
         byId.put(job.id, job);
         queue.addLast(job);
@@ -568,23 +592,50 @@ public class RuntimeImageJobs implements AutoCloseable {
 
     /** Whether {@link #request} can queue anything at all, as a screen shows it before the player asks (P17.6-C). */
     public enum Capability {
-        /** The owner enabled generation and an image port exists. */
+        /** The owner enabled generation and the backend of the image slot is installed. */
         ENABLED,
         /** The owner has not enabled generation; every request is {@link Admission#DISABLED}. */
         DISABLED,
-        /** No image capability is configured, or the service closed; every request is {@link Admission#UNAVAILABLE}. */
+        /** The image slot leads to no installed backend, or the service closed; every request is {@link Admission#UNAVAILABLE}. */
         UNAVAILABLE
     }
 
     /**
      * @return the capability {@link #request} applies to scene, portrait and item requests, checked in the same order:
-     *         the owner switch first, then the port and the closed state; a pack's category policy is not part of it
+     *         the owner switch first, then the image slot and the closed state; a pack's category policy is not part of
+     *         it
      */
-    public synchronized Capability capability() {
+    public Capability capability() {
         if (!settings.enabled()) {
             return Capability.DISABLED;
         }
-        return port == null || closed ? Capability.UNAVAILABLE : Capability.ENABLED;
+        boolean routed = route().isPresent();
+        synchronized (this) {
+            return routed && !closed ? Capability.ENABLED : Capability.UNAVAILABLE;
+        }
+    }
+
+    /**
+     * The one place that decides who receives a job. An unassigned slot means {@link ImageAssignments#DEFAULT_BACKEND}
+     * with its own checkpoint; an assigned one means exactly that backend and model.
+     *
+     * @return empty when that backend is not installed, when no request can carry the saved name, or when the slot
+     *         cannot be read, because any substitute could be a backend the owner did not choose
+     */
+    private Optional<Route> route() {
+        Optional<ImageAssignments.Assignment> saved;
+        try {
+            saved = slot.current();
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
+        }
+        String backend = saved.map(ImageAssignments.Assignment::backend).orElse(ImageAssignments.DEFAULT_BACKEND);
+        String model = saved.map(ImageAssignments.Assignment::model).orElse(null);
+        if (model != null && !ImageRequest.isModel(model)) {
+            return Optional.empty();
+        }
+        return ports.stream().filter(port -> port.backend().equals(backend)).findFirst()
+                .map(port -> new Route(port, model));
     }
 
     /**
@@ -634,8 +685,8 @@ public class RuntimeImageJobs implements AutoCloseable {
      * Settle the open rows this instance does not hold, oldest first, and send what may run. A row whose campaign
      * was restored since (another recovery generation) or no longer exists ends {@link Outcome#STALE_GENERATION}; a
      * row another process had sent ends {@link Outcome#FAILED} {@link #INTERRUPTED} with its charge kept, because the
-     * backend may have done the work and sending it again would generate twice; a queued row is resumed when
-     * generation is enabled and available, and otherwise ends {@link Outcome#CANCELLED} with its charge given back.
+     * backend may have done the work and sending it again would generate twice; a queued row is resumed on the image slot
+     * of now when generation is enabled and available, and otherwise ends {@link Outcome#CANCELLED} with its charge given back.
      *
      * @return the totals
      * @throws DataAccessException when storage fails; rows already settled stay settled
@@ -655,6 +706,7 @@ public class RuntimeImageJobs implements AutoCloseable {
                                 rs.getLong(10), rs.getString(11)), new Snapshot(rs.getLong(12),
                                 rs.getObject(13, UUID.class), rs.getLong(4))));
         Instant now = clock.instant();
+        Optional<Route> route = route();
         for (Open row : rows) {
             boolean running = row.status().equals("RUNNING");
             synchronized (this) {
@@ -666,9 +718,9 @@ public class RuntimeImageJobs implements AutoCloseable {
                 stale += end(row.id(), Outcome.STALE_GENERATION, null, !running, now);
             } else if (running) {
                 interrupted += end(row.id(), Outcome.FAILED, INTERRUPTED, false, now);
-            } else if (capability() == Capability.ENABLED) {
+            } else if (route.isPresent() && capability() == Capability.ENABLED) {
                 synchronized (this) {
-                    Job job = new Job(row.id(), row.request(), row.snapshot());
+                    Job job = new Job(row.id(), row.request(), row.snapshot(), route.get());
                     if (!closed && active.putIfAbsent(job.key(), job) == null) {
                         byId.put(job.id, job);
                         queue.addLast(job);
@@ -732,7 +784,10 @@ public class RuntimeImageJobs implements AutoCloseable {
         starting.forEach(this::start);
     }
 
-    /** Re-check the subject, claim the row, then submit; runs without the lock because it reads storage and calls the port. */
+    /**
+     * Re-check the subject and the image slot, claim the row, then submit; runs without the lock because it reads storage
+     * and calls the port.
+     */
     private void start(Job job) {
         Optional<ManagedAssets.Metadata> shown;
         try {
@@ -756,6 +811,11 @@ public class RuntimeImageJobs implements AutoCloseable {
             finish(job, new Settled(Outcome.CANCELLED, null, null), true);
             return;
         }
+        // The player asked for the backend of that moment: a job never follows the slot to another one.
+        if (!route().equals(Optional.of(job.route))) {
+            finish(job, new Settled(Outcome.FAILED, null, SLOT_CHANGED), true);
+            return;
+        }
         int claimed;
         try {
             claimed = jdbc.update("update runtime_image_job set status = 'RUNNING', runner_id = ?, sent_at = ? "
@@ -771,7 +831,7 @@ public class RuntimeImageJobs implements AutoCloseable {
         }
         ImageHandle handle;
         try {
-            handle = Objects.requireNonNull(admission.submit(port, imageRequest(job.request),
+            handle = Objects.requireNonNull(admission.submit(job.route.port(), job.imageRequest(),
                     new ImageAdmission.Ticket(WorkClass.SPECULATIVE, job.request.campaign(), settings.maxWait())),
                     "handle");
         } catch (RuntimeException failure) {
@@ -820,7 +880,7 @@ public class RuntimeImageJobs implements AutoCloseable {
             finish(job, new Settled(Outcome.FAILED, null, code(result.errorCode())), false);
             return;
         }
-        Optional<String> refusal = review(imageRequest(job.request), result);
+        Optional<String> refusal = review(job.imageRequest(), result);
         if (refusal.isPresent()) {
             LOG.log(System.Logger.Level.WARNING, "Image job {0} failed the acceptance review: {1}", job.id,
                     refusal.get());
@@ -1038,8 +1098,10 @@ public class RuntimeImageJobs implements AutoCloseable {
     /**
      * The request every backend receives: fixed framing and size by category, the public appearance text and a seed
      * that depends only on the job's identity, so a retry of the same subject and appearance asks for the same picture.
+     *
+     * @param model checkpoint or model of the image slot, or null for the backend's own current one
      */
-    static ImageRequest imageRequest(Request request) {
+    static ImageRequest imageRequest(Request request, String model) {
         String framing = switch (request.category()) {
             case SCENE -> "scenic background illustration, wide establishing view, ";
             case PORTRAIT -> "character portrait, head and shoulders, ";
@@ -1050,7 +1112,7 @@ public class RuntimeImageJobs implements AutoCloseable {
                 : 1024;
         int height = request.category() == AssetCategory.SCENE ? 832 : request.category() == AssetCategory.PORTRAIT ? 1216
                 : 1024;
-        return new ImageRequest(framing + request.appearance().strip(), NEGATIVE_PROMPT, null, width, height, STEPS,
+        return new ImageRequest(framing + request.appearance().strip(), NEGATIVE_PROMPT, model, width, height, STEPS,
                 GUIDANCE, seed(request), null);
     }
 
@@ -1073,6 +1135,10 @@ public class RuntimeImageJobs implements AutoCloseable {
     private record Snapshot(long stateRevision, UUID contentRevision, long generation) {
     }
 
+    /** Where a job is sent: a port, and the model the request names, null for the port's own current one. */
+    private record Route(ImageGenerationPort port, String model) {
+    }
+
     /** What {@link #decide} concluded and whether it superseded the older queued jobs it was given. */
     private record Decision(Ticket ticket, boolean supersededOlder) {
     }
@@ -1087,15 +1153,22 @@ public class RuntimeImageJobs implements AutoCloseable {
         final UUID id;
         final Request request;
         final Snapshot snapshot;
+        final Route route;
         final CompletableFuture<Settled> settled = new CompletableFuture<>();
         boolean running;
         boolean cancelRequested;
         ImageHandle handle;
 
-        Job(UUID id, Request request, Snapshot snapshot) {
+        Job(UUID id, Request request, Snapshot snapshot, Route route) {
             this.id = id;
             this.request = request;
             this.snapshot = snapshot;
+            this.route = route;
+        }
+
+        /** The same request every time, so what the review compares is what was sent. */
+        ImageRequest imageRequest() {
+            return RuntimeImageJobs.imageRequest(request, route.model());
         }
 
         String key() {

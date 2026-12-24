@@ -1,5 +1,7 @@
 package org.rpgengine.inference;
 
+import java.util.Optional;
+
 /**
  * Backend-neutral port of image generation: request, cancel and a validated result with
  * provenance (docs/34 section 8, docs/23). The {@code local-image} and {@code a1111-http}
@@ -22,4 +24,14 @@ public interface ImageGenerationPort {
      * @return the handle of the job
      */
     ImageHandle submit(ImageRequest request);
+
+    /**
+     * Ask the backend whether it can serve a model now. Bounded, generates nothing and never throws.
+     *
+     * @param model checkpoint or model name
+     * @return the verdict, or empty when this backend cannot tell without generating
+     */
+    default Optional<BackendCheck> check(String model) {
+        return Optional.empty();
+    }
 }

@@ -378,6 +378,11 @@ keeps its provenance. `ManagedAssets.imagePolicy` reads the pinned pack's `image
 `CampaignRestores.NOT_RESTORED` now also holds `runtime_image_job`. Tests: `RuntimeImageJobsTest` (6),
 `RuntimeImageRequestsTest` (3), `PackPresentationTest`.
 
+P21.5-G lets the saved image slot choose the backend and the model of each job: `RuntimeImageJobs.route` reads
+`ImageAssignments` (stored slots through `PersistedImageAssignments`) and picks among the installed `ImageGenerationPort`
+beans by name; an unassigned slot means `local-image` with its own checkpoint. A slot that changes before a job is sent ends
+it `image-slot-changed`, uncharged. `ImageGenerationPort.check` answers the image slot's readiness probe.
+
 P17.1-A adds the package `org.rpgengine.assets` (V37). `AssetCategory` names the seven categories and the media kind
 each holds. `ManagedAssets.publish(campaign, candidate)` validates bytes by their own signature
 (`PackMedia.inspectBytes`), checks them against the category, and judges the result: `ACCEPTED`, `REUSED` (the same

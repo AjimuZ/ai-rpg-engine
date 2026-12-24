@@ -45,6 +45,7 @@ import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
+import org.rpgengine.inference.ImageAssignments;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageRequest;
@@ -417,7 +418,7 @@ class RuntimeImageRequestsTest {
 
         @Override
         public String backend() {
-            return "scripted";
+            return ImageAssignments.DEFAULT_BACKEND;
         }
 
         @Override

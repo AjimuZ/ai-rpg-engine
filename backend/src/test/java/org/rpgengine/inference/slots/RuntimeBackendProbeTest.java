@@ -2,19 +2,26 @@ package org.rpgengine.inference.slots;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.inference.BackendCheck;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ImageGenerationPort;
+import org.rpgengine.inference.ImageHandle;
+import org.rpgengine.inference.ImageRequest;
 import org.rpgengine.inference.ModelAllowlist;
 import org.rpgengine.inference.NarrationTaskPort;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.TaskHandle;
 import org.rpgengine.inference.TaskRequest;
 import org.rpgengine.inference.UnavailableTaskPort;
+import org.rpgengine.inference.catalog.ModelCatalog;
 
 /** The probe answers from the task port's status and the owner's allowlist, and sends nothing. */
 class RuntimeBackendProbeTest {
@@ -138,6 +145,62 @@ class RuntimeBackendProbeTest {
                 ModelAllowlist.of(Map.of("local", List.of(new EffectiveSettings("other", "none")))));
         assertThat(narrowed.probe("local", new EffectiveSettings("Qwen3.5-9B-Q4_K_M", "none")))
                 .isEqualTo(BackendProbe.Outcome.failed("model-not-approved"));
+    }
+
+    /** An image backend with the given answers; it records what it was asked and refuses to generate. */
+    private static ImageGenerationPort images(List<String> asked, Function<String, Optional<BackendCheck>> answers) {
+        return new ImageGenerationPort() {
+            @Override
+            public String backend() {
+                return "local-image";
+            }
+
+            @Override
+            public ImageHandle submit(ImageRequest request) {
+                throw new AssertionError("a probe never generates");
+            }
+
+            @Override
+            public Optional<BackendCheck> check(String model) {
+                asked.add(model);
+                return answers.apply(model);
+            }
+        };
+    }
+
+    private static BackendProbe.Outcome probeImage(List<String> asked, String model,
+            Function<String, Optional<BackendCheck>> answers) {
+        return new RuntimeBackendProbe(UnavailableTaskPort::new, ModelAllowlist.empty(),
+                () -> List.of(images(asked, answers)), ModelCatalog.bundled())
+                .probe("local-image", new EffectiveSettings(model, "none"));
+    }
+
+    @Test
+    void anImageBackendAnswersForItsOwnFilesAndForTheCatalogIdThatNamesOne() {
+        Function<String, Optional<BackendCheck>> worker = model -> Optional.of(model.equals("NoobAI-XL-v1.1.safetensors")
+                ? BackendCheck.ready() : BackendCheck.failed("model-not-listed"));
+        List<String> asked = new ArrayList<>();
+        assertThat(probeImage(asked, "NoobAI-XL-v1.1.safetensors", worker)).isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(asked).containsExactly("NoobAI-XL-v1.1.safetensors");
+
+        asked.clear();
+        assertThat(probeImage(asked, "noobai-xl-1.1", worker)).isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(asked).containsExactly("noobai-xl-1.1", "NoobAI-XL-v1.1.safetensors");
+
+        // A catalog checkpoint that is not installed, a text model's ID and an unknown name.
+        for (String missing : List.of("sdxl-base-1.0", "gemma-4-12b-it-qat-q4_0", "ownerMix_v2.safetensors")) {
+            assertThat(probeImage(new ArrayList<>(), missing, worker)).as(missing)
+                    .isEqualTo(BackendProbe.Outcome.failed("model-not-listed"));
+        }
+    }
+
+    @Test
+    void aSilentImageBackendIsUnreachableAndOneThatCannotTellIsReady() {
+        List<String> asked = new ArrayList<>();
+        assertThat(probeImage(asked, "noobai-xl-1.1", model -> Optional.of(BackendCheck.unreachable("runtime-unreachable"))))
+                .isEqualTo(BackendProbe.Outcome.unreachable("runtime-unreachable"));
+        assertThat(asked).as("no second question to a server that did not answer").containsExactly("noobai-xl-1.1");
+        assertThat(probeImage(new ArrayList<>(), "any", model -> Optional.empty())).isEqualTo(BackendProbe.Outcome.ready());
     }
 
     @Test

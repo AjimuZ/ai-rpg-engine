@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.inference.BackendCheck;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageProvenance;
 import org.rpgengine.inference.ImageRequest;
@@ -74,6 +75,30 @@ class ImageContractTest {
                 .hasMessageContaining("model");
         assertThatThrownBy(() -> new ImageRequest("a", "", null, 512, 512, 20, 6, 1, "bad\nsampler"))
                 .hasMessageContaining("sampler");
+    }
+
+    @Test
+    void theNameRuleOfARequestIsTheRuleACallerCanAskFirst() {
+        for (String name : List.of("noobai-xl-1.1", "ownerMix_v2.safetensors", "folder/model (v2) [fp16].safetensors")) {
+            assertThat(ImageRequest.isModel(name)).as(name).isTrue();
+            assertThat(new ImageRequest("a lantern", "", name, 512, 512, 20, 6, 1, null).model()).isEqualTo(name);
+        }
+        for (String name : List.of("", "family:tag", "../model", "a..b", " padded", "x".repeat(201))) {
+            assertThat(ImageRequest.isModel(name)).as(name).isFalse();
+            assertThatThrownBy(() -> new ImageRequest("a lantern", "", name, 512, 512, 20, 6, 1, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(ImageRequest.isModel(null)).isFalse();
+    }
+
+    @Test
+    void aBackendCheckCarriesAFixedCodeExactlyWhenItFails() {
+        assertThat(BackendCheck.ready().code()).isNull();
+        assertThat(BackendCheck.failed("model-not-listed").state()).isEqualTo(BackendCheck.State.FAILED);
+        assertThatThrownBy(() -> new BackendCheck(BackendCheck.State.READY, "a-code")).isInstanceOf(IllegalArgumentException.class);
+        for (String code : new String[] {null, "", "Server said no"}) {
+            assertThatThrownBy(() -> BackendCheck.unreachable(code)).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

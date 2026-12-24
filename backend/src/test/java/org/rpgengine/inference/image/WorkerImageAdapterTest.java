@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.inference.BackendCheck;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageRequest;
@@ -67,6 +68,16 @@ class WorkerImageAdapterTest {
         assertThat(result.status()).isEqualTo(ImageResult.Status.FAILED);
         assertThat(result.errorCode()).isEqualTo(code);
         assertThat(result.png()).isNull();
+    }
+
+    @Test
+    void aCheckReadsTheWorkersListAndStartsNoJob() {
+        assertThat(adapter.check(ScriptedImageWorker.OWNER_FILE)).contains(BackendCheck.ready());
+        // The worker lists files; turning a catalog ID into a file name is the caller's part.
+        assertThat(adapter.check(ScriptedImageWorker.BASE_ID)).contains(BackendCheck.failed("model-not-listed"));
+        assertThat(worker.jobCalls()).isEmpty();
+        worker.refuseNext("/v1/models", 503, "unavailable");
+        assertThat(adapter.check(ScriptedImageWorker.OWNER_FILE)).contains(BackendCheck.unreachable("runtime-unreachable"));
     }
 
     private static String sha256(byte[] data) throws Exception {

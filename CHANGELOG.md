@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — The image model chosen in Settings is the one that is used (P21.5-G), 24 December 2026
+
+- The image slot in Settings > Models now decides which checkpoint draws every new image; until now it changed nothing. Leave
+  it unassigned to keep the image worker's own checkpoint.
+- If the slot names a backend that is not installed, images are reported as unavailable instead of coming from another one.
+  An image still waiting when you change the slot is dropped without using your allowance; ask for it again.
+- Checking the image slot now says whether the worker has that checkpoint
+  ([details](docs/34-inference-backends-and-model-selection.md#p215-g-image-slot)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no
+  image was generated.
+
 ## Unreleased — `./start.sh --with-images` starts local image generation (P21.5-F), 24 December 2026
 
 - One option starts the local image worker and turns on images in the game. It works alone or with `--with-models`. The

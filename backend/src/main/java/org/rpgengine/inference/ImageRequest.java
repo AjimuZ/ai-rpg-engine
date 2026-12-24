@@ -41,13 +41,21 @@ public record ImageRequest(String prompt, String negativePrompt, String model, i
         Objects.requireNonNull(negativePrompt, "negativePrompt");
         require(!prompt.isBlank() && prompt.length() <= MAX_PROMPT_CHARACTERS, "prompt");
         require(negativePrompt.length() <= MAX_PROMPT_CHARACTERS, "negativePrompt");
-        require(model == null || (MODEL.matcher(model).matches() && !model.contains("..")), "model");
+        require(model == null || isModel(model), "model");
         require(side(width), "width");
         require(side(height), "height");
         require(steps >= 1 && steps <= MAX_STEPS, "steps");
         require(guidance >= 1.0 && guidance <= MAX_GUIDANCE, "guidance");
         require(seed >= 0 && seed <= MAX_SEED, "seed");
         require(sampler == null || SAMPLER.matcher(sampler).matches(), "sampler");
+    }
+
+    /**
+     * @param name a checkpoint or model name, or null
+     * @return whether a request may name it; a caller checks an owner's free text with this before it builds one
+     */
+    public static boolean isModel(String name) {
+        return name != null && MODEL.matcher(name).matches() && !name.contains("..");
     }
 
     private static boolean side(int value) {

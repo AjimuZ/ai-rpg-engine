@@ -141,7 +141,8 @@ class InferenceBoundaryTest {
                 InferenceSlot.class, SlotAssignment.class, ModelAllowlist.class, ProfileResolver.class,
                 ProfileResolver.Resolved.class, ProfileResolver.Refused.class, ImageGenerationPort.class,
                 ImageHandle.class, ImageRequest.class, ImageResult.class, ImageProvenance.class, ImageModelControl.class,
-                ImageServerFacts.class, ModelOffer.class);
+                ImageServerFacts.class, ModelOffer.class, BackendCheck.class, ImageAssignments.class,
+                ImageAssignments.Assignment.class);
         List<String> foreign = new ArrayList<>();
         for (Class<?> type : api) {
             List<Class<?>> used = new ArrayList<>();

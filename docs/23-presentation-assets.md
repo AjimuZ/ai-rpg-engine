@@ -228,7 +228,7 @@ pipeline, catalog/category UI fallback and QA-31 remain undelivered.
 subject reference, appearance revision and the caller's public appearance text) and answers at once: `QUEUED`, `COALESCED`
 (an equal job is queued or running; the ticket follows it), `REUSED` (the subject already shows art for that appearance,
 accepted or authored by the pinned pack), `STALE_APPEARANCE`, `DISABLED` (owner switch off, or another category),
-`UNAVAILABLE` (no image port), `QUEUE_FULL` or `BUDGET_EXHAUSTED`. Owner settings `engine.presentation.images.*` (see
+`UNAVAILABLE` (the image slot leads to no installed backend), `QUEUE_FULL` or `BUDGET_EXHAUSTED`. Owner settings `engine.presentation.images.*` (see
 `application.properties`) enable it (off by default) and bound it: jobs waiting per campaign, generations charged per
 campaign per rolling window, and jobs with the port over all campaigns. A campaign always has at most one job with the port.
 A charge is taken when a job is queued and kept once the port received it, whatever the result. It is given back when the
@@ -243,6 +243,10 @@ storage. An image that arrives after a cancel or after the running timeout (600 
 restart forgot queued work and reset the window. The service itself does not check that the appearance text is public; that is the caller's contract, which
 the game flow below keeps. P17.6-A had no pack policy per category, no acceptance review and no stored provenance; P17.6-D
 adds them. Tests: `RuntimeImageJobsTest` on a scripted port.
+
+**Backend and model (P21.5-G, 24 December 2026; read, not run):** a job goes to the backend and model of the image slot in
+Settings when the player asked; without an assignment, to the packaged worker with its own checkpoint. A slot that changes
+while the job waits ends it `image-slot-changed`, unsent and uncharged ([docs/34 section 10](34-inference-backends-and-model-selection.md#p215-g-image-slot)).
 
 **Requesting images during play (P17.6-C, 21 November 2026; implemented, scripted port and simulated screen only):**
 `RuntimeImageRequests` is the game flow that calls the jobs above. It lists what the player sees now:

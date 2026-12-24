@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -15,6 +16,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.rpgengine.inference.BackendCheck;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageProvenance;
@@ -70,6 +72,7 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
 
     private final WorkerSettings settings;
     private final WorkerClient client;
+    private final WorkerServerFacts facts;
     private final JsonMapper json = JsonMapper.builder().build();
     private final ThreadPoolExecutor worker;
     private final int responseLimit;
@@ -87,6 +90,7 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.responseLimit = responseLimit;
         client = new WorkerClient(settings);
+        facts = new WorkerServerFacts(settings);
         worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(settings.maxQueued()),
                 task -> {
                     Thread thread = new Thread(task, "image-worker-client");
@@ -109,6 +113,13 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
             job.finish(ImageResult.failed(worker.isShutdown() ? "image-shutdown" : "image-queue-full"));
         }
         return job;
+    }
+
+    /** Compares with the file names the worker lists; it knows no catalog, so the caller translates a catalog ID. */
+    @Override
+    public Optional<BackendCheck> check(String model) {
+        return Optional.of(facts.checkpoints().map(files -> files.contains(model) ? BackendCheck.ready()
+                : BackendCheck.failed("model-not-listed")).orElseGet(() -> BackendCheck.unreachable("runtime-unreachable")));
     }
 
     /** Stop accepting jobs; queued jobs end failed with {@code image-shutdown}, a running one is left to its handle. */

@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -53,6 +54,7 @@ import org.rpgengine.content.PackStaging;
 import org.rpgengine.content.WorkspaceProjection;
 import org.rpgengine.exports.CampaignExports;
 import org.rpgengine.exports.CampaignRestores;
+import org.rpgengine.inference.ImageAssignments;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageRequest;
@@ -423,6 +425,62 @@ class RuntimeImageJobsTest {
     }
 
     /**
+     * The image slot decides who receives a job and which model it names. A slot that leads to no installed backend, to a
+     * name no request can carry or to unreadable storage queues nothing.
+     */
+    @Test
+    void sendsTheModelOfTheImageSlotAndNeverAnotherBackend() {
+        RuntimeImageJobs jobs = jobs(() -> Optional.of(slot("noobai-xl-1.1")));
+        assertEquals(RuntimeImageJobs.Capability.ENABLED, jobs.capability());
+        Ticket named = jobs.request(portrait("s1", 1));
+        assertEquals("noobai-xl-1.1", port.requests.getFirst().model());
+        port.complete(0, 110);
+        assertEquals(Outcome.ACCEPTED, settled(named).outcome());
+
+        List<ImageAssignments> refusing = List.of(
+                () -> Optional.of(new ImageAssignments.Assignment("openai-images", "some-model")),
+                () -> Optional.of(slot("family:tag")),
+                () -> {
+                    throw new IllegalStateException("unreadable");
+                });
+        for (ImageAssignments refused : refusing) {
+            RuntimeImageJobs none = jobs(refused);
+            assertEquals(RuntimeImageJobs.Capability.UNAVAILABLE, none.capability());
+            assertEquals(Admission.UNAVAILABLE, none.request(portrait("s2", 1)).admission());
+        }
+        assertEquals(1, count("select count(*) from runtime_image_job"), "a refusal leaves no job");
+        assertEquals(1, port.requests.size());
+    }
+
+    /**
+     * A job belongs to the slot of the moment it was requested: when the slot changes while it waits it ends unsent and
+     * uncharged, the job already sent keeps its own model, and a restart resumes what waited on the slot of that moment.
+     */
+    @Test
+    void aChangedImageSlotEndsWaitingJobsUncharged() {
+        var saved = new AtomicReference<>(Optional.of(slot("noobai-xl-1.1")));
+        RuntimeImageJobs jobs = jobs(saved::get);
+        Ticket sent = jobs.request(portrait("t1", 1));
+        Ticket waiting = jobs.request(portrait("t2", 1));
+        saved.set(Optional.of(slot("sdxl-base-1.0")));
+        port.complete(0, 120);
+        assertEquals(Outcome.ACCEPTED, settled(sent).outcome(), "the review compares with the model that was sent");
+        assertEquals(new Settled(Outcome.FAILED, null, RuntimeImageJobs.SLOT_CHANGED), settled(waiting));
+        assertEquals(RuntimeImageJobs.SLOT_CHANGED, column("error_code", waiting.job()));
+        assertNull(column("charged_at", waiting.job()), "it was never sent");
+        assertEquals(1, port.requests.size());
+
+        assertEquals(Admission.QUEUED, jobs.request(portrait("t2", 1)).admission(), "asking again uses the new slot");
+        assertEquals("sdxl-base-1.0", port.requests.get(1).model());
+
+        jobs.request(portrait("t3", 1));
+        jobs.close();
+        assertEquals(new RuntimeImageJobs.Recovery(1, 1, 0, 0), jobs(ImageAssignments.none()).recover());
+        assertEquals(3, port.requests.size());
+        assertNull(port.requests.get(2).model(), "an unassigned slot leaves the checkpoint to the worker");
+    }
+
+    /**
      * Every completed image passes the acceptance review before anything is stored: a flat picture, provenance of
      * another prompt and pixels of another size are refused and keep their charge. The pinned pack's policy decides
      * per category whether anything is generated at all.
@@ -566,6 +624,15 @@ class RuntimeImageJobsTest {
         return new RuntimeImageJobs(jdbc, manager, assets, port, ImageAdmission.direct(), settings, clock, null);
     }
 
+    private RuntimeImageJobs jobs(ImageAssignments slot) {
+        return new RuntimeImageJobs(jdbc, manager, assets, List.of(port), ImageAdmission.direct(), slot,
+                settings(4, 12, 1), clock, null);
+    }
+
+    private static ImageAssignments.Assignment slot(String model) {
+        return new ImageAssignments.Assignment(ImageAssignments.DEFAULT_BACKEND, model);
+    }
+
     private static Settings settings(int queue, int budget, int active) {
         return new Settings(true, queue, budget, Duration.ofHours(1), active, Duration.ofMinutes(5), Duration.ZERO);
     }
@@ -645,7 +712,7 @@ class RuntimeImageJobsTest {
 
         @Override
         public String backend() {
-            return "scripted";
+            return ImageAssignments.DEFAULT_BACKEND;
         }
 
         @Override

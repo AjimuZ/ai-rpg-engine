@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ImageAssignments;
 import org.rpgengine.inference.InferenceSlot;
 import org.rpgengine.inference.SlotAssignment;
 import org.rpgengine.inference.SlotAssignments;
@@ -441,5 +442,17 @@ class SlotSettingsServiceTest {
         var closed = new PersistedSlotAssignments(broken, configured);
         assertThat(closed.resolve(InferenceSlot.STANDARD)).isEmpty();
         assertThat(closed.resolve(InferenceSlot.LIGHT)).isEmpty();
+    }
+
+    @Test
+    void theImageSlotIsReadAsSavedAndUnreadableStorageIsNotAnUnassignedSlot() {
+        var images = new PersistedImageAssignments(service);
+        assertThat(images.current()).isEmpty();
+        service.update(request(ModelSlot.IMAGE, "local-image", "noobai-xl-1.1", null, null));
+        assertThat(images.current()).contains(new ImageAssignments.Assignment("local-image", "noobai-xl-1.1"));
+
+        SlotSettingsService broken = newService();
+        store.failLoads = true;
+        assertThatThrownBy(() -> new PersistedImageAssignments(broken).current()).isInstanceOf(IllegalStateException.class);
     }
 }
