@@ -66,8 +66,8 @@ export interface ActionListing {
   readonly maxWaitSeconds: number;
 }
 
-/** Most rows of each list, as the server bounds them (links and rest policies by the pack format). */
-const MAX_ROWS = { destinations: 64, people: 64, abilities: 64, items: 256, quests: 64, rests: 16 } as const;
+/** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
+const MAX_ROWS = { destinations: 64, people: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
 const MAX_AMOUNTS = 64;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */

@@ -1,7 +1,7 @@
 /**
  * Exploration actions of the playthrough screen (P08.8-C): strict parsing of the server's list, the one command each choice becomes,
- * and the screen, where choosing only reviews, confirming sends once, and a lost reply is repeated under the same identity. The
- * server is simulated; no model is involved, because none of these actions needs one.
+ * and the screen, where choosing only reviews, confirming sends once, a lost reply is repeated under the same identity and focus is
+ * never dropped. The server is simulated; no model is involved, because none of these actions needs one.
  */
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -14,6 +14,7 @@ import { ActionListing, parseActionListing } from './campaign-actions-protocol';
 import { CampaignProtocolError } from './campaign-protocol';
 import { ActionChoice, aimed, requestKey, resolveAction, targetsOf } from './exploration-actions';
 import { durationMessage } from './exploration-messages';
+import { plain, within } from './phrase';
 import {
   actionListing, ADVENTURE, CAMPAIGN, CampaignServer, CLOAK, encounterBody, json, LAMP, MemoryStore, narratedOperation, NEIGHBOUR, OP1, OP2, operation,
   OTHER_CAMPAIGN, PLAYER, POTIONS, resumeCard, SPEAKER, state, syncProvider,
@@ -27,6 +28,9 @@ const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destination
 };
 const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], abilities: [], items: [], quests: [], rests: [], wait: null };
 
+/** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
+const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
+
 describe('Action listing replies', /** Everything the server sends is checked before the screen uses it. */ () => {
   it('reads a complete listing and one that offers nothing', /** Values are carried exactly as sent. */ () => {
     const listing = parsed();
@@ -35,6 +39,8 @@ describe('Action listing replies', /** Everything the server sends is checked be
     expect(listing.items.map((held) => [held.use?.consumes ?? null, held.wear?.blocked ?? null, held.giveable])).toEqual([[true, null, true], [null, null, false],
       [null, 'COMMAND_EQUIPMENT_ILLEGAL', true]]);
     expect(parsed(nothing)).toMatchObject({ available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, maxWaitSeconds: 0 });
+    // One rule holds at most 16 rests, but several rules and packs add up to the server's own limit.
+    expect(parsed({ rests: manyRests(64) }).rests).toHaveLength(64);
   });
 
   it.each<[string, unknown]>([
@@ -52,6 +58,7 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['an available listing without the player', actionListing({ self: null })],
     ['an unavailable listing with a place', actionListing({ ...nothing, destinations: actionListing().destinations })],
     ['more people than one place shows', actionListing({ people: Array.from({ length: 65 }, () => ({ actorId: SPEAKER, name: 'Trail keeper' })) })],
+    ['more rests than the server lists', actionListing({ rests: manyRests(65) })],
   ])('refuses %s', /** One broken field rejects the whole reply. */ (_name, body) => {
     expect(() => parseActionListing(body, ADVENTURE, CAMPAIGN)).toThrow(CampaignProtocolError);
   });
@@ -138,6 +145,14 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     expect(durationMessage(86_401, 'en')).toBe('1 day, 1 second');
     expect(durationMessage(600, 'it')).toBe('10 minuti');
   });
+
+  it('puts a name where the sentence asks for it and keeps its language', /** The translation decides the place. */ () => {
+    const name = [{ text: 'Radura', lang: 'it' }];
+    expect(within((slot) => `Go to ${slot} now`, name)).toEqual([{ text: 'Go to ', lang: null }, ...name, { text: ' now', lang: null }]);
+    expect(within((slot) => `${slot}: go`, name)).toEqual([...name, { text: ': go', lang: null }]);
+    expect(within(() => 'Go', name)).toEqual(plain('Go'));
+    expect(plain('')).toEqual([]);
+  });
 });
 
 describe('What you can do here', /** The player chooses, reviews and confirms; nothing else sends. */ () => {
@@ -174,6 +189,11 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   const find = <T extends HTMLElement = HTMLElement>(selector: string): T | null => root.querySelector<T>(selector);
   const action = (key: string) => [...root.querySelectorAll<HTMLButtonElement>('[data-action]')].find((button) => button.dataset['action'] === key) ?? null;
   const confirm = () => find<HTMLButtonElement>('[data-action-confirm]')!;
+  /** The confirm button is never natively disabled, because that would drop the focus: it says that it is unavailable and does nothing. */
+  const unavailable = () => { expect(confirm().disabled).toBe(false); return confirm().getAttribute('aria-disabled') === 'true'; };
+  const note = () => find('[data-send-note]')?.textContent ?? '';
+  const lost = () => { throw new TypeError('network'); };
+  const committed = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
   const listed = () => server.calls.filter((url) => url.includes('/actions?')).length;
   /** Press "Check for updates" as soon as the page allows it. */
   async function refresh(): Promise<void> {
@@ -275,11 +295,15 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await review('ability:far:pack#mend');
     const boxes = () => [...root.querySelectorAll<HTMLInputElement>('[data-action-targets] input')];
     expect(boxes().map((box) => [box.type, box.closest('label')!.textContent!.trim()])).toEqual([['checkbox', 'You'], ['checkbox', 'Trail keeper'], ['checkbox', 'Ines']]);
-    expect(confirm().disabled).toBe(true);
+    expect(unavailable()).toBe(true);
+    // The reason stands in one live region that exists before its text changes, and it describes the button.
     expect(find('[data-action-missing]')!.textContent).toBe('Choose who first.');
+    expect(find('[data-action-missing]')!.closest('[role="status"]')!.id).toBe(confirm().getAttribute('aria-describedby'));
+    confirm().click();
+    expect(server.commands).toEqual([]);
     boxes()[2].click();
     boxes()[0].click();
-    await until(() => !confirm().disabled);
+    await until(() => !unavailable());
     expect(find('[data-action-sentence]')!.textContent).toBe('Use far:pack#mend on yourself and Ines');
     // The third person does not fit, so it cannot be ticked.
     expect(boxes().map((box) => box.disabled)).toEqual([false, true, false]);
@@ -291,10 +315,12 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     quantity.value = '4';
     quantity.dispatchEvent(new Event('input'));
     await until(() => find('[data-action-missing]')?.textContent === 'How many, from 1 to 3');
-    expect(confirm().disabled).toBe(true);
+    expect(unavailable()).toBe(true);
+    expect([quantity.getAttribute('aria-invalid'), quantity.getAttribute('aria-describedby')]).toEqual(['true', 'action-status']);
     quantity.value = '2';
     quantity.dispatchEvent(new Event('input'));
-    await until(() => !confirm().disabled);
+    await until(() => !unavailable());
+    expect([quantity.getAttribute('aria-invalid'), quantity.getAttribute('aria-describedby')]).toEqual([null, null]);
     expect(find('[data-action-sentence]')!.textContent).toBe('Give 2 × Potion to Trail keeper');
     confirm().click();
     await until(() => server.commands.length === 1);
@@ -307,7 +333,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(action(`say:${SPEAKER}`)).toBeNull();
     await review(`use:${POTIONS}`);
     expect(find('[data-action-sentence]')!.textContent).toBe('Use Potion on yourself');
-    expect(confirm().disabled).toBe(false);
+    expect(unavailable()).toBe(false);
   });
 
   it('states what a rest takes, restores and risks', /** Only listed numbers; no result is predicted. */ async () => {
@@ -320,10 +346,10 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   it('repeats a lost action with the same identity while the playthrough stands still', /** Idempotent retry. */ async () => {
     await open();
     await review('wait:600');
-    server.commandReply = () => { throw new TypeError('network'); };
+    server.commandReply = lost;
     confirm().click();
-    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('The reply was lost') && !confirm().disabled);
-    server.commandReply = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('The reply was lost') && !unavailable());
+    server.commandReply = committed;
     confirm().click();
     await until(() => server.commands.length === 2);
     expect(server.commands[1].body).toEqual(server.commands[0].body);
@@ -333,7 +359,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   it('treats a repeated wait as new once the playthrough moved on, but never says lost words twice', /** Only words keep their first identity. */ async () => {
     await open();
     await review('wait:600');
-    server.commandReply = () => { throw new TypeError('network'); };
+    server.commandReply = lost;
     confirm().click();
     await until(() => find('[data-action-problem]') !== null);
     await moveOn(3);
@@ -361,14 +387,153 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(server.commands[3].body['expectedRevision']).toBe(3);
   });
 
+  it.each([['the card'], ['Send']])('repeats lost words from %s after another action, and never says them twice', /** Nothing in between costs them their identity. */ async (from) => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write('Are you there?');
+    const send = () => find<HTMLButtonElement>('[data-send]')!;
+    await until(() => !send().disabled);
+    server.commandReply = lost;
+    send().click();
+    await until(() => note().includes('The reply was lost'));
+    server.commandReply = committed;
+    await review('wait:600');
+    confirm().click();
+    await until(() => server.commands.length === 2 && find('[data-action-review]') === null);
+    await moveOn(4);
+    if (from === 'Send') {
+      await until(() => !send().disabled);
+      send().click();
+    } else {
+      await until(() => !action(`say:${SPEAKER}`)!.disabled);
+      await review(`say:${SPEAKER}`);
+      confirm().click();
+    }
+    await until(() => server.commands.length === 3);
+    expect(server.commands[1].body['commandType']).toBe('WAIT');
+    expect(server.commands[2].body).toEqual(server.commands[0].body);
+    // The note about the lost words goes with them, and so does the draft.
+    await until(() => note() === '' && find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+  });
+
+  it('keeps the identity of lost words when a failing server refuses the repeat', /** Only a refusal by the rules proves that nothing was stored. */ async () => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write('Are you there?');
+    const send = () => find<HTMLButtonElement>('[data-send]')!;
+    await until(() => !send().disabled);
+    server.commandReply = lost;
+    send().click();
+    await until(() => note().includes('The reply was lost'));
+    server.commandReply = () => json({ code: 'COMMAND_STORAGE_UNAVAILABLE' }, 503);
+    send().click();
+    await until(() => server.commands.length === 2 && !note().includes('The reply was lost') && !send().disabled);
+    server.commandReply = committed;
+    send().click();
+    await until(() => server.commands.length === 3);
+    expect(server.commands.map((sent) => sent.body)).toEqual([server.commands[0].body, server.commands[0].body, server.commands[0].body]);
+  });
+
+  it('does not say that a card is being sent while other words are', /** The status belongs to the confirmed action only. */ async () => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write('Wait for me.');
+    await review('wait:600');
+    let answer: (reply: Response) => void = () => {};
+    server.commandReply = () => new Promise<Response>((done) => { answer = done; });
+    find('[data-send]')!.click();
+    await until(() => note() === 'Sending your words…');
+    expect(find('[data-action-sending]')).toBeNull();
+    expect(unavailable()).toBe(true);
+    answer(json({ code: 'COMMAND_CAMPAIGN_BUSY' }, 409));
+    await until(() => !unavailable());
+    confirm().focus();
+    confirm().click();
+    await until(() => find('[data-action-sending]') !== null);
+    expect(note()).not.toContain('Sending');
+    expect(document.activeElement).toBe(confirm());
+    answer(committed());
+    await until(() => find('[data-action-review]') === null);
+    expect(server.commands.map((sent) => sent.body['commandType'])).toEqual(['SPEAK', 'WAIT']);
+  });
+
+  it('keeps an open card, its numbers and the focus through a refresh that changes nothing', /** Re-reading is not moving on. */ async () => {
+    await open();
+    await review(`give:${POTIONS}`);
+    root.querySelector<HTMLInputElement>('[data-action-targets] input')!.click();
+    const quantity = find<HTMLInputElement>('[data-action-quantity]')!;
+    quantity.focus();
+    quantity.value = '2';
+    quantity.dispatchEvent(new Event('input'));
+    await until(() => !unavailable() && find('[data-action-sentence]')!.textContent === 'Give 2 × Potion to Trail keeper');
+    let release = () => {};
+    server.stateHold = new Promise<void>((done) => { release = done; });
+    const before = listed();
+    await refresh();
+    // Until the page knows the revision again, the card stays and cannot be confirmed.
+    await until(() => action('wait:600')!.getAttribute('aria-disabled') === 'true');
+    expect(unavailable()).toBe(true);
+    server.stateHold = null;
+    release();
+    await until(() => listed() === before + 1 && !unavailable());
+    expect(document.activeElement).toBe(quantity);
+    expect(quantity.value).toBe('2');
+    expect(find('[data-actions-moved]')!.textContent).toBe('');
+  });
+
+  it('says so and keeps the focus when the playthrough moves on under an open card', /** A discarded card never drops the keyboard position. */ async () => {
+    await open();
+    await review(`give:${POTIONS}`);
+    find('[data-action-quantity]')!.focus();
+    await moveOn(3);
+    await until(() => document.activeElement?.id === 'actions-title');
+    expect(find('[data-action-review]')).toBeNull();
+    expect(find('[data-actions-moved]')!.getAttribute('role')).toBe('status');
+    expect(find('[data-actions-moved]')!.textContent).toContain('The playthrough moved on');
+    await review('wait:600');
+    expect(find('[data-actions-moved]')!.textContent).toBe('');
+    // A focus outside the card stays where the player put it.
+    find('#campaign-input')!.focus();
+    await moveOn(4);
+    await until(() => find('[data-action-review]') === null);
+    expect(document.activeElement?.id).toBe('campaign-input');
+    expect(server.commands).toEqual([]);
+  });
+
+  it('moves the focus to the title when the row of a cancelled card cannot take it', /** A disabled button cannot be focused. */ async () => {
+    await open();
+    await write('Good evening.');
+    await until(() => !action(`say:${NEIGHBOUR}`)!.disabled);
+    await review(`say:${NEIGHBOUR}`);
+    await write('');
+    await until(() => action(`say:${NEIGHBOUR}`)!.disabled);
+    find('[data-action-cancel]')!.click();
+    await until(() => find('[data-action-review]') === null);
+    expect(document.activeElement?.id).toBe('actions-title');
+  });
+
+  it('marks the language of a name from the pack inside the sentence', /** Only the name is in the other language. */ async () => {
+    const grove = { destinationId: 'grove', name: { text: 'Radura Quieta', locale: 'it', fallback: true }, travelSeconds: 0 };
+    server.actionsBody = () => actionListing({ destinations: [grove] });
+    await open();
+    const marked = (element: Element) => [...element.querySelectorAll('[lang]')].map((run) => [run.getAttribute('lang'), run.textContent]);
+    expect(action('travel:grove')!.textContent!.trim()).toBe('Go to Radura Quieta');
+    expect(marked(action('travel:grove')!)).toEqual([['it', 'Radura Quieta']]);
+    expect(marked(action('wait:600')!)).toEqual([]);
+    await review('travel:grove');
+    expect(marked(find('[data-action-sentence]')!)).toEqual([['it', 'Radura Quieta']]);
+  });
+
   it('explains a refusal in words, keeps the card and asks again under a new identity', /** A refusal stores nothing. */ async () => {
     await open();
     await review('travel:grove');
     server.commandReply = () => json({ code: 'COMMAND_DESTINATION_UNAVAILABLE' }, 409);
+    confirm().focus();
     confirm().click();
     await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('That destination cannot be reached from here.'));
     expect(root.textContent).not.toContain('COMMAND_DESTINATION_UNAVAILABLE');
-    await until(() => !confirm().disabled);
+    await until(() => !unavailable());
+    expect(document.activeElement).toBe(confirm());
     confirm().click();
     await until(() => server.commands.length === 2);
     expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
@@ -391,7 +556,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(listed()).toBe(0);
   });
 
-  it('says why nothing is possible, and that a failed list can be tried again', /** Never an empty section. */ async () => {
+  it('says why nothing is possible, and that a failed list can be tried again', /** Never an empty section; every refresh reads the list again. */ async () => {
     server.actionsBody = () => actionListing(nothing);
     await open(() => find('[data-actions-unavailable]') !== null);
     expect(find('[data-actions-unavailable]')!.textContent).toBe('This action is not available in the current situation.');

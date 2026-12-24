@@ -2,20 +2,22 @@
  * Localized wording of the exploration actions (P08.8-C): the rows of the list, the sentences of the review card and the reasons
  * something cannot be done. Every sentence is a `$localize` message with a stable `campaign.actions.*` ID.
  *
- * Names come from the pack or, for a definition without a public name, are its literal identifier. Durations, amounts and lists
- * follow the compiled locale. Nothing here predicts a result: only costs, times and limits the server listed are stated.
+ * Names come from the pack or, for a definition without a public name, are its literal identifier. A sentence with a pack's name is a
+ * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
+ * result: only costs, times and limits the server listed are stated.
  */
 import { ActionAmount, ActionItem, ActionListing, ActionUse } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName } from './campaign-messages';
-import { PanelResource } from './campaign-protocol';
+import { PanelResource, PanelText } from './campaign-protocol';
 import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, rowKey, WAIT_CHOICES } from './exploration-actions';
+import { Phrase, plain, within } from './phrase';
 
 /** One line of the list: a button when `choice` is present, otherwise something the player has but cannot do now. */
 export interface ActionRow {
   readonly key: string;
-  readonly label: string;
-  /** Costs, time or the reason it is blocked; empty when there is nothing to add. */
-  readonly detail: string;
+  readonly label: Phrase;
+  /** Costs, time or the reason it is blocked; without runs when there is nothing to add. */
+  readonly detail: Phrase;
   readonly choice: ActionChoice | null;
 }
 
@@ -36,6 +38,7 @@ export function actionLabels() {
     confirm: $localize`:@@combat.confirm:Confirm and send`,
     cancel: $localize`:@@combat.cancel:Do not send`,
     sending: $localize`:@@combat.sending:Sending…`,
+    movedOn: $localize`:@@campaign.actions.movedOn:The playthrough moved on, so the open review was closed. Look at the latest result before you choose again.`,
     binds: $localize`:@@campaign.actions.binds:Once confirmed, this cannot be taken back. The game decides every result.`,
     onWhom: $localize`:@@campaign.actions.onWhom:On whom?`,
     toWhom: $localize`:@@campaign.actions.toWhom:To whom?`,
@@ -62,17 +65,21 @@ export function takesMessage(seconds: number, locale: string): string {
   return $localize`:@@campaign.actions.takes:Takes ${duration}:duration:.`;
 }
 
+/** A public name in its own language, or the literal identifier of a definition without one. */
+function named(name: PanelText | null, id: string): Phrase { return [{ text: displayName(name, id), lang: name?.locale ?? null }]; }
+
 /** Amounts of resources as "2 Vigor and 1 Focus", with the public name the panels show. */
-function amountsText(amounts: readonly ActionAmount[], wording: ActionWording): string {
+function amountsPhrase(amounts: readonly ActionAmount[], wording: ActionWording): Phrase {
   const numbers = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 });
-  return new Intl.ListFormat(wording.locale, { type: 'conjunction' }).format(amounts.map((entry) =>
-    `${numbers.format(entry.amount)} ${displayName(wording.resources.find((resource) => resource.key === entry.resourceKey)?.name ?? null, entry.resourceKey)}`));
+  const entries = amounts.map((entry): Phrase => [...plain(`${numbers.format(entry.amount)} `),
+    ...named(wording.resources.find((resource) => resource.key === entry.resourceKey)?.name ?? null, entry.resourceKey)]);
+  // The list is formatted over positions, so the separators follow the locale and no name is searched for in the text.
+  return new Intl.ListFormat(wording.locale, { type: 'conjunction' }).formatToParts(entries.map((_, index) => String(index)))
+    .flatMap((part) => part.type === 'element' ? entries[Number(part.value)] : plain(part.value));
 }
 
-function costsMessage(costs: readonly ActionAmount[], wording: ActionWording): string {
-  if (costs.length === 0) return '';
-  const cost = amountsText(costs, wording);
-  return $localize`:@@campaign.actions.costs:Costs ${cost}:cost:.`;
+function costsMessage(costs: readonly ActionAmount[], wording: ActionWording): Phrase {
+  return costs.length === 0 ? [] : within((cost) => $localize`:@@campaign.actions.costs:Costs ${cost}:cost:.`, amountsPhrase(costs, wording));
 }
 
 /** Why a listed ability or item cannot be used; other codes get one general sentence, because nothing was attempted. */
@@ -81,34 +88,34 @@ function blockedMessage(code: string): string {
     : $localize`:@@campaign.actions.blocked:Not possible right now.`;
 }
 
-function useLabel(name: string): string { return $localize`:@@campaign.actions.use:Use ${name}:name:`; }
-function goLabel(place: string): string { return $localize`:@@campaign.actions.goTo:Go to ${place}:place:`; }
-function restLabel(rest: string): string { return $localize`:@@campaign.actions.rest:Rest: ${rest}:rest:`; }
-function giveLabel(item: string): string { return $localize`:@@campaign.actions.give:Give ${item}:item:`; }
-function wearLabel(item: string, on: boolean): string {
-  return on ? $localize`:@@campaign.actions.putOn:Equip ${item}:item:` : $localize`:@@campaign.actions.takeOff:Take off ${item}:item:`;
+function useLabel(ability: Phrase): Phrase { return within((name) => $localize`:@@campaign.actions.use:Use ${name}:name:`, ability); }
+function goLabel(location: Phrase): Phrase { return within((place) => $localize`:@@campaign.actions.goTo:Go to ${place}:place:`, location); }
+function restLabel(policy: Phrase): Phrase { return within((rest) => $localize`:@@campaign.actions.rest:Rest: ${rest}:rest:`, policy); }
+function giveLabel(held: Phrase): Phrase { return within((item) => $localize`:@@campaign.actions.give:Give ${item}:item:`, held); }
+function wearLabel(held: Phrase, on: boolean): Phrase {
+  return within((item) => on ? $localize`:@@campaign.actions.putOn:Equip ${item}:item:` : $localize`:@@campaign.actions.takeOff:Take off ${item}:item:`, held);
 }
-function questLabel(quest: string, step: string): string {
-  return step === 'accept' ? $localize`:@@campaign.actions.questAccept:Accept: ${quest}:quest:`
-    : step === 'suspend' ? $localize`:@@campaign.actions.questSuspend:Set aside: ${quest}:quest:` : $localize`:@@campaign.actions.questResume:Resume: ${quest}:quest:`;
+function questLabel(known: Phrase, step: string): Phrase {
+  return within((quest) => step === 'accept' ? $localize`:@@campaign.actions.questAccept:Accept: ${quest}:quest:`
+    : step === 'suspend' ? $localize`:@@campaign.actions.questSuspend:Set aside: ${quest}:quest:` : $localize`:@@campaign.actions.questResume:Resume: ${quest}:quest:`, known);
 }
 function waitLabel(seconds: number, locale: string): string {
   const duration = durationMessage(seconds, locale);
   return $localize`:@@campaign.actions.waitFor:Wait ${duration}:duration:`;
 }
 
-function row(choice: ActionChoice, label: string, detail = '', blocked: string | null = null): ActionRow {
-  return { key: rowKey(choice), label, detail: blocked === null ? detail : blockedMessage(blocked), choice: blocked === null ? choice : null };
+function row(choice: ActionChoice, label: Phrase, detail: Phrase = [], blocked: string | null = null): ActionRow {
+  return { key: rowKey(choice), label, detail: blocked === null ? detail : plain(blockedMessage(blocked)), choice: blocked === null ? choice : null };
 }
 
 /** The rows of one held stack: its use, the one change of wearing that fits, and giving it away. */
 function itemRows(held: ActionItem, listing: ActionListing): ActionRow[] {
-  const name = displayName(held.name, held.definitionId);
+  const name = named(held.name, held.definitionId);
   const rows: ActionRow[] = [];
   if (held.use !== null) {
-    rows.push(row({ kind: 'use', itemId: held.itemId, targetActorIds: firstTargets(held.use, listing) }, useLabel(name), consumesMessage(held.use), held.use.blocked));
+    rows.push(row({ kind: 'use', itemId: held.itemId, targetActorIds: firstTargets(held.use, listing) }, useLabel(name), plain(consumesMessage(held.use)), held.use.blocked));
   }
-  if (held.wear !== null) rows.push(row({ kind: 'wear', itemId: held.itemId, on: !held.worn }, wearLabel(name, !held.worn), '', held.wear.blocked));
+  if (held.wear !== null) rows.push(row({ kind: 'wear', itemId: held.itemId, on: !held.worn }, wearLabel(name, !held.worn), [], held.wear.blocked));
   if (held.giveable) rows.push(row({ kind: 'give', itemId: held.itemId, recipientActorId: firstRecipient(listing), quantity: 1 }, giveLabel(name)));
   return rows;
 }
@@ -128,21 +135,21 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
   const groups: ActionGroup[] = [
     { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`,
       note: spoken ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`,
-      rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, sayLabel(who.name))) },
+      rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
     { id: 'travel', title: $localize`:@@campaign.actions.travelTitle:Go somewhere`, note: '',
       rows: listing.destinations.map((place) => row({ kind: 'travel', destinationId: place.destinationId },
-        goLabel(displayName(place.name, place.destinationId)), takesMessage(place.travelSeconds, wording.locale))) },
+        goLabel(named(place.name, place.destinationId)), plain(takesMessage(place.travelSeconds, wording.locale)))) },
     { id: 'quests', title: $localize`:@@campaign.actions.questTitle:Quests`, note: '',
       rows: listing.quests.map((quest) => row({ kind: 'quest', questId: quest.questId, step: quest.step },
-        questLabel(displayName(quest.name, quest.questId), quest.step))) },
+        questLabel(named(quest.name, quest.questId), quest.step))) },
     { id: 'abilities', title: $localize`:@@campaign.actions.abilityTitle:Abilities`, note: '',
       rows: listing.abilities.map((ability) => row({ kind: 'ability', abilityId: ability.abilityId, targetActorIds: firstTargets(ability, listing) },
-        useLabel(displayName(ability.name, ability.abilityId)), costsMessage(ability.costs, wording), ability.blocked)) },
+        useLabel(named(ability.name, ability.abilityId)), costsMessage(ability.costs, wording), ability.blocked)) },
     { id: 'items', title: $localize`:@@campaign.actions.itemTitle:Your items`, note: '', rows: listing.items.flatMap((held) => itemRows(held, listing)) },
     { id: 'time', title: $localize`:@@campaign.actions.timeTitle:Let time pass`, note: '',
-      rows: [...WAIT_CHOICES.filter((seconds) => seconds <= listing.maxWaitSeconds).map((seconds) => row({ kind: 'wait', seconds }, waitLabel(seconds, wording.locale))),
-        ...listing.rests.map((rest) => row({ kind: 'rest', restId: rest.restId }, restLabel(displayName(rest.name, rest.restId)),
-          takesMessage(rest.seconds, wording.locale)))] },
+      rows: [...WAIT_CHOICES.filter((seconds) => seconds <= listing.maxWaitSeconds).map((seconds) => row({ kind: 'wait', seconds }, plain(waitLabel(seconds, wording.locale)))),
+        ...listing.rests.map((rest) => row({ kind: 'rest', restId: rest.restId }, restLabel(named(rest.name, rest.restId)),
+          plain(takesMessage(rest.seconds, wording.locale))))] },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -150,11 +157,11 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
 function sayLabel(name: string): string { return $localize`:@@campaign.actions.sayTo:Say it to ${name}:name:`; }
 
 /** One sentence that says exactly what a choice does, as far as it is complete. */
-export function choiceMessage(listing: ActionListing, choice: ActionChoice, locale: string): string {
+export function choiceMessage(listing: ActionListing, choice: ActionChoice, locale: string): Phrase {
   switch (choice.kind) {
     case 'say': {
       const name = listing.people.find((who) => who.actorId === choice.recipientActorId)?.name ?? '';
-      return $localize`:@@campaign.actions.words:You say to ${name}:name::`;
+      return plain($localize`:@@campaign.actions.words:You say to ${name}:name::`);
     }
     case 'travel': return goLabel(nameOf(listing.destinations.find((place) => place.destinationId === choice.destinationId), choice.destinationId));
     case 'quest': return questLabel(nameOf(listing.quests.find((quest) => quest.questId === choice.questId), choice.questId), choice.step);
@@ -162,60 +169,59 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
     case 'use': return aimedMessage(listing, itemName(listing, choice.itemId), choice.targetActorIds, locale);
     case 'wear': return wearLabel(itemName(listing, choice.itemId), choice.on);
     case 'give': {
-      const item = itemName(listing, choice.itemId);
+      const held = itemName(listing, choice.itemId);
       const name = listing.people.find((who) => who.actorId === choice.recipientActorId)?.name;
-      if (name === undefined || !Number.isInteger(choice.quantity) || choice.quantity < 1) return giveLabel(item);
+      if (name === undefined || !Number.isInteger(choice.quantity) || choice.quantity < 1) return giveLabel(held);
       const quantity = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(choice.quantity);
-      return $localize`:@@campaign.actions.giveTo:Give ${quantity}:quantity: × ${item}:item: to ${name}:name:`;
+      return within((item) => $localize`:@@campaign.actions.giveTo:Give ${quantity}:quantity: × ${item}:item: to ${name}:name:`, held);
     }
     case 'rest': return restLabel(nameOf(listing.rests.find((rest) => rest.restId === choice.restId), choice.restId));
-    case 'wait': return waitLabel(choice.seconds, locale);
+    case 'wait': return plain(waitLabel(choice.seconds, locale));
   }
 }
 
-function nameOf(entry: { readonly name: ActionItem['name'] } | undefined, id: string): string { return displayName(entry?.name ?? null, id); }
+function nameOf(entry: { readonly name: PanelText | null } | undefined, id: string): Phrase { return named(entry?.name ?? null, id); }
 
-function itemName(listing: ActionListing, itemId: string): string {
+function itemName(listing: ActionListing, itemId: string): Phrase {
   const held = listing.items.find((known) => known.itemId === itemId);
   return nameOf(held, held?.definitionId ?? itemId);
 }
 
 /** A use with whoever it names; the player comes first as "yourself", which Italian needs for its preposition. */
-function aimedMessage(listing: ActionListing, name: string, targetIds: readonly string[], locale: string): string {
-  if (targetIds.length === 0) return useLabel(name);
+function aimedMessage(listing: ActionListing, used: Phrase, targetIds: readonly string[], locale: string): Phrase {
+  if (targetIds.length === 0) return useLabel(used);
   const self = $localize`:@@campaign.actions.yourself:yourself`;
   const targets = new Intl.ListFormat(locale, { type: 'conjunction' }).format([
     ...targetIds.filter((id) => id === listing.self?.actorId).map(() => self),
     ...listing.people.filter((who) => targetIds.includes(who.actorId)).map((who) => who.name)]);
-  return $localize`:@@campaign.actions.useOn:Use ${name}:name: on ${targets}:targets:`;
+  return within((name) => $localize`:@@campaign.actions.useOn:Use ${name}:name: on ${targets}:targets:`, used);
 }
 
 /** What a choice costs or takes, one sentence each, only from the listing; empty when it costs nothing that is known. */
-export function choiceFacts(listing: ActionListing, choice: ActionChoice, wording: ActionWording): string[] {
-  const facts: string[] = [];
+export function choiceFacts(listing: ActionListing, choice: ActionChoice, wording: ActionWording): Phrase[] {
+  const facts: Phrase[] = [];
   if (choice.kind === 'travel') {
     const place = listing.destinations.find((known) => known.destinationId === choice.destinationId);
-    if (place !== undefined) facts.push(takesMessage(place.travelSeconds, wording.locale));
+    if (place !== undefined) facts.push(plain(takesMessage(place.travelSeconds, wording.locale)));
   } else if (choice.kind === 'ability') {
     facts.push(costsMessage(listing.abilities.find((known) => known.abilityId === choice.abilityId)?.costs ?? [], wording));
   } else if (choice.kind === 'use') {
     const use = listing.items.find((held) => held.itemId === choice.itemId)?.use;
-    if (use) facts.push(consumesMessage(use));
+    if (use) facts.push(plain(consumesMessage(use)));
   } else if (choice.kind === 'rest') {
     const rest = listing.rests.find((known) => known.restId === choice.restId);
     if (rest !== undefined) {
-      facts.push(takesMessage(rest.seconds, wording.locale));
+      facts.push(plain(takesMessage(rest.seconds, wording.locale)));
       if (rest.restores.length > 0) {
-        const amounts = amountsText(rest.restores, wording);
-        facts.push($localize`:@@campaign.actions.restores:Restores up to ${amounts}:amounts:.`);
+        facts.push(within((amounts) => $localize`:@@campaign.actions.restores:Restores up to ${amounts}:amounts:.`, amountsPhrase(rest.restores, wording)));
       }
       if (rest.interruptionPercent > 0) {
         const chance = new Intl.NumberFormat(wording.locale, { style: 'percent', maximumFractionDigits: 0 }).format(rest.interruptionPercent / 100);
-        facts.push($localize`:@@campaign.actions.interruption:Chance of being interrupted: ${chance}:chance:. An interruption halves the rest.`);
+        facts.push(plain($localize`:@@campaign.actions.interruption:Chance of being interrupted: ${chance}:chance:. An interruption halves the rest.`));
       }
     }
   }
-  return facts.filter((fact) => fact !== '');
+  return facts.filter((fact) => fact.length > 0);
 }
 
 /** What the player still has to choose or change before the choice can be sent, or null for a choice that is no longer offered. */

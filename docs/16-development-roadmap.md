@@ -2456,6 +2456,24 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     - Not proven: compilation, every test, extraction parity of the catalog, and the section in a browser, on a small screen or
       with a screen reader.
     - Still open in P08.8: typed words are not interpreted, and trades and drafts have no control.
+  - P08.8-C, repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Words said twice.** Any other action replaced the identity of words whose reply was lost, so the same words could be spoken
+      again. They now have a place of their own, which only an answer or a refusal by the rules empties.
+    - **List not read again.** A refresh at the same revision could leave the old list. Each finished read of the page now has the
+      list read again.
+    - **Refused lists.** The page accepted 16 rests, the limit of one rule, while several rules and packs can declare more. The
+      route now lists at most 64, and the page accepts as many.
+    - **Targets.** `maxTargets` of a use that creates items is now the number the rules admit.
+    - **Focus and status.** A card that the world closes says so and gives its focus to the section title. The confirm button is no
+      longer natively disabled, its reason is a live status, and an open card no longer claims that another command is its own.
+    - **Language.** A pack's name keeps its language inside a sentence (new `phrase.ts`).
+    - **Texts.** One new unit (catalog 970) and two reworded ones, `campaign.reply.help` and `campaign.reply.sendHelp`, which said
+      that only Send sends words.
+    - Tests (changed and new, not executed): one expectation of `ClockCommandsTest` could never hold and is corrected; one case more
+      there, one in `ExplorationOptionsTest`, and eight in `campaign-actions.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

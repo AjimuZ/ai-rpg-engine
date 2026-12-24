@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -25,6 +26,7 @@ import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.ClockPack;
+import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -161,7 +163,7 @@ class ClockCommandsTest {
         assertEquals(List.of(breath, remedy, uneasy), options().rests(), "the camp is no shelter for the night");
         execute(new TypedCommand.Move("trailhead"));
         execute(new TypedCommand.Rest("night"));
-        assertEquals("COMPLETED", questStatus("vigil"));
+        assertEquals("completed", questStatus("vigil"));
         assertEquals(List.of(), options().quests());
 
         setClock(WorldClock.END_SECONDS - 600);
@@ -169,9 +171,28 @@ class ClockCommandsTest {
         assertEquals(600, options().maxWaitSeconds());
     }
 
+    /** Rests of several rules and packs can outnumber what a page shows: the listing keeps the first ones by ID. */
+    @Test
+    void theListingHoldsABoundedNumberOfRests() {
+        var pinned = catalogs.pinned(owner, adventure, campaign).catalog();
+        var rests = new TreeMap<String, RestRules.Policy>();
+        for (int index = 0; index < ExplorationOptions.MAX_RESTS + 6; index++) {
+            rests.put("breath-%03d".formatted(index), pinned.rests().get("catch-breath"));
+        }
+        var crowded = new CommandRuleCatalog(pinned.revisionId(), pinned.locations(), pinned.actorDefinitions(),
+                pinned.resourceVocabularies(), pinned.actorPacks(), pinned.abilities(), pinned.items(), pinned.characters(),
+                pinned.quests(), rests, pinned.combat(), pinned.npcs(), pinned.relationships(), pinned.clocks(),
+                pinned.creative(), pinned.progression());
+        assertEquals(rests.keySet().stream().limit(ExplorationOptions.MAX_RESTS).toList(),
+                options(new CommandRuleCatalogs.Content(crowded)).rests().stream().map(ExplorationOptions.Rest::restId).toList());
+    }
+
     /** What the player could do now, read as a listing reads it. */
     private ExplorationOptions.Options options() {
-        var content = catalogs.pinned(owner, adventure, campaign);
+        return options(catalogs.pinned(owner, adventure, campaign));
+    }
+
+    private ExplorationOptions.Options options(CommandRuleCatalogs.Content content) {
         var snapshot = new TransactionTemplate(manager);
         snapshot.setReadOnly(true);
         return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options();

@@ -36,6 +36,8 @@ public final class ExplorationOptions {
     public static final int MAX_ITEMS = 256;
     /** Most quests listed; a longer list holds the first ones by ID. */
     public static final int MAX_QUESTS = 64;
+    /** Most rests listed; a longer list holds the first ones by ID. */
+    public static final int MAX_RESTS = 64;
 
     /** Static read helper with no state. */
     private ExplorationOptions() { }
@@ -69,7 +71,7 @@ public final class ExplorationOptions {
      *
      * @param abilityId canonical ability ID
      * @param targetPolicy {@code self}, {@code single}, {@code multiple} or {@code area}
-     * @param maxTargets most explicit targets of a {@code multiple} ability
+     * @param maxTargets most explicit targets one use of a {@code multiple} ability is admitted with
      * @param costs costs by resource key order
      * @param blocked why it cannot be used now whoever is present, or null when it can: the refusal of a use on the player
      *        alone, so a missing target never blocks it
@@ -86,7 +88,7 @@ public final class ExplorationOptions {
      * The use contract of an item.
      *
      * @param targetPolicy {@code self}, {@code single}, {@code multiple} or {@code area}
-     * @param maxTargets most explicit targets of a {@code multiple} use
+     * @param maxTargets most explicit targets a {@code multiple} use is admitted with
      * @param consumes whether one unit is used up
      * @param blocked why it cannot be used now whoever is present, or null; decided like {@link Ability#blocked}
      */
@@ -173,7 +175,7 @@ public final class ExplorationOptions {
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
-     * @param rests rests that can be taken here, by ID
+     * @param rests rests that can be taken here, by ID, at most {@link #MAX_RESTS}
      * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
@@ -333,10 +335,20 @@ public final class ExplorationOptions {
                     costs.add(new Cost(key, amount));
                 }
             });
-            listed.add(new Ability(id, ability.targetPolicy(), ability.maxTargets(), costs, gate(jdbc, campaign, player, content,
+            listed.add(new Ability(id, ability.targetPolicy(), reach(ability), costs, gate(jdbc, campaign, player, content,
                     new TypedCommand.UseAbility(id, probe(ability.targetPolicy(), player))).orElse(null)));
         }
         return listed;
+    }
+
+    /**
+     * Most explicit targets one use is admitted with: the authored limit, or fewer when the units created for each target would
+     * exceed what one operation may create. At least one, so a use that creates too much for anybody is explained by its refusal.
+     */
+    static int reach(CommandRuleCatalog.Ability contract) {
+        int created = EffectProgram.maxCreatedUnits(contract.effects());
+        return created == 0 ? contract.maxTargets()
+                : Math.min(contract.maxTargets(), Math.max(1, CommandRules.MAX_CREATED_UNITS / created));
     }
 
     /** Targets of a use that only the use itself can refuse: nobody for a use on oneself, else the player alone. */
@@ -367,7 +379,7 @@ public final class ExplorationOptions {
             Use use = null;
             if (rule.use() != null) {
                 var contract = rule.use().contract();
-                use = new Use(contract.targetPolicy(), contract.maxTargets(), rule.use().consumes(), gate(jdbc, campaign,
+                use = new Use(contract.targetPolicy(), reach(contract), rule.use().consumes(), gate(jdbc, campaign,
                         player, content, new TypedCommand.UseItem(stack.id(), probe(contract.targetPolicy(), player)))
                         .orElse(null));
             }
@@ -411,13 +423,17 @@ public final class ExplorationOptions {
     private static List<Rest> rests(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
             CommandRuleCatalog catalog) {
         var listed = new ArrayList<Rest>();
-        new TreeMap<>(catalog.rests()).forEach((id, policy) -> {
-            if (gate(jdbc, campaign, player, content, new TypedCommand.Rest(id)).isEmpty()) {
-                listed.add(new Rest(id, RestRules.elapsedSeconds(policy, false), policy.interruptionPercent(),
-                        policy.restores().entrySet().stream().map(entry -> new Cost(entry.getKey(), entry.getValue()))
-                                .toList()));
+        for (var entry : new TreeMap<>(catalog.rests()).entrySet()) {
+            if (gate(jdbc, campaign, player, content, new TypedCommand.Rest(entry.getKey())).isPresent()) {
+                continue;
             }
-        });
+            var policy = entry.getValue();
+            listed.add(new Rest(entry.getKey(), RestRules.elapsedSeconds(policy, false), policy.interruptionPercent(),
+                    policy.restores().entrySet().stream().map(gain -> new Cost(gain.getKey(), gain.getValue())).toList()));
+            if (listed.size() == MAX_RESTS) {
+                break;
+            }
+        }
         return listed;
     }
 

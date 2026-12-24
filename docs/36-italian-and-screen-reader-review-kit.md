@@ -21,7 +21,7 @@ The P05.6 roadmap box stays unchecked until a reviewer fills sections 2 and 4 an
 - Review the Italian text in section 2 against its English source. The source is authoritative; the
   catalog is `frontend/src/locale/messages.it.xlf` (433 units at the time of writing, checked by
   `npm run check:i18n`; since P11.5-B the catalog has 516, and the 82 `models.*` units of the Settings → Models panel are
-  not in the section 2 table yet and need adding before the review; so do the 42 `campaign.actions.*` units of P08.8-C). Write the verdict in the last column of each row: `OK`, or the change you ask for
+  not in the section 2 table yet and need adding before the review; so do the 43 `campaign.actions.*` units of P08.8-C). Write the verdict in the last column of each row: `OK`, or the change you ask for
   with a reason. Mark a row `?` when the meaning depends on context you cannot see.
 - Placeholders such as `{INTERPOLATION}`, `{path}` or `{day}` are values inserted at runtime. Their order may
   change in Italian; their number and names may not. `{VAR_PLURAL, plural, ...}` is an ICU plural. `<pc></pc>`
@@ -440,6 +440,7 @@ is shown in its source language; command labels name the kind of action. IDs are
 | command.acceptQuest | Accept a quest | Accetta una missione | |
 | command.suspendQuest | Set a quest aside | Metti da parte una missione | |
 | command.resumeQuest | Resume a quest | Riprendi una missione | |
+| command.rest | Rest | Riposo | |
 
 ### 2.11 Action receipts
 

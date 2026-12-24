@@ -149,7 +149,7 @@ reload or language switch lands on the same scope. Selecting a playthrough shows
 public state and a read-only view of its operations: the state projection's starting
 situation with an explicit note when it is shown in the pack's source language,
 operation statuses and receipts from the status query and the resumable stream, and
-the scoped persistent draft. The view never submits; the saved stream cursor and
+the scoped persistent draft. The view submits nothing by itself; the saved stream cursor and
 operation identities are what the explicit language reload preserves
 ([integration status](29-localization.md#p056-campaign-integration-status-28-october-2026)).
 Both browser keys embed the adventure ID before the playthrough ID
@@ -159,7 +159,9 @@ Vitest, together with aborted reads and rejected late replies when switching.
 When an applied stream message or a reset names a newer `stateRevision` than the
 displayed state, the view re-reads the state before polling again; a reset's head
 replaces the stored cursor even if the stored value is larger.
-Workspace creation and sending actions from the browser are still pending.
+Creating an adventure workspace from the browser is still pending. Playthroughs are created there since P14.1-C, and actions are
+sent since P12.2-A in a fight, P17.3-B as words to the last speaker, and P08.8-C for everything
+[the exploration list](#p088-exploration-actions) offers.
 
 ### Installed packs and browser playthrough creation (P14.1-C)
 
@@ -217,7 +219,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
-| `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B): reachable places, people to speak to, learned abilities with the reason one cannot be used, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
 | `POST /api/v1/campaigns/{id}/operations/{operationId}/cancel` | Request cancellation | Receipt determines whether effects already committed |
@@ -723,14 +725,16 @@ this order:
 - `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives;
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
-  abilities, at most 64. `blocked` is the code a use would be refused with whoever is present, or null;
+  abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
+  created for each target would exceed the 64 one action can create. `blocked` is the code a use would be refused with whoever is
+  present, or null;
 - `items` (`itemId`, `definitionId`, `name`, `quantity`, `worn`, `use`, `wear`, `giveable`): the held stacks, at most 256. `use`
   is null for an item without one, else `targetPolicy`, `maxTargets`, `consumes` and `blocked`. `wear` is null when no slot takes
   the item, else its `blocked` is the code that taking it off (when worn) or putting it on would be refused with, or null.
   `giveable` says whether the whole stack can be given to a listed person;
 - `quests` (`questId`, `name`, `step`): the known quests the player can `accept`, `suspend` or `resume`, at most 64;
 - `rests` (`restId`, `name`, `seconds`, `interruptionPercent`, `restores` of `resourceKey` and `amount`): the rests that can be
-  taken here now. An interruption halves the length and the amounts;
+  taken here now, at most 64. An interruption halves the length and the amounts;
 - `wait` (`maxSeconds`), or null when no more time can pass.
 
 The name of a place, ability, item, quest or rest is `{text, locale, fallback}`, or null for a definition without a public name
@@ -740,7 +744,8 @@ another place is absent rather than listed as refused. An option is still an off
 everything again.
 
 **On the playthrough page (P08.8-C).** The section "What you can do here" (`campaign-actions.ts`), below the composer, reads this
-route once for each shown revision. It is not read or shown during a fight or while the playthrough is paused.
+route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
+during a fight or while the playthrough is paused.
 
 - The rows are grouped as talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
   with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered up to `maxSeconds`.
@@ -749,9 +754,15 @@ route once for each shown revision. It is not read or shown during a fight or wh
   command route.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the server holds the words, unless it was changed meanwhile.
-- The card is discarded when the playthrough reaches another revision. A lost reply keeps the request identity, so confirming the
-  same card again cannot act twice. Words keep that identity also at a later revision, as with Send; any other action chosen there
-  is a new request.
+- The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same
+  revision keeps it.
+- A lost reply keeps the request identity, so confirming the same card again cannot act twice. Words keep that identity also at a
+  later revision and after other actions, whether Send or a card repeats them. They lose it only when the same words are answered,
+  when the rules refuse them, or with another playthrough. Any other action chosen at a later revision is a new request.
+- The confirm button is never natively disabled: while it cannot be used it carries `aria-disabled` and its reason stands in a live
+  region. Focus therefore stays on it after a refusal or a lost reply. When a card disappears, a focus inside it moves to the row it
+  came from after "Do not send", if that row is still usable, and otherwise to the title of the section.
+- A name from the pack carries its own language (`lang`) inside each sentence.
 - A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
 
 ## 4. Stream contract

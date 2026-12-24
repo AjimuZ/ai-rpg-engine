@@ -239,8 +239,8 @@ export class CampaignServer {
   errorCode = '';
   /** Commands received (P12.2-A) with their CSRF header and decoded body, in order. */
   readonly commands: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
-  /** Reply to a command; the default is a committed operation. Throwing a TypeError models a lost reply. */
-  commandReply: () => Response = () => json(operation(OP1, 'COMMITTED', 1, true), 202);
+  /** Reply to a command; the default is a committed operation. Throwing a TypeError models a lost reply, a pending promise a slow one. */
+  commandReply: () => Response | Promise<Response> = () => json(operation(OP1, 'COMMITTED', 1, true), 202);
   /** While set, state reads wait for it, so a test can render the page between a commit and its re-read. */
   stateHold: Promise<void> | null = null;
   /**

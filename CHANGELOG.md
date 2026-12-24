@@ -8,6 +8,9 @@
 - Choosing an action shows what it costs or takes. Nothing is sent until you confirm it, and a lost reply can be repeated without
   acting twice.
 - An adventure can translate the names of its rests.
+- Repaired after a review: words whose reply was lost can no longer be said twice after another action, a list with more than 16
+  rests is no longer refused, and the keyboard focus no longer gets lost when an open review closes. The page now says when the
+  playthrough moved on under an open review.
 - Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, no browser or
   screen reader was used, and the time of a list with many items was not measured. The Italian texts had no independent review.
 

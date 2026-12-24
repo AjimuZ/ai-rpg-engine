@@ -171,6 +171,23 @@ class ExplorationOptionsTest {
         assertEquals(WorldClock.MAX_WAIT_SECONDS, options.maxWaitSeconds());
     }
 
+    /** A use that creates units for every target is listed with the number of targets the gate still admits. */
+    @Test
+    void limitsTargetsByTheUnitsOneActionMayCreate() {
+        assertEquals(8, ExplorationOptions.reach(creating(0)));
+        assertEquals(8, ExplorationOptions.reach(creating(8)));
+        assertEquals(7, ExplorationOptions.reach(creating(9)));
+        assertEquals(1, ExplorationOptions.reach(creating(64)));
+        // Too many units for a single target: the use itself is refused, so the limit stays a legal number.
+        assertEquals(1, ExplorationOptions.reach(creating(99)));
+    }
+
+    /** An ability for up to eight targets that creates this many units for each of them. */
+    private static CommandRuleCatalog.Ability creating(int units) {
+        return new CommandRuleCatalog.Ability("test:rules", List.of(), Set.of(), Map.of(), "multiple", 8, units == 0 ? List.of()
+                : List.of(new EffectProgram.CreateItem("post", "targets", "kit", units)));
+    }
+
     /** When nobody may act the reading says why, with the category a submission would meet. */
     @Test
     void explainsWhyThereAreNoOptions() {

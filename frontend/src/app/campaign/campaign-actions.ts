@@ -5,7 +5,8 @@
  *
  * A row only opens a review card, where a use or a gift also asks for whom and how many. The single `confirmed` output fires from the
  * card's confirm button and from nothing else, and the page sends it; this component only reads. A card is discarded as soon as the
- * playthrough moves to another revision, because the list it came from no longer describes the world.
+ * playthrough moves to another revision, because the list it came from no longer describes the world; the player is told, and a focus
+ * that was inside the card moves to the section title.
  */
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked, viewChild,
@@ -19,6 +20,7 @@ import { ActionChoice, aimed, MAX_GIFT, requestKey, resolveAction, rowKey, targe
 import {
   actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, missingMessage, quantityMessage, targetLimitMessage,
 } from './exploration-messages';
+import { PhraseText } from './phrase';
 
 /** One confirmed action for the page to send. */
 export interface ActionRequest {
@@ -33,7 +35,7 @@ export interface ActionRequest {
 
 /** List the actions of one revision and hand an explicitly confirmed one to the page. */
 @Component({
-  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush, imports: [PhraseText],
   styles: `
     :host { display: block; }
     .actions { margin-block: 1.5rem; }
@@ -42,6 +44,8 @@ export interface ActionRequest {
     li { overflow-wrap: anywhere; margin-block: .25rem; }
     button { min-height: 2.5rem; max-width: 100%; margin: .15rem .5rem .15rem 0; overflow-wrap: anywhere; }
     li button[aria-pressed='true'] { font-weight: 700; outline: 2px solid var(--focus, Highlight); }
+    button[aria-disabled='true'] { opacity: .6; cursor: default; }
+    [role='status']:empty { margin: 0; }
     button:focus-visible, input:focus-visible { outline: 3px solid var(--focus, Highlight); outline-offset: 2px; }
     .review { border: 1px solid var(--line, currentColor); border-radius: .4rem; padding: .25rem .75rem; margin-block: .75rem; }
     blockquote { margin: .25rem 0; padding-left: .75rem; border-left: 3px solid var(--line, currentColor); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -60,11 +64,12 @@ export interface ActionRequest {
           } @else if (groups().length === 0) { <p class="muted" data-actions-nothing>{{ t.nothing }}</p>
           } @else { <p class="muted">{{ t.help }}</p> }
         } @else { <p class="muted" role="status" data-actions-failed>{{ t.listFailed }}</p> }
+        <p class="muted" role="status" data-actions-moved>{{ movedOn() && problemText() === null ? t.movedOn : '' }}</p>
         @if (problemText(); as why) { <p class="notice" role="alert" data-action-problem>{{ why }}</p> }
         @if (review(); as card) {
           <section class="review" aria-labelledby="action-review-title" data-action-review>
             <h5 id="action-review-title" tabindex="-1" #cardTitle>{{ t.previewTitle }}</h5>
-            <p data-action-sentence><strong>{{ card.sentence }}</strong></p>
+            <p data-action-sentence><strong><app-phrase [runs]="card.sentence" /></strong></p>
             @if (card.words !== null) { <blockquote data-action-words>{{ card.words }}</blockquote> }
             @if (card.targets; as who) {
               <fieldset data-action-targets>
@@ -80,16 +85,17 @@ export interface ActionRequest {
             @if (card.units > 1) {
               <p class="quantity"><label for="action-quantity">{{ card.quantityLabel }}</label>
                 <input id="action-quantity" type="number" inputmode="numeric" min="1" [max]="card.units" step="1" [value]="card.quantity" [disabled]="sending()"
+                  [attr.aria-invalid]="card.badQuantity ? 'true' : null" [attr.aria-describedby]="card.badQuantity ? 'action-status' : null"
                   (input)="count($event)" data-action-quantity /></p>
             }
-            @for (fact of card.facts; track $index) { <p data-action-fact>{{ fact }}</p> }
+            @for (fact of card.facts; track $index) { <p data-action-fact><app-phrase [runs]="fact" /></p> }
             <p>{{ t.binds }}</p>
-            @if (card.missing !== null) { <p id="action-missing" data-action-missing>{{ card.missing }}</p> }
+            <p id="action-status" role="status">@if (acting()) { <span data-action-sending>{{ t.sending }}</span>
+              } @else if (card.missing !== null) { <span data-action-missing>{{ card.missing }}</span> }</p>
             <p>
-              <button type="button" data-action-confirm [disabled]="sending() || card.missing !== null" [attr.aria-describedby]="card.missing === null ? null : 'action-missing'"
+              <button type="button" data-action-confirm [attr.aria-disabled]="unready() ? 'true' : null" [attr.aria-describedby]="card.missing === null ? null : 'action-status'"
                 (click)="confirm()">{{ t.confirm }}</button>
               <button type="button" data-action-cancel [disabled]="sending()" (click)="cancel()">{{ t.cancel }}</button></p>
-            @if (sending()) { <p role="status" data-action-sending>{{ t.sending }}</p> }
           </section>
         }
         @for (group of groups(); track group.id) {
@@ -102,9 +108,9 @@ export interface ActionRequest {
                   @if (row.choice !== null) {
                     <button type="button" [attr.data-action]="row.key" [disabled]="sending() || group.note !== ''" [attr.aria-disabled]="current() === null ? 'true' : null"
                       [attr.aria-pressed]="openKey() === row.key" [attr.aria-describedby]="group.note === '' ? null : 'actions-note-' + group.id"
-                      (click)="open(row)">{{ row.label }}</button>
-                  } @else { <span [attr.data-blocked]="row.key">{{ row.label }}</span> }
-                  @if (row.detail !== '') { <span class="muted"> · {{ row.detail }}</span> }
+                      (click)="open(row)"><app-phrase [runs]="row.label" /></button>
+                  } @else { <span [attr.data-blocked]="row.key"><app-phrase [runs]="row.label" /></span> }
+                  @if (row.detail.length > 0) { <span class="muted"> · <app-phrase [runs]="row.detail" /></span> }
                 </li>
               }
             </ul>
@@ -117,8 +123,10 @@ export interface ActionRequest {
 export class CampaignActions {
   /** The playthrough; a change forgets the previous one's list and card. */
   readonly scope = input.required<CampaignScope>();
-  /** The revision the page shows, or null while it re-reads: the last list then stays visible but cannot be used. */
+  /** The revision the page shows, or null while it re-reads: the last list and an open card then stay visible but cannot be used. */
   readonly revision = input<number | null>(null);
+  /** How many times the page has read its state; a new value re-reads the list, also when the revision is the same as before. */
+  readonly reads = input(0);
   /** The composer's text; a talk row carries it exactly as written. */
   readonly draft = input('');
   /** Resources of the panels, only for their public names. */
@@ -127,6 +135,8 @@ export class CampaignActions {
   readonly locked = input(false);
   /** True while the page sends any command; every control that could send another is disabled meanwhile. */
   readonly sending = input(false);
+  /** True while the command on its way was confirmed here; only then does the card say that it is being sent. */
+  readonly acting = input(false);
   /** Stable code of the last refused or lost action, or null; shown as a sentence, never as a code. */
   readonly problem = input<string | null>(null);
   /** How many confirmed actions the server has answered; a new value closes the card of the one just answered. */
@@ -145,6 +155,8 @@ export class CampaignActions {
   readonly listing = signal<ActionListing | null>(null);
   /** True when the last read of the list failed; nothing is offered then. */
   readonly failed = signal(false);
+  /** True after an open card was discarded because the playthrough moved on, until the next choice. */
+  readonly movedOn = signal(false);
   /** The choice under review and the revision it was made at. */
   readonly prepared = signal<{ readonly choice: ActionChoice; readonly revision: number } | null>(null);
   /** The list while it describes the shown revision, else null: only this one can be acted on. */
@@ -152,11 +164,15 @@ export class CampaignActions {
   private readonly wording = computed((): ActionWording => ({ locale: this.locale, resources: this.resources() }));
   readonly groups = computed(() => { const listing = this.listing(); return listing === null ? [] : actionGroups(listing, this.draft(), this.wording()); });
   readonly selfId = computed(() => this.listing()?.self?.actorId ?? null);
-  /** The card, or null when nothing is prepared, the revision moved on or the list no longer offers the choice. */
+  /**
+   * The card, or null when nothing is prepared, the revision moved on or the list no longer offers the choice. While the page re-reads
+   * the revision is unknown and the card stays, so a refresh that changes nothing costs the player neither the choice nor the focus.
+   */
   readonly review = computed(() => {
     const mark = this.prepared();
-    const listing = this.current();
-    if (mark === null || listing === null || mark.revision !== listing.stateRevision) return null;
+    const listing = this.listing();
+    const shown = this.revision();
+    if (mark === null || listing === null || mark.revision !== listing.stateRevision || (shown !== null && shown !== mark.revision)) return null;
     const choice = mark.choice;
     const resolved = resolveAction(listing, choice);
     if (!resolved.ok && resolved.refusal === 'NOT_LISTED') return null;
@@ -173,8 +189,14 @@ export class CampaignActions {
       quantityLabel: quantityMessage(units, this.locale),
       facts: choiceFacts(listing, choice, this.wording()),
       missing: resolved.ok ? null : missingMessage(resolved.refusal, units, this.locale),
+      badQuantity: !resolved.ok && resolved.refusal === 'NEEDS_QUANTITY',
     };
   });
+  /**
+   * True while confirming would send nothing: a command is on its way, the page re-reads, or the choice is incomplete. The confirm
+   * button then stays focusable and only says that it is unavailable, because a natively disabled button would drop the focus.
+   */
+  readonly unready = computed(() => { const card = this.review(); return this.sending() || this.current() === null || card === null || card.missing !== null; });
   readonly openKey = computed(() => { const card = this.review(); return card === null ? null : rowKey(card.choice); });
   /** A lost reply is explained only beside the card that can repeat it; once the revision moved on, the result is on the page. */
   readonly problemText = computed(() => {
@@ -185,13 +207,14 @@ export class CampaignActions {
   private scopeKey = '';
   private seen = 0;
 
-  /** Read the list for every shown revision; leaving, pausing, a fight or another playthrough aborts the read. */
+  /** Read the list after every read of the page; leaving, pausing, a fight or another playthrough aborts the read. */
   constructor() {
     inject(DestroyRef).onDestroy(/** Nothing outlives the screen. */ () => this.read?.abort());
     effect(/** A new revision may change every option. */ () => {
       const scope = this.scope();
       const revision = this.revision();
       const locked = this.locked();
+      this.reads();
       untracked(/** Work starts without subscribing to its own signals. */ () => {
         const key = JSON.stringify([scope.adventureId, scope.campaignId]);
         if (key !== this.scopeKey || locked) {
@@ -199,18 +222,23 @@ export class CampaignActions {
           this.listing.set(null);
           this.failed.set(false);
           this.prepared.set(null);
+          this.movedOn.set(false);
         }
         this.read?.abort();
         this.read = undefined;
         if (revision !== null && !locked) void this.load(scope);
       });
     });
-    effect(/** An answered action never leaves its card behind. */ () => {
+    effect(/** No card outlives its answered action or the revision it was made at. */ () => {
       const answered = this.answered();
+      const shown = this.review() !== null;
       untracked(/** Closing reads the card without subscribing to it. */ () => {
-        if (answered === this.seen) return;
+        const done = answered !== this.seen;
         this.seen = answered;
-        this.close(null);
+        if (this.prepared() === null || (shown && !done)) return;
+        // A list that could not be read has its own sentence; only a playthrough that moved on is explained here.
+        this.movedOn.set(!done && !this.failed());
+        this.close(null, done);
       });
     });
   }
@@ -222,6 +250,7 @@ export class CampaignActions {
     const listing = this.current();
     if (row.choice === null || listing === null || this.sending()) return;
     this.dismissed.emit();
+    this.movedOn.set(false);
     this.prepared.set({ choice: row.choice, revision: listing.stateRevision });
     afterNextRender(/** The card exists only after this render. */ () => this.cardTitle()?.nativeElement.focus(), { injector: this.injector });
   }
@@ -240,13 +269,13 @@ export class CampaignActions {
   /** Back out of the review without sending anything; focus returns to the row it came from. */
   cancel(): void {
     this.dismissed.emit();
-    this.close(this.openKey());
+    this.close(this.openKey(), true);
   }
 
   /** Hand the reviewed action to the page; the only way this list ever causes a send, and only from the confirm button. */
   confirm(): void {
     const mark = this.prepared();
-    if (this.sending() || mark === null || this.review() === null) return;
+    if (this.unready() || mark === null) return;
     const resolved = resolveAction(this.current(), mark.choice);
     if (!resolved.ok) return;
     this.confirmed.emit({ key: requestKey(mark.choice), command: resolved.command, revision: mark.revision, words: mark.choice.kind === 'say' ? mark.choice.text : null });
@@ -261,18 +290,21 @@ export class CampaignActions {
   }
 
   /**
-   * Remove the card. Its focused control disappears with it, so focus goes to the named row or, without one, to the section title;
-   * focus that already left the card stays where the player put it.
+   * Remove the card. Its focused control disappears with it, so focus goes to the named row or, when that row is gone or disabled, to
+   * the section title; focus that already left the card stays where the player put it.
+   *
+   * @param acted the player caused this with a button of the card, so a focus that is nowhere (not every browser focuses a pressed
+   *   button) belongs to the card too; a card discarded by the world never pulls the page to itself
    */
-  private close(row: string | null): void {
+  private close(row: string | null, acted: boolean): void {
     if (this.prepared() === null) return;
     const host = this.host.nativeElement;
     const focused = host.ownerDocument.activeElement;
-    const inside = focused === null || focused === host.ownerDocument.body || host.querySelector('[data-action-review]')?.contains(focused) === true;
+    const inside = host.querySelector('[data-action-review]')?.contains(focused) === true || (acted && (focused === null || focused === host.ownerDocument.body));
     this.prepared.set(null);
     if (!inside) return;
     afterNextRender(/** The card is gone after this render. */ () => {
-      const origin = [...host.querySelectorAll<HTMLElement>('[data-action]')].find((button) => button.getAttribute('data-action') === row);
+      const origin = [...host.querySelectorAll<HTMLButtonElement>('[data-action]')].find((button) => button.getAttribute('data-action') === row && !button.disabled);
       (origin ?? this.title()?.nativeElement)?.focus();
     }, { injector: this.injector });
   }
