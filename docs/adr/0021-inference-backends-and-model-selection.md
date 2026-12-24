@@ -92,6 +92,10 @@ The [specification, section 2](../34-inference-backends-and-model-selection.md#2
 - P21.5-C (24 December 2026) adds NoobAI-XL 1.1 as a third image alternative of class `restricted`, and the owner's `IMAGE_CHECKPOINT` setting that selects any installed checkpoint ([ADR 0057](0057-owner-may-select-a-restricted-image-checkpoint.md)). The license rule for defaults and the recommended image default are unchanged.
 - P21.5-D (24 December 2026) makes NoobAI-XL 1.1 the recommended local image default by the owner's decision ([ADR 0058](0058-noobai-xl-is-the-recommended-local-image-default.md)). It is one named exception to the license rule for defaults, which stays in force for every other entry.
 
+- P21.3-E.1 to E.7 (24 December 2026; read, not run) build the hosted part of decisions 1, 6 and 8 under [ADR 0061](0061-hosted-apis-behind-the-gateway.md): exact protocol routes in the gateway, two text adapters and an images adapter, the owner's keys and limits in the launcher, and their display with a live test in Settings. They replace the statements above that no adapter calls the gateway and that the key command is missing. No provider has answered.
+- P21.3-F.1 to F.7 (24 December 2026; read, not run) make decisions 3, 4 and 10 usable: a plain start enables narration ([ADR 0059](0059-packaged-start-enables-narration-and-suggests-models.md)), and the advice for the owner's computer is shown in Settings and in the terminal, with commands to list, verify and remove models.
+- P21.4-G and P21.5-E to G (24 December 2026; read, not run) join decisions 5 and 7 for images: the worker reads the GPU for the engine, `./start.sh --with-images` starts it ([ADR 0060](0060-local-images-are-an-optional-start.md)), and the `image` slot decides who makes each image.
+
 ## Verification
 
 - P21.1 to P21.6, with QA-43 (slots, backends, advisor, endpoint and secret safety) and QA-44 (local generation under shared admission).

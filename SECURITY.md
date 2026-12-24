@@ -1,6 +1,6 @@
 # Security Policy
 
-The repository currently contains design documentation, not a runnable application. No AI RPG Engine runtime release is supported yet.
+The repository contains an application under development. No release is published or supported yet.
 
 The intended security model is documented in [Security and Operations](docs/14-security-and-operations.md) and [Codex Integration](docs/06-codex-integration.md). Future releases must verify their effective process/tool isolation and state-validation boundaries on each supported platform.
 
@@ -19,5 +19,9 @@ When a private reporting route is configured, include affected versions, conditi
 - Canonical state, operation receipts, and reward settlements survive retries and failures.
 - Backups are independently restorable and verified.
 - Credentials and private data are never public repository fixtures.
+
+## API keys
+
+A key for a hosted service belongs only in the launcher's hidden prompt (`./start.sh --models key set`). It is stored unencrypted in a private file on your computer and used only by the gateway container. Never paste a key into a report, a log excerpt, `.env` or the browser. If one may have leaked, revoke it with the provider first. The rules are in [Security and Operations](docs/14-security-and-operations.md), section 6.
 
 Public deployment, multiplayer accounts, and arbitrary executable plugins require separate reviewed designs and are outside the initial release.

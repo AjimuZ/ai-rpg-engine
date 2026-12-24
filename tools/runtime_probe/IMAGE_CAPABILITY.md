@@ -3,7 +3,10 @@
 Verified scope: runtime **0.164.0**, the existing managed narration profile in
 [`docker/codex-runtime`](../../docker/codex-runtime), on the developer platform in
 [the compatibility matrix](COMPATIBILITY.md). This is explicit unavailability,
-not a claim that the upstream product or every account lacks image generation.
+not a claim that the upstream product or every account lacks image generation:
+`unavailable` describes this repository's managed profile, which removes every tool.
+The game gets its images from the backend of the `image` slot instead, a local worker,
+an owner-run server or a hosted API ([ADR 0061](../../docs/adr/0061-hosted-apis-behind-the-gateway.md)).
 
 | Boundary | Recorded result |
 | --- | --- |

@@ -3582,7 +3582,7 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** The new cases in `test_gateway.py` (`HostedProtocolTest`, `StatusRouteTest`) were not executed, no
       container was built, and no provider or compatible server has answered.
     - **Still open.** The text and image adapters, the launcher's key command, and the keys and budgets in Settings → Models.
-  - P21.3-E.2 (24 December 2026; read, not compiled, not run): the neutral types and the check that the hosted text adapters need. No adapter uses them yet. Rules in `docs/34` section 12 "P21.3-E.2".
+  - P21.3-E.2 (24 December 2026; read, not compiled, not run): the neutral types and the check that the hosted text adapters need. The adapters of P21.3-E.3 below use them. Rules in `docs/34` section 12 "P21.3-E.2".
     - Built: `NarrationTaskPort.check` with a `live` flag, forwarded by the router; `BackendProbe.probeLive`; `"live"` in the body of `POST /api/v1/models/probe`; `HostedDestinations`; and `TaskPortRoutingConfiguration`, which takes the routing bean out of the local adapter's package and also reacts to `engine.inference.gateway.url`.
     - Tests (not executed): new cases in `SlotRoutingTaskPortTest`, `RuntimeBackendProbeTest` (3), `SlotSettingsServiceTest`, `ModelSettingsHttpTest` and `TaskPortSelectionTest`; three more types in `InferenceBoundaryTest`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation and every test.
@@ -3611,6 +3611,10 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Decided while building: without an answer of the gateway a service reads "not known" instead of "not set up", because a stored key can exist that this start does not use.
     - Tests (not executed): three new cases in `models-client.spec.ts`, eight in `models-panel.spec.ts`, one in `runtime-artwork.spec.ts`, and an extended case in `italian-variant.spec.ts`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; the changed TypeScript files parse; a script compared every new message ID and placeholder with the Italian catalog. Not checked: compilation, `check:i18n`, every test, a browser and any provider.
+  - P21.3-E.8 (24 December 2026; documents only): the decisions behind hosted services are recorded in [ADR 0061](adr/0061-hosted-apis-behind-the-gateway.md).
+    - Corrected: `docs/34` sections 1, 9, 12 and 13, ADR 0021, `docs/15`, `docs/17` and `SECURITY.md` still said that nothing calls the gateway, that the gateway sets the model of a call, that no key command exists or that the repository holds only documents.
+    - Added: the rules for API keys in `docs/14`, an eighth step in the first checks on the host, and the provider pages that the adapters follow.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: any provider.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so

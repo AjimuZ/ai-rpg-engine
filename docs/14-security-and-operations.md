@@ -181,6 +181,19 @@ model directory, read-only, and its only network is internal and shared with the
 engine alone, so it has no default route. Containers on an internal network can
 still address the bridge's own host-side interface; that path was not tested. No
 API key protects the engine-to-server hop yet.
+API keys of hosted services ([ADR 0061](adr/0061-hosted-apis-behind-the-gateway.md); written, not run) follow
+these rules:
+
+- The owner types a key at the launcher's hidden prompt. It is never an argument, an environment variable, a form
+  field or a database value, and the launcher's log command masks it.
+- It is stored in one file under `.local/secrets/gateway/`, private to the owner's account but not encrypted. Only
+  the `gateway` container mounts it. It is not part of the database backup.
+- The gateway sends it only to the address stored with it and refuses an answer that contains it. The engine and
+  the browser learn only whether a key is loaded.
+- A slot assigned to a hosted service sends its prompts, with the story so far, to that provider. When quest planning
+  is on, the `standard` slot also sends hidden canon. Settings shows the privacy class of every slot.
+- If a key may have leaked, revoke it with the provider first; removing it here does not disable it.
+
 `./start.sh --models fetch` is the only path by which the engine itself downloads
 catalog weights into the model directory (P21.2); the owner may still place a file there
 by hand, as docs/34 section 6 allows, and the engine does not verify such a file. The fetch command's one-off containers run a pinned image with a read-only root, no
