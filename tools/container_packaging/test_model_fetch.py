@@ -139,10 +139,13 @@ class CatalogTest(Fixture):
     def test_the_real_catalog_loads_with_https_urls_and_exact_facts(self) -> None:
         """The bundled catalog parses and each of its entries can be described offline."""
         models = model_fetch.load_catalog(REAL_CATALOG)
-        self.assertEqual(8, len(models))
+        self.assertEqual(9, len(models))
         pony = models["pony-diffusion-v6-xl"]
         self.assertEqual(2, len(pony.files))
         self.assertEqual("restricted", pony.license_class)
+        noobai = models["noobai-xl-1.1"]
+        self.assertEqual(["NoobAI-XL-v1.1.safetensors"], [item.name for item in noobai.files])
+        self.assertEqual("restricted", noobai.license_class)
         for model in models.values():
             text = model_fetch.describe([model])
             self.assertIn(model.license_url, text)

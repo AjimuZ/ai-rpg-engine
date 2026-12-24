@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Selectable image checkpoint and NoobAI-XL 1.1 in the catalog (P21.5-C), 24 December 2026
+
+- The new `IMAGE_CHECKPOINT` setting in `.env` selects the checkpoint of the local image worker: a catalog ID or the
+  name of a safetensors file in the model directory. Unset keeps the recommended WAI-illustrious-SDXL v17.0. A mistyped
+  value stops the worker at startup, and a selected file that is missing is refused instead of replaced.
+- The model catalog (revision 2) offers NoobAI-XL 1.1, with its own quality and safe-content tags in the worker. Its
+  license forbids commercial use of the model and of its images, so it is never recommended and must be selected.
+- Checked: the image worker, model fetch and Compose suites, the Java catalog, advisor and image worker classes, and the
+  repository checks pass, all without torch, a GPU or weights. Not checked: the checkpoint was never downloaded or
+  loaded and no image was generated. The packaged installation still sets no address for the image worker, so it does
+  not generate images yet.
+
 ## Unreleased — Fixed launch profile and recorded signals for the second narration client (P20.1-C), 22 November 2026
 
 - Nothing changes for players: the second narration runtime still cannot be selected. For developers, a probe

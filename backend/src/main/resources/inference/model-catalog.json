@@ -1,6 +1,6 @@
 {
   "schema": "rpg-engine.model-catalog/1",
-  "revision": 1,
+  "revision": 2,
   "reviewed": "2026-10-28",
   "entries": [
     {
@@ -464,6 +464,61 @@
       "contentNotes": [
         "nsfw-capable",
         "sign-in-may-be-required",
+        "monetized-use-forbidden"
+      ],
+      "measured": null
+    },
+    {
+      "id": "noobai-xl-1.1",
+      "kind": "image",
+      "displayName": "NoobAI-XL 1.1",
+      "format": "safetensors",
+      "source": {
+        "host": "huggingface",
+        "page": "https://huggingface.co/Laxhar/noobai-XL-1.1",
+        "repository": "Laxhar/noobai-XL-1.1",
+        "revision": "814a274af2b8097c0828819d561ec74c7d0c6cea"
+      },
+      "files": [
+        {
+          "role": "weights",
+          "name": "NoobAI-XL-v1.1.safetensors",
+          "url": "https://huggingface.co/Laxhar/noobai-XL-1.1/resolve/814a274af2b8097c0828819d561ec74c7d0c6cea/NoobAI-XL-v1.1.safetensors",
+          "bytes": 7105349958,
+          "sha256": "6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51",
+          "verification": {
+            "method": "source-api",
+            "date": "2026-12-24"
+          }
+        }
+      ],
+      "license": {
+        "id": "faipl-1.0-sd-noncommercial",
+        "class": "restricted",
+        "url": "https://huggingface.co/Laxhar/noobai-XL-1.1/blob/814a274af2b8097c0828819d561ec74c7d0c6cea/README.md",
+        "basis": "model-card",
+        "confirmationRequired": true
+      },
+      "attribution": "NoobAI-XL 1.1 by Laxhar Lab, an Illustrious XL derivative, Fair AI Public License 1.0-SD with added terms; any commercial use of the model or of its images is forbidden.",
+      "requirements": {
+        "activationBytes": 2684354560,
+        "resolution": "1024x1024",
+        "basis": "estimate"
+      },
+      "languages": {
+        "en": "named"
+      },
+      "capabilities": [
+        "sdxl",
+        "vae-integrated",
+        "negative-prompt",
+        "lora"
+      ],
+      "slots": [
+        "image"
+      ],
+      "contentNotes": [
+        "nsfw-capable",
         "monetized-use-forbidden"
       ],
       "measured": null

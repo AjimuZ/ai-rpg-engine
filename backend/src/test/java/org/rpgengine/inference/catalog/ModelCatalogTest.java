@@ -60,7 +60,7 @@ class ModelCatalogTest {
         assertThat(catalog.entries()).extracting(CatalogEntry::id).containsExactly(
                 "gemma-4-26b-a4b-it-qat-q4_0", "gemma-4-12b-it-qat-q4_0", "qwen3.5-9b-q4_k_m",
                 "gemma-4-e4b-it-qat-q4_0", "gemma-4-e2b-it-qat-q4_0",
-                "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl");
+                "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1");
         assertThat(catalog.entries()).filteredOn(e -> e.kind() == Kind.TEXT)
                 .allSatisfy(e -> {
                     assertThat(e.format()).isEqualTo("gguf");
@@ -76,7 +76,8 @@ class ModelCatalogTest {
                 });
         assertThat(catalog.entries()).allSatisfy(e -> {
             assertThat(e.measured()).as("no profile is measured before P21.2").isNull();
-            assertThat(e.verified()).as("every digest was recomputed from downloaded bytes").isTrue();
+            assertThat(e.verified()).as("only NoobAI-XL still carries just its publisher's digest: %s", e.id())
+                    .isEqualTo(!e.id().equals("noobai-xl-1.1"));
             assertThat(e.languages()).containsKey("en");
             for (ModelFile file : e.files()) {
                 assertThat(file.url().toString()).contains(e.source().host().equals("huggingface")
@@ -101,10 +102,17 @@ class ModelCatalogTest {
                 "67ab2fd8ec439a89b3fedb15cc65f54336af163c7eb5e4f2acc98f090a29b0b3");
         assertWeights(catalog, "sdxl-base-1.0", 6_938_078_334L,
                 "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b");
+        assertWeights(catalog, "noobai-xl-1.1", 7_105_349_958L,
+                "6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51");
         CatalogEntry pony = catalog.entry("pony-diffusion-v6-xl").orElseThrow();
         assertThat(pony.files()).extracting(ModelFile::role).containsExactly("weights", "vae");
         assertThat(pony.license().licenseClass()).isEqualTo(LicenseClass.RESTRICTED);
         assertThat(pony.contentNotes()).contains("monetized-use-forbidden", "nsfw-capable");
+        CatalogEntry noobai = catalog.entry("noobai-xl-1.1").orElseThrow();
+        assertThat(noobai.files()).extracting(ModelFile::role).containsExactly("weights");
+        assertThat(noobai.license().licenseClass()).isEqualTo(LicenseClass.RESTRICTED);
+        assertThat(noobai.license().basis()).isEqualTo("model-card");
+        assertThat(noobai.contentNotes()).contains("monetized-use-forbidden", "nsfw-capable");
         CatalogEntry wai = catalog.entry("wai-illustrious-sdxl-v17").orElseThrow();
         assertThat(wai.license().id()).isEqualTo("faipl-1.0-sd");
         assertThat(wai.license().basis()).isEqualTo("base-model");
@@ -128,8 +136,8 @@ class ModelCatalogTest {
         rejects(r -> entry(r, 1).put("id", "Gemma"), "ID", "/entries/1/id");
         rejects(r -> entry(r, 2).put("id", entry(r, 1).get("id").stringValue()), "DUPLICATE_ID", "/entries/2/id");
         rejects(r -> ((ArrayNode) r.get("entries")).removeAll(), "RANGE", "/entries");
-        String text = new String(bundledBytes(), StandardCharsets.UTF_8).replaceFirst("\"revision\": 1,",
-                "\"revision\": 1, \"revision\": 2,");
+        String text = new String(bundledBytes(), StandardCharsets.UTF_8).replaceFirst("\"revision\": 2,",
+                "\"revision\": 2, \"revision\": 3,");
         assertThatThrownBy(() -> ModelCatalog.parse(text.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(CatalogException.class, e -> assertThat(e.code()).isEqualTo("SYNTAX"));
     }

@@ -37,8 +37,8 @@ class ComposeTest(unittest.TestCase):
             files += ["--file", str(ROOT / "compose.models.yaml")]
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
-                                       "IMAGE_CONTENT_POLICY", "APP_PORT", "ENGINE_HTTP_OWNER_ID",
-                                       "ENGINE_HTTP_ORIGIN"}}
+                                       "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
+                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN"}}
         result = subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
              *files, *selection, "config", "--format", "json"],
@@ -292,7 +292,8 @@ class ComposeTest(unittest.TestCase):
         self.assertIs(False, self.model_bind_creates_host_path(weights, "image-worker"))
         self.assertFalse(worker.get("secrets"))
         self.assertFalse(worker.get("env_file"))
-        self.assertEqual({"IMAGE_CONTENT_POLICY": "safe"}, worker["environment"])
+        # An empty checkpoint means the recommended default.
+        self.assertEqual({"IMAGE_CONTENT_POLICY": "safe", "IMAGE_CHECKPOINT": ""}, worker["environment"])
         self.assertEqual("10003:10003", worker["user"])
         self.assertIs(True, worker["init"])
         self.assertTrue(worker["read_only"])

@@ -199,6 +199,9 @@ services:
     environment:
       # The owner's switch for private use; a job request has no way to change it (docs/34).
       IMAGE_CONTENT_POLICY: ${IMAGE_CONTENT_POLICY:-safe}
+      # The checkpoint a job uses when it names none: a catalog ID or a file name. Empty means
+      # the recommended default (docs/34 section 8, ADR 0057).
+      IMAGE_CHECKPOINT: ${IMAGE_CHECKPOINT:-}
     networks: [images]
     volumes:
       # A missing directory must fail startup, not appear empty and root-owned.

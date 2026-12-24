@@ -270,6 +270,16 @@ class SafeDefaultsTest(unittest.TestCase):
         self.assertEqual("high quality, castle", positive)
         self.assertIn("nsfw", worker.split_tags(negative))
 
+    def test_noobai_uses_its_cards_tags_without_the_creature_terms(self) -> None:
+        """Its `safe` rating tag leads; an adventure's animals must not be negated by a default."""
+        positive, negative = worker.compose_prompts(worker.NOOBAI_XL, "castle, wolf", "", worker.POLICY_SAFE)
+        self.assertEqual("safe, masterpiece, best quality, newest, absurdres, highres, castle, wolf", positive)
+        tags = worker.split_tags(negative)
+        for term in ("nsfw", "explicit", "nude", "worst quality", "mutated hands"):
+            self.assertIn(term, tags)
+        for term in ("mammal", "anthro", "furry", "ambiguous form", "feral", "semi-anthro"):
+            self.assertNotIn(term, tags)
+
     def test_an_owner_file_still_gets_the_defaults(self) -> None:
         """An unknown checkpoint is no way around the policy."""
         positive, negative = worker.compose_prompts(worker.OWNER_CHECKPOINT, "castle", "", worker.POLICY_SAFE)
@@ -314,7 +324,7 @@ class SafeDefaultsTest(unittest.TestCase):
         """They come first and fit, so that neither chunking nor pooling can leave them out."""
         first, second = tokenizer_pair()
         long_text = ", ".join(f"tag{index}" for index in range(120))
-        for profile in (worker.WAI_ILLUSTRIOUS, worker.PONY_V6, worker.SDXL_BASE, worker.OWNER_CHECKPOINT):
+        for profile in (worker.RECOMMENDED, *worker.ALTERNATIVES, worker.OWNER_CHECKPOINT):
             positive, negative = worker.compose_prompts(profile, long_text, long_text, worker.POLICY_SAFE)
             rows = worker.token_rows(first, second, positive, negative)
             self.assertGreater(len(rows.positive_first), 1)
@@ -340,8 +350,56 @@ class SafeDefaultsTest(unittest.TestCase):
         self.assertIn("startup-refused", log.getvalue())
 
 
+class CheckpointSettingTest(unittest.TestCase):
+    """Only the owner's setting replaces the recommended checkpoint, and a bad value stops the worker."""
+
+    def test_unset_means_the_recommended_checkpoint(self) -> None:
+        """Compose passes an empty string when the owner set nothing."""
+        self.assertEqual(worker.RECOMMENDED.catalog_id, worker.selected_checkpoint({}))
+        self.assertEqual(worker.RECOMMENDED.catalog_id, worker.selected_checkpoint({worker.CHECKPOINT_VARIABLE: ""}))
+
+    def test_a_catalog_id_or_a_file_name_is_accepted(self) -> None:
+        """An owner file outside the catalog is as valid a choice as a catalog entry."""
+        for value in ("noobai-xl-1.1", "NoobAI-XL-v1.1.safetensors", "owner-mix.safetensors"):
+            self.assertEqual(value, worker.selected_checkpoint({worker.CHECKPOINT_VARIABLE: value}))
+
+    def test_a_mistyped_value_stops_startup_with_the_configuration_status(self) -> None:
+        """A typing error must not fall back to the recommended checkpoint, nor leave the model directory."""
+        for value in ("noobai", "NOOBAI-XL-1.1", " noobai-xl-1.1", "../noobai.safetensors", "gemma.gguf"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.dict("os.environ", {worker.POLICY_VARIABLE: "", worker.CHECKPOINT_VARIABLE: value}), \
+                    mock.patch("sys.stderr", io.StringIO()) as log:
+                self.assertEqual(worker.CONFIG_STATUS, worker.main(["--models-dir", directory, "--port", "0"]))
+                self.assertIn("checkpoint is not a catalog ID", log.getvalue())
+
+    def test_startup_hands_the_setting_to_the_worker(self) -> None:
+        """The variable reaches the running worker, not only its validation."""
+        served = []
+
+        class Server:
+            """Record the worker that `main` would serve, and return at once."""
+
+            def __init__(self, address: tuple, image_worker: object, log: object) -> None:
+                served.append(image_worker)
+
+            def __enter__(self) -> "Server":
+                return self
+
+            def __exit__(self, *_: object) -> None:
+                """Nothing was opened."""
+
+            def serve_forever(self) -> None:
+                """Nothing is served."""
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(worker, "WorkerServer", Server), \
+                mock.patch.dict("os.environ", {worker.POLICY_VARIABLE: "", worker.CHECKPOINT_VARIABLE: "noobai-xl-1.1"}), \
+                mock.patch.object(worker.signal, "signal"), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(0, worker.main(["--models-dir", directory, "--port", "0"]))
+            self.assertEqual("noobai-xl-1.1", served[0].describe()["selected"])
+
+
 class CatalogTest(unittest.TestCase):
-    """WAI-illustrious v17.0 is the recommended default; Pony and SDXL base are the alternatives."""
+    """WAI-illustrious v17.0 is the recommended default; Pony, SDXL base and NoobAI-XL are the alternatives."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -351,7 +409,9 @@ class CatalogTest(unittest.TestCase):
     def test_recommended_and_alternatives(self) -> None:
         """The worker's default equals ADR 0021's choice, by name, version and file."""
         self.assertEqual("wai-illustrious-sdxl-v17", worker.RECOMMENDED.catalog_id)
-        self.assertEqual({"pony-diffusion-v6-xl", "sdxl-base-1.0"}, {p.catalog_id for p in worker.ALTERNATIVES})
+        self.assertEqual({"pony-diffusion-v6-xl", "sdxl-base-1.0", "noobai-xl-1.1"},
+                         {p.catalog_id for p in worker.ALTERNATIVES})
+        self.assertNotEqual("restricted", self.catalog[worker.RECOMMENDED.catalog_id]["license"]["class"])
         self.assertEqual("WAI-illustrious-SDXL v17.0", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
         self.assertEqual("Pony Diffusion V6 XL", self.catalog["pony-diffusion-v6-xl"]["displayName"])
 
@@ -461,6 +521,7 @@ class WorkerFixture(unittest.TestCase):
     """A real `WorkerServer` on a loopback port with a scripted backend and a temporary model directory."""
 
     policy = worker.POLICY_SAFE
+    selected = worker.RECOMMENDED.catalog_id
 
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
@@ -474,7 +535,8 @@ class WorkerFixture(unittest.TestCase):
         self.pin_file = Path(pins.name) / "requirements.lock"
         self.pin_file.write_bytes(b"torch==0-test\n")
         self.server = worker.WorkerServer(
-            ("127.0.0.1", 0), worker.ImageWorker(self.models, self.backend, self.policy, self.log, str(self.pin_file)), self.log)
+            ("127.0.0.1", 0), worker.ImageWorker(self.models, self.backend, self.policy, self.log, str(self.pin_file),
+                                                 self.selected), self.log)
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 10)
@@ -516,7 +578,8 @@ class ModelFilesTest(WorkerFixture):
         status, document = self.call("GET", "/v1/models")
         self.assertEqual(200, status)
         self.assertEqual("wai-illustrious-sdxl-v17", document["recommended"])
-        self.assertEqual(["pony-diffusion-v6-xl", "sdxl-base-1.0"], document["alternatives"])
+        self.assertEqual("wai-illustrious-sdxl-v17", document["selected"])
+        self.assertEqual(["pony-diffusion-v6-xl", "sdxl-base-1.0", "noobai-xl-1.1"], document["alternatives"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual([], document["checkpoints"])
         self.assertIsNone(document["loaded"])
@@ -643,6 +706,54 @@ class ModelFilesTest(WorkerFixture):
                 self.skipTest(f"this host cannot create symbolic links: {reason}")
             self.assert_refused(422, "outside-model-directory", "POST", "/v1/load", {"checkpoint": link.name})
         self.assertEqual([], self.backend.loads)
+
+
+class SelectedCheckpointTest(WorkerFixture):
+    """The engine names no checkpoint, so the owner's setting decides what its jobs load."""
+
+    selected = "noobai-xl-1.1"
+
+    def test_a_load_without_a_name_takes_the_selected_checkpoint(self) -> None:
+        """The recommended file is installed too and is not used."""
+        self.install(worker.RECOMMENDED.file_name)
+        path = self.install(worker.NOOBAI_XL.file_name)
+        document = self.call("GET", "/v1/models")[1]
+        self.assertEqual(("wai-illustrious-sdxl-v17", "noobai-xl-1.1"), (document["recommended"], document["selected"]))
+        status, document = self.call("POST", "/v1/load", {})
+        self.assertEqual((200, "noobai-xl-1.1"), (status, document["catalogId"]))
+        self.assertEqual([(path, None)], self.backend.loads)
+
+    def test_a_missing_selected_checkpoint_never_falls_back(self) -> None:
+        """An owner who chose one checkpoint must not get images of another without a word."""
+        self.install(worker.RECOMMENDED.file_name)
+        self.assert_refused(404, "checkpoint-missing", "POST", "/v1/load", {})
+        self.assertEqual([], self.backend.loads)
+
+    def test_a_named_load_still_wins(self) -> None:
+        """The setting is a default, not a lock."""
+        path = self.install(worker.RECOMMENDED.file_name)
+        self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": "wai-illustrious-sdxl-v17"})[0])
+        self.assertEqual([(path, None)], self.backend.loads)
+
+    def test_the_safe_policy_applies_to_the_selected_checkpoint(self) -> None:
+        """Choosing another checkpoint is no way around the safe-content defaults."""
+        self.install(worker.NOOBAI_XL.file_name)
+        self.assertEqual(200, self.call("POST", "/v1/load", {})[0])
+        self.assert_refused(422, "prompt-conflicts-with-safe-defaults", "POST", "/v1/generate", {"prompt": "castle, nsfw"})
+
+
+class SelectedOwnerFileTest(WorkerFixture):
+    """The owner may also select a file that the catalog does not know."""
+
+    selected = "owner-mix.safetensors"
+
+    def test_it_is_reported_by_its_name_and_loaded(self) -> None:
+        """Such a file has no catalog ID to report."""
+        path = self.install("owner-mix.safetensors")
+        self.assertEqual("owner-mix.safetensors", self.call("GET", "/v1/models")[1]["selected"])
+        status, document = self.call("POST", "/v1/load", {})
+        self.assertEqual((200, None), (status, document["catalogId"]))
+        self.assertEqual([(path, None)], self.backend.loads)
 
 
 class GenerateTest(WorkerFixture):

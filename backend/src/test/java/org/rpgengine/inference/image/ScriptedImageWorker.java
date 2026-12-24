@@ -210,8 +210,9 @@ public final class ScriptedImageWorker implements AutoCloseable {
     }
 
     private String models() {
-        ObjectNode document = JSON.createObjectNode().put("recommended", RECOMMENDED_ID).put("contentPolicy", "safe");
-        document.putArray("alternatives").add("pony-diffusion-v6-xl").add(BASE_ID);
+        ObjectNode document = JSON.createObjectNode().put("recommended", RECOMMENDED_ID)
+                .put("selected", RECOMMENDED_ID).put("contentPolicy", "safe");
+        document.putArray("alternatives").add("pony-diffusion-v6-xl").add(BASE_ID).add("noobai-xl-1.1");
         document.putArray("checkpoints").add(RECOMMENDED_FILE).add(BASE_FILE).add(OWNER_FILE);
         document.putArray("loras");
         document.put("loaded", loaded);

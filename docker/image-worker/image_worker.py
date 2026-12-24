@@ -4,8 +4,8 @@ Runs as the Compose service `image-worker` (docs/34-inference-backends-and-model
 section 8). The engine is its only peer, over an internal network:
 
     GET  /healthz       the process serves; never a loaded or usable model
-    GET  /v1/models     the recommended checkpoint, its alternatives and the installed files
-    POST /v1/load       {"checkpoint": catalog ID or file name; omitted means the recommended one}
+    GET  /v1/models     the recommended and selected checkpoints, the alternatives and the installed files
+    POST /v1/load       {"checkpoint": catalog ID or file name; omitted means the selected one}
     POST /v1/unload     {}
     POST /v1/generate   {"prompt", "negativePrompt", "width", "height", "steps", "guidanceScale",
                          "seed", "loras": [{"name", "weight"}]}; only "prompt" is required
@@ -24,6 +24,9 @@ Guarantees:
   and unknown fields are refused; only the owner's `IMAGE_CONTENT_POLICY=owner-private` turns
   them off, and every answer reports the policy in force. Under `safe`, a prompt tag that the
   defaults forbid is refused rather than overridden;
+- a load that names no checkpoint takes the selected one: the recommended default, or the catalog
+  ID or file name in the owner's `IMAGE_CHECKPOINT`. A selected file that is missing is refused;
+  no other checkpoint takes its place;
 - one job runs at a time. Load, unload and generate answer 409 `busy` during another job, while
   `/healthz` and `/v1/models` keep answering;
 - a generate job can be cancelled. `POST /v1/cancel` is served by its own thread without the job
@@ -77,7 +80,7 @@ from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.2.0"
+WORKER_VERSION = "0.3.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
@@ -90,6 +93,7 @@ LISTEN_PORT = 8080
 POLICY_VARIABLE = "IMAGE_CONTENT_POLICY"
 POLICY_SAFE = "safe"
 POLICY_OWNER_PRIVATE = "owner-private"
+CHECKPOINT_VARIABLE = "IMAGE_CHECKPOINT"
 
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_DRAINED_BYTES = 4 * MAX_REQUEST_BYTES
@@ -187,11 +191,34 @@ PONY_V6 = CheckpointProfile(
 SDXL_BASE = CheckpointProfile(
     "sdxl-base-1.0", "sd_xl_base_1.0.safetensors", None,
     ("high quality",), (), ("low quality", "blurry"), SAFE_NEGATIVE_TAGS)
+# Tags of the model card, plus `extra digits` and `fewer digits` for hands. The card also negates
+# `mammal, anthro, furry, ambiguous form, feral, semi-anthro`; those are left out, because an
+# adventure may show an animal or a beastfolk character. Its license forbids commercial use, so it is
+# never `RECOMMENDED`: only the owner selects it (ADR 0057).
+NOOBAI_XL = CheckpointProfile(
+    "noobai-xl-1.1", "NoobAI-XL-v1.1.safetensors", None,
+    ("masterpiece", "best quality", "newest", "absurdres", "highres"), ("safe",),
+    ("worst quality", "old", "early", "low quality", "lowres", "signature", "username", "logo", "bad hands",
+     "mutated hands", "extra digits", "fewer digits"), SAFE_NEGATIVE_TAGS)
 # A file the owner placed in the model directory: nothing is known about its vocabulary.
 OWNER_CHECKPOINT = CheckpointProfile(None, None, None, (), ("general",), (), SAFE_NEGATIVE_TAGS)
 
 RECOMMENDED = WAI_ILLUSTRIOUS
-ALTERNATIVES = (PONY_V6, SDXL_BASE)
+ALTERNATIVES = (PONY_V6, SDXL_BASE, NOOBAI_XL)
+
+
+def checkpoint_profile(requested: str) -> tuple[CheckpointProfile, str]:
+    """Return the profile and file name of a catalog ID or file name.
+
+    A name outside the catalog is an owner file with neutral defaults. Raises `WorkerError` 400
+    `invalid-file-name` for a name that could not be a checkpoint in the model directory.
+    """
+    for profile in (RECOMMENDED, *ALTERNATIVES):
+        if requested in (profile.catalog_id, profile.file_name):
+            return profile, profile.file_name
+    if not FILE_NAME_RULE.fullmatch(requested):
+        raise WorkerError(400, "invalid-file-name")
+    return OWNER_CHECKPOINT, requested
 
 
 def tag_key(tag: str) -> str:
@@ -697,10 +724,11 @@ class ImageWorker:
     """The worker's rules, behind the HTTP surface and in front of one `Backend`."""
 
     def __init__(self, models_directory: Path, backend: Backend, policy: str, log: TextIO = sys.stderr,
-                 pin_file: str = PIN_FILE) -> None:
+                 pin_file: str = PIN_FILE, selected: str = RECOMMENDED.catalog_id) -> None:
         self._models = models_directory
         self._backend = backend
         self._policy = policy
+        self._selected = checkpoint_profile(selected)
         self._log = log
         self._job = threading.Lock()
         # Guards `_running` only: the cancel route must not wait for the job slot.
@@ -759,9 +787,14 @@ class ImageWorker:
         return sorted(path.name for path in directory.iterdir() if FILE_NAME_RULE.fullmatch(path.name) and path.is_file())
 
     def describe(self) -> dict:
-        """Return the recommended checkpoint, its alternatives, the installed files and what is loaded."""
+        """Return the recommended and selected checkpoints, the alternatives, the installed files and what is loaded.
+
+        `selected` is what a load without a name takes: a catalog ID, or the file name of an owner file.
+        """
+        chosen, file_name = self._selected
         return {
             "recommended": RECOMMENDED.catalog_id,
+            "selected": chosen.catalog_id or file_name,
             "alternatives": [profile.catalog_id for profile in ALTERNATIVES],
             "contentPolicy": self._policy,
             "checkpoints": self._installed(self._models),
@@ -770,15 +803,8 @@ class ImageWorker:
         }
 
     def _profile(self, requested: str | None) -> tuple[CheckpointProfile, str]:
-        """Return the profile and file name of a catalog ID, a file name or the recommended default."""
-        if requested is None:
-            return RECOMMENDED, RECOMMENDED.file_name
-        for profile in (RECOMMENDED, *ALTERNATIVES):
-            if requested in (profile.catalog_id, profile.file_name):
-                return profile, profile.file_name
-        if not FILE_NAME_RULE.fullmatch(requested):
-            raise WorkerError(400, "invalid-file-name")
-        return OWNER_CHECKPOINT, requested
+        """Return the profile and file name of a catalog ID or a file name; None means the selected one."""
+        return self._selected if requested is None else checkpoint_profile(requested)
 
     def load(self, body: dict) -> dict:
         """Make a checkpoint resident, and its separate VAE when its profile names one.
@@ -1067,6 +1093,20 @@ def content_policy(environ: Mapping[str, str]) -> str:
     return policy
 
 
+def selected_checkpoint(environ: Mapping[str, str]) -> str:
+    """Return the owner's checkpoint choice, the recommended one when unset.
+
+    Raises ValueError at startup for a value that is neither a catalog ID nor a plain safetensors
+    file name. Whether the file is installed is checked by each load, not here.
+    """
+    requested = environ.get(CHECKPOINT_VARIABLE) or RECOMMENDED.catalog_id
+    try:
+        checkpoint_profile(requested)
+    except WorkerError:
+        raise ValueError(CHECKPOINT_VARIABLE) from None
+    return requested
+
+
 def health(port: int) -> int:
     """Return 0 when the local listener answers its health path, whatever a model's state."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HEALTH_SECONDS)
@@ -1099,11 +1139,17 @@ def main(arguments: list[str] | None = None) -> int:
     except ValueError:
         event(sys.stderr, "startup-refused", reason="the content policy is not safe or owner-private")
         return CONFIG_STATUS
+    try:
+        selected = selected_checkpoint(os.environ)
+    except ValueError:
+        event(sys.stderr, "startup-refused", reason="the checkpoint is not a catalog ID or safetensors file name")
+        return CONFIG_STATUS
     if not models.is_dir():
         event(sys.stderr, "startup-refused", reason="the model directory does not exist")
         return CONFIG_STATUS
     signal.signal(signal.SIGTERM, stop_on_signal)
-    with WorkerServer(("0.0.0.0", options.port), ImageWorker(models, SdxlBackend(), policy), sys.stderr) as server:
+    worker = ImageWorker(models, SdxlBackend(), policy, selected=selected)
+    with WorkerServer(("0.0.0.0", options.port), worker, sys.stderr) as server:
         event(sys.stderr, "started", content_policy=policy)
         server.serve_forever()
     return 0

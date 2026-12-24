@@ -34,6 +34,7 @@ class ModelAdvisorTest {
     static final String WAI = "wai-illustrious-sdxl-v17";
     static final String SDXL = "sdxl-base-1.0";
     static final String PONY = "pony-diffusion-v6-xl";
+    static final String NOOBAI = "noobai-xl-1.1";
 
     final ModelCatalog catalog = ModelCatalog.bundled();
     final ModelAdvisor advisor = new ModelAdvisor();
@@ -67,7 +68,7 @@ class ModelAdvisorTest {
         assertThat(large.context()).isNull();
         assertThat(large.defaultEligible()).isFalse();
         assertThat(large.notes()).contains(Note.EXCEEDS_VRAM, Note.EXCEEDS_MEMORY);
-        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(WAI, SDXL, PONY);
+        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(WAI, SDXL, NOOBAI, PONY);
         assertThat(advice.image()).extracting(Assessment::fit).containsOnly(Fit.GPU);
         assertThat(of(advice.image(), WAI).notes()).containsExactly(Note.CONTAINER_GPU_UNVERIFIED, Note.ESTIMATE_ONLY,
                 Note.LICENSE_CONFIRMATION, Note.NSFW_CAPABLE);
@@ -75,6 +76,10 @@ class ModelAdvisorTest {
         assertThat(pony.defaultEligible()).as("a restricted license is never a default").isFalse();
         assertThat(pony.notes()).contains(Note.LICENSE_RESTRICTED);
         assertThat(pony.requiredBytes()).isEqualTo(6_938_041_050L + 334_641_162L + 2560 * MIB);
+        Assessment noobai = of(advice.image(), NOOBAI);
+        assertThat(noobai.defaultEligible()).as("a restricted license is never a default").isFalse();
+        assertThat(noobai.notes()).contains(Note.LICENSE_RESTRICTED, Note.HASH_UNVERIFIED, Note.NSFW_CAPABLE);
+        assertThat(noobai.requiredBytes()).isEqualTo(7_105_349_958L + 2560 * MIB);
     }
 
     @Test

@@ -123,7 +123,7 @@ class ImageWorkerContainerTest(unittest.TestCase):
         # The user inside the container must be able to list the directory on any host.
         self.models.chmod(0o755)
         self.environment = {name: value for name, value in os.environ.items()
-                            if name not in {"COMPOSE_PROFILES", "IMAGE_CONTENT_POLICY"}}
+                            if name not in {"COMPOSE_PROFILES", "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT"}}
         self.environment["MODELS_DIR"] = str(self.models)
         self.project = "engine-image-worker-check-" + secrets.token_hex(4)
         self.compose = ["compose", "--project-name", self.project, "--env-file", str(ROOT / ".env.example"),
