@@ -52,7 +52,7 @@ provisional until P07.
 
 ## Playable cyberpunk fixture (P14.1-B)
 
-`cyberpunk-neon-alley` (`sample:cyberpunk-neon-alley` 1.0.0, title Neon Alley) is the second genre of the playable
+`cyberpunk-neon-alley` (`sample:cyberpunk-neon-alley` 1.1.0, title Neon Alley) is the second genre of the playable
 slice. Unlike the two import fixtures it declares an encounter and is walked by `CyberpunkSliceTest`
 (`org.rpgengine.adventure`), which seals it into a second workspace of the owner that holds the provisioned fantasy
 sample. It shares no definition identity or display name with that sample outside the ruleset's fixed `rules.*` slots.
@@ -66,6 +66,7 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Attributes / resource | Awareness, Might / Vigor | Reflex, Tech / Integrity |
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak | Cyberdeck, Machine Pistol, Armored Jacket |
+| People | Ferry keeper Mara, reed cutter Tobin | Night clerk Ines, dock technician Sorin |
 | Encounter | Ford Ambush: raider, offer of a fair crossing | Lane Standoff: enforcer, offer of a toll, one plain step to the rooftop |
 | Locales | English only | English source and `locales/it.json` |
 

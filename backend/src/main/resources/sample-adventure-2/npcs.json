@@ -1,0 +1,8 @@
+{"schemaVersion":1,"definitions":[
+{"id":"tram-clerk","kind":"npc","data":{"name":"Ines","role":"Night clerk",
+  "description":"A tired woman in a transit vest, behind the scratched glass of the ticket booth.",
+  "location":"tram-stop","witness":true,"reports":[{"to":"dock-technician","minutes":10}]}},
+{"id":"dock-technician","kind":"npc","data":{"name":"Sorin","role":"Dock technician",
+  "description":"A lean man in a grey work suit, with a cable tester around his neck.",
+  "location":"data-dock","schedule":[{"from":"00:00","location":"data-dock"},{"from":"04:00","location":"tram-stop"},
+    {"from":"05:00","location":"data-dock"}]}}]}

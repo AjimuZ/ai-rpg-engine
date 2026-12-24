@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "sample:cyberpunk-neon-alley",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Neon Alley",
   "summary": "A neutral sample adventure: a tram stop, a waiting enforcer and a quiet data dock.",
   "authors": [
@@ -29,6 +29,10 @@
     {
       "path": "locations.json",
       "category": "locations"
+    },
+    {
+      "path": "npcs.json",
+      "category": "npcs"
     },
     {
       "path": "skills.json",

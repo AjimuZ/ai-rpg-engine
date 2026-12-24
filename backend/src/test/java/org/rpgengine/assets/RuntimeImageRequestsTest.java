@@ -325,8 +325,7 @@ class RuntimeImageRequestsTest {
                 .filter(item -> item.category().wire().equals(category)).findFirst().orElseThrow();
     }
 
-    /** The bundled sample plus a public ferry keeper and a hidden watcher at the ford camp. */
-    @SuppressWarnings("unchecked")
+    /** The bundled sample with its people replaced by a public ferry keeper and a hidden watcher, both at the ford camp. */
     private static Map<String, byte[]> pack() throws Exception {
         var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(RuntimeImageRequestsTest.class.getResource("/sample-adventure").toURI())).files());
@@ -335,11 +334,6 @@ class RuntimeImageRequestsTest {
                         "description", "A broad man in an oilskin coat.", "location", "ford-camp")),
                 Map.of("id", "stranger", "kind", "npc", "data", Map.of("name", "Hooded figure", "role",
                         "Hooded watcher", "description", SECRET + ".", "knowledge", "secret", "location", "ford-camp"))))));
-        Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
-        var listed = new ArrayList<>((List<Object>) manifest.get("files"));
-        listed.add(Map.of("path", "npcs.json", "category", "npcs"));
-        manifest.put("files", listed);
-        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
         return files;
     }
 

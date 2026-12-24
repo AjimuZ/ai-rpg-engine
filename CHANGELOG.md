@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — People to meet in both sample adventures (P15.7-B), 24 December 2026
+
+- Lantern Ford has Mara, the ferry keeper at the camp, and Tobin, who cuts reeds on the far bank and is at the camp from 06:00
+  to 10:00. Neon Alley has Ines, the night clerk at the tram stop, and Sorin, the dock technician, who takes a break there at
+  04:00. Their roles and descriptions in Neon Alley are also in Italian.
+- Whoever sees you passes it on: Tobin hears from Mara where you are, and Sorin hears it from Ines.
+- They are residents, not companions, and no quest needs them. Both samples are now version 1.1.0.
+- A new installation gets the new version. An existing installation keeps the samples it has.
+- Known limit: the narrator is told a person's name and place, not their role or description.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new and changed tests were not executed.
+
 ## Unreleased — A new campaign starts with the people of its adventure (P15.7-A), 24 December 2026
 
 - When an adventure pack declares NPCs, every new campaign now contains them from the start, each at their own place.

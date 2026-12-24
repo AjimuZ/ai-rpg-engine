@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,11 +19,14 @@ import org.rpgengine.assets.ManagedAssets;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignProjectionService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.memory.ResumeCards;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
@@ -49,6 +54,7 @@ class FirstStartProvisioningTest {
     @Autowired private ResumeCards resumeCards;
     @Autowired private PlayPanels playPanels;
     @Autowired private ManagedAssets assets;
+    @Autowired private KnowledgeView knowledge;
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     FirstStartProvisioningTest() { }
@@ -92,10 +98,10 @@ class FirstStartProvisioningTest {
         assertEquals(unchanged, provisioning.provision(OWNER));
         assertEquals(unchanged, provisioning.provision(OWNER));
         assertEquals(List.of(OWNER), jdbc.queryForList("select id from identity_owner_profile", UUID.class));
-        assertEquals(java.util.Set.of(fantasy, city), java.util.Set.copyOf(
+        assertEquals(Set.of(fantasy, city), Set.copyOf(
                 jdbc.queryForList("select id from adventure_workspace where owner_id = ?", UUID.class, OWNER)));
-        assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.0.0"),
-                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.0.0")),
+        assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.1.0"),
+                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.1.0")),
                 jdbc.queryForList("select adventure_id, pack_id, pack_version from content_revision order by pack_id"));
         assertEquals(2, jdbc.queryForObject("select count(*) from content_revision_report", Integer.class),
                 "both revisions are sealed");
@@ -233,7 +239,7 @@ class FirstStartProvisioningTest {
         var pack = listing.packs().getFirst();
         assertEquals(jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
                 provisioned.workspaceId()), pack.contentRevisionId());
-        assertEquals(List.of("sample:lantern-ford", "1.0.0", "Lantern Ford", "en", "MIT"),
+        assertEquals(List.of("sample:lantern-ford", "1.1.0", "Lantern Ford", "en", "MIT"),
                 List.of(pack.packId(), pack.packVersion(), pack.title(), pack.sourceLocale(), pack.license()));
         assertEquals(List.of("Project contributors"), pack.authors());
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
@@ -278,6 +284,56 @@ class FirstStartProvisioningTest {
         assertEquals("ENCOUNTER", jdbc.queryForObject("select mode from campaign where id = ?", String.class,
                 created.campaignId()));
         assertEquals("ford-camp", jdbc.queryForObject("select location_id from encounter", String.class));
+    }
+
+    /**
+     * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card
+     * from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00.
+     */
+    @Test
+    void thePeopleOfTheFirstSampleCanBeMet() {
+        var provisioned = provisioning.provision(OWNER);
+        UUID campaign = creation.create(OWNER, provisioned.workspaceId(), new CampaignCreationService.Request(
+                UUID.randomUUID(), jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
+                provisioned.workspaceId()), "Evening at the ford", SupportedLocale.EN,
+                new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null))).campaignId();
+        UUID keeper = CreatedNpcs.id(jdbc, campaign, "ferry-keeper");
+        UUID cutter = CreatedNpcs.id(jdbc, campaign, "reed-cutter");
+        assertEquals(List.of("ford-camp", "far-bank"), List.of(place(campaign, keeper), place(campaign, cutter)));
+
+        long revision = send(campaign, 0, new TypedCommand.Speak(keeper, "Is the ferry running?")).operation()
+                .committedRevision();
+        assertEquals(List.of(new ResumeCards.PresentActor(keeper, "Mara")),
+                resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors());
+        assertEquals(List.of(), knowledge.forActor(campaign, cutter).lastKnown());
+
+        revision = send(campaign, revision, new TypedCommand.Wait(4 * 3600)).operation().committedRevision();
+        var told = knowledge.forActor(campaign, cutter).lastKnown();
+        assertEquals(1, told.size());
+        assertEquals(List.of("ford-camp", KnowledgeChange.Acquisition.TOLD, keeper),
+                List.of(told.getFirst().locationId(), told.getFirst().acquisition(), told.getFirst().informantId()));
+        send(campaign, revision, new TypedCommand.Wait(2 * 3600));
+        assertEquals("ford-camp", place(campaign, cutter), "the reed cutter is at the camp from 06:00");
+        assertEquals(Set.of("Mara", "Tobin"), resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors()
+                .stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
+    }
+
+    /** The people of the second sample keep their names in Italian, and the technician takes a break at the stop at 04:00. */
+    @Test
+    void thePeopleOfTheSecondSampleCanBeMetInItalian() {
+        provisioning.provision(OWNER);
+        UUID city = FirstStartProvisioning.sampleWorkspace(OWNER, 1);
+        UUID campaign = creation.create(OWNER, city, new CampaignCreationService.Request(UUID.randomUUID(),
+                jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class, city),
+                "Turno di notte", SupportedLocale.IT, new CharacterChoices("Giocatore", null, Map.of(), Map.of(), null, null)))
+                .campaignId();
+        assertEquals(List.of("tram-stop", "data-dock"), List.of(place(campaign, CreatedNpcs.id(jdbc, campaign, "tram-clerk")),
+                place(campaign, CreatedNpcs.id(jdbc, campaign, "dock-technician"))));
+        var wait = new TypedCommand.Wait(4 * 3600);
+        assertEquals(OperationStatus.COMMITTED, executions.execute(OWNER, city, campaign, new OperationAdmissionService.Command(
+                UUID.randomUUID().toString(), 0, wait.type(), wait.payload())).operation().status());
+        assertEquals(Set.of("Ines", "Sorin"), resumeCards.read(OWNER, city, campaign).presentActors().stream()
+                .map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
     }
 
     /**
@@ -344,6 +400,12 @@ class FirstStartProvisioningTest {
                 + "and event_type = 'ENCOUNTER_SETTLED'", Integer.class, campaign));
         assertEquals(1, jdbc.queryForObject("select count(*) from campaign_event where campaign_id = ? "
                 + "and event_type = 'OFFER_ANSWERED'", Integer.class, campaign));
+    }
+
+    /** @return where an actor really is */
+    private String place(UUID campaign, UUID actor) {
+        return jdbc.queryForObject("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
+                actor);
     }
 
     private CommandExecutionService.Execution send(UUID campaign, long revision, TypedCommand command) {

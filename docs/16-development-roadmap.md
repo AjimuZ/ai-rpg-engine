@@ -6764,6 +6764,21 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: compilation and every test, the changed suites included, and the cost of a large cast in a commit, a
       checkpoint or an export.
+  - P15.7-B, people in both bundled samples, 24 December 2026 (written, not compiled and not run; this box stays unchecked).
+    - **Content.** Each sample declares two residents in a new `npcs.json`: a witness at the starting place, who reports the
+      player to the other after 30 or 10 minutes, and one with a daily routine that brings them to the starting place. Lantern
+      Ford has `ferry-keeper` (Mara) and `reed-cutter` (Tobin); Neon Alley has `tram-clerk` (Ines) and `dock-technician`
+      (Sorin), with Italian text in its overlay that no second person has reviewed. Both packs are 1.1.0. The Neon Alley
+      fixture holds the same people.
+    - **Unchanged.** No module, quest, encounter or rule changed, and `lore.md` still assumes no protagonist, companion or
+      romance.
+    - Tests (new, not executed): two cases in `FirstStartProvisioningTest` speak to Mara as the first action, follow her report
+      to Tobin, and find Tobin and Sorin where their routines put them. `RuntimeImageRequestsTest` replaces the sample's people
+      with its own two.
+    - Open: the narrator's context carries a person's name and place only, so it cannot use the authored role or description.
+    - Verification (24 December 2026): read only; every changed JSON file parses, the two copies of Neon Alley's people, overlay
+      and lore are byte-identical, and `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: that both packs compile, and every test.
 
 **Exit:** all supported gameplay modules have typed data, rules, projections, and meaningful integration coverage. **Checks:** QA-21–22 and full requirement-specific scenarios. **Suggested commit:** `Complete reusable world companion and optional ability modules`.
 

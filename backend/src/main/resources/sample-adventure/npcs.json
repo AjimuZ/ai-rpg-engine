@@ -1,0 +1,8 @@
+{"schemaVersion":1,"definitions":[
+{"id":"ferry-keeper","kind":"npc","data":{"name":"Mara","role":"Ferry keeper",
+  "description":"A broad-shouldered woman in an oilskin coat, with a lantern hook at her belt.",
+  "location":"ford-camp","witness":true,"reports":[{"to":"reed-cutter","minutes":30}]}},
+{"id":"reed-cutter","kind":"npc","data":{"name":"Tobin","role":"Reed cutter",
+  "description":"A wiry old man in wet boots, with a curved knife for the reeds.",
+  "location":"far-bank","schedule":[{"from":"00:00","location":"far-bank"},{"from":"06:00","location":"ford-camp"},
+    {"from":"10:00","location":"far-bank"}]}}]}

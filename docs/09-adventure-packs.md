@@ -300,6 +300,8 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 - `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
 
+The `npcs.json` of each bundled sample is a working example with a witness, a report route and a daily routine (P15.7-B).
+
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 
 - `schedule`: 1..24 entries `{from, location}`. `from` is `HH:MM` from `00:00` to `23:59`; any other value is `SCHEMA`. Start times strictly increase. The entry in force at 00:00 (an entry starting then, or else the last one) must be the NPC's `location`. Both rules are `CONSTRAINT_CONFLICT`.
@@ -692,7 +694,7 @@ English quote fallback in Italian. Source-only prose remains outside that covera
 P14.1-B adds a playable second genre fixture, the
 [cyberpunk Neon Alley pack](../backend/src/test/resources/packs/README.md), beside the bundled fantasy
 sample. It declares an encounter with a negotiated ending and an escape zone, and an Italian overlay for the opening
-text, the names panels show and the encounter's zone, participant, objective, action and terms text. `CyberpunkSliceTest`
+text, the names panels show, its two people and the encounter's zone, participant, objective, action and terms text. `CyberpunkSliceTest`
 imports it through the registry next to the sealed sample, checks that no definition identity or display name is shared,
 and plays the same path in English and Italian without production source change. Both packs still keep `modules: []`.
 

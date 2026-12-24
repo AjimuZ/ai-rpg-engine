@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "sample:lantern-ford",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Lantern Ford",
   "summary": "A neutral sample adventure: a river crossing, a waiting raider and a quiet far bank.",
   "authors": [
@@ -29,6 +29,10 @@
     {
       "path": "locations.json",
       "category": "locations"
+    },
+    {
+      "path": "npcs.json",
+      "category": "npcs"
     },
     {
       "path": "skills.json",
