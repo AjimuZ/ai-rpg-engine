@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — The gateway knows three hosted protocols and reports its state (P21.3-E.1), 24 December 2026
+
+- For owners who write the gateway's destinations file by hand: a destination can declare the protocol
+  `openai-compatible`, `anthropic-api` or `openai-images`. It then reaches only the two routes the engine needs, and the
+  provider's other routes, such as stored files or account administration, are refused. `base_path` serves compatible
+  providers that mount the same API elsewhere, for example below `/api/v1`.
+- Reading a model list, or the progress of an image server, no longer uses up a destination's call budget.
+- For developers: `GET /status` on the gateway reports, per destination, its protocol, whether its key is loaded and its
+  budget counts. It never shows an address, a path, a header, a file name or a key.
+- The engine does not call these destinations yet, so nothing changes in play: the adapters, the launcher's key command
+  and the screen for them are the next steps.
+- Checked: read, not run. The Python files parse and the repository checks pass. Not checked: the new gateway tests were
+  not executed, no container was built, and no real provider has answered.
+
 ## Unreleased — True saved-adventure text and a site icon (P14.5-B), 24 December 2026
 
 - The saved-adventure page no longer claims that actions cannot be sent from the browser. In English and Italian it now

@@ -3543,6 +3543,15 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
       Files/Git/bin/bash.exe" .agents/ralph/verify.sh repo` passed after them (`diff-check`, `line-endings`, `repository-checks`,
       `repository-tests` and `backup-tests` all `PASS`, `VERIFY PASSED (repo)`). `verify.sh containers` was not run, because no container
       file changed.
+  - P21.3-E.1 (24 December 2026, owner request; read, not run): the gateway has exact route profiles for `openai-compatible`,
+    `anthropic-api` and `openai-images`, a `base_path` for compatible servers, free reads of model lists and progress, and a
+    `GET /status` route. Rules in `docs/34` section 12 "P21.3-E.1".
+    - **Why.** The owner asked to use an API key for custom models, for narration and for images, beside the CLI mode. This is
+      the first step: before it, only `a1111-http` was a known protocol, and nothing could read the key state or the counts.
+    - **Checked.** The two Python files parse; `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** The new cases in `test_gateway.py` (`HostedProtocolTest`, `StatusRouteTest`) were not executed, no
+      container was built, and no provider or compatible server has answered.
+    - **Still open.** The text and image adapters, the launcher's key command, and the keys and budgets in Settings → Models.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

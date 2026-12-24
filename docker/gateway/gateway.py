@@ -1,8 +1,10 @@
 """Relay the engine's calls to hosted APIs and custom endpoints under the owner's allowlist and keys.
 
 Runs as the Compose service `gateway` (docs/34-inference-backends-and-model-selection.md
-section 12). The engine calls `GET|POST /upstream/<destination id>/<path>`; `GET /healthz`
-reports only that the process serves.
+section 12). The engine calls `GET|POST /upstream/<destination id>/<path>`. `GET /healthz`
+reports only that the process serves, and `GET /status` reports per destination its identifier,
+its protocol, whether its key is loaded and its budget counts: never an address, path, header,
+file name or key.
 
 Guarantees:
 
@@ -24,22 +26,30 @@ Guarantees:
   identifier and counts: never a path, query, header, body, peer text or exception message;
 - connections arriving over the egress network are closed unanswered, so only the private
   network shared with the engine reaches the keys;
-- a destination with `"protocol": "a1111-http"` (an owner-run Forge or A1111 server) can reach
-  exactly three routes, each with its own method: `POST /sdapi/v1/txt2img`, `POST
-  /sdapi/v1/interrupt` and `GET /sdapi/v1/progress`. The server's other routes, which change its
-  settings, reload checkpoints or stop it, are refused, and so is a sub-path or a wrong method.
-  The profile's bounds fit a base64 image answer and no redirect is followed unless the owner
-  raises `max_redirects`; every other rule above applies unchanged;
+- a destination with a `protocol` can reach exactly the routes of its profile, each with its own
+  method, and a sub-path, another route or a wrong method is refused. So the other endpoints of a
+  hosted API, such as stored files, and those of an owner-run Forge or A1111 server, which change
+  its settings, reload checkpoints or stop it, stay out of reach. The profile's bounds fit its
+  bodies and no redirect is followed unless the owner raises `max_redirects`; every other rule
+  above applies unchanged. The protocols are:
+  - `openai-compatible`: `POST /v1/chat/completions` and `GET /v1/models`;
+  - `anthropic-api`: `POST /v1/messages` and `GET /v1/models`;
+  - `openai-images`: `POST /v1/images/generations` and `GET /v1/models`;
+  - `a1111-http`: `POST /sdapi/v1/txt2img`, `POST /sdapi/v1/interrupt` and `GET
+    /sdapi/v1/progress`;
+- the engine always names the routes above. For the two OpenAI protocols the owner's `base_path`
+  replaces their leading `/v1` upstream, because compatible servers mount the same API elsewhere;
 - a destination with a `budget` is stopped at its daily or monthly cap with 429 and a fixed
   code, and its counts survive a restart. A capped call contacts nothing: the gateway has no
-  route from one destination to another, so it cannot move work elsewhere (`BudgetLedger`).
+  route from one destination to another, so it cannot move work elsewhere (`BudgetLedger`). A GET
+  of a protocol's route costs no budget: it lists models or reads progress and generates nothing.
 
 Limits: name resolution follows the system resolver's own time limit, and a hostname is
 trusted to mean what the owner allowlisted, so DNS rebinding is not defended against. A call
 whose deadline passes during connection setup is answered once setup ends, so the answer can
 come late by the time left, at most `CONNECT_SECONDS`, for each TCP attempt and the TLS
 handshake. Nothing is sent to the destination after the deadline. Budgets count relayed
-calls, not tokens or images, because the protocols are not interpreted here.
+calls, not tokens or images, because a protocol pins routes and bounds and no body is interpreted.
 
 Exit status: 0 stopped by SIGTERM or a passing `--health`; 1 a failing `--health`; 78 a
 refused configuration, named by JSON location and never by value.
@@ -73,6 +83,7 @@ import urllib.parse
 
 SCHEMA = "rpg-engine.gateway-destinations/1"
 BUDGET_SCHEMA = "rpg-engine.gateway-budgets/1"
+STATUS_SCHEMA = "rpg-engine.gateway-status/1"
 DESTINATIONS_FILE = "/etc/gateway/destinations.json"
 KEYS_DIRECTORY = "/run/secrets/gateway"
 BUDGET_FILE = "/var/lib/gateway/budgets.json"
@@ -99,6 +110,14 @@ A1111_TIMEOUT_SECONDS = 300.0
 A1111_MAX_REDIRECTS = 0
 # Route to the one method it accepts. Interrupt is server-wide, so the engine alone decides when to send it.
 A1111_ROUTES = {"/sdapi/v1/txt2img": "POST", "/sdapi/v1/interrupt": "POST", "/sdapi/v1/progress": "GET"}
+OPENAI_TEXT_PROTOCOL = "openai-compatible"
+OPENAI_IMAGES_PROTOCOL = "openai-images"
+ANTHROPIC_PROTOCOL = "anthropic-api"
+# The prefix under which the engine names every hosted route, and where the API is unless `base_path` says otherwise.
+DEFAULT_BASE_PATH = "/v1"
+HOSTED_TEXT_MAX_BYTES = 8 * MEBIBYTE
+# Above the engine's longest task (180 seconds), so the engine's own limit decides first.
+HOSTED_TEXT_TIMEOUT_SECONDS = 200.0
 DEFAULT_CLIENT_TIMEOUT_SECONDS = 30.0
 MAX_CLIENT_TIMEOUT_SECONDS = 300.0
 MIN_DURATION_SECONDS = 0.1
@@ -172,6 +191,36 @@ class Refusal(Exception):
 
 
 @dataclass(frozen=True)
+class Profile:
+    """The exact routes of one protocol, each with its method, and the bounds that fit its bodies.
+
+    `rebased` says that the owner may move the API with `base_path`: compatible servers mount the
+    same routes under other prefixes, while the other protocols have one fixed place.
+    """
+
+    routes: dict[str, str]
+    max_request_bytes: int
+    max_response_bytes: int
+    timeout_seconds: float
+    max_redirects: int
+    rebased: bool
+
+
+# Hosted APIs answer on the address they document, so a redirect there is refused by default. An
+# image answer is a base64 PNG in one JSON document and may take minutes, as for `a1111-http`.
+PROFILES = {
+    A1111_PROTOCOL: Profile(A1111_ROUTES, A1111_MAX_REQUEST_BYTES, A1111_MAX_RESPONSE_BYTES,
+                            A1111_TIMEOUT_SECONDS, A1111_MAX_REDIRECTS, False),
+    OPENAI_TEXT_PROTOCOL: Profile({"/v1/chat/completions": "POST", "/v1/models": "GET"},
+                                  HOSTED_TEXT_MAX_BYTES, HOSTED_TEXT_MAX_BYTES, HOSTED_TEXT_TIMEOUT_SECONDS, 0, True),
+    ANTHROPIC_PROTOCOL: Profile({"/v1/messages": "POST", "/v1/models": "GET"},
+                                HOSTED_TEXT_MAX_BYTES, HOSTED_TEXT_MAX_BYTES, HOSTED_TEXT_TIMEOUT_SECONDS, 0, False),
+    OPENAI_IMAGES_PROTOCOL: Profile({"/v1/images/generations": "POST", "/v1/models": "GET"},
+                                    MEBIBYTE, 32 * MEBIBYTE, 300.0, 0, True),
+}
+
+
+@dataclass(frozen=True)
 class KeySpec:
     """Where one key lives and how it is presented; the value itself is never stored here."""
 
@@ -205,11 +254,18 @@ class Destination:
     max_redirects: int
     budget: Budget | None
     protocol: str | None = None
+    base_path: str = DEFAULT_BASE_PATH
 
     @property
     def routes(self) -> dict[str, str] | None:
         """Return the exact routes and their methods when a protocol pins them, else None."""
-        return A1111_ROUTES if self.protocol == A1111_PROTOCOL else None
+        return PROFILES[self.protocol].routes if self.protocol is not None else None
+
+    def upstream_path(self, path: str) -> str:
+        """Return where an allowed path of the engine lives upstream: elsewhere only below a moved base path."""
+        if self.protocol is None or not PROFILES[self.protocol].rebased:
+            return path
+        return self.base_path + path.removeprefix(DEFAULT_BASE_PATH)
 
     @property
     def origin(self) -> tuple[str, str, int]:
@@ -371,15 +427,31 @@ def parse_budget(node: object, where: str) -> Budget:
                   number_at(node, "monthly_calls", where, 0, 1, MAX_BUDGET_CALLS, True))
 
 
+def parse_base_path(node: dict, where: str, profile: Profile | None) -> str:
+    """Return the upstream prefix that stands for `/v1`; only a profile that may be moved accepts the field.
+
+    A trailing slash is refused, and with it the bare root, because the route is appended as it is.
+    """
+    if "base_path" not in node:
+        return DEFAULT_BASE_PATH
+    value = node["base_path"]
+    if (profile is None or not profile.rebased or not isinstance(value, str) or not path_is_safe(value)
+            or value.endswith("/")):
+        raise ConfigError(f"{where}.base_path is invalid")
+    return value
+
+
 def parse_destination(node: object, where: str) -> Destination:
     """Return one destination, or refuse it with its JSON location."""
     protocol = node.get("protocol") if isinstance(node, dict) else None
-    if isinstance(node, dict) and "protocol" in node and protocol != A1111_PROTOCOL:
+    # The type is checked first, because a list or an object cannot be looked up.
+    if isinstance(node, dict) and "protocol" in node and (not isinstance(protocol, str) or protocol not in PROFILES):
         raise ConfigError(f"{where}.protocol is not supported")
+    profile = PROFILES[protocol] if protocol is not None else None
     # A protocol names its own routes, so the owner may leave the prefixes out but not widen them.
     node = object_at(node, where, {"id", "url"} | ({"path_prefixes"} if protocol is None else set()),
                      {"path_prefixes", "key", "plaintext_key", "headers", "max_request_bytes", "max_response_bytes",
-                      "timeout_seconds", "max_redirects", "budget", "protocol"})
+                      "timeout_seconds", "max_redirects", "budget", "protocol", "base_path"})
     url = node["url"]
     try:
         if not isinstance(url, str):
@@ -389,7 +461,7 @@ def parse_destination(node: object, where: str) -> Destination:
         raise ConfigError(f"{where}.url must be an http or https origin without credentials") from None
     parts = urllib.parse.urlsplit(url)
     if parts.path not in ("", "/") or parts.query or parts.fragment:
-        raise ConfigError(f"{where}.url must be an origin: paths belong to path_prefixes")
+        raise ConfigError(f"{where}.url must be an origin: paths belong to path_prefixes or base_path")
     key = parse_key(node["key"], f"{where}.key") if "key" in node else None
     plaintext_key = node.get("plaintext_key", False)
     if not isinstance(plaintext_key, bool):
@@ -397,14 +469,14 @@ def parse_destination(node: object, where: str) -> Destination:
     # A key leaves in clear text only through the owner's explicit choice, for a LAN server.
     if key is not None and scheme != "https" and not plaintext_key:
         raise ConfigError(f"{where}.key needs an https url, or plaintext_key for an owner-run server")
-    if protocol is None:
+    if profile is None:
         prefixes = parse_prefixes(node["path_prefixes"], f"{where}.path_prefixes")
         defaults = (DEFAULT_MAX_REQUEST_BYTES, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_TIMEOUT_SECONDS, DEFAULT_MAX_REDIRECTS)
     else:
-        prefixes = parse_prefixes(node.get("path_prefixes", list(A1111_ROUTES)), f"{where}.path_prefixes")
-        if not set(prefixes) <= set(A1111_ROUTES):
+        prefixes = parse_prefixes(node.get("path_prefixes", list(profile.routes)), f"{where}.path_prefixes")
+        if not set(prefixes) <= set(profile.routes):
             raise ConfigError(f"{where}.path_prefixes names a route the protocol does not have")
-        defaults = (A1111_MAX_REQUEST_BYTES, A1111_MAX_RESPONSE_BYTES, A1111_TIMEOUT_SECONDS, A1111_MAX_REDIRECTS)
+        defaults = (profile.max_request_bytes, profile.max_response_bytes, profile.timeout_seconds, profile.max_redirects)
     return Destination(
         text_at(node, "id", where, IDENTIFIER_RULE), scheme, host, port, prefixes, key,
         parse_fixed_headers(node.get("headers", {}), f"{where}.headers", key),
@@ -413,7 +485,8 @@ def parse_destination(node: object, where: str) -> Destination:
         float(number_at(node, "timeout_seconds", where, defaults[2], MIN_DURATION_SECONDS,
                         MAX_TIMEOUT_SECONDS, False)),
         number_at(node, "max_redirects", where, defaults[3], 0, MAX_REDIRECTS, True),
-        parse_budget(node["budget"], f"{where}.budget") if "budget" in node else None, protocol)
+        parse_budget(node["budget"], f"{where}.budget") if "budget" in node else None, protocol,
+        parse_base_path(node, where, profile))
 
 
 def parse_settings(text: str) -> Settings:
@@ -488,6 +561,21 @@ def parse_budget_state(text: str) -> dict[str, Usage]:
     return usage
 
 
+def period_labels(moment: datetime) -> tuple[str, str]:
+    """Return the day and month labels under which a UTC moment is counted."""
+    day = moment.date().isoformat()
+    return day, day[:7]
+
+
+def budget_document(budget: Budget, usage: Usage | None) -> dict[str, object]:
+    """Return both caps with the calls counted against them; null means the count is unknown and calls are refused.
+
+    A count can exceed its cap after the owner lowered the cap.
+    """
+    return {"daily": {"cap": budget.daily_calls, "used": None if usage is None else usage.day_calls},
+            "monthly": {"cap": budget.monthly_calls, "used": None if usage is None else usage.month_calls}}
+
+
 def retry_seconds(moment: datetime, boundary: datetime) -> str:
     """Return the whole seconds from `moment` to a later `boundary` as a `Retry-After` value."""
     return str(max(1, math.ceil((boundary - moment).total_seconds())))
@@ -560,7 +648,7 @@ class BudgetLedger:
         """
         moment = datetime.fromtimestamp(self.now(), timezone.utc)
         today = moment.replace(hour=0, minute=0, second=0, microsecond=0)
-        day, month = today.date().isoformat(), today.date().isoformat()[:7]
+        day, month = period_labels(moment)
         with self.lock:
             if self.usage is None:
                 raise Refusal(503, "budget-unavailable")
@@ -577,6 +665,14 @@ class BudgetLedger:
             except OSError:
                 raise Refusal(503, "budget-unavailable") from None
             self.usage = counted
+
+    def snapshot(self, destination: Destination) -> dict[str, object]:
+        """Return the caps and current counts of a metered destination without counting or writing anything."""
+        day, month = period_labels(datetime.fromtimestamp(self.now(), timezone.utc))
+        with self.lock:
+            usage = (None if self.usage is None
+                     else self.usage.get(destination.identifier, Usage(day, 0, month, 0)).at(day, month))
+        return budget_document(destination.budget, usage)
 
 
 def read_key(path: Path) -> bytes:
@@ -727,7 +823,8 @@ def redirect_target(destination: Destination, target: str, method: str, status: 
 
     Only one origin can ever be current, so resolving against the destination is exact. A POST
     follows only redirects that keep its method and body: dropping the body silently would
-    send a different request than the engine asked for.
+    send a different request than the engine asked for. A destination whose base path was moved
+    follows none, because its allowlist names the engine's paths and cannot judge an upstream one.
     """
     if method == "POST" and status not in METHOD_KEEPING_REDIRECTS:
         raise Refusal(502, "redirect-method")
@@ -743,7 +840,8 @@ def redirect_target(destination: Destination, target: str, method: str, status: 
     if origin != destination.origin:
         raise Refusal(502, "redirect-cross-origin")
     parts = urllib.parse.urlsplit(resolved)
-    if not path_allowed(destination, parts.path) or not QUERY_RULE.fullmatch(parts.query):
+    if (destination.base_path != DEFAULT_BASE_PATH or not path_allowed(destination, parts.path)
+            or not QUERY_RULE.fullmatch(parts.query)):
         raise Refusal(502, "redirect-path")
     return parts.path + ("?" + parts.query if parts.query else "")
 
@@ -781,19 +879,47 @@ class Gateway:
             raise Refusal(405, "method-not-allowed")
         if destination.key is not None and destination.identifier not in self.keys:
             raise Refusal(503, "key-unavailable")
-        return destination, path + (f"?{query}" if query else "")
+        return destination, destination.upstream_path(path) + (f"?{query}" if query else "")
 
     def holds_key(self, data: bytes) -> bool:
         """Return whether a reply carries any loaded key, whichever destination it belongs to."""
         return any(form in data for form in self.leak_forms)
 
-    def charge(self, destination: Destination) -> None:
-        """Reserve one call of a metered destination or refuse it; other destinations pass untouched."""
-        if destination.budget is None:
+    def charge(self, destination: Destination, method: str) -> None:
+        """Reserve one call of a metered destination or refuse it; other destinations pass untouched.
+
+        A GET of a protocol's route is free, so a readiness check cannot use up or be stopped by a
+        budget meant for generation. Without a protocol the gateway cannot tell what a GET does,
+        so there each call counts.
+        """
+        if destination.budget is None or (destination.protocol is not None and method == "GET"):
             return
         if self.budgets is None:
             raise Refusal(503, "budget-unavailable")
         self.budgets.reserve(destination)
+
+    def status(self) -> bytes:
+        """Return the JSON state of every destination, in file order, without contacting any of them.
+
+        A key is `ready` when it is loaded, `missing` when the owner configured one that could not
+        be loaded, and `none` when the destination uses no key. It says nothing about whether the
+        provider accepts the key.
+        """
+        destinations = []
+        for destination in self.settings.destinations.values():
+            if destination.key is None:
+                key = "none"
+            else:
+                key = "ready" if destination.identifier in self.keys else "missing"
+            if destination.budget is None:
+                budget = None
+            elif self.budgets is None:
+                budget = budget_document(destination.budget, None)
+            else:
+                budget = self.budgets.snapshot(destination)
+            destinations.append({"id": destination.identifier, "protocol": destination.protocol, "key": key,
+                                 "budget": budget})
+        return json.dumps({"schema": STATUS_SCHEMA, "destinations": destinations}, separators=(",", ":")).encode("ascii")
 
     def upstream_headers(self, destination: Destination, inbound: dict[str, str]) -> dict[str, bytes | str]:
         """Build the headers of one call: nothing from the engine can replace the key or fixed values."""
@@ -971,6 +1097,9 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
             self.reply(200, b'{"status":"ok"}', "application/json", None)
             return
         gateway = self.server.gateway
+        if self.path == "/status" and self.command == "GET":
+            self.reply(200, gateway.status(), "application/json", None)
+            return
         started = time.monotonic()
         fields: dict[str, object] = {"method": self.command}
         request_bytes = 0
@@ -987,7 +1116,7 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                 request_bytes = len(body or b"")
                 # After the body, so that a request refused above costs nothing, and once per call,
                 # so that redirect hops share it.
-                gateway.charge(destination)
+                gateway.charge(destination, self.command)
                 answer = gateway.forward(destination, self.command, target, self.inbound_headers(), body)
                 fields.update(status=answer.status, code=answer.code, hops=answer.hops, response_bytes=len(answer.payload))
             except Refusal as refusal:

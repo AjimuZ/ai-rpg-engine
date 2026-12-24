@@ -300,6 +300,8 @@ class SettingsTest(unittest.TestCase):
             "a fixed value for the key header": self.document(headers={"X-Api-Key": SENTINEL}),
             "no prefix": self.document(path_prefixes=[]),
             "a relative prefix": self.document(path_prefixes=[SENTINEL]),
+            "a base path that is not safe": self.document(protocol=gateway.OPENAI_TEXT_PROTOCOL, path_prefixes=None,
+                                                          base_path=f"/api/../{SENTINEL}"),
             "a dot segment in a prefix": self.document(path_prefixes=[f"/v1/../{SENTINEL}"]),
             "an unknown field": self.document(forward_cookies=SENTINEL),
             "too many redirects": self.document(max_redirects=gateway.MAX_REDIRECTS + 1),
@@ -432,7 +434,7 @@ class ReachTest(GatewayCase):
         self.assertEqual([], upstream.seen)
 
     def test_other_paths_and_methods_are_refused(self) -> None:
-        """Nothing but the two documented paths and methods exists, and refusals reflect nothing."""
+        """Nothing but the documented paths and methods exists, and refusals reflect nothing."""
         upstream = self.upstream({"/v1/call": answer()})
         self.serve(upstream.url)
         missing = self.call("GET", "/privatevalue")
@@ -1099,7 +1101,7 @@ class BudgetTest(GatewayCase):
         settings = gateway.parse_settings(json.dumps({"schema": gateway.SCHEMA, "destinations": [
             {"id": ID, "url": upstream.url, "path_prefixes": ["/v1"], "budget": {"daily_calls": 1, "monthly_calls": 1}}]}))
         with self.assertRaises(gateway.Refusal) as caught:
-            gateway.Gateway(settings, {}, self.log).charge(settings.destinations[ID])
+            gateway.Gateway(settings, {}, self.log).charge(settings.destinations[ID], "GET")
         self.assertEqual((503, "budget-unavailable"), (caught.exception.status, caught.exception.code))
 
     def test_a_capped_destination_never_moves_work_elsewhere(self) -> None:
@@ -1501,6 +1503,338 @@ class A1111ProtocolTest(GatewayCase):
                    key={"file": "scripted", "header": "Authorization", "prefix": "Basic "})
         self.assertEqual(200, self.post(self.TXT2IMG, b"{}", {"Authorization": "from-the-caller"}).status)
         self.assertEqual(f"Basic {SENTINEL}", upstream.seen[0].headers["authorization"])
+
+
+class HostedProtocolTest(GatewayCase):
+    """Each hosted profile reaches its own routes of a hosted API, wherever the owner says that API starts.
+
+    The upstream is a scripted fixture: no real provider or compatible server has answered.
+    """
+
+    CHAT = "/v1/chat/completions"
+    MESSAGES = "/v1/messages"
+    GENERATIONS = "/v1/images/generations"
+    MODELS = "/v1/models"
+    ROUTES = {
+        gateway.OPENAI_TEXT_PROTOCOL: {CHAT: "POST", MODELS: "GET"},
+        gateway.ANTHROPIC_PROTOCOL: {MESSAGES: "POST", MODELS: "GET"},
+        gateway.OPENAI_IMAGES_PROTOCOL: {GENERATIONS: "POST", MODELS: "GET"},
+    }
+    BEARER = {"file": "scripted", "header": "Authorization", "prefix": "Bearer "}
+
+    def serve_protocol(self, upstream: ScriptedUpstream, protocol: str = gateway.OPENAI_TEXT_PROTOCOL,
+                       **changes: object) -> "HostedProtocolTest":
+        """Serve one hosted profile at the upstream with a bearer key and otherwise only its defaults."""
+        return self.serve(upstream.url, **{"protocol": protocol, "path_prefixes": None, "key": self.BEARER,
+                                           "timeout_seconds": None, **changes})
+
+    def destination(self, protocol: str | None = gateway.OPENAI_TEXT_PROTOCOL, **changes: object) -> "gateway.Destination":
+        """Return the parsed destination; `changes` replace or, with None, remove its fields."""
+        node = {"id": "hosted", "url": "https://provider.invalid", "protocol": protocol, **changes}
+        return gateway.parse_settings(json.dumps({
+            "schema": gateway.SCHEMA,
+            "destinations": [{name: value for name, value in node.items() if value is not None}]})).destinations["hosted"]
+
+    def counts(self) -> tuple[int, int]:
+        """Return the stored daily and monthly counts of the destination."""
+        entry = json.loads(self.budget_file.read_text(encoding="ascii"))["destinations"][ID]
+        return entry["day_calls"], entry["month_calls"]
+
+    def test_each_profile_applies_its_routes_and_bounds_without_further_settings(self) -> None:
+        """An owner who names only the protocol gets its routes, bounds that fit its bodies and no redirect."""
+        mebibyte = gateway.MEBIBYTE
+        bounds = {
+            gateway.OPENAI_TEXT_PROTOCOL: (8 * mebibyte, 8 * mebibyte, 200.0, 0),
+            gateway.ANTHROPIC_PROTOCOL: (8 * mebibyte, 8 * mebibyte, 200.0, 0),
+            gateway.OPENAI_IMAGES_PROTOCOL: (mebibyte, 32 * mebibyte, 300.0, 0),
+        }
+        self.assertEqual({*bounds, gateway.A1111_PROTOCOL}, set(gateway.PROFILES))
+        for protocol, routes in self.ROUTES.items():
+            with self.subTest(protocol):
+                destination = self.destination(protocol)
+                self.assertEqual(routes, destination.routes)
+                self.assertEqual(tuple(routes), destination.prefixes)
+                self.assertEqual(bounds[protocol], (destination.max_request_bytes, destination.max_response_bytes,
+                                                    destination.timeout_seconds, destination.max_redirects))
+                self.assertEqual("/v1", destination.base_path)
+
+    def test_the_owner_may_narrow_the_routes_and_bounds_but_not_widen_the_routes(self) -> None:
+        """A subset of the routes is kept, and another protocol's route or a prefix is refused."""
+        narrowed = self.destination(path_prefixes=[self.CHAT], max_response_bytes=1000, timeout_seconds=7, max_redirects=1)
+        self.assertEqual(((self.CHAT,), 1000, 7.0, 1),
+                         (narrowed.prefixes, narrowed.max_response_bytes, narrowed.timeout_seconds, narrowed.max_redirects))
+        for name, prefixes in {"the whole API": ["/v1"], "another protocol's route": [self.MESSAGES],
+                               "a sub-path": [self.CHAT + "/extra"], "the root": ["/"]}.items():
+            with self.subTest(name), self.assertRaises(gateway.ConfigError):
+                self.destination(path_prefixes=prefixes)
+
+    def test_a_protocol_that_is_not_a_known_name_is_refused(self) -> None:
+        """A list, an object, null and a near miss all refuse the file with the location, without echoing it."""
+        for name, protocol in {"a list": [gateway.OPENAI_TEXT_PROTOCOL], "an object": {"name": SENTINEL}, "null": None,
+                               "another case": "OpenAI-Compatible", "a trailing space": "openai-images ",
+                               "an unknown name": SENTINEL, "a number": 1}.items():
+            text = json.dumps({"schema": gateway.SCHEMA, "destinations": [
+                {"id": "hosted", "url": "https://provider.invalid", "protocol": protocol}]})
+            with self.subTest(name), self.assertRaises(gateway.ConfigError) as caught:
+                gateway.parse_settings(text)
+            self.assertEqual("destinations[0].protocol is not supported", str(caught.exception))
+
+    def test_only_the_routes_of_the_protocol_answer_and_only_to_their_method(self) -> None:
+        """Every other route of a hosted API, files and stored answers included, is refused without contact."""
+        others = ("/v1/responses", "/v1/completions", "/v1/embeddings", "/v1/files", "/v1/images/edits", "/v1/batches",
+                  "/v1/messages/batches", "/v1/chat/completions/stored", "/v1/models/one-model", "/v1/models/", "/v1", "/",
+                  "/v1/organization/admin_api_keys", "/v1/%6dodels", "/v1/./models", "/api/v1/models")
+        known = (self.CHAT, self.MESSAGES, self.GENERATIONS, self.MODELS)
+        for protocol, routes in self.ROUTES.items():
+            upstream = self.upstream({path: answer() for path in (*known, *others)})
+            self.serve_protocol(upstream, protocol)
+            for path in (*known, *others):
+                for method in ("GET", "POST"):
+                    with self.subTest(protocol=protocol, method=method, path=path):
+                        reply = self.call(method, f"/upstream/{ID}{path}", b"{}" if method == "POST" else None)
+                        if path not in routes:
+                            self.assertEqual((403, "path-not-allowed"), (reply.status, reply.code))
+                        elif routes[path] != method:
+                            self.assertEqual((405, "method-not-allowed"), (reply.status, reply.code))
+                        else:
+                            self.assertEqual(200, reply.status)
+            self.assertEqual({(method, path) for path, method in routes.items()},
+                             {(seen.method, seen.path) for seen in upstream.seen}, protocol)
+            self.assertEqual(len(routes), len(upstream.seen), protocol)
+
+    def test_a_bearer_key_and_the_fixed_version_reach_only_the_upstream(self) -> None:
+        """The provider gets the key and the version header, and the caller can replace neither."""
+        upstream = self.upstream({self.MESSAGES: answer(200, b'{"content":[]}', (("Content-Type", "application/json"),))})
+        self.serve_protocol(upstream, gateway.ANTHROPIC_PROTOCOL, headers={"anthropic-version": "2026-10-21"})
+        reply = self.post(self.MESSAGES, b'{"model":"m"}', {"Content-Type": "application/json", "x-api-key": "from-the-caller",
+                                                            "Authorization": "from-the-caller", "anthropic-version": "1"})
+        self.assertEqual((200, b'{"content":[]}'), (reply.status, reply.body))
+        seen = upstream.seen[0]
+        self.assertEqual(f"Bearer {SENTINEL}", seen.headers["authorization"], "control: the key must really have been sent")
+        self.assertEqual("2026-10-21", seen.headers["anthropic-version"])
+        self.assertNotIn("x-api-key", seen.headers)
+        self.assertEqual(b'{"model":"m"}', seen.body)
+
+    def test_a_base_path_replaces_the_version_prefix_upstream(self) -> None:
+        """The engine keeps its own names, the query survives, and the log shows neither path."""
+        cases = {gateway.OPENAI_TEXT_PROTOCOL: ("/api/v1", self.CHAT, "/api/v1/chat/completions"),
+                 gateway.OPENAI_IMAGES_PROTOCOL: ("/openai/v1.1", self.GENERATIONS, "/openai/v1.1/images/generations")}
+        for protocol, (base_path, route, target) in cases.items():
+            with self.subTest(protocol):
+                upstream = self.upstream({target: answer(200, b'{"made":1}'), base_path + "/models": answer(200, b'{"data":[]}')})
+                self.serve_protocol(upstream, protocol, base_path=base_path)
+                self.assertEqual(b'{"made":1}', self.post(route, b'{"model":"m"}').body)
+                self.assertEqual(b'{"data":[]}', self.get(self.MODELS + "?limit=5").body)
+                self.assertEqual([("POST", target, b'{"model":"m"}'), ("GET", base_path + "/models?limit=5", b"")],
+                                 [(seen.method, seen.path, seen.body) for seen in upstream.seen])
+                reply = self.get(base_path + "/models")
+                self.assertEqual((403, "path-not-allowed"), (reply.status, reply.code))
+                self.assertEqual(2, len(upstream.seen))
+                self.assertNotIn(base_path, self.stream.getvalue())
+
+    def test_an_explicit_default_base_path_changes_nothing(self) -> None:
+        """Writing the documented default is the same as leaving the field out."""
+        self.assertEqual(self.destination(), self.destination(base_path=gateway.DEFAULT_BASE_PATH))
+
+    def test_an_unsafe_base_path_is_refused(self) -> None:
+        """A base path is one plain absolute path without a trailing slash, and never the bare root."""
+        for name, value in {"empty": "", "the root": "/", "relative": "api/v1", "a trailing slash": "/api/v1/",
+                            "an empty segment": "/api//v1", "a parent segment": "/api/../v1", "a dot segment": "/api/./v1",
+                            "an encoded separator": "/api%2fv1", "an encoded dot": "/api/%2e%2e", "a query": "/api/v1?x=1",
+                            "a fragment": "/api/v1#x", "a space": "/api v1", "a line break": "/api/v1\n",
+                            "a backslash": "/api\\v1", "too long": "/" + "x" * gateway.MAX_TARGET_CHARACTERS,
+                            "a number": 1, "a boolean": True, "a list": ["/api/v1"]}.items():
+            with self.subTest(name), self.assertRaises(gateway.ConfigError) as caught:
+                self.destination(base_path=value)
+            self.assertEqual("destinations[0].base_path is invalid", str(caught.exception))
+
+    def test_only_the_protocols_of_compatible_servers_take_a_base_path(self) -> None:
+        """Elsewhere the field would be ignored, and an ignored address field misleads its owner."""
+        for name, changes in {"a1111-http": {"protocol": gateway.A1111_PROTOCOL},
+                              "anthropic-api": {"protocol": gateway.ANTHROPIC_PROTOCOL},
+                              "no protocol": {"protocol": None, "path_prefixes": ["/v1"]}}.items():
+            for value in ("/api/v1", gateway.DEFAULT_BASE_PATH):
+                with self.subTest(name, value=value), self.assertRaises(gateway.ConfigError) as caught:
+                    self.destination(**changes, base_path=value)
+                self.assertEqual("destinations[0].base_path is invalid", str(caught.exception))
+
+    def test_redirects_fail_closed(self) -> None:
+        """None is followed by default, and a moved destination refuses one even when the owner allows redirects."""
+        upstream = self.upstream({"/api/v1/chat/completions": redirect(self.CHAT, 307),
+                                  "/api/v1/models": redirect("/api/v1/chat/completions"),
+                                  self.CHAT: redirect("/v1/files", 307), self.MODELS: answer()})
+        self.serve_protocol(upstream)
+        reply = self.post(self.CHAT)
+        self.assertEqual((502, "redirect-limit"), (reply.status, reply.code))
+        self.serve_protocol(upstream, max_redirects=2)
+        reply = self.post(self.CHAT)
+        self.assertEqual((502, "redirect-path"), (reply.status, reply.code))
+        self.serve_protocol(upstream, base_path="/api/v1", max_redirects=2)
+        for reply in (self.post(self.CHAT), self.get(self.MODELS)):
+            self.assertEqual((502, "redirect-path"), (reply.status, reply.code))
+        self.assertEqual([self.CHAT, self.CHAT, "/api/v1/chat/completions", "/api/v1/models"],
+                         [seen.path for seen in upstream.seen])
+
+    def test_reading_the_model_list_costs_no_budget_and_generating_does(self) -> None:
+        """A list read never counts, also after the cap and with an unreadable count, while a POST always does."""
+        for protocol, route in {gateway.OPENAI_TEXT_PROTOCOL: self.CHAT, gateway.ANTHROPIC_PROTOCOL: self.MESSAGES,
+                                gateway.OPENAI_IMAGES_PROTOCOL: self.GENERATIONS}.items():
+            with self.subTest(protocol):
+                self.budget_file.unlink(missing_ok=True)
+                upstream = self.upstream({route: answer(), self.MODELS: answer()})
+                budget = {"daily_calls": 1, "monthly_calls": 5}
+                self.serve_protocol(upstream, protocol, budget=budget)
+                for _ in range(3):
+                    self.assertEqual(200, self.get(self.MODELS).status)
+                self.assertFalse(self.budget_file.exists())
+                self.assertEqual(200, self.post(route).status)
+                self.assertEqual((1, 1), self.counts())
+                reply = self.post(route)
+                self.assertEqual((429, "budget-exhausted-daily"), (reply.status, reply.code))
+                self.assertEqual(200, self.get(self.MODELS).status)
+                self.assertEqual((1, 1), self.counts())
+                self.budget_file.write_bytes(b"damaged")
+                self.serve_protocol(upstream, protocol, budget=budget)
+                reply = self.post(route)
+                self.assertEqual((503, "budget-unavailable"), (reply.status, reply.code))
+                self.assertEqual(200, self.get(self.MODELS).status)
+                self.assertEqual(["GET"] * 3 + ["POST"] + ["GET"] * 2, [seen.method for seen in upstream.seen])
+
+    def test_the_progress_read_of_an_image_server_costs_no_budget(self) -> None:
+        """The same rule covers `a1111-http`, whose progress route is read before every job."""
+        progress, interrupt = "/sdapi/v1/progress", "/sdapi/v1/interrupt"
+        upstream = self.upstream({progress: answer(), interrupt: answer()})
+        self.serve(upstream.url, protocol=gateway.A1111_PROTOCOL, path_prefixes=None, key=None,
+                   budget={"daily_calls": 1, "monthly_calls": 1})
+        self.assertEqual(200, self.get(progress).status)
+        self.assertFalse(self.budget_file.exists())
+        self.assertEqual(200, self.post(interrupt, b"").status)
+        self.assertEqual((1, 1), self.counts())
+        self.assertEqual(200, self.get(progress).status)
+
+
+class StatusRouteTest(GatewayCase):
+    """`GET /status` tells the engine what is configured, and nothing about where or with which key."""
+
+    TARGET = "/upstream/openai-compatible/v1/chat/completions"
+
+    def serve_hosted(self, url: str, **changes: object) -> "StatusRouteTest":
+        """Serve one metered hosted destination with a bearer key; `changes` replace its fields."""
+        return self.serve(url, **{"id": "openai-compatible", "protocol": gateway.OPENAI_TEXT_PROTOCOL, "path_prefixes": None,
+                                  "key": {"file": "scripted", "header": "Authorization", "prefix": "Bearer "},
+                                  "budget": {"daily_calls": 200, "monthly_calls": 2000}, **changes})
+
+    def status(self) -> list[dict]:
+        """Return the destinations of one status answer after checking its envelope."""
+        reply = self.call("GET", "/status")
+        self.assertEqual((200, "application/json", "no-store"),
+                         (reply.status, reply.headers["content-type"], reply.headers["cache-control"]))
+        document = json.loads(reply.body)
+        self.assertEqual({"schema", "destinations"}, set(document))
+        self.assertEqual("rpg-engine.gateway-status/1", document["schema"])
+        return document["destinations"]
+
+    def used(self) -> tuple[int | None, int | None]:
+        """Return the daily and monthly counts of the first destination."""
+        budget = self.status()[0]["budget"]
+        return budget["daily"]["used"], budget["monthly"]["used"]
+
+    def test_the_status_lists_every_destination_in_file_order(self) -> None:
+        """Each entry has exactly the four documented fields, with or without a protocol, key and budget."""
+        upstream = self.upstream({"/v1/chat/completions": answer()})
+        self.serve_hosted(upstream.url, others=(
+            {"id": "a1111-http", "protocol": gateway.A1111_PROTOCOL, "url": "http://forge.invalid:7860"},
+            {"id": "plain", "url": "https://provider.invalid", "path_prefixes": ["/v1"],
+             "key": {"file": "absent", "header": "x-api-key"}, "budget": {"daily_calls": 1, "monthly_calls": 2}}))
+        self.assertEqual(200, self.call("POST", self.TARGET, b"{}").status)
+        self.assertEqual([
+            {"id": "openai-compatible", "protocol": "openai-compatible", "key": "ready",
+             "budget": {"daily": {"cap": 200, "used": 1}, "monthly": {"cap": 2000, "used": 1}}},
+            {"id": "a1111-http", "protocol": "a1111-http", "key": "none", "budget": None},
+            {"id": "plain", "protocol": None, "key": "missing",
+             "budget": {"daily": {"cap": 1, "used": 0}, "monthly": {"cap": 2, "used": 0}}},
+        ], self.status())
+
+    def test_the_status_shows_no_address_path_header_file_or_key(self) -> None:
+        """What the engine reads here cannot help anyone reach a provider, and reading it contacts nothing."""
+        upstream = self.upstream({"/api/v1/chat/completions": answer()})
+        self.serve_hosted(upstream.url, base_path="/api/v1", headers={"X-Fixed": "fixedvalue"})
+        self.assertEqual(200, self.call("POST", self.TARGET, b"{}").status)
+        self.assertEqual(f"Bearer {SENTINEL}", upstream.seen[0].headers["authorization"], "control: the key must be loaded")
+        body = self.call("GET", "/status").body.decode("ascii")
+        for hidden in (SENTINEL, upstream.url, "127.0.0.1", "http:", "/api", "/v1", "Authorization", "Bearer", "X-Fixed",
+                       "fixedvalue", '"scripted"', str(self.keys), str(self.budget_file)):
+            self.assertNotIn(hidden, body)
+        self.assertEqual(1, len(upstream.seen))
+
+    def test_a_key_that_was_not_loaded_is_missing(self) -> None:
+        """The owner learns that the key file is absent or unusable before any call fails."""
+        self.serve_hosted("https://provider.invalid", key={"file": "absent", "header": "Authorization", "prefix": "Bearer "})
+        self.assertEqual("missing", self.status()[0]["key"])
+        (self.keys / "unusable").write_text("short", encoding="ascii")
+        self.serve_hosted("https://provider.invalid", key={"file": "unusable", "header": "Authorization", "prefix": "Bearer "})
+        self.assertEqual("missing", self.status()[0]["key"])
+
+    def test_a_count_that_cannot_be_trusted_is_null(self) -> None:
+        """A damaged count file refuses paid calls, so showing zero there would mislead."""
+        self.budget_file.write_bytes(b"damaged")
+        self.serve_hosted("https://provider.invalid")
+        self.assertEqual({"daily": {"cap": 200, "used": None}, "monthly": {"cap": 2000, "used": None}},
+                         self.status()[0]["budget"])
+        self.assertEqual(b"damaged", self.budget_file.read_bytes())
+
+    def test_a_metered_destination_without_a_ledger_has_no_count(self) -> None:
+        """A cap nobody counts is shown as unknown, like the refusal its calls get."""
+        settings = gateway.parse_settings(json.dumps({"schema": gateway.SCHEMA, "destinations": [
+            {"id": ID, "url": "https://provider.invalid", "protocol": gateway.OPENAI_IMAGES_PROTOCOL,
+             "budget": {"daily_calls": 20, "monthly_calls": 200}}]}))
+        document = json.loads(gateway.Gateway(settings, {}, self.log).status())
+        self.assertEqual([{"id": ID, "protocol": "openai-images", "key": "none",
+                           "budget": {"daily": {"cap": 20, "used": None}, "monthly": {"cap": 200, "used": None}}}],
+                         document["destinations"])
+
+    def test_the_counts_follow_the_utc_day_and_month_without_a_write(self) -> None:
+        """A new day reads zero before any call of that day, and reading leaves the stored file as it is."""
+        upstream = self.upstream({"/v1/chat/completions": answer()})
+        self.serve_hosted(upstream.url)
+        self.assertEqual((0, 0), self.used())
+        self.assertFalse(self.budget_file.exists())
+        for _ in range(2):
+            self.assertEqual(200, self.call("POST", self.TARGET, b"{}").status)
+        self.assertEqual((2, 2), self.used())
+        stored = self.budget_file.read_bytes()
+        self.now += timedelta(days=1)
+        self.assertEqual((0, 2), self.used())
+        self.now = datetime(2026, 11, 1, tzinfo=timezone.utc)
+        self.assertEqual((0, 0), self.used())
+        self.now = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.assertEqual((2, 2), self.used(), "a clock moved back reopens nothing")
+        self.assertEqual(stored, self.budget_file.read_bytes())
+
+    def test_a_count_above_a_lowered_cap_is_shown_as_it_is(self) -> None:
+        """Lowering a cap stops the destination, and the real count explains why."""
+        upstream = self.upstream({"/v1/chat/completions": answer()})
+        self.serve_hosted(upstream.url)
+        for _ in range(3):
+            self.assertEqual(200, self.call("POST", self.TARGET, b"{}").status)
+        self.serve_hosted(upstream.url, budget={"daily_calls": 1, "monthly_calls": 2})
+        self.assertEqual({"daily": {"cap": 1, "used": 3}, "monthly": {"cap": 2, "used": 3}}, self.status()[0]["budget"])
+        self.assertEqual(429, self.call("POST", self.TARGET, b"{}").status)
+
+    def test_an_empty_file_has_an_empty_status(self) -> None:
+        """A gateway without destinations still answers, so the engine can tell it from an absent one."""
+        settings = gateway.parse_settings(json.dumps({"schema": gateway.SCHEMA, "destinations": []}))
+        self.assertEqual(b'{"schema":"rpg-engine.gateway-status/1","destinations":[]}',
+                         gateway.Gateway(settings, {}, self.log).status())
+
+    def test_the_status_is_one_exact_path_and_method_and_is_not_logged(self) -> None:
+        """Any other spelling is an unknown path, and a regular read by the engine does not fill the log."""
+        self.serve_hosted("https://provider.invalid")
+        self.status()
+        self.assertEqual([], self.events())
+        for method, target in (("GET", "/status/"), ("GET", "/status?all=1"), ("GET", "/Status"), ("POST", "/status")):
+            reply = self.call(method, target, b"{}" if method == "POST" else None)
+            self.assertEqual((404, "not-found"), (reply.status, reply.code), f"{method} {target}")
 
 
 class MainTest(unittest.TestCase):
