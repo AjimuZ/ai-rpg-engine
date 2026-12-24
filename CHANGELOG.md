@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — The backend compiles again, 24 December 2026
+
+- Three mistakes of 24 December stopped a build from source: a name that Java does not allow in the reply of the actions route, the
+  visibility of a constructor in the hosted-service code, and a repeated name in a test. The replies of the engine are unchanged.
+- Checked: a compiler front end analysed all backend sources and tests without building them and found no error; the repository
+  checks pass. Not checked: a real build and every test, which were not executed.
+
 ## Unreleased — Anima is the new default for local images (P21.5-I, P21.5-J), 24 December 2026
 
 - Anima Aesthetic v1.1 is now the recommended local image model, instead of NoobAI-XL 1.1. It draws in an anime or illustrated

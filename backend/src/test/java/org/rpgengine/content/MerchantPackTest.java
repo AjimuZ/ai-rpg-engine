@@ -122,7 +122,7 @@ class MerchantPackTest {
         assertTrue(manifest.contains(id) && !manifest.contains("\"dependencies\""), "the fixture's manifest changed");
         files.put("adventure.json", manifest.replace(id, id + ",\"dependencies\":[{\"id\":\"core:mint\","
                 + "\"version\":\"1.0.0\",\"hash\":\"" + hash + "\"}]").getBytes(StandardCharsets.UTF_8));
-        DependencyCatalog catalog = (id, version, declared) -> id.equals("core:mint") && declared.equals(hash)
+        DependencyCatalog catalog = (pack, version, declared) -> pack.equals("core:mint") && declared.equals(hash)
                 ? Optional.of(Map.of("token", "item", "gem", "item")) : Optional.empty();
         assertTrue(new PackCompiler(catalog).compile(new PackParser().parse(files)).byId().containsKey("peddler"));
     }
