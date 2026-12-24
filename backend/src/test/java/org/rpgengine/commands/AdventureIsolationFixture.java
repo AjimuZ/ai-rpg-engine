@@ -25,9 +25,8 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -244,17 +243,13 @@ abstract class AdventureIsolationFixture {
         });
     }
 
-    /** Register the genre's variant, create a campaign through production code and place the same-name warden. */
+    /** Register the genre's variant and create a campaign through production code, which places the same-name warden. */
     private Scope campaign(Genre genre, UUID adventure) throws Exception {
         UUID revision = registry.register(adventure, new PackStaging(PackStaging.Limits.standard())
                 .archive(new ByteArrayInputStream(ArmoryPack.zip(pack(genre))))).revisionId();
         var created = creation.create(OWNER, adventure, new CampaignCreationService.Request(UUID.randomUUID(), revision,
                 "Campaign", SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null, null)));
-        UUID warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(created.campaignId(), ActorKind.NPC, "warden", "Warden", genre.location(), 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        UUID warden = CreatedNpcs.id(jdbc, created.campaignId(), "warden");
         return new Scope(genre.directory(), adventure, revision, created.campaignId(), created.actorId(), warden,
                 null, null, null, null);
     }

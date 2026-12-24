@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.knowledge.KnowledgeLedger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Semantic validation tests: parse a small valid pack, then break one fact at a time. */
@@ -779,5 +780,45 @@ class PackCompilerTest {
         assertEquals("UNREACHABLE_LOCATION", warning.code());
         assertEquals("world.json", warning.location().file());
         assertTrue(warning.message().contains("cove"), warning.message());
+    }
+
+    /** A cast no campaign can hold is a warning and not an error, because sealed revisions are compiled again on every load. */
+    @Test
+    void warnsAboutACastNoCampaignCanHold() {
+        assertFalse(codes(crowd(PackCompiler.CAMPAIGN_NPCS_MAX)).contains("TOO_MANY_NPCS"));
+        assertTrue(codes(crowd(PackCompiler.CAMPAIGN_NPCS_MAX + 1)).contains("TOO_MANY_NPCS"));
+    }
+
+    /** One warning tells the author that a place starts too crowded to perceive anyone in it; the limit itself is quiet. */
+    @Test
+    void warnsAboutACrowdedLocation() {
+        assertEquals(List.of(), crowd(KnowledgeLedger.MAX_OBSERVED).warnings());
+        var crowded = crowd(KnowledgeLedger.MAX_OBSERVED + 5);
+        assertEquals(List.of("CROWDED_LOCATION"), codes(crowded));
+        assertTrue(crowded.warnings().getFirst().message().contains("harbor"), crowded.warnings().getFirst().message());
+    }
+
+    /** A name longer than a campaign stores compiles with one located warning, because the campaign cuts it. */
+    @Test
+    void warnsAboutANameThatWillBeCut() {
+        String longest = "K".repeat(PackCompiler.NPC_NAME_MAX);
+        assertEquals(List.of(), compile("npcs.json", "\"name\":\"Keeper\"", "\"name\":\"" + longest + "\"").warnings());
+        var cut = compile("npcs.json", "\"name\":\"Keeper\"", "\"name\":\"" + longest + "K\"");
+        assertEquals(List.of("LONG_NPC_NAME"), codes(cut));
+        assertEquals("npcs.json", cut.warnings().getFirst().location().file());
+    }
+
+    /** Codes of a pack's warnings, in the compiler's order. */
+    private static List<String> codes(CompiledPack pack) {
+        return pack.warnings().stream().map(PackWarning::code).toList();
+    }
+
+    /** The reference pack with exactly this many NPCs, all at the harbor. */
+    private static CompiledPack crowd(int size) {
+        var files = sources();
+        files.put("npcs.json", envelope(java.util.stream.IntStream.range(0, size).mapToObj(index -> "{\"id\":\"npc" + index
+                + "\",\"kind\":\"npc\",\"data\":{\"name\":\"Npc " + index + "\",\"role\":\"Docker\",\"location\":\"harbor\"}}")
+                .collect(java.util.stream.Collectors.joining(","))));
+        return new PackCompiler().compile(parse(files));
     }
 }

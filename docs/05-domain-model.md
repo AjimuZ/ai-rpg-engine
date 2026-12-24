@@ -279,6 +279,9 @@ starting stacks/abilities and presentation locale in one transaction. Request ID
 are scoped to the adventure; exact retries return stored identities and changed
 payloads fail. Creation starts at revision/turn/time/event zero and makes no draw,
 job or narration call. Legacy campaigns receive no invented character rows.
+Since P15.7-A ([ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run) the same
+transaction also inserts one `actor` of kind `NPC` per NPC definition of the pinned closure, with the canonical definition ID,
+the authored location, the name in the campaign's language and `created_revision` 0.
 
 The full backend packaged verification passes 290 tests on PostgreSQL 18.6,
 including creation/rollback/retry, populated upgrade, protected HTTP and separate-JVM

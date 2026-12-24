@@ -13,6 +13,13 @@ public final class CampaignCreationFailure extends IllegalArgumentException {
     /** Return the safe category for transport mapping; never fails. */
     public Kind kind() { return kind; }
 
-    /** Inaccessible scope and changed durable request payload are distinct from illegal character choices. */
-    public enum Kind { SCOPE_UNAVAILABLE, REQUEST_CONFLICT }
+    /** Failures that are distinct from illegal character choices. */
+    public enum Kind {
+        /** The adventure or its content is missing or not the owner's. */
+        SCOPE_UNAVAILABLE,
+        /** The request identity was already used with another payload. */
+        REQUEST_CONFLICT,
+        /** The content is intact, but no campaign can hold what it declares. Repeating the request cannot help. */
+        CONTENT_UNSUPPORTED
+    }
 }

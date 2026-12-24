@@ -24,8 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
@@ -79,7 +78,7 @@ class CampaignExportsTest {
     /** Construct the injected fixture; unavailable infrastructure fails context startup. */
     CampaignExportsTest() { }
 
-    /** Register the quest pack for an owner with a sentinel account name and create an English campaign. */
+    /** Register the pack for an owner with a sentinel account name and create an English campaign. */
     @BeforeEach
     void prepare() throws Exception {
         clear();
@@ -91,7 +90,7 @@ class CampaignExportsTest {
             return workspace.getId();
         });
         content = registry.register(adventure, new PackStaging(PackStaging.Limits.standard())
-                .archive(new ByteArrayInputStream(ArmoryPack.zip(QuestPack.files())))).revisionId();
+                .archive(new ByteArrayInputStream(ArmoryPack.zip(pack())))).revisionId();
         var created = creation.create(OWNER, adventure, new CampaignCreationService.Request(UUID.randomUUID(), content,
                 "Campaign", SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null,
                         null)));
@@ -264,13 +263,21 @@ class CampaignExportsTest {
 
     // --- helpers -------------------------------------------------------------------------------------------
 
-    /** An NPC who holds a claim nobody else knows, plus a legacy free-text fact that is no player source. */
+    /**
+     * The quest pack whose only NPC is secret and carries the sentinel name, so the actor that creation places beside the
+     * player is one the player never perceives.
+     */
+    private static Map<String, byte[]> pack() throws Exception {
+        var files = QuestPack.files();
+        files.put("npcs.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", List.of(
+                Map.of("id", "warden", "kind", "npc", "data", Map.of("name", NPC, "role", "Trail keeper",
+                        "knowledge", "secret", "location", "trailhead"))))));
+        return files;
+    }
+
+    /** The secret NPC holds a claim nobody else knows; a legacy free-text fact, which is no player source, joins it. */
     private void plantPrivateKnowledge() {
-        UUID warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", NPC, "trailhead", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        UUID warden = CreatedNpcs.id(jdbc, campaign, "warden");
         long sequence = jdbc.queryForObject("select max(sequence) from campaign_event where campaign_id = ?", Long.class,
                 campaign);
         UUID claim = UUID.randomUUID();

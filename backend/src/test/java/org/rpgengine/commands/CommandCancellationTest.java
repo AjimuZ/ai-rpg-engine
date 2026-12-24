@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -80,7 +80,7 @@ class CommandCancellationTest {
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     CommandCancellationTest() { }
 
-    /** Register dependency and root packs, create a campaign through production code and place one NPC. */
+    /** Register dependency and root packs, create a campaign through production code and give its warden a vigor pool. */
     @BeforeEach
     void prepare() throws Exception {
         clear();
@@ -104,8 +104,7 @@ class CommandCancellationTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             entities.persist(ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now()));
             return actor.getId();
         });

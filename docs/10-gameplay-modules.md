@@ -74,6 +74,13 @@ An emergent quest is validated content: it needs an identity, achievable conditi
 
 NPCs have stable identity, goals, personality constraints, current or last known position, beliefs, possessions, and remembered interactions. Background schedules advance only through world-time rules. The engine need not simulate every NPC each minute; evaluate relevant scheduled boundaries lazily and preserve event order.
 
+**The cast of a new campaign (P15.7-A; [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run).** A campaign starts with one actor for every NPC that its packs declare, dependencies included. Each stands at its authored `location` and has its name in the campaign's language. A secret NPC is there too, and the player does not perceive it until something reveals it. Limits:
+
+- An NPC has no attributes, skills, resources or belongings yet. Its `profile` is read by encounters only.
+- An encounter participant that portrays an NPC is separate from that NPC's actor, so defeating it changes nothing about the actor.
+- Nobody is added to a campaign after its creation, so a campaign made before this change has no NPCs.
+- The stored name does not follow a later change of the campaign's language.
+
 **Schedules, witnesses and reports (P15.1-A, implemented; [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md)).** An NPC definition may declare three optional world rules:
 
 - `schedule`: 1..24 entries `{from: "HH:MM", location}` in increasing order. Each entry holds until the next one starts, and the last one wraps past midnight. The entry in force at 00:00 must be the NPC's `location`.
@@ -84,7 +91,7 @@ Every committed command first places each scheduled NPC actor where its routine 
 
 Limits:
 
-- Campaign creation still creates only the player, so NPC actors exist only where trusted code creates them (tests today). Packaged play has no NPC that these rules move.
+- These rules act on the NPCs a campaign started with (P15.7-A, above). A campaign made before that has none.
 - `goals` remain authored text that no rule reads.
 - Witnesses record the player's location, not the events they watched.
 
@@ -109,7 +116,6 @@ Disabled behavior: a pack that does not enable the module cannot declare `relati
 Limits:
 
 - No view, panel or narration context shows these values yet, so they are hidden from every audience.
-- Campaign creation still creates no NPC actors.
 - No player command creates commitments yet.
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.

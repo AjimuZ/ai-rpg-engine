@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — A new campaign starts with the people of its adventure (P15.7-A), 24 December 2026
+
+- When an adventure pack declares NPCs, every new campaign now contains them from the start, each at their own place.
+  Routines, witnesses, reports and bonds then work in real play, and speech and gifts have someone to reach.
+- Secret NPCs are in the world too, and stay hidden from the player until something reveals them.
+- Existing campaigns do not change, and the bundled samples do not declare any NPC yet
+  ([ADR 0070](docs/adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md)).
+- For authors: a campaign holds at most 500 NPCs, dependencies included. The compiler warns about a larger cast, a name that
+  will be cut at 120 characters, and more than 64 NPCs starting at one place.
+- The New playthrough page says so when an adventure has too many characters to start.
+- Known limit: a costed ability or item used on an NPC still takes its cost and changes nothing, because an NPC has no
+  resources yet.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new and changed tests were not executed.
+
 ## Unreleased — See your keys and call limits in Settings, and test a model (P21.3-E.7), 24 December 2026
 
 - Settings → Models has "Keys and budgets": for each hosted service, whether its key is loaded, how many calls you used today

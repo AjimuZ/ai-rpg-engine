@@ -76,8 +76,11 @@ public class CampaignCreationController {
         } catch (CampaignCreationJson.Malformed | IOException failure) {
             return error(400, "CREATION_INPUT_MALFORMED");
         } catch (CampaignCreationFailure failure) {
-            return failure.kind() == CampaignCreationFailure.Kind.SCOPE_UNAVAILABLE
-                    ? error(404, "CREATION_SCOPE_UNAVAILABLE") : error(409, "CREATION_REQUEST_CONFLICT");
+            return switch (failure.kind()) {
+                case SCOPE_UNAVAILABLE -> error(404, "CREATION_SCOPE_UNAVAILABLE");
+                case REQUEST_CONFLICT -> error(409, "CREATION_REQUEST_CONFLICT");
+                case CONTENT_UNSUPPORTED -> error(422, "CREATION_CONTENT_UNSUPPORTED");
+            };
         } catch (IllegalArgumentException failure) {
             return error(422, "CREATION_CHOICES_INVALID");
         } catch (TransientDataAccessException failure) {

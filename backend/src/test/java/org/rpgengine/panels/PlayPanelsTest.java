@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionFailure;
@@ -325,12 +326,7 @@ class PlayPanelsTest {
         assertEquals(0, empty.at("/knowledge/discoveriesTotal").asInt());
         assertEquals(0, empty.at("/knowledge/promisesTotal").asInt());
         execute(new TypedCommand.Wait(60));
-        UUID warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = org.rpgengine.characters.Actor.create(campaign, org.rpgengine.characters.ActorKind.NPC, "warden",
-                    "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        UUID warden = CreatedNpcs.id(jdbc, campaign, "warden");
         long sequence = jdbc.queryForObject("select max(sequence) from campaign_event where campaign_id = ?", Long.class, campaign);
         UUID rumor = UUID.randomUUID();
         UUID common = UUID.randomUUID();

@@ -13,6 +13,8 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import org.rpgengine.inventory.MerchantRules;
+import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
 import org.rpgengine.rules.WorldClock;
@@ -88,6 +90,13 @@ public final class PackCompiler {
     static final int NPC_SCHEDULE_MAX = 24;
     /** Most report routes one witness NPC may declare (P15.1-A). */
     static final int NPC_REPORTS_MAX = 8;
+    /**
+     * Most NPCs one campaign can start with, dependencies included. The player can come to know the whereabouts of each, and each
+     * can witness the player, and one view of the world holds both kinds of sighting within {@link KnowledgeView#MAX_ROWS}.
+     */
+    public static final int CAMPAIGN_NPCS_MAX = KnowledgeView.MAX_ROWS / 2;
+    /** Longest NPC name a campaign stores; a longer one is cut there. */
+    public static final int NPC_NAME_MAX = 120;
     /** Optional module that lets NPC definitions declare relationship rules and companions (P15.1-B). */
     public static final String RELATIONSHIPS_MODULE = "relationships";
     /** Optional module that lets a pack declare one creative-abilities profile, a {@code ruleType: creative} rule (P15.4-B). */
@@ -192,6 +201,8 @@ public final class PackCompiler {
         private int handCapacity = DEFAULT_HANDS;
         /** NPCs with a merchant block so far; bounded by {@link MerchantRules#MAX_MERCHANTS} (P17.1-D.1). */
         private int merchants;
+        /** NPCs so far by the location a campaign starts them at, to warn about a place too crowded to perceive. */
+        private final Map<String, Integer> npcsAt = new HashMap<>();
         /** Appearance identities must be unique across items so artwork binds to exactly one item. */
         private final Set<String> appearances = new HashSet<>();
         /** "Requires" relations whose cycles would make content unsatisfiable or loop forever. */
@@ -252,6 +263,7 @@ public final class PackCompiler {
             questGraph.rejectCycles("quest requirement");
             GenerationPolicy policy = generationPolicy();
             reachability();
+            cast();
             return new CompiledPack(pack, all, byId, policy, PackLocalization.compile(pack, byId),
                     PackPresentation.compile(pack, byId), warnings);
         }
@@ -1601,20 +1613,46 @@ public final class PackCompiler {
         }
 
         /**
-         * NPC: initial location, optional faction, a profile of attributes, skills and abilities, and the
+         * Warn when no campaign can start from this pack because its own NPCs and those of its direct dependencies are more than
+         * one campaign holds. It is not an error: a revision that is already sealed is compiled again whenever one of its
+         * campaigns is loaded, and a campaign older than the cast rule must stay playable. Creation refuses such a pack.
+         */
+        private void cast() {
+            long npcs = java.util.stream.Stream.concat(byId.values().stream().map(Definition::kind),
+                    external.values().stream().flatMap(exports -> exports.values().stream())).filter("npc"::equals).count();
+            if (npcs > CAMPAIGN_NPCS_MAX) {
+                warnings.add(new PackWarning("TOO_MANY_NPCS", manifestDocument.location("/files"),
+                        "This pack and its direct dependencies declare " + npcs + " NPCs. A campaign starts with at most "
+                                + CAMPAIGN_NPCS_MAX + ", so none can be created from this pack"));
+            }
+        }
+
+        /**
+         * NPC: a name, initial location, optional faction, a profile of attributes, skills and abilities, and the
          * P15.1-A world rules: an optional daily {@code schedule} that decides where the NPC is at every
          * in-world time, an optional {@code witness} flag (the NPC remembers where it saw the player) and
          * optional {@code reports} routes through which a witness's sightings reach other NPCs after a delay
          * in in-world minutes. The schedule entry in force at 00:00 must be the NPC's {@code location}, so
          * that location stays where a campaign starts it. With the {@code relationships} module (P15.1-B) an NPC
          * may also declare {@code relationship} rules.
+         *
+         * <p>Every campaign starts with one actor per NPC. Two situations compile with a warning: a name the campaign has to
+         * cut, and more NPCs starting at one location than a player there can perceive.
          */
         private void npc(Fields f, Definition self) {
-            f.text("name", true);
+            if (f.text("name", true).strip().length() > NPC_NAME_MAX) {
+                warnings.add(new PackWarning("LONG_NPC_NAME", f.document().location(f.at("name")),
+                        "A campaign shows at most " + NPC_NAME_MAX + " characters of an NPC's name and cuts the rest"));
+            }
             f.text("role", true);
             f.text("description", false);
             f.texts("goals", 20);
             String location = f.ref("location", LOCATION, true);
+            if (npcsAt.merge(location, 1, Integer::sum) == KnowledgeLedger.MAX_OBSERVED + 1) {
+                warnings.add(new PackWarning("CROWDED_LOCATION", f.document().location(f.at("location")),
+                        "More than " + KnowledgeLedger.MAX_OBSERVED + " NPCs start at '" + location
+                                + "', and a player in a place that crowded perceives nobody"));
+            }
             f.ref("faction", FACTION, false);
             f.choice("knowledge", VISIBILITY, "public");
             Fields profile = f.object("profile", false);

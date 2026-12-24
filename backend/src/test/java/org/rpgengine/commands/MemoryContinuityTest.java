@@ -33,9 +33,8 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.content.CampaignDependencies;
 import org.rpgengine.content.ClosureDiagnosis;
 import org.rpgengine.content.PackRegistry;
@@ -188,8 +187,8 @@ class MemoryContinuityTest {
                         null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        warden = actor("warden", "Warden", "trailhead");
-        hermit = actor("hermit", "Hermit", "grove");
+        warden = CreatedNpcs.id(jdbc, campaign, "warden");
+        hermit = CreatedNpcs.id(jdbc, campaign, "hermit");
     }
 
     /** Remove disposable rows, preserving production constraints and triggers. */
@@ -1260,15 +1259,6 @@ class MemoryContinuityTest {
                 + "'UTF8')), 'hex')), cast(? as jsonb), now() from campaign c join content_revision r on "
                 + "r.id = c.content_revision_id where c.id = ?", UUID.randomUUID(),
                 OperationalCheckpoints.SNAPSHOT_SCHEMA_VERSION, hash, snapshot, snapshot, campaign);
-    }
-
-    /** @return a new NPC of the campaign */
-    private UUID actor(String definition, String name, String location) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, definition, name, location, 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
     }
 
     /** @return a newly accepted operation in validation, ready for a mutation lease */

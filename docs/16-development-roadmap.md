@@ -2,7 +2,7 @@
 
 ## 1. Status and planning rules
 
-**Current status: 107 of 132 tasks checked, counted on 24 December 2026,** after two open tasks were added that day (P08.8 and P13.6). The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
+**Current status: 107 of 133 tasks checked, counted on 24 December 2026,** after three open tasks were added that day (P08.8, P13.6 and P15.7). The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
 
 The orchestrator follows the first executable task in roadmap order, respecting task/package dependencies. A blocked task stays unchecked; independent eligible packages may advance. An indented `**Requires tasks:** Pnn.n, Pnn.n.` line declares additional exact-task prerequisites, alongside the preceding item in that package and its package dependencies. This permits integration work to wait for later APIs without blocking those APIs behind an entire unfinished UI package. Unknown prerequisites and dependency cycles are invalid. P01.6 and P01.7 are checked against their explicit capability/serialized-inference outcomes; the managed-profile live isolation recheck remains a separate P01 package exit gate. Later package work must still pass its own prerequisites and exit checks.
 
@@ -6736,6 +6736,34 @@ this update. No combat runtime/browser result is claimed.
       - Packaged play: campaign creation still creates no NPC actors, so the three world suites use actors that the
         tests create.
       - `verify.sh full` and `verify.sh containers`, which this session did not run.
+
+- [ ] P15.7 Bring the declared cast into real playthroughs: a campaign starts with the NPCs of its packs, and the bundled samples have people to meet.
+  - P15.7-A, campaign creation places the NPCs, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** Routines, witnesses, reports and bonds (P15.1) act on NPC actors, and creation inserted only the player. A real
+      playthrough had nobody to talk to.
+    - **Creation.** New `campaign/NpcPlacement` resolves every `npc` definition of the pinned closure before the first insert,
+      and the creation transaction adds one `NPC` actor for each, secret ones included
+      ([ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md)).
+    - **Limits.** A campaign holds at most 500 NPCs; more is `CREATION_CONTENT_UNSUPPORTED` (422), with its own sentence on the
+      page in both languages. The compiler only warns (`TOO_MANY_NPCS`, `LONG_NPC_NAME`, `CROWDED_LOCATION`), because a sealed
+      revision is compiled again on every load.
+    - **Unchanged.** No migration, route or pack field changed. An existing campaign gets no NPCs. Neither bundled sample
+      declares an NPC yet.
+    - Tests (new, not executed): `NpcPlacementTest` (6), one case in `CampaignCreationPersistenceTest`, three in
+      `PackCompilerTest`. The 16 suites and fixtures that inserted an NPC by hand now use the one that creation places, through
+      the new helper `CreatedNpcs`.
+    - Open, found while reading and not fixed here:
+      - a costed ability or item used on an NPC takes its cost and changes nothing, because an NPC has no resources;
+      - every NPC seen at the current place is mandatory in the model's context, so a crowd can exceed the budget of a renewed
+        session (by hand estimate 15 to 20 NPCs);
+      - concealed NPCs count towards the 64 above which a player perceives nobody, and schedules can gather more than 64 without
+        a warning;
+      - report routes are evaluated again at every commit, also after delivery.
+    - Verification (24 December 2026): read only, twice by reviewers other than the author;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: compilation and every test, the changed suites included, and the cost of a large cast in a commit, a
+      checkpoint or an export.
 
 **Exit:** all supported gameplay modules have typed data, rules, projections, and meaningful integration coverage. **Checks:** QA-21–22 and full requirement-specific scenarios. **Suggested commit:** `Complete reusable world companion and optional ability modules`.
 

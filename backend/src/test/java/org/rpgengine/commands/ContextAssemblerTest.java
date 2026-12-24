@@ -24,9 +24,9 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -451,16 +451,11 @@ class ContextAssemblerTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             entities.persist(ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now()));
             return actor.getId();
         });
-        hermit = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "hermit", "Hermit", "grove", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        hermit = CreatedNpcs.id(jdbc, campaign, "hermit");
     }
 
     /** @return the assembled envelope, failing on overflow */

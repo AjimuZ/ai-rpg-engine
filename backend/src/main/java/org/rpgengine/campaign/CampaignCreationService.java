@@ -20,8 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Internal owner-scoped campaign creation boundary. A trusted caller supplies owner context,
- * selected adventure, sealed revision and bounded choices. All initial state and the durable
- * request result commit together; validation, contention, SQL or commit failures roll back.
+ * selected adventure, sealed revision and bounded choices. All initial state (the player and every
+ * NPC the pinned packs declare) and the durable request result commit together; validation,
+ * contention, SQL or commit failures roll back.
  * Returns detached identities only after COMMIT. HTTP identity/CSRF admission remains separate.
  */
 @Service
@@ -92,6 +93,8 @@ public class CampaignCreationService {
         }
         var pack = packs.loadForCampaign(adventureId, request.contentRevisionId());
         var initial = CharacterCreation.resolve(pack, request.choices());
+        // Resolved before the first insert, so refused content writes nothing.
+        var npcs = NpcPlacement.resolve(pack, request.narrativeLocale());
         UUID campaignId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
         // The marker records waiting for player input; prose stays in the immutable pinned pack.
@@ -126,6 +129,13 @@ public class CampaignCreationService {
         for (String ability : initial.abilities()) {
             jdbc.update("insert into learned_ability (campaign_id, actor_id, definition_id, rank, acquired_revision) "
                     + "values (?, ?, ?, 1, 0)", campaignId, actorId, ability);
+        }
+        // One actor per NPC definition, present from revision zero. Its name is stored in the campaign's language and does not
+        // follow a later change of language, like every other name the save holds.
+        for (var npc : npcs) {
+            jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, location_id, "
+                    + "created_revision, created_at) values (?, ?, 'NPC', ?, ?, ?, 0, now())", UUID.randomUUID(),
+                    campaignId, npc.definitionId(), npc.name(), npc.locationId());
         }
         jdbc.update("insert into campaign_creation (adventure_id, request_id, payload_hash, campaign_id, actor_id, "
                 + "profile_id, choices, created_at) values (?, ?, ?, ?, ?, ?, ?::jsonb, now())", adventureId,

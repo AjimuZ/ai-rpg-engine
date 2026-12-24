@@ -82,7 +82,7 @@ public final class RulePackFixture {
 
     /**
      * Register the dependency and root packs through real staging and sealing, create one campaign
-     * through the production creation service, then place a public and a secret NPC beside the player.
+     * through the production creation service, which places the public and the secret NPC beside the player.
      *
      * @param owner an existing owner profile, such as the one an HTTP suite configures
      * @return the new identities
@@ -101,8 +101,7 @@ public final class RulePackFixture {
         UUID revision = register(scope[1], rootPack(bundled), "test:rules", List.of(pin(dependency))).revisionId();
         var created = creation.create(scope[0], scope[1], request(revision));
         return new World(scope[0], scope[1], revision, created.campaignId(), created.actorId(),
-                npc(created.campaignId(), "warden", "Warden", "trailhead"),
-                npc(created.campaignId(), "lurker", "Lurker", "trailhead"));
+                placed(created.campaignId(), "warden"), placed(created.campaignId(), "lurker"));
     }
 
     /**
@@ -120,7 +119,13 @@ public final class RulePackFixture {
                 + "identity_owner_profile");
     }
 
-    /** Persist one campaign NPC with an optional authored origin at a location. */
+    /** @return the actor creation made from an NPC definition */
+    private UUID placed(UUID campaignId, String definition) {
+        return entities.createQuery("select a.id from Actor a where a.campaignId = :campaign and a.definitionId = :definition",
+                UUID.class).setParameter("campaign", campaignId).setParameter("definition", definition).getSingleResult();
+    }
+
+    /** Persist one more campaign NPC, beside those creation placed, with an optional authored origin at a location. */
     public UUID npc(UUID campaignId, String definition, String name, String location) {
         return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var actor = Actor.create(campaignId, ActorKind.NPC, definition, name, location, 0, Instant.now());
@@ -167,8 +172,8 @@ public final class RulePackFixture {
                 location("ridge", null, link("trailhead", true)),
                 location("cellar", "secret", link("trailhead", true)),
                 location("tower", null)));
-        put(files, "npcs.json", List.of(npcDefinition("warden", "Trail keeper", null),
-                npcDefinition("lurker", "Hidden watcher", "secret")));
+        put(files, "npcs.json", List.of(npcDefinition("warden", "Warden", "Trail keeper", null),
+                npcDefinition("lurker", "Lurker", "Hidden watcher", "secret")));
         var abilities = definitions(files, "abilities.json");
         abilities.add(ability("focus", "single", 1, Map.of("fieldwork", 1), List.of("steady"), 3));
         abilities.add(ability("surge", "self", 1, Map.of("fieldwork", 3), List.of(), 0));
@@ -217,8 +222,8 @@ public final class RulePackFixture {
     }
 
     /** One authored NPC standing at the entry location, optionally secret. */
-    private static Map<String, Object> npcDefinition(String id, String role, String knowledge) {
-        var data = new LinkedHashMap<String, Object>(Map.of("name", "NPC " + id, "role", role, "location", "trailhead"));
+    private static Map<String, Object> npcDefinition(String id, String name, String role, String knowledge) {
+        var data = new LinkedHashMap<String, Object>(Map.of("name", name, "role", role, "location", "trailhead"));
         if (knowledge != null) {
             data.put("knowledge", knowledge);
         }

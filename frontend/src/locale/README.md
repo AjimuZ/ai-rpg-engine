@@ -88,7 +88,8 @@ then held 825 units (`italian-variant.spec.ts` pins the count), with the same si
 The advice section of Settings → Models (P21.3-F.5) adds 45 `models.advice.*` messages, so the catalog then held 870 units,
 with the same single author pass and no independent review.
 The keys, call limits and live test of hosted models (P21.3-E.7) add 47 `models.*` messages and 8 `campaign.artwork.failed*`
-messages, so the catalog now holds 925 units, with the same single author pass and no independent review.
+messages, so the catalog then held 925 units, with the same single author pass and no independent review.
+`newPlaythrough.contentUnsupported` (P15.7-A) brings it to 926, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

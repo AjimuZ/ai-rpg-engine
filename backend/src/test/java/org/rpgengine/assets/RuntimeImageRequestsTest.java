@@ -36,8 +36,7 @@ import org.rpgengine.assets.RuntimeImageRequests.State;
 import org.rpgengine.assets.RuntimeImageRequests.Subject;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
@@ -95,7 +94,7 @@ class RuntimeImageRequestsTest {
     RuntimeImageRequestsTest() { }
 
     /**
-     * Seal the sample with a public and a hidden NPC, start a campaign at the ford camp, place both NPCs there and
+     * Seal the sample with a public and a hidden NPC, start a campaign at the ford camp, where creation places both, and
      * wait once, so the player's perception records what it sees.
      */
     @BeforeEach
@@ -113,8 +112,8 @@ class RuntimeImageRequestsTest {
         campaign = creation.create(OWNER, adventure, new CampaignCreationService.Request(UUID.randomUUID(), sealed,
                 "Ford watch", SupportedLocale.EN, new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null)))
                 .campaignId();
-        keeper = actor("keeper", "Old Bram");
-        stranger = actor("stranger", "Hooded figure");
+        keeper = CreatedNpcs.id(jdbc, campaign, "keeper");
+        stranger = CreatedNpcs.id(jdbc, campaign, "stranger");
         long revision = jdbc.queryForObject("select state_revision from campaign where id = ?", Long.class, campaign);
         var wait = new TypedCommand.Wait(30);
         assertEquals(OperationStatus.COMMITTED, executions.execute(OWNER, adventure, campaign,
@@ -326,24 +325,16 @@ class RuntimeImageRequestsTest {
                 .filter(item -> item.category().wire().equals(category)).findFirst().orElseThrow();
     }
 
-    private UUID actor(String definition, String name) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, definition, name, "ford-camp", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
-    }
-
     /** The bundled sample plus a public ferry keeper and a hidden watcher at the ford camp. */
     @SuppressWarnings("unchecked")
     private static Map<String, byte[]> pack() throws Exception {
         var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(RuntimeImageRequestsTest.class.getResource("/sample-adventure").toURI())).files());
         files.put("npcs.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", List.of(
-                Map.of("id", "keeper", "kind", "npc", "data", Map.of("name", "Keeper", "role", "Ferry keeper",
+                Map.of("id", "keeper", "kind", "npc", "data", Map.of("name", "Old Bram", "role", "Ferry keeper",
                         "description", "A broad man in an oilskin coat.", "location", "ford-camp")),
-                Map.of("id", "stranger", "kind", "npc", "data", Map.of("name", "Stranger", "role", "Hooded watcher",
-                        "description", SECRET + ".", "knowledge", "secret", "location", "ford-camp"))))));
+                Map.of("id", "stranger", "kind", "npc", "data", Map.of("name", "Hooded figure", "role",
+                        "Hooded watcher", "description", SECRET + ".", "knowledge", "secret", "location", "ford-camp"))))));
         Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
         var listed = new ArrayList<>((List<Object>) manifest.get("files"));
         listed.add(Map.of("path", "npcs.json", "category", "npcs"));

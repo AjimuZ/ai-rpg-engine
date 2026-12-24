@@ -28,9 +28,9 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.ContentRevision;
 import org.rpgengine.content.PackRegistry;
@@ -108,7 +108,8 @@ class PlanAdmissionGateTest {
 
     /**
      * Register a dependency and a root pack (with a public warden and a secret hermit), create a
-     * campaign through production code and place the warden with a vigor pool beside the player.
+     * campaign through production code, which places both beside the player, and give the warden a
+     * vigor pool.
      */
     @BeforeEach
     void prepare() throws Exception {
@@ -134,8 +135,7 @@ class PlanAdmissionGateTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             var pool = ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now());
             entities.persist(pool);
             wardenVigor = pool.getId();

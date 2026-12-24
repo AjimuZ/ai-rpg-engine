@@ -23,9 +23,8 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
@@ -91,8 +90,8 @@ class KnowledgeLedgerTest {
     KnowledgeLedgerTest() { }
 
     /**
-     * Register the pack through real staging and sealing, create one campaign through the production
-     * creation service, then place a public NPC and a secret NPC beside the player at the trailhead.
+     * Register the pack through real staging and sealing and create one campaign through the production
+     * creation service, which places the public and the secret NPC beside the player at the trailhead.
      */
     @BeforeEach
     void prepare() throws Exception {
@@ -114,8 +113,8 @@ class KnowledgeLedgerTest {
                 Map.of(), null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        warden = npc("warden", "Warden", "trailhead");
-        lurker = npc("lurker", "Lurker", "trailhead");
+        warden = CreatedNpcs.id(jdbc, campaign, "warden");
+        lurker = CreatedNpcs.id(jdbc, campaign, "lurker");
     }
 
     /** Remove disposable test rows, preserving production constraints and triggers. */
@@ -646,15 +645,6 @@ class KnowledgeLedgerTest {
     /** Row version a plan dependency on the reference would observe, or null when it cannot. */
     private Long reference(String reference) {
         return jdbc.queryForObject("select plan_reference_version(?, ?)", Long.class, campaign, reference);
-    }
-
-    /** Persist one campaign NPC with an authored origin at a location. */
-    private UUID npc(String definition, String name, String location) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, definition, name, location, 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
     }
 
     /**

@@ -645,6 +645,8 @@ grants before writing. One transaction saves the campaign, actor, character stat
 resources, item stacks, learned abilities, locale and immutable request result.
 Identical retries survive service reconstruction; changed payloads conflict.
 Creation leaves canonical counters at zero and creates no event, draw or job.
+Since P15.7-A `NpcPlacement` also resolves every NPC of the pinned closure before the first insert, and the
+transaction adds one `NPC` actor for each (written, not compiled, not run).
 
 `CharacterCreationTest` and `CampaignCreationPersistenceTest` cover authored minima,
 budgets, caps, loadouts, two same-ID genre snapshots, independent campaigns,

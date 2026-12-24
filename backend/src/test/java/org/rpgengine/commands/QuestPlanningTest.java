@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -92,8 +92,9 @@ class QuestPlanningTest {
     QuestPlanningTest() { }
 
     /**
-     * Register the dependency and root packs, create a campaign through production code, place
-     * the warden with a vigor pool beside the player and give the player one known quest.
+     * Register the dependency and root packs, create a campaign through production code, which
+     * places the warden beside the player, then give the warden a vigor pool and the player one
+     * known quest.
      */
     @BeforeEach
     void prepare() throws Exception {
@@ -120,8 +121,7 @@ class QuestPlanningTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             var pool = ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now());
             entities.persist(pool);
             wardenVigor = pool.getId();

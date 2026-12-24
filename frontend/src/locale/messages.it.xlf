@@ -6072,6 +6072,12 @@
       <target>L’avventura non ha accettato queste scelte. Non è stato creato nulla.</target>
       </segment>
     </unit>
+    <unit id="newPlaythrough.contentUnsupported">
+      <segment>
+        <source>This adventure declares more characters than one playthrough can hold, so no playthrough can be created from it. Nothing was created.</source>
+        <target>Questa avventura dichiara più personaggi di quanti ne possa contenere una partita, quindi non è possibile creare una partita da questa avventura. Non è stato creato nulla.</target>
+      </segment>
+    </unit>
     <unit id="newPlaythrough.scopeUnavailable">
       <segment>
         <source>This adventure or its content is no longer available. Nothing was created.</source>

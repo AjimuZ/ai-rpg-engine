@@ -20,8 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
@@ -73,8 +72,8 @@ class NpcWorldTest {
     NpcWorldTest() { }
 
     /**
-     * Register the pack through real staging and sealing, create a campaign through the production creation
-     * service, then place the authored NPCs where their definitions start them: the keeper and the bystander at
+     * Register the pack through real staging and sealing and create a campaign through the production creation
+     * service, which places the authored NPCs where their definitions start them: the keeper and the bystander at
      * the trailhead beside the player, the captain at the grove.
      */
     @BeforeEach
@@ -96,9 +95,9 @@ class NpcWorldTest {
                 Map.of(), null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        keeper = npc("keeper", "Keeper", "trailhead");
-        captain = npc("captain", "Captain", "grove");
-        bystander = npc("bystander", "Bystander", "trailhead");
+        keeper = CreatedNpcs.id(jdbc, campaign, "keeper");
+        captain = CreatedNpcs.id(jdbc, campaign, "captain");
+        bystander = CreatedNpcs.id(jdbc, campaign, "bystander");
     }
 
     /** Remove disposable test rows, preserving production constraints and triggers. */
@@ -248,15 +247,6 @@ class NpcWorldTest {
     /** Current epoch of a query scope. */
     private long epoch(String scope) {
         return QueryEpochs.current(jdbc, campaign, scope);
-    }
-
-    /** Persist one campaign NPC with an authored origin at a location. */
-    private UUID npc(String definition, String name, String location) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, definition, name, location, 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
     }
 
     /** Exact committed rows of every table a command, a schedule move or a report could touch. */

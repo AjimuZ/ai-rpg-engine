@@ -20,8 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.content.PackException;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -182,7 +181,7 @@ class RelationshipWorldTest {
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    /** Register a variant, create the campaign through production creation and place the guide at the trailhead. */
+    /** Register a variant and create the campaign through production creation, which places the guide at the trailhead. */
     private void start(boolean enabled) throws Exception {
         UUID revision = register(pack(fixture(), enabled, enabled)).revisionId();
         var created = creation.create(owner, adventure, new CampaignCreationService.Request(UUID.randomUUID(),
@@ -190,11 +189,7 @@ class RelationshipWorldTest {
                 Map.of(), null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        guide = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "guide", "Guide", "trailhead", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        guide = CreatedNpcs.id(jdbc, campaign, "guide");
     }
 
     /** The single element of a list. */

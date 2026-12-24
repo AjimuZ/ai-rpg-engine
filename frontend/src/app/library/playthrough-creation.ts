@@ -28,6 +28,7 @@ export function creationProblem(code: string): string {
     case 'LOST': return $localize`:@@newPlaythrough.lost:The reply was lost, so the playthrough may already exist. Select Create playthrough again without changing anything: the same request is repeated and no second playthrough is created.`;
     case 'INVALID': return $localize`:@@newPlaythrough.invalidReply:The engine sent a reply this interface cannot verify. Open the saved adventure to check whether the playthrough exists.`;
     case 'CREATION_CHOICES_INVALID': return $localize`:@@newPlaythrough.choicesInvalid:The adventure did not accept these choices. Nothing was created.`;
+    case 'CREATION_CONTENT_UNSUPPORTED': return $localize`:@@newPlaythrough.contentUnsupported:This adventure declares more characters than one playthrough can hold, so no playthrough can be created from it. Nothing was created.`;
     case 'CREATION_SCOPE_UNAVAILABLE': return $localize`:@@newPlaythrough.scopeUnavailable:This adventure or its content is no longer available. Nothing was created.`;
     case 'CREATION_REQUEST_CONFLICT': return $localize`:@@newPlaythrough.conflict:This request was already used with other choices. Nothing was created; select Create playthrough to send a new request.`;
     case 'CREATION_BUSY': return $localize`:@@newPlaythrough.busy:The engine is busy. Nothing was created; try again in a moment.`;
