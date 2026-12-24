@@ -116,7 +116,8 @@ public class CampaignExports {
      * @param audience who the document is for; there is no default
      * @return the document, its digest and the state revision it describes
      * @throws ScopeUnavailable for a missing, foreign or mismatched scope, before any campaign row is read
-     * @throws IllegalStateException inside an ambient transaction, beyond a size bound, or when a player export keeps
+     * @throws LimitExceeded beyond a size bound; nothing is truncated instead
+     * @throws IllegalStateException inside an ambient transaction, or when a player export keeps
      *     meeting new commits between its journal pages
      * @throws org.springframework.dao.DataAccessException for storage failures
      */
@@ -164,7 +165,7 @@ public class CampaignExports {
                             budget[0]++;
                             budget[1] += text.length();
                             if (budget[0] > MAX_OWNER_ROWS || budget[1] > MAX_OWNER_CHARS) {
-                                throw new IllegalStateException("export limit exceeded");
+                                throw new LimitExceeded();
                             }
                             rows.add(json.readTree(text));
                         }, campaign);
@@ -176,7 +177,7 @@ public class CampaignExports {
                 budget[0]++;
                 budget[1] += text.length();
                 if (budget[0] > MAX_OWNER_ROWS || budget[1] > MAX_OWNER_CHARS) {
-                    throw new IllegalStateException("export limit exceeded");
+                    throw new LimitExceeded();
                 }
                 assets.add(json.readTree(text));
             }, campaign);
@@ -198,13 +199,13 @@ public class CampaignExports {
                 boolean stable = true;
                 for (int pages = 1; next != null && stable; pages++) {
                     if (pages >= MAX_JOURNAL_PAGES) {
-                        throw new IllegalStateException("export limit exceeded");
+                        throw new LimitExceeded();
                     }
                     PlayPanels.Panels page = panels.read(owner, adventure, campaign, next, PlayPanels.MAX_EVENT_PAGE);
                     stable = page.scope().equals(first.scope());
                     entries.addAll(page.journal().entries());
                     if (entries.size() > MAX_JOURNAL_ENTRIES) {
-                        throw new IllegalStateException("export limit exceeded");
+                        throw new LimitExceeded();
                     }
                     next = page.journal().nextBefore();
                 }
@@ -353,6 +354,16 @@ public class CampaignExports {
         /** Construct a fixed failure without scope input. */
         public ScopeUnavailable() {
             super("campaign scope unavailable");
+        }
+    }
+
+    /** The campaign is larger than an export may be; repeating the request does not help. */
+    public static final class LimitExceeded extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        /** Construct a fixed failure without campaign details. */
+        LimitExceeded() {
+            super("export limit exceeded");
         }
     }
 }

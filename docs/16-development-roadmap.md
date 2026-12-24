@@ -7000,6 +7000,21 @@ this update. No combat runtime/browser result is claimed.
       assertions in the three existing bundle cases and in the legacy-revision case.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** Compilation, every test, and the time and memory that a bundle near the limits needs.
+  - P16.2-D, the routes for importing and exporting, 24 December 2026 (written, not compiled and not run).
+    - **Import.** `PackImports` holds one checked upload in memory between its preview and its confirmation.
+      `PackImportController` offers it: read the state, upload a ZIP, confirm it by its SHA-256, discard it. A repeated
+      confirmation returns the same identities. The upload limit is 64 MiB and a preview lives 15 minutes; both are settings
+      with bounds that stop the start.
+    - **Export.** `ExportController` downloads a sealed revision as a bundle and a campaign for a named audience, each with its
+      SHA-256. Both are GET, because they change no state; docs/13 had planned POST.
+    - **Bounds.** `ArchiveGate` lets one archive operation run at a time. `LocalHttpAdmission` accepts `application/zip` by POST at
+      the one upload path, after origin, session and CSRF proof; every other mutation still takes only JSON.
+    - **Unchanged.** No migration, page, bundle format or campaign document changed. The restore still has no route.
+    - **Tests (not executed).** `PackImportsTest` (8 cases, no database), `PackImportHttpTest` (4 cases, HTTP and PostgreSQL) and one
+      case in `LocalHttpAdmissionTest`.
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** Compilation, every test, a browser upload, and the time and memory that an archive near the limit needs.
+    - **Remaining.** The page: import with its report in the library, and both downloads.
 - [x] P16.3 Add migration/correction previews, dependency impact, backup, audit, and stale-memory invalidation.
   - P16.3-A (21 November 2026). Canon corrections of knowledge claims, as a backend service, with migration V36. No
     route, page, setting or command changed. Content-revision migration previews are not started.

@@ -17,5 +17,9 @@
  * <p>{@link org.rpgengine.exports.CampaignRestores} turns a full-owner export back into a campaign: always a new one,
  * in the adventure the owner names, pinned to that adventure's sealed revision with the same content hash, with fresh
  * identities unless the owner keeps the original ones.
+ *
+ * <p>Two controllers offer the exports and the bundle import to the owner's browser (P16.2-D).
+ * {@link org.rpgengine.exports.PackImports} holds one checked upload in memory between its preview and its
+ * confirmation, and one permit lets a single archive operation run at a time. The restore has no route.
  */
 package org.rpgengine.exports;

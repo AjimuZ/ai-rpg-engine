@@ -38,6 +38,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class LocalHttpAdmission extends OncePerRequestFilter {
     public static final String OWNER_ATTRIBUTE = LocalHttpAdmission.class.getName() + ".owner";
+    /** The only path that takes a ZIP body, and only with POST; every other mutation takes JSON (P16.2-D). */
+    public static final String UPLOAD_PATH = "/api/v1/packs/imports";
     private static final String COOKIE = "ENGINE_SESSION";
     private static final int LIFETIME_SECONDS = 1800;
     private final String origin;
@@ -82,7 +84,7 @@ public class LocalHttpAdmission extends OncePerRequestFilter {
         // Guard every method in both scope subtrees, including malformed identities and
         // unsupported sections, so future workspace/campaign routes cannot omit admission.
         // The model status and settings subtrees (P21.3-A) are owner-only too: same admission, same rules.
-        // The installed-pack subtree (P14.1-C) is guarded whole, so later pack import routes inherit it.
+        // The installed-pack subtree (P14.1-C) is guarded whole, so the pack import and export routes inherit it.
         if (!Set.of("/api/v1/session", "/api/v1/campaigns", "/api/v1/adventures", "/api/v1/models",
                 "/api/v1/settings", "/api/v1/packs").contains(path)
                 && !path.startsWith("/api/v1/campaigns/") && !path.startsWith("/api/v1/adventures/")
@@ -117,8 +119,12 @@ public class LocalHttpAdmission extends OncePerRequestFilter {
             reject(response, 403, "LOCAL_ADMISSION_DENIED");
             return;
         }
-        if (!safe && (!jsonContentType(request) || request.getHeader("Content-Encoding") != null)) {
-            reject(response, 415, "JSON_REQUIRED");
+        // The upload exception is one exact path and method, and it comes after origin, session and CSRF proof. A
+        // foreign page cannot send application/zip without a preflight, which the checks above refuse.
+        boolean upload = path.equals(UPLOAD_PATH) && request.getMethod().equals("POST");
+        if (!safe && ((upload ? !zipContentType(request) : !jsonContentType(request))
+                || request.getHeader("Content-Encoding") != null)) {
+            reject(response, 415, upload ? "ZIP_REQUIRED" : "JSON_REQUIRED");
             return;
         }
         if (!safe && !mutations.tryAcquire()) {
@@ -211,6 +217,11 @@ public class LocalHttpAdmission extends OncePerRequestFilter {
         } catch (IllegalArgumentException failure) {
             return false;
         }
+    }
+
+    /** Accept exactly one plain {@code application/zip} header; parameters, aliases and duplicates fail closed. */
+    private static boolean zipContentType(HttpServletRequest request) {
+        return "application/zip".equals(singleHeader(request, "Content-Type"));
     }
 
     /** Compare bounded CSRF proofs in constant time; absent or malformed tokens always fail. */

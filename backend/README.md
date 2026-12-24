@@ -312,7 +312,7 @@ duplicated results, repeated starts and two same-name adventure scopes stay iner
 no audio or speech route or `audio/*` consumer while `POST /api/v1/campaigns/{campaignId}/commands` stays mapped
 (`docs/35` section 10).
 
-P16.2-A adds the injected `exports.CampaignExports`, a read-only owner service with no route.
+P16.2-A adds the injected `exports.CampaignExports`, a read-only owner service (its route is P16.2-D, below).
 `export(owner, adventure, campaign, audience)` authorizes the owner, adventure and campaign together, then returns an
 `Export`: the UTF-8 JSON document, its lowercase SHA-256 and the state revision it describes. Every document has
 `format` (`engine.campaign-export`), `formatVersion` 1, `audience`, `campaign` (identities and state revision) and
@@ -326,7 +326,7 @@ The read is retried up to three times if a commit lands between pages. Discoveri
 100 newest entries. Exports write no row, and exporting one revision twice gives identical bytes.
 `CampaignExportsTest` (PostgreSQL, 4 cases) holds the sentinel test.
 
-P16.2-B adds the injected `exports.AdventureBundles`, also without a route. `export(owner, adventure, revision)`
+P16.2-B adds the injected `exports.AdventureBundles` (its routes are P16.2-D, below). `export(owner, adventure, revision)`
 returns a `Bundle`: a ZIP whose root holds `bundle.json` (format `engine.adventure-bundle`, `formatVersion` 1) and
 whose folders `pack-1` … `pack-n` hold the exact sealed files of the revision's pinned dependency closure,
 dependencies first and the root last (at most 32 packs, depth 16, within the staging limits). For each pack the
@@ -347,6 +347,20 @@ pack without `bundle.json`), the `Preview`, the compiler warnings and the first 
 or null. An unreadable archive still throws. `importBundle` runs the same rehearsal before it creates a workspace.
 Diagnostics of a bundle name the pack folder in their file. A plain pack resolves its dependencies against the destination.
 Three more cases in `AdventureBundlesTest` and one in `PackRegistryPersistenceTest` cover this; they were not executed.
+
+P16.2-D adds the routes ([docs/13](../docs/13-api-and-ui.md#import-and-export-routes-p162-d)).
+- `exports.PackImports` holds one checked upload between preview and confirmation, in memory. `stage` reads and checks it,
+  `confirm` imports it by its digest, `discard` forgets it and `pending` returns it to a reloaded page. Settings:
+  `engine.imports.max-archive-mib` (64, 1 to 100) and `engine.imports.preview-minutes` (15, 1 to 60); a value outside the
+  bounds stops the start.
+- `exports.PackImportController` and `exports.ExportController` map the routes and their fixed codes.
+- `exports.ArchiveGate` lets one archive operation run at a time and refuses the others at once.
+- `LocalHttpAdmission` accepts `application/zip` by POST at `/api/v1/packs/imports` and nowhere else.
+- `CampaignExports` reports its size bounds as `LimitExceeded`, a kind of `IllegalStateException`, so that the route can tell
+  them from a storage failure.
+
+`PackImportsTest` (8 cases), `PackImportHttpTest` (4 cases) and one more case in `LocalHttpAdmissionTest` cover this; they were not
+executed.
 
 P16.3-A adds the injected `corrections.CanonCorrections`, also without a route, for owner corrections of one current
 knowledge claim. A `Request` gives a request ID, the expected revision, the claim, its corrected truth, an optional

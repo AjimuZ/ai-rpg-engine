@@ -618,7 +618,8 @@ The campaign preview and the playtest steps still have no tool.
 Since P16.2-C an author can hand over the pack as one ZIP: `adventure.json` or `adventure.yaml` at the archive root, or inside
 one folder as "compress folder" tools produce it, with no `bundle.json`. The import service checks and compiles it like a
 [bundle](#14-portable-stories-and-person-to-person-sharing). The ZIP brings no dependency, so every pack that it pins must
-already be sealed in the destination adventure. No route or page takes the file yet.
+already be sealed in the destination adventure. Since P16.2-D the engine takes the file over HTTP
+([docs/13](13-api-and-ui.md#import-and-export-routes-p162-d)); no page offers it yet.
 
 ### 11.1 Manual file authoring guide
 
@@ -737,8 +738,8 @@ are idempotent, and a deliberate fork receives explicit new identity/provenance.
 Install content immutably, then create a new local adventure/campaign with local
 IDs. No recipient account, active world or save is replaced by import.
 
-P16.2-B (21 November 2026) implements the interchange as the backend service `exports.AdventureBundles`, with no
-route or page yet.
+P16.2-B (21 November 2026) implements the interchange as the backend service `exports.AdventureBundles`. P16.2-D adds the
+[routes](13-api-and-ui.md#import-and-export-routes-p162-d); there is no page yet.
 - **Layout.** A bundle is one ZIP. `bundle.json` sits at its root, and the folders `pack-1` … `pack-n` each hold the
   exact sealed files of one revision of the exported revision's pinned dependency closure. Dependencies come first and
   the root last, with at most 32 packs.
@@ -756,6 +757,8 @@ route or page yet.
   (`pack-2/creation.json`). Import runs the same rehearsal first, so a refused pack no longer leaves an empty adventure or
   some of its packs behind. Only a storage failure or another registration in between can; repeating the import repairs it.
 - **Plain packs (P16.2-C).** A ZIP of one pack without `bundle.json` takes the same path ([section 11](#11-author-workflow)).
+- **Preview before import (P16.2-D).** The owner uploads the file, reads the report and confirms it by its SHA-256. The upload
+  waits in memory for 15 minutes; nothing is written before the confirmation.
 - **Not implemented.**
   - Dependencies already installed at the recipient are not used in place of bundled ones. A plain pack does use them.
   - The pack contract has no per-asset rights records, so a nonredistributable asset cannot be omitted with a

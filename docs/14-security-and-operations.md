@@ -79,7 +79,8 @@ logged or persisted. Sessions expire after 30 minutes and restart invalidates
 them; capacity is 32 without eviction of live sessions. Reuse the cookie for
 bootstrap to avoid allocating another slot. Cross-site fetch metadata and
 nonmatching/duplicate Origin or Host headers are denied. Mutations require the
-exact Origin, cookie, `X-CSRF-Token`, UTF-8 JSON and one of four concurrent slots.
+exact Origin, cookie, `X-CSRF-Token`, UTF-8 JSON and one of four concurrent slots. One path is an exception since P16.2-D:
+`POST /api/v1/packs/imports` takes exactly `application/zip` instead of JSON, after the same origin, session and CSRF checks.
 API responses disable caching and MIME sniffing. This boundary trusts local
 processes and same-origin scripts; it is not public-hosting authentication.
 
@@ -153,7 +154,7 @@ Never put runtime credentials (Codex or Claude), database passwords, `.env` file
 
 The tracked root [`.env.example`](../.env.example) contains only the consumed loopback application port and neutral database labels. The labels do not configure authentication. Supply passwords through private secret files and account state through the supported owner-controlled sign-in flow; never add either to a public example. Ignore rules are a staging safeguard, not a secret scanner or a substitute for reviewing the staged content. The root and independent runtime `.dockerignore` policies now default-deny build inputs and recursively exclude private names inside admitted source trees. Real BuildKit fixture exports verify both policies (`py -B -m unittest discover -s tools/container_packaging -v`); they do not scan arbitrary source content or establish full application containment.
 
-P16.2-A campaign exports (`exports.CampaignExports`, no route yet) keep the two audiences apart by source. The
+P16.2-A campaign exports (`exports.CampaignExports`; a download route since P16.2-D) keep the two audiences apart by source. The
 `full-owner` export copies every row of every campaign-scoped table from one snapshot. It deliberately includes the
 random seed, the seed identity, hidden quests and internal events, every actor's knowledge, jobs, plans and
 runtime-session records, because a restore (`exports.CampaignRestores`, P16.4-A) needs them to continue the campaign. Treat it like a
@@ -386,7 +387,7 @@ compatibility and IDs, enforce existing archive limits and create fresh local
 identities. Do not transfer account credentials or private playthrough history
 with a reusable authored adventure. See [portable stories](09-adventure-packs.md#14-portable-stories-and-person-to-person-sharing).
 
-P16.2-B (`exports.AdventureBundles`, no route yet) applies this as follows.
+P16.2-B (`exports.AdventureBundles`; routes since P16.2-D) applies this as follows.
 - A bundle is read only from sealed pack files. It cannot carry a save, a journal, account data or local identifiers.
 - Import passes the whole archive through the pack staging boundary before anything else. Traversal, links,
   duplicates, ZIP64, bombs and the size limits are therefore refused there.
@@ -396,6 +397,13 @@ P16.2-B (`exports.AdventureBundles`, no route yet) applies this as follows.
 - Since P16.2-C every pack is also compiled in a read-only rehearsal before the first write. A pack that the engine refuses
   therefore leaves no workspace and no revision. A ZIP of one plain pack passes the same boundary but has no `bundle.json`,
   so nothing shows that its bytes are the author's; the SHA-256 of the archive identifies only what was received.
+- Since P16.2-D the owner's browser can upload and download these files ([docs/13](13-api-and-ui.md#import-and-export-routes-p162-d)).
+  - An upload is bounded (64 MiB by default), is held only in memory until the owner confirms its digest, and expires. No
+    temporary file is written.
+  - One archive operation runs at a time, and never more than one upload is held. A held upload stays in memory while an
+    export is made. Expired bytes are freed at the next import request, not by a timer.
+  - A refusal names the pack's own file and line and never a host path. Exception texts are not returned.
+  - A campaign export needs a named audience. The `full-owner` file contains the campaign's secrets and is not for sharing.
 - `AdventureBundlesTest` checks that none of ten hostile or inconsistent archives writes a row. It also checks that a
   recipient's save and conflicting revision are unchanged afterwards.
 - Media are still checked by header only, and the pack contract has no per-asset rights records. Sharing rights

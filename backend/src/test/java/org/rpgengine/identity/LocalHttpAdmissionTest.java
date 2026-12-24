@@ -86,6 +86,47 @@ class LocalHttpAdmissionTest {
         }
     }
 
+    /**
+     * A ZIP body is admitted by POST at the exact upload path only, after the same origin, session and CSRF proof; that path
+     * takes no JSON, and every other mutation still takes nothing but JSON.
+     */
+    @Test
+    void admitsAZipOnlyAtTheUploadPath() throws Exception {
+        var filter = new LocalHttpAdmission("http://127.0.0.1:8080", owner.toString());
+        var bootstrap = response(filter, request("GET", "/api/v1/session"));
+        var cookie = bootstrap.getCookie("ENGINE_SESSION");
+        String csrf = JsonMapper.builder().build().readTree(bootstrap.getContentAsString()).get("csrfToken").asText();
+        var admitted = new MockHttpServletResponse();
+        filter.doFilter(upload("POST", LocalHttpAdmission.UPLOAD_PATH, "application/zip", cookie, csrf), admitted,
+                (incoming, outgoing) -> assertEquals(owner, incoming.getAttribute(LocalHttpAdmission.OWNER_ATTRIBUTE)));
+        assertEquals(200, admitted.getStatus());
+        for (String type : new String[] {"application/json", "application/zip;x=1", "application/x-zip-compressed",
+                "application/octet-stream", "multipart/form-data"}) {
+            var refused = response(filter, upload("POST", LocalHttpAdmission.UPLOAD_PATH, type, cookie, csrf));
+            assertEquals(415, refused.getStatus(), type);
+            assertTrue(refused.getContentAsString().contains("ZIP_REQUIRED"), type);
+        }
+        var untyped = upload("POST", LocalHttpAdmission.UPLOAD_PATH, "application/zip", cookie, csrf);
+        untyped.removeHeader("Content-Type");
+        assertEquals(415, response(filter, untyped).getStatus());
+        var encoded = upload("POST", LocalHttpAdmission.UPLOAD_PATH, "application/zip", cookie, csrf);
+        encoded.addHeader("Content-Encoding", "gzip");
+        assertEquals(415, response(filter, encoded).getStatus());
+        for (String[] other : new String[][] {{"PUT", LocalHttpAdmission.UPLOAD_PATH},
+                {"POST", LocalHttpAdmission.UPLOAD_PATH + "/"}, {"POST", LocalHttpAdmission.UPLOAD_PATH + "/id/confirm"},
+                {"POST", "/api/v1/packs"}, {"POST", "/api/v1/campaigns"}, {"PUT", "/api/v1/settings/models"}}) {
+            var refused = response(filter, upload(other[0], other[1], "application/zip", cookie, csrf));
+            assertEquals(415, refused.getStatus(), other[0] + " " + other[1]);
+            assertTrue(refused.getContentAsString().contains("JSON_REQUIRED"), other[0] + " " + other[1]);
+        }
+        var unproven = upload("POST", LocalHttpAdmission.UPLOAD_PATH, "application/zip", cookie, csrf);
+        unproven.removeHeader("X-CSRF-Token");
+        assertEquals(403, response(filter, unproven).getStatus());
+        var foreign = upload("POST", LocalHttpAdmission.UPLOAD_PATH, "application/zip", cookie, csrf);
+        foreign.removeHeader("Origin");
+        assertEquals(403, response(filter, foreign).getStatus());
+    }
+
     /** Exact Host/Origin, fetch metadata and unique headers prevent cross-site admission and rebinding. */
     @Test
     void rejectsUntrustedAndAmbiguousHeaders() throws Exception {
@@ -188,6 +229,18 @@ class LocalHttpAdmissionTest {
             request.addHeader("Origin", "http://127.0.0.1:8080");
             request.setContentType("application/json");
         }
+        return request;
+    }
+
+    /** Build a same-origin mutation with a session, its proof and a chosen content type. */
+    private static MockHttpServletRequest upload(String method, String path, String type,
+            jakarta.servlet.http.Cookie cookie, String csrf) {
+        var request = new MockHttpServletRequest(method, path);
+        request.addHeader("Host", "127.0.0.1:8080");
+        request.addHeader("Origin", "http://127.0.0.1:8080");
+        request.addHeader("X-CSRF-Token", csrf);
+        request.addHeader("Content-Type", type);
+        request.setCookies(cookie);
         return request;
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Import and export adventures over HTTP (P16.2-D), 24 December 2026
+
+- The engine now accepts an adventure ZIP from your browser session. It first returns a report (title, authors, license,
+  dependencies, warnings and the first problem) and writes nothing. Only confirming that exact file installs it, in a new adventure
+  or in one you own.
+- An installed adventure can be downloaded as a bundle for another person, and a playthrough as a file for you (with its secrets) or
+  for the player (without them). You must say which of the two you want.
+- An upload is at most 64 MiB and its preview is kept for 15 minutes, only in memory
+  ([details](docs/13-api-and-ui.md#import-and-export-routes-p162-d)).
+- The library page does not offer these actions yet; that is the next step.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed and no browser
+  uploaded a file.
+
 ## Unreleased — Spend the points of a level (P13.6-D), 24 December 2026
 
 - In an adventure that declares progression, the points of a new level can now buy the next rank of a skill, one more point of an

@@ -195,9 +195,44 @@ again with the same choices repeats the same request, and the server returns the
 Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Creation profiles,
 archetypes and custom allocations are not offered, because no read API projects them yet.
 
+### Import and export routes (P16.2-D)
+
+An import has two steps, so the owner reads what would be installed before anything is written. `PackImports` holds one
+checked upload for the whole installation, in memory only. A new upload replaces it, a restart forgets it, and it
+expires after `engine.imports.preview-minutes` (15, 1 to 60). The page for these routes is a later step.
+
+| Route | Success | Refusals |
+| --- | --- | --- |
+| `GET /api/v1/packs/imports` | 200 `{maximumBytes, pending}`; `pending` is the report below or null | 403 |
+| `POST /api/v1/packs/imports[?destination=<uuid>]`, body `application/zip` | 200 with the report, also when `blocking` names a problem | 400 `IMPORT_INPUT_INVALID`, 404 `IMPORT_DESTINATION_UNAVAILABLE`, 413 `IMPORT_TOO_LARGE`, 415 `ZIP_REQUIRED`, 422 `IMPORT_REFUSED` with `diagnostic` (the archive cannot be read), 429 `IMPORT_BUSY`, 503 `IMPORT_STORAGE_UNAVAILABLE` |
+| `POST /api/v1/packs/imports/{importId}/confirm`, body `{"sha256": "<digest of the report>"}` | 201 `{adventureId, adventureCreated, packs: [{id, version, revisionId, created}]}` | 400, 404 `IMPORT_EXPIRED` or `IMPORT_DESTINATION_UNAVAILABLE`, 409 `IMPORT_CHANGED` (another digest), 422 `IMPORT_REFUSED`, 429, 503 |
+| `POST /api/v1/packs/imports/{importId}/discard`, body `{}` | 204 | 400, 404 `IMPORT_EXPIRED`, 429 |
+| `GET /api/v1/packs/{contentRevisionId}/bundle?adventureId=<uuid>` | 200 `application/zip`, named `<pack ID>-<version>.zip` | 400 `EXPORT_INPUT_INVALID`, 404 `EXPORT_SCOPE_UNAVAILABLE`, 422 `EXPORT_REFUSED` with `diagnostic`, 429 `EXPORT_BUSY`, 503 `EXPORT_STORAGE_UNAVAILABLE` |
+| `GET /api/v1/campaigns/{campaignId}/export?adventureId=<uuid>&audience=<player or full-owner>` | 200 `application/json`, named `playthrough-<first 8 of the ID>-r<revision>-<audience>.json` | as above; 422 has no `diagnostic` when the campaign exceeds an export bound |
+
+- **Report.** `importId`, `sha256`, `expiresAt`, `kind` (`BUNDLE` or `PACK`), `destination` (null for a new adventure),
+  `packs`, `warnings` (`code`, `file`, `line`, `message`; at most 100), `warningsTotal` and `blocking`. Each pack has `id`,
+  `version`, `title`, `summary`, `sourceLocale`, `overlays`, `license`, `authors`, `provenance` (`source`, `notice`),
+  `dependencies` (`id`, `version`), `fileCount`, `bytes`, `rulesetMatches` and `standing` (`NEW`, `INSTALLED`, `CONFLICT`).
+- **Diagnostics.** `blocking` and `diagnostic` have `code`, `file`, `line`, `column` and `message`. The file is a name inside
+  the uploaded archive, never a path of this computer.
+- **Confirming.** The digest must be the one of the report, so what is imported is what the owner read. The archive is read
+  and checked again. After an import its bytes are dropped and the result is remembered for one more preview life: a
+  confirmation whose reply was lost can be repeated and returns the same identities.
+- **After a storage failure** the preview stays and can be confirmed again. If no destination was named, that creates another
+  new adventure; a part that the first attempt sealed stays in the first one.
+- **Size.** One upload is at most `engine.imports.max-archive-mib` (64, 1 to 100). A declared oversize is refused before the
+  body is read, and the browser may then report a lost connection instead of the 413. A page should therefore compare the
+  file with `maximumBytes` first.
+- **One at a time.** Uploading, confirming, discarding and the making of both exports share one permit. A second request gets
+  429 at once and can be repeated.
+- **Downloads** carry the SHA-256 of their bytes in `X-Content-SHA256`. In a file name, every character other than letters,
+  digits, `.`, `_` and `-` becomes `-`.
+
+## 1. Contract status
 ## 1. Contract status
 
-Except for the session/creation/projection/consultation/library/installed-pack endpoints above, the following endpoints and DTO
+Except for the session/creation/projection/consultation/library/installed-pack/import/export endpoints above, the following endpoints and DTO
 fields are proposed v1 contracts. There are no generated OpenAPI definitions.
 API and content versions are separate. Use an `/api/v1` namespace and explicit
 schema versions for persisted/imported data.
@@ -208,9 +243,9 @@ schema versions for persisted/imported data.
 | --- | --- | --- |
 | `GET /api/v1/health` | Application liveness | No AI call |
 | `GET /api/v1/readiness` | Database, migrations, adapter support, configured AI readiness | Sanitized diagnostics |
-| `POST /api/v1/packs/validate` | Stage and validate a selected pack | No campaign effects |
-| `POST /api/v1/packs/import` | Register a successfully validated immutable revision | Owner action |
-| `POST /api/v1/packs/{id}/bundle`, `POST /api/v1/bundles/preview`, `POST /api/v1/bundles/import` | Export, preview and import a reusable adventure bundle for sharing between people | Owner action. Planned: no route exists yet. Since P16.2-B the backend service `exports.AdventureBundles` builds the ZIP (sealed files of the revision's dependency closure plus a canonical `bundle.json`, format `engine.adventure-bundle`, version 1), previews it without writing, checks it with a full compilation (P16.2-C, also for a ZIP of one plain pack) and imports it into a new or owned adventure; it never overwrites a revision or touches a campaign ([docs/09 section 14](09-adventure-packs.md#14-portable-stories-and-person-to-person-sharing)) |
+| `GET /api/v1/packs/imports`, `POST /api/v1/packs/imports?destination={uuid}` | Read the held preview; upload one ZIP (a bundle or one plain pack) and check it completely | Owner action. Implemented (P16.2-D). Writes nothing to the database ([details](#import-and-export-routes-p162-d)) |
+| `POST /api/v1/packs/imports/{importId}/confirm`, `POST /api/v1/packs/imports/{importId}/discard` | Import exactly the previewed archive, or forget it | Owner action. Implemented (P16.2-D). Seals new immutable revisions in a new or owned adventure; never overwrites one or touches a campaign. Repeating a confirmation returns the same identities |
+| `GET /api/v1/packs/{contentRevisionId}/bundle?adventureId={uuid}` | Download a sealed revision with its dependencies as an adventure bundle for another person | Implemented (P16.2-D). No write. The ZIP holds the sealed files and a canonical `bundle.json` (format `engine.adventure-bundle`, version 1; [docs/09 section 14](09-adventure-packs.md#14-portable-stories-and-person-to-person-sharing)) |
 | `GET /api/v1/packs` | List installed revisions and diagnostics | Public author metadata only. Implemented (P14.1-C) for the owner's sealed revisions without diagnostics ([details](#installed-packs-and-browser-playthrough-creation-p141-c)) |
 | `POST /api/v1/campaigns` | Create from pack/ruleset revision and creation choices | Transactional and idempotent |
 | `GET /api/v1/campaigns` | Owner's campaigns | Scope to local owner |
@@ -233,7 +268,7 @@ schema versions for persisted/imported data.
 | `PUT /api/v1/settings/models` | Owner-only slot assignment and same-class fallback lists | Validates; a class change needs acknowledgement; keys are never accepted here (ADR 0021). Implemented (P21.3-A) without an audit trail; saving a changed assignment clears its probe result and retires the AI sessions bound to that slot, leaving other slots' sessions open (P21.3-B). A 409 `CLASS_ACKNOWLEDGEMENT_REQUIRED` carries `from` and `to`; the Settings → Models panel (P21.3-D) holds the request and repeats it with `acknowledgeClass` after the owner confirms |
 | `POST /api/v1/models/probe` | Run the readiness probe of one slot assignment and record the result of a saved one (P21.3-A); a startup assignment is probed without recording (P21.3-F.2); the image slot is compared with the checkpoints its backend lists (P21.5-G). Body `{"slot": "text.standard", "live": false}`; `live` is optional, and `true` lets a backend that has such a test send one real request, which can be billed (P21.3-E.2) | Owner-only; sends no game content; 400 `MODEL_SETTINGS_MALFORMED` for a `live` that is not a boolean or is `true` for the image slot; 404 `MODEL_SLOT_NOT_ASSIGNED` for a slot with neither a saved nor a startup assignment |
 | `PUT /api/v1/preferences` | Reading, sound, routing, renewal preferences | No game effects |
-| `POST /api/v1/campaigns/{id}/exports` | Create full-owner or player-facing export | Explicit audience selection. Planned: no route exists yet. Since P16.2-A the backend service `exports.CampaignExports` makes both documents (format `engine.campaign-export`, version 1, with a SHA-256 digest of the bytes): `full-owner` copies every campaign-scoped row, secrets included; `player` holds only the player panels and the whole public journal. Neither export includes account data. Since P17.2-C both documents also carry a top-level `music` section (`note`, `recordings`: the complete credit record of every reviewed music recording the engine may play; no audio, no media address; a restore ignores it) |
+| `GET /api/v1/campaigns/{id}/export?adventureId={uuid}&audience=player\|full-owner` | Download a full-owner or player-facing export | Explicit audience selection, no default. Implemented (P16.2-D; [details](#import-and-export-routes-p162-d)); it is a GET because it changes no state. The document has format `engine.campaign-export`, version 1: `full-owner` copies every campaign-scoped row, secrets included; `player` holds only the player panels and the whole public journal. Neither export includes account data. Since P17.2-C both documents also carry a top-level `music` section (`note`, `recordings`: the complete credit record of every reviewed music recording the engine may play; no audio, no media address; a restore ignores it) |
 | `POST /api/v1/restore/preview` | Validate archive compatibility and integrity | No overwrite |
 | `POST /api/v1/restore/apply` | Restore reviewed snapshot to a new campaign identity by default | Owner action with concrete preview token. Planned: no route or preview exists yet. Since P16.4-A the backend service `exports.CampaignRestores` restores a full-owner campaign export, checked against its SHA-256, as a new campaign of an explicitly named owned adventure, with fresh identities unless the caller asks to keep them; it never matches by title and never writes into a stored campaign |
 | `POST /api/v1/campaigns/{id}/corrections/preview` | Show proposed administrative correction | No mutation |

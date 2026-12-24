@@ -1712,11 +1712,15 @@ pack file, an edited manifest, a file outside the packs, an unlisted file and a 
 campaign and conflicting revision of the same pack version stay unchanged through a refused conflict import, a
 new-adventure import and an idempotent repeat. P16.2-C adds three cases that were not executed: a plain pack ZIP into a new
 and an owned adventure, a plain pack whose dependency is missing and then sealed, and a consistent bundle whose second pack
-does not compile and leaves no workspace. Not covered:
+does not compile and leaves no workspace. P16.2-D adds the routes and two suites, also not executed. `PackImportsTest`
+(8 cases, no database) checks the held preview: confirmation once by digest, expiry, replacement, a blocked archive and one
+operation at a time. `PackImportHttpTest` (4 cases, HTTP and PostgreSQL) uploads, previews, confirms and plays a pack, refuses
+oversize, hostile and misaddressed uploads without a row, re-imports a downloaded bundle with the same content hash and
+requires a named audience for a campaign export. `LocalHttpAdmissionTest` gains the upload path. Not covered:
 - a second installation in a separate process or container (the clean recipient is a truncated database);
 - unshareable-asset handling, which the pack contract cannot express;
 - a planted private playthrough on the sender side (bundles read only pack files, so absence is by source);
-- any route or page.
+- any page, and the memory that an archive near the limits needs.
 
 QA-27 is covered for knowledge-claim corrections since P16.3-A, at backend level. `CanonCorrectionsTest`
 (PostgreSQL, 2 cases) corrects a TRUE claim that the player knows and an NPC believes to FALSE:
