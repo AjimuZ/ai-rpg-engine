@@ -23,6 +23,7 @@ import java.util.concurrent.TimeoutException;
 import org.rpgengine.inference.CompletedTaskHandle;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.InferenceSlot;
+import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
 import org.rpgengine.inference.ProfileResolver;
 import org.rpgengine.inference.RuntimeStatus;
@@ -195,6 +196,21 @@ final class LocalTaskAdapter implements NarrationTaskPort, SmartLifecycle {
             return Optional.empty();
         }
         return Optional.of(catalog.contains(model));
+    }
+
+    /**
+     * @return the models of the last catalog read, by name, each with the efforts of
+     *         {@link LocalProtocol#OFFERED_EFFORTS} and thinking off as the default; empty in the same cases as
+     *         {@link #listsModel}
+     */
+    @Override
+    public Optional<List<ModelOffer>> availableModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        if (!backend.equals(RUNTIME) || state != RuntimeStatus.State.READY) {
+            return Optional.empty();
+        }
+        return Optional.of(catalog.stream().filter(model -> !model.isBlank()).sorted()
+                .map(model -> new ModelOffer(model, LocalProtocol.OFFERED_EFFORTS, LocalProtocol.NO_THINKING)).toList());
     }
 
     // ---------------------------------------------------------------- lifecycle

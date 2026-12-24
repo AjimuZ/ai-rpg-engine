@@ -115,6 +115,13 @@ public final class SlotRoutingTaskPort implements NarrationTaskPort {
         return Optional.ofNullable(routes.get(backend)).flatMap(adapter -> adapter.listsModel(backend, model));
     }
 
+    /** @return the models the adapter of {@code backend} offers now, or empty when none is installed */
+    @Override
+    public Optional<List<ModelOffer>> availableModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        return Optional.ofNullable(routes.get(backend)).flatMap(adapter -> adapter.availableModels(backend));
+    }
+
     /** Give every adapter the journal; one that leaves no external work ignores it. */
     @Override
     public void attachJournal(DispatchJournal journal) {

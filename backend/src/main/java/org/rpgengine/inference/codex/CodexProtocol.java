@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ModelOffer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -173,6 +174,28 @@ final class CodexProtocol {
         }
         JsonNode cursor = page.get("nextCursor");
         return cursor == null || cursor.isNull() ? null : text(cursor, 4096, "invalid-catalog");
+    }
+
+    /**
+     * The offers of one page, in the runtime's order of models and efforts, which the validated map does not keep. A
+     * blank identifier, which the validation lets through, is left out because nobody could assign it.
+     *
+     * @param page a page that {@link #addCatalogPage} accepted; any other may fail with an unchecked exception
+     */
+    static List<ModelOffer> offers(JsonNode page) {
+        List<ModelOffer> offers = new ArrayList<>();
+        for (JsonNode model : page.get("data")) {
+            String id = model.get("id").stringValue();
+            if (id.isBlank()) {
+                continue;
+            }
+            List<String> efforts = new ArrayList<>();
+            for (JsonNode effort : model.get("supportedReasoningEfforts")) {
+                efforts.add(effort.get("reasoningEffort").stringValue());
+            }
+            offers.add(new ModelOffer(id, efforts, model.get("defaultReasoningEffort").stringValue()));
+        }
+        return offers;
     }
 
     /** {@code thread/start}: persistent, never-approve, read-only (docs/06 section 11). */

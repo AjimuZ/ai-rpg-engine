@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import org.rpgengine.inference.CompletedTaskHandle;
 import org.rpgengine.inference.DispatchJournal;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.ProfileResolver;
@@ -105,6 +107,8 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
     private volatile Thread dispatcher;
     private volatile ShutdownRecord lastShutdown;
     private volatile DispatchJournal journal = DispatchJournal.NONE;
+    /** What the current generation offers, for request threads; null while there is none. Written by the dispatcher only. */
+    private volatile List<ModelOffer> offers;
     /** Thread identifiers recorded by an earlier process, waiting for the dispatcher to reconcile them. */
     private final Set<String> restartThreads = ConcurrentHashMap.newKeySet();
     /** Mirror of {@code ambiguousThreads.size()} for {@link #status()}; written by the dispatcher only. */
@@ -190,6 +194,17 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
         boolean busy = active != null || ambiguousCount > 0 || !restartThreads.isEmpty();
         return new RuntimeStatus(RUNTIME, current, current == RuntimeStatus.State.READY ? null : reason,
                 queue.size(), busy ? 1 : 0);
+    }
+
+    /**
+     * @return the visible models the runtime listed when this connection began, in its order; empty for another backend
+     *         or while the runtime is not ready
+     */
+    @Override
+    public Optional<List<ModelOffer>> availableModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        List<ModelOffer> current = offers;
+        return backend.equals(RUNTIME) && state == RuntimeStatus.State.READY ? Optional.ofNullable(current) : Optional.empty();
     }
 
     /** Use {@code journal} for the write-ahead record of every later turn start. */
@@ -378,6 +393,7 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
             lastShutdown = generation.close();
             generation = null;
             catalog = null;
+            offers = null;
         }
     }
 
@@ -406,14 +422,17 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
                 return false;
             }
             Map<String, Set<String>> models = new HashMap<>();
+            List<ModelOffer> listed = new ArrayList<>();
             Set<String> cursors = new LinkedHashSet<>();
             String cursor = null;
             for (int page = 0;; page++) {
                 if (page >= CodexProtocol.MAX_CATALOG_PAGES) {
                     throw new ProtocolException("catalog-page-limit");
                 }
-                cursor = CodexProtocol.addCatalogPage(candidate.request("model/list",
-                        CodexProtocol.catalogParams(json, cursor), settings.handshakeTimeout()), models);
+                JsonNode answer = candidate.request("model/list", CodexProtocol.catalogParams(json, cursor),
+                        settings.handshakeTimeout());
+                cursor = CodexProtocol.addCatalogPage(answer, models);
+                listed.addAll(CodexProtocol.offers(answer));
                 if (cursor == null) {
                     break;
                 }
@@ -423,6 +442,7 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
             }
             generation = candidate;
             catalog = new CodexProtocol.Catalog(Map.copyOf(models));
+            offers = List.copyOf(listed);
             return true;
         } catch (ProtocolException e) {
             reason = e.code().equals("runtime-rpc-error") ? "handshake-failed" : e.code();

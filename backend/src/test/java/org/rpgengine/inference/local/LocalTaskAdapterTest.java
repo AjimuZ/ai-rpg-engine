@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.InferenceSlot;
+import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.ModelAllowlist;
 import org.rpgengine.inference.ProfileResolver;
 import org.rpgengine.inference.RuntimeStatus;
@@ -245,6 +246,11 @@ class LocalTaskAdapterTest {
         assertThat(run().errorCode()).isEqualTo("slot-unsupported");
         assertThat(adapter.listsModel("local", "model-a")).contains(false);
         assertThat(adapter.listsModel("local", "model-b")).contains(true);
+        assertThat(adapter.availableModels("local")).hasValue(
+                List.of(new ModelOffer("model-b", List.of("none", "low", "medium", "high"), "none")));
+        assertThat(adapter.availableModels("codex")).isEmpty();
+        adapter.stop();
+        assertThat(adapter.availableModels("local")).as("not usable").isEmpty();
     }
 
     @Test

@@ -3593,6 +3593,10 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Checked.** `sh -n start.sh`, a parse of the changed Python file, and
       `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** Compilation, every test, the page in a browser and a packaged start.
+  - P21.3-F.3 (24 December 2026; read, not compiled, not run): each text backend can say which models it offers, for the advice route and the owner's choice that follow. Nothing calls it yet, so the owner sees no change.
+    - `NarrationTaskPort.availableModels(backend)` returns `ModelOffer` values: the model as the backend lists it, its efforts and its suggested effort. The runtime adapter keeps the order and defaults of its catalog, the local adapter offers its server's list with `none`, `low`, `medium` and `high`, and the router asks the adapter of that backend only. A backend that is not ready gives no answer rather than an old list.
+    - Tests (not executed): new `ModelOfferTest` (3); new cases in `CodexTaskAdapterTest` and `SlotRoutingTaskPortTest`; assertions in `CodexFixtureReplayTest`, `LocalTaskAdapterTest` and `InferenceBoundaryTest`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation and every test.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

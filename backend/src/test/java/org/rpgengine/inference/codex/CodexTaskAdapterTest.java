@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.ModelAllowlist;
+import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.ProfileResolver;
 import org.rpgengine.inference.SlotAssignment;
 import org.rpgengine.inference.InferenceSlot;
@@ -141,6 +142,25 @@ class CodexTaskAdapterTest {
         }
         assertThat(server.received().stream().map(ScriptedAppServer.Received::method).limit(4))
                 .containsExactly("initialize", "initialized", "account/read", "model/list");
+    }
+
+    @Test
+    void theOffersAreThoseOfTheCurrentReadyConnection() throws Exception {
+        create(4);
+        assertThat(adapter.availableModels("codex")).as("not started").isEmpty();
+        adapter.start();
+        ScriptedAppServer.await(() -> adapter.status().state() == RuntimeStatus.State.READY);
+        assertThat(adapter.availableModels("codex")).hasValue(List.of(
+                new ModelOffer("model-a", List.of("low", "medium"), "low"),
+                new ModelOffer("model-b", List.of("medium", "high"), "medium")));
+        assertThat(adapter.availableModels("local")).as("another backend").isEmpty();
+
+        unreachable = true;
+        synchronized (wires) {
+            wires.getFirst().serverEof();
+        }
+        ScriptedAppServer.await(() -> adapter.status().state() == RuntimeStatus.State.UNAVAILABLE);
+        assertThat(adapter.availableModels("codex")).as("the runtime is gone").isEmpty();
     }
 
     @Test

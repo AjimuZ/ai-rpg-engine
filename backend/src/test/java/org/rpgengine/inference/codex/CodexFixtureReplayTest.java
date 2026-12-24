@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ModelOffer;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -106,11 +107,18 @@ class CodexFixtureReplayTest {
         Map<String, Set<String>> catalog = new HashMap<>();
         String cursor = "start";
         List<JsonNode> pages = requests(fixture, "model/list").subList(0, 4);
+        List<ModelOffer> offers = new ArrayList<>();
         for (JsonNode page : pages) {
             assertThat(cursor).isNotNull();
             cursor = CodexProtocol.addCatalogPage(page.get("result"), catalog);
+            offers.addAll(CodexProtocol.offers(page.get("result")));
         }
         assertThat(cursor).isNull();
+        // The owner sees the runtime's own order and defaults, across pages.
+        assertThat(offers).extracting(ModelOffer::model).containsExactly("gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol",
+                "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5");
+        assertThat(offers).contains(new ModelOffer("gpt-6-luna", List.of("low", "medium", "high", "xhigh", "max"), "medium"))
+                .allSatisfy(offer -> assertThat(catalog.get(offer.model())).containsExactlyInAnyOrderElementsOf(offer.efforts()));
         assertThat(catalog).hasSize(8).containsEntry("gpt-5.5", Set.of("low", "medium", "high", "xhigh"));
         assertThat(new CodexProtocol.Catalog(catalog).supports(new EffectiveSettings("gpt-6-luna", "ultra"))).isFalse();
         JsonNode threadStart = requests(fixture, "thread/start").getFirst();

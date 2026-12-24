@@ -36,6 +36,8 @@ final class LocalProtocol {
     static final int MAX_CATALOG_ENTRIES = 4096;
     /** Effort name that switches thinking off (docs/34 section 7). */
     static final String NO_THINKING = "none";
+    /** Efforts offered to the owner; a request turns thinking on for every one but {@link #NO_THINKING}. */
+    static final List<String> OFFERED_EFFORTS = List.of(NO_THINKING, "low", "medium", "high");
     /** Router routes that list, load and unload models. */
     static final String CONTROL_MODELS_PATH = "/models";
     static final String CONTROL_LOAD_PATH = "/models/load";

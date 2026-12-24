@@ -1,6 +1,7 @@
 package org.rpgengine.inference;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -79,6 +80,20 @@ public interface NarrationTaskPort {
     default Optional<Boolean> listsModel(String backend, String model) {
         Objects.requireNonNull(backend, "backend");
         Objects.requireNonNull(model, "model");
+        return Optional.empty();
+    }
+
+    /**
+     * The models a backend offers now, for showing the owner a choice. Answers from what the backend
+     * said when it was last read, so it never blocks and sends nothing.
+     *
+     * @param backend protocol adapter name
+     * @return the offers in the backend's order, possibly none, when this port runs that backend and it
+     *         is ready; empty when the answer is unknown (no such backend, not ready, or one that
+     *         enumerates nothing)
+     */
+    default Optional<List<ModelOffer>> availableModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
         return Optional.empty();
     }
 
