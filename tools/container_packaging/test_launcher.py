@@ -451,7 +451,8 @@ fi
         catalog = json.loads((ROOT / "backend/src/main/resources/inference/model-catalog.json").read_text(encoding="utf-8"))
         estimates = {entry["id"]: sum(file["bytes"] for file in entry["files"]) + entry["requirements"]["activationBytes"]
                      for entry in catalog["entries"] if entry["kind"] == "image"}
-        for entry in ("noobai-xl-1.1", "wai-illustrious-sdxl-v17", "sdxl-base-1.0"):
+        for entry in ("anima-aesthetic-v1.1", "noobai-xl-1.1", "realvisxl-v5.0", "wai-illustrious-sdxl-v17",
+                      "sdxl-base-1.0"):
             self.assertLessEqual(estimates[entry], sizes["IMAGE_DEMAND_MIB"] * 1024 * 1024, entry)
 
     def test_old_bash_is_rejected_before_parsing(self) -> None:

@@ -69,14 +69,14 @@ public record ModelCatalog(String schema, int revision, LocalDate reviewed, List
     private static final Pattern RESOLUTION = Pattern.compile("[1-9][0-9]{2,4}x[1-9][0-9]{2,4}");
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2}");
     private static final Map<String, String> SOURCE_HOSTS = Map.of("huggingface", "huggingface.co", "civitai", "civitai.com");
-    private static final Set<String> FILE_ROLES = Set.of("weights", "vae", "projector");
+    private static final Set<String> FILE_ROLES = Set.of("weights", "text-encoder", "vae", "projector");
     private static final Set<String> VERIFICATIONS = Set.of("download", "source-api");
     private static final Set<String> LICENSE_BASES = Set.of("model-card", "model-page", "base-model");
     private static final Set<String> BASES = Set.of("estimate", "measured");
     private static final Set<String> TEXT_CAPABILITIES = Set.of("system-role", "thinking", "tool-use-format",
             "schema-enforced-output");
-    private static final Set<String> IMAGE_CAPABILITIES = Set.of("sdxl", "vae-integrated", "negative-prompt", "lora",
-            "anime-style", "photorealistic-style");
+    private static final Set<String> IMAGE_CAPABILITIES = Set.of("sdxl", "anima", "vae-integrated", "negative-prompt",
+            "lora", "anime-style", "photorealistic-style");
     private static final Set<String> TEXT_SLOTS = Set.of("text.light", "text.standard", "text.deliberate");
     private static final Set<String> IMAGE_SLOTS = Set.of("image");
     private static final Set<String> CONTENT_NOTES = Set.of("nsfw-capable", "sign-in-may-be-required",

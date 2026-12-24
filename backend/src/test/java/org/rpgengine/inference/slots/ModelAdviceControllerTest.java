@@ -39,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ModelAdviceControllerTest {
     private static final String G12 = "gemma-4-12b-it-qat-q4_0";
     private static final String NOOBAI = "noobai-xl-1.1";
+    private static final String ANIMA = "anima-aesthetic-v1.1";
     private final JsonMapper json = JsonMapper.builder().build();
     private final MockEnvironment environment = new MockEnvironment();
     private final NarrationTaskPort port = mock(NarrationTaskPort.class);
@@ -126,7 +127,7 @@ class ModelAdviceControllerTest {
         assertThat(advice.get("catalog").get("revision").intValue()).isPositive();
         assertThat(advice.get("hostNotes")).isEqualTo(json.readTree("[\"container-gpu-unverified\",\"single-memory-module\"]"));
         assertThat(advice.get("text")).hasSize(5);
-        assertThat(advice.get("image")).hasSize(5);
+        assertThat(advice.get("image")).hasSize(6);
         assertThat(model(advice, "text", G12)).isEqualTo(json.readTree("""
                 {"id":"gemma-4-12b-it-qat-q4_0","name":%s,"backend":"local","model":"gemma-4-12b-it-qat-q4_0","fit":"gpu",
                  "requiredMiB":8413,"context":32768,"recommended":true,"installed":null,"license":"apache-2.0",
@@ -134,10 +135,10 @@ class ModelAdviceControllerTest {
                 .formatted(model(advice, "text", G12).get("name"))));
         assertThat(model(advice, "text", "qwen3.5-9b-q4_k_m").get("model").stringValue())
                 .as("the server names a model by its file").isEqualTo("Qwen3.5-9B-Q4_K_M");
-        JsonNode picture = model(advice, "image", NOOBAI);
+        JsonNode picture = model(advice, "image", ANIMA);
         assertThat(picture.get("backend").stringValue()).isEqualTo("local-image");
-        assertThat(picture.get("model").stringValue()).isEqualTo(NOOBAI);
-        assertThat(picture.get("requiredMiB").intValue()).isEqualTo(9337);
+        assertThat(picture.get("model").stringValue()).isEqualTo(ANIMA);
+        assertThat(picture.get("requiredMiB").intValue()).isEqualTo(7928);
         assertThat(picture.get("context").isNull()).isTrue();
         assertThat(picture.get("recommended").booleanValue()).isTrue();
         assertThat(picture.get("notes").get(0).stringValue()).as("the style leads").isEqualTo("style-anime");
@@ -181,6 +182,12 @@ class ModelAdviceControllerTest {
         assertThat(model(advice, "text", "qwen3.5-9b-q4_k_m").get("installed").booleanValue()).isFalse();
         assertThat(model(advice, "image", NOOBAI).get("installed").booleanValue()).isTrue();
         assertThat(model(advice, "image", "sdxl-base-1.0").get("installed").booleanValue()).isFalse();
+        checkpoints = Optional.of(Set.of("anima-aesthetic-v1.1.safetensors", "qwen_image_vae.safetensors"));
+        assertThat(model(advice("local-image"), "image", ANIMA).get("installed").booleanValue())
+                .as("a load would fail without the text encoder").isFalse();
+        checkpoints = Optional.of(Set.of("anima-aesthetic-v1.1.safetensors", "qwen_image_vae.safetensors",
+                "qwen_3_06b_base.safetensors"));
+        assertThat(model(advice("local-image"), "image", ANIMA).get("installed").booleanValue()).isTrue();
 
         assertThat(model(advice("another-server"), "image", NOOBAI).get("installed").isNull())
                 .as("another backend's server says nothing about the worker").isTrue();
@@ -202,7 +209,7 @@ class ModelAdviceControllerTest {
                  {"slot":"text.light","backend":"local","model":"gemma-4-12b-it-qat-q4_0","effort":"none"},
                  {"slot":"text.standard","backend":"local","model":"gemma-4-12b-it-qat-q4_0","effort":"none"},
                  {"slot":"text.deliberate","backend":"codex","model":"model-d","effort":"medium"},
-                 {"slot":"image","backend":"local-image","model":"noobai-xl-1.1","effort":null}]}"""));
+                 {"slot":"image","backend":"local-image","model":"anima-aesthetic-v1.1","effort":null}]}"""));
         assertThat(presets.get(0).get("name").stringValue()).isEqualTo("local-only");
         JsonNode cloud = presets.get(2);
         assertThat(cloud.get("name").stringValue()).isEqualTo("cloud-first");

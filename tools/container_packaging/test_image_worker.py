@@ -3,8 +3,9 @@
 `docker/image-worker/image_worker.py` is loaded by path. Nothing here needs Docker, a GPU, torch,
 diffusers or model weights, so hosted CI runs every case. The tokenizers split on words and commas
 and are not CLIP: these cases prove the chunking and safe-default rules, not what a real tokenizer
-or checkpoint does with them. The stand-in `torch` and `diffusers` modules only record calls, so
-`SdxlBackendCallTest` proves which calls the backend makes, not that the libraries accept them;
+or checkpoint does with them. The stand-in library modules only record calls, so
+`SdxlBackendCallTest` and `AnimaBackendCallTest` prove which calls the backends make, not that the
+libraries accept them;
 `test_image_worker_container.py` runs the real libraries where the image exists.
 """
 
@@ -85,7 +86,13 @@ def safetensors_bytes(tensors: dict[str, int], metadata: dict | None = None) -> 
 
 
 CHECKPOINT_BYTES = safetensors_bytes({worker.SDXL_CHECKPOINT_PREFIX + "ln_final.weight": 4, "model.diffusion_model.a": 4})
+ANIMA_BYTES = safetensors_bytes({"model.diffusion_model.llm_adapter.embed.weight": 4, "model.diffusion_model.x_embedder.a": 4})
 LORA_BYTES = safetensors_bytes({"lora_unet_a.lora_down.weight": 4})
+
+
+def sdxl_files(checkpoint: str, vae: str | None = None) -> "worker.CheckpointFiles":
+    """Return the files of an SDXL checkpoint, whose text encoders are inside it."""
+    return worker.CheckpointFiles(worker.SDXL, Path(checkpoint), None if vae is None else Path(vae))
 
 
 def png_chunk(kind: bytes, body: bytes, checksum: int | None = None) -> bytes:
@@ -116,6 +123,7 @@ class ScriptedBackend:
 
     def __init__(self) -> None:
         self.loads: list[tuple[Path, Path | None]] = []
+        self.files: list[worker.CheckpointFiles] = []
         self.unloads = 0
         self.trims = 0
         self.jobs: list[tuple] = []
@@ -127,8 +135,9 @@ class ScriptedBackend:
         self.output: bytes | None = None
         self.ignore_cancel = False
 
-    def load(self, checkpoint: Path, vae: Path | None) -> None:
-        self.loads.append((checkpoint, vae))
+    def load(self, files) -> None:
+        self.files.append(files)
+        self.loads.append((files.checkpoint, files.vae))
 
     def unload(self) -> None:
         self.unloads += 1
@@ -139,8 +148,10 @@ class ScriptedBackend:
     def versions(self) -> dict[str, str]:
         return {"torch": "0-test"}
 
-    def tokenizers(self) -> tuple[WordTokenizer, WordTokenizer]:
-        return self.first, self.second
+    def prepare(self, positive: str, negative: str):
+        if self.files[-1].architecture == worker.ANIMA:
+            return worker.WholePrompts(positive, negative)
+        return worker.token_rows(self.first, self.second, positive, negative)
 
     def generate(self, rows, settings, loras, cancel) -> bytes:
         self.jobs.append((rows, settings, loras))
@@ -287,6 +298,18 @@ class SafeDefaultsTest(unittest.TestCase):
         for term in ("mammal", "anthro", "furry", "ambiguous form", "feral", "semi-anthro"):
             self.assertNotIn(term, tags)
 
+    def test_anima_uses_its_cards_tags_without_score_tags(self) -> None:
+        """Its `safe` rating tag leads, and the Aesthetic version does not know score tags."""
+        positive, negative = worker.compose_prompts(worker.ANIMA_AESTHETIC, "A castle at dusk.", "", worker.POLICY_SAFE)
+        self.assertEqual("safe, masterpiece, best quality, A castle at dusk.", positive)
+        tags = worker.split_tags(negative)
+        for term in ("nsfw", "explicit", "nude", "worst quality", "artist name"):
+            self.assertIn(term, tags)
+        self.assertFalse([tag for tag in (*tags, *worker.split_tags(positive)) if tag.startswith("score")])
+        positive, negative = worker.compose_prompts(worker.OWNER_ANIMA_CHECKPOINT, "castle", "", worker.POLICY_SAFE)
+        self.assertEqual("safe, castle", positive)
+        self.assertIn("explicit", worker.split_tags(negative))
+
     def test_an_owner_file_still_gets_the_defaults(self) -> None:
         """An unknown checkpoint is no way around the policy."""
         positive, negative = worker.compose_prompts(worker.OWNER_CHECKPOINT, "castle", "", worker.POLICY_SAFE)
@@ -328,10 +351,11 @@ class SafeDefaultsTest(unittest.TestCase):
         self.assertIn("worst quality", worker.split_tags(negative))
 
     def test_defaults_stay_in_the_first_chunk_of_a_long_prompt(self) -> None:
-        """They come first and fit, so that neither chunking nor pooling can leave them out."""
+        """They come first and fit, so that neither chunking nor pooling can leave them out; Anima has no chunks."""
         first, second = tokenizer_pair()
         long_text = ", ".join(f"tag{index}" for index in range(120))
-        for profile in (worker.RECOMMENDED, *worker.ALTERNATIVES, worker.OWNER_CHECKPOINT):
+        for profile in (*worker.ALTERNATIVES, worker.OWNER_CHECKPOINT):
+            self.assertEqual(worker.SDXL, profile.architecture)
             positive, negative = worker.compose_prompts(profile, long_text, long_text, worker.POLICY_SAFE)
             rows = worker.token_rows(first, second, positive, negative)
             self.assertGreater(len(rows.positive_first), 1)
@@ -406,7 +430,7 @@ class CheckpointSettingTest(unittest.TestCase):
 
 
 class CatalogTest(unittest.TestCase):
-    """NoobAI-XL 1.1 is the recommended default; every other image entry of the catalog is an alternative."""
+    """Anima Aesthetic is the recommended default; every other image entry of the catalog is an alternative."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -414,11 +438,12 @@ class CatalogTest(unittest.TestCase):
                        json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]}
 
     def test_recommended_and_alternatives(self) -> None:
-        """The worker's default equals ADR 0058's choice, by name, version and file."""
-        self.assertEqual("noobai-xl-1.1", worker.RECOMMENDED.catalog_id)
-        self.assertEqual({"realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"},
-                         {p.catalog_id for p in worker.ALTERNATIVES})
-        self.assertEqual("NoobAI-XL 1.1", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
+        """The worker's default equals ADR 0072's choice, by name, version and file."""
+        self.assertEqual("anima-aesthetic-v1.1", worker.RECOMMENDED.catalog_id)
+        self.assertEqual({"noobai-xl-1.1", "realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl",
+                          "sdxl-base-1.0"}, {p.catalog_id for p in worker.ALTERNATIVES})
+        self.assertEqual("Anima Aesthetic v1.1", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
+        self.assertEqual("NoobAI-XL 1.1", self.catalog["noobai-xl-1.1"]["displayName"])
         self.assertEqual("WAI-illustrious-SDXL v17.0", self.catalog["wai-illustrious-sdxl-v17"]["displayName"])
         # The default forbids commercial use, so its fetch must always ask for the owner's confirmation.
         self.assertIs(True, self.catalog[worker.RECOMMENDED.catalog_id]["license"]["confirmationRequired"])
@@ -434,13 +459,14 @@ class CatalogTest(unittest.TestCase):
             roles = {file["role"]: file["name"] for file in entry["files"]}
             self.assertEqual(roles["weights"], profiles[identifier].file_name, identifier)
             self.assertEqual(roles.get("vae"), profiles[identifier].vae_file, identifier)
-            self.assertIn("sdxl", entry["capabilities"])
+            self.assertEqual(roles.get("text-encoder"), profiles[identifier].text_encoder_file, identifier)
+            self.assertIn(profiles[identifier].architecture.name, entry["capabilities"])
 
     def test_config_revision_is_the_catalogs_sdxl_revision(self) -> None:
         """The baked configurations must describe the checkpoint revision the catalog pins."""
         revision = self.catalog["sdxl-base-1.0"]["source"]["revision"]
         dockerfile = (SOURCE.parent / "Dockerfile").read_text(encoding="utf-8")
-        added = [line for line in dockerfile.splitlines() if line.startswith("ADD ")]
+        added = [line for line in dockerfile.splitlines() if line.startswith("ADD ") and "/sdxl-config/" in line]
         self.assertGreater(len(added), 10)
         for line in added:
             self.assertIn(f"/resolve/{revision}/", line)
@@ -477,10 +503,10 @@ class PackagingPinsTest(unittest.TestCase):
                 self.assertRegex(line, r"^[a-z0-9][a-z0-9._-]*==[^ ;]+ --hash=sha256:[0-9a-f]{64}$", name)
 
     def test_the_lock_holds_the_documented_libraries(self) -> None:
-        """Docs/34 section 8 names PyTorch for CUDA and diffusers, and LoRA loading needs peft."""
+        """Docs/34 section 8 names PyTorch for CUDA and diffusers, LoRA loading needs peft and Anima accelerate."""
         pinned = dict(line.split(" ")[0].split("==") for line in self.lock_lines("requirements.lock"))
         self.assertEqual("2.15.0+cu132", pinned["torch"])
-        for name in ("diffusers", "transformers", "peft", "safetensors", "pillow"):
+        for name in ("diffusers", "transformers", "peft", "accelerate", "safetensors", "pillow"):
             self.assertIn(name, pinned)
         self.assertEqual(self.lock_lines("build-requirements.lock")[0], next(
             line for line in self.lock_lines("requirements.lock") if line.startswith("setuptools==")))
@@ -499,12 +525,19 @@ class PackagingPinsTest(unittest.TestCase):
         """A remote file without `--chmod` gets mode 0600, which the service account cannot read."""
         added = [line for line in self.dockerfile.splitlines() if line.startswith("ADD ")]
         for line in added:
-            self.assertRegex(line, r"^ADD --chmod=0644 --checksum=sha256:[0-9a-f]{64} https://huggingface\.co/\S+ /opt/image-worker/sdxl-config/\S+$")
-        names = {line.rsplit("/sdxl-config/", 1)[1] for line in added}
+            self.assertRegex(line, r"^ADD --chmod=0644 --checksum=sha256:[0-9a-f]{64} https://huggingface\.co/\S+/resolve/[0-9a-f]{40}/\S+ /opt/image-worker/(sdxl|anima)-config/\S+$")
+            source, target = line.split(" ")[-2:]
+            self.assertEqual(re.split(r"/resolve/[0-9a-f]{40}/", source)[1], re.split(r"/(?:sdxl|anima)-config/", target)[1])
+        names = {line.rsplit("/sdxl-config/", 1)[1] for line in added if "/sdxl-config/" in line}
         self.assertEqual({"model_index.json", "scheduler/scheduler_config.json", "unet/config.json", "vae/config.json",
                           *(f"{encoder}/config.json" for encoder in ("text_encoder", "text_encoder_2")),
                           *(f"{tokenizer}/{name}" for tokenizer in ("tokenizer", "tokenizer_2")
                             for name in ("merges.txt", "special_tokens_map.json", "tokenizer_config.json", "vocab.json"))}, names)
+        self.assertEqual({"scheduler/scheduler_config.json",
+                          *(f"{part}/config.json" for part in ("text_conditioner", "text_encoder", "transformer", "vae")),
+                          *(f"{tokenizer}/{name}" for tokenizer in ("tokenizer", "t5_tokenizer")
+                            for name in ("tokenizer.json", "tokenizer_config.json"))},
+                         {line.rsplit("/anima-config/", 1)[1] for line in added if "/anima-config/" in line})
 
     def test_image_runs_offline_as_its_own_account(self) -> None:
         """Offline switches as a second line behind the network, a fixed account, and no build input."""
@@ -512,7 +545,8 @@ class PackagingPinsTest(unittest.TestCase):
         self.assertIn("TRANSFORMERS_OFFLINE=1", self.dockerfile)
         self.assertIn("USER 10003:10003", self.dockerfile)
         self.assertNotRegex(self.dockerfile, r"(?m)^ARG\b")
-        self.assertIn(worker.CONFIG_DIRECTORY, self.dockerfile)
+        self.assertIn(worker.CONFIG_DIRECTORY + "/", self.dockerfile)
+        self.assertIn(worker.ANIMA_CONFIG_DIRECTORY + "/", self.dockerfile)
         self.assertIn('ENTRYPOINT ["python", "-I", "-B", "/opt/image-worker/image_worker.py"]', self.dockerfile)
 
     def test_worker_imports_only_the_standard_library_at_startup(self) -> None:
@@ -528,10 +562,14 @@ class PackagingPinsTest(unittest.TestCase):
 
 
 class WorkerFixture(unittest.TestCase):
-    """A real `WorkerServer` on a loopback port with a scripted backend and a temporary model directory."""
+    """A real `WorkerServer` on a loopback port with a scripted backend and a temporary model directory.
+
+    It selects an SDXL checkpoint, because those jobs also show the chunking; `RecommendedAnimaTest`
+    covers the recommended one.
+    """
 
     policy = worker.POLICY_SAFE
-    selected = worker.RECOMMENDED.catalog_id
+    selected = worker.NOOBAI_XL.catalog_id
 
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
@@ -574,9 +612,9 @@ class WorkerFixture(unittest.TestCase):
         """Require exactly this status and fixed code."""
         self.assertEqual((status, {"error": code}), self.call(method, path, body, raw))
 
-    def load_recommended(self) -> None:
-        """Install and load the recommended checkpoint."""
-        self.install(worker.RECOMMENDED.file_name)
+    def load_sdxl(self) -> None:
+        """Install and load the checkpoint that this fixture selects."""
+        self.install(worker.NOOBAI_XL.file_name)
         self.assertEqual(200, self.call("POST", "/v1/load", {})[0])
 
 
@@ -587,34 +625,34 @@ class ModelFilesTest(WorkerFixture):
         """What the engine reads matches the documented choice, with or without files installed."""
         status, document = self.call("GET", "/v1/models")
         self.assertEqual(200, status)
-        self.assertEqual("noobai-xl-1.1", document["recommended"])
+        self.assertEqual("anima-aesthetic-v1.1", document["recommended"])
         self.assertEqual("noobai-xl-1.1", document["selected"])
-        self.assertEqual(["realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"],
-                         document["alternatives"])
+        self.assertEqual(["noobai-xl-1.1", "realvisxl-v5.0", "wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl",
+                          "sdxl-base-1.0"], document["alternatives"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual([], document["checkpoints"])
         self.assertIsNone(document["loaded"])
 
     def test_models_route_lists_only_safetensors(self) -> None:
         """A GGUF of the text server and partial downloads in the same directory are not offered."""
-        self.install(worker.RECOMMENDED.file_name)
+        self.install(worker.NOOBAI_XL.file_name)
         self.install("gemma.gguf", b"x")
         self.install("style.safetensors", LORA_BYTES, "loras")
         (self.models / ".partial").mkdir()
         document = self.call("GET", "/v1/models")[1]
-        self.assertEqual([worker.RECOMMENDED.file_name], document["checkpoints"])
+        self.assertEqual([worker.NOOBAI_XL.file_name], document["checkpoints"])
         self.assertEqual(["style.safetensors"], document["loras"])
 
-    def test_load_without_a_name_loads_the_recommended_checkpoint(self) -> None:
-        """Omitting the checkpoint means the recommended default, not any file that happens to exist."""
-        path = self.install(worker.RECOMMENDED.file_name)
+    def test_load_without_a_name_loads_the_selected_checkpoint(self) -> None:
+        """Omitting the checkpoint means the selected one, not any file that happens to exist."""
+        path = self.install(worker.NOOBAI_XL.file_name)
         self.install(worker.SDXL_BASE.file_name)
         status, document = self.call("POST", "/v1/load")
         self.assertEqual(200, status)
         self.assertEqual("noobai-xl-1.1", document["catalogId"])
         self.assertEqual([(path, None)], self.backend.loads)
 
-    def test_missing_recommended_checkpoint_is_reported(self) -> None:
+    def test_a_missing_checkpoint_is_reported(self) -> None:
         """No other file takes its place silently."""
         self.install(worker.SDXL_BASE.file_name)
         self.assert_refused(404, "checkpoint-missing", "POST", "/v1/load", {})
@@ -638,7 +676,7 @@ class ModelFilesTest(WorkerFixture):
 
     def test_changing_checkpoint_unloads_the_previous_one_first(self) -> None:
         """Two checkpoints never fit together on the reference host."""
-        self.load_recommended()
+        self.load_sdxl()
         self.install(worker.SDXL_BASE.file_name)
         before = self.backend.unloads
         self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": "sdxl-base-1.0"})[0])
@@ -691,19 +729,27 @@ class ModelFilesTest(WorkerFixture):
         return struct.pack("<Q", len(raw)) + raw
 
     def test_a_lora_or_other_model_is_refused_as_a_checkpoint(self) -> None:
-        """A valid safetensors file without SDXL's second encoder would only fail deep in the loader."""
+        """A valid safetensors file of neither architecture would only fail deep in the loader."""
         self.install("style.safetensors", LORA_BYTES)
-        self.assert_refused(422, "not-sdxl-checkpoint", "POST", "/v1/load", {"checkpoint": "style.safetensors"})
+        self.assert_refused(422, "unsupported-checkpoint", "POST", "/v1/load", {"checkpoint": "style.safetensors"})
+        self.assertEqual([], self.backend.loads)
+
+    def test_a_catalog_name_on_a_file_of_the_other_architecture_is_refused(self) -> None:
+        """The tensors decide, not the name: tags and settings of the wrong family would only give bad images."""
+        self.install(worker.NOOBAI_XL.file_name, ANIMA_BYTES)
+        self.install(worker.ANIMA_AESTHETIC.file_name)
+        for checkpoint in (worker.NOOBAI_XL.catalog_id, worker.ANIMA_AESTHETIC.catalog_id):
+            self.assert_refused(422, "unsupported-checkpoint", "POST", "/v1/load", {"checkpoint": checkpoint})
         self.assertEqual([], self.backend.loads)
 
     def test_a_refused_file_leaves_the_resident_model_loaded(self) -> None:
         """The checks come before the unload, so a bad name does not cost a reload."""
-        self.load_recommended()
+        self.load_sdxl()
         before = self.backend.unloads
         self.install("bad.safetensors", b"garbage")
         self.assert_refused(422, "not-safetensors", "POST", "/v1/load", {"checkpoint": "bad.safetensors"})
         self.assertEqual(before, self.backend.unloads)
-        self.assertEqual(worker.RECOMMENDED.file_name, self.call("GET", "/v1/models")[1]["loaded"])
+        self.assertEqual(worker.NOOBAI_XL.file_name, self.call("GET", "/v1/models")[1]["loaded"])
 
     def test_symbolic_link_leaving_the_directory_is_refused(self) -> None:
         """A link is followed only when its target stays inside the model directory."""
@@ -725,24 +771,24 @@ class SelectedCheckpointTest(WorkerFixture):
     selected = "wai-illustrious-sdxl-v17"
 
     def test_a_load_without_a_name_takes_the_selected_checkpoint(self) -> None:
-        """The recommended file is installed too and is not used."""
-        self.install(worker.RECOMMENDED.file_name)
+        """Another checkpoint is installed too and is not used."""
+        self.install(worker.NOOBAI_XL.file_name)
         path = self.install(worker.WAI_ILLUSTRIOUS.file_name)
         document = self.call("GET", "/v1/models")[1]
-        self.assertEqual(("noobai-xl-1.1", "wai-illustrious-sdxl-v17"), (document["recommended"], document["selected"]))
+        self.assertEqual(("anima-aesthetic-v1.1", "wai-illustrious-sdxl-v17"), (document["recommended"], document["selected"]))
         status, document = self.call("POST", "/v1/load", {})
         self.assertEqual((200, "wai-illustrious-sdxl-v17"), (status, document["catalogId"]))
         self.assertEqual([(path, None)], self.backend.loads)
 
     def test_a_missing_selected_checkpoint_never_falls_back(self) -> None:
         """An owner who chose one checkpoint must not get images of another without a word."""
-        self.install(worker.RECOMMENDED.file_name)
+        self.install(worker.NOOBAI_XL.file_name)
         self.assert_refused(404, "checkpoint-missing", "POST", "/v1/load", {})
         self.assertEqual([], self.backend.loads)
 
     def test_a_named_load_still_wins(self) -> None:
         """The setting is a default, not a lock."""
-        path = self.install(worker.RECOMMENDED.file_name)
+        path = self.install(worker.NOOBAI_XL.file_name)
         self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": "noobai-xl-1.1"})[0])
         self.assertEqual([(path, None)], self.backend.loads)
 
@@ -767,6 +813,87 @@ class SelectedOwnerFileTest(WorkerFixture):
         self.assertEqual([(path, None)], self.backend.loads)
 
 
+class RecommendedAnimaTest(WorkerFixture):
+    """The recommended checkpoint is of the second architecture, with two companion files and rules of its own."""
+
+    selected = worker.RECOMMENDED.catalog_id
+    VAE_BYTES = safetensors_bytes({"decoder.a": 4})
+    TEXT_ENCODER_BYTES = safetensors_bytes({"model.norm.weight": 8})
+
+    def install_companions(self) -> tuple[Path, Path]:
+        """Place the VAE and the text encoder that every Anima checkpoint shares."""
+        return (self.install(worker.ANIMA_AESTHETIC.vae_file, self.VAE_BYTES),
+                self.install(worker.ANIMA_AESTHETIC.text_encoder_file, self.TEXT_ENCODER_BYTES))
+
+    def load_anima(self) -> None:
+        """Install the three files and load what the worker recommends."""
+        self.install(worker.ANIMA_AESTHETIC.file_name, ANIMA_BYTES)
+        self.install_companions()
+        self.assertEqual(200, self.call("POST", "/v1/load", {})[0])
+
+    def test_a_load_without_a_name_takes_it_with_both_companions(self) -> None:
+        """An unset owner setting means the recommended checkpoint, whatever else is installed."""
+        self.install(worker.NOOBAI_XL.file_name)
+        path = self.install(worker.ANIMA_AESTHETIC.file_name, ANIMA_BYTES)
+        vae, text_encoder = self.install_companions()
+        status, document = self.call("POST", "/v1/load", {})
+        self.assertEqual((200, "anima-aesthetic-v1.1"), (status, document["catalogId"]))
+        self.assertEqual([worker.CheckpointFiles(worker.ANIMA, path, vae, text_encoder)], self.backend.files)
+
+    def test_each_missing_file_has_its_own_code(self) -> None:
+        """A half download names what is missing, and no other checkpoint takes its place."""
+        self.install(worker.NOOBAI_XL.file_name)
+        self.assert_refused(404, "checkpoint-missing", "POST", "/v1/load", {})
+        self.install(worker.ANIMA_AESTHETIC.file_name, ANIMA_BYTES)
+        self.assert_refused(404, "vae-missing", "POST", "/v1/load", {})
+        self.install(worker.ANIMA_AESTHETIC.vae_file, self.VAE_BYTES)
+        self.assert_refused(404, "text-encoder-missing", "POST", "/v1/load", {})
+        self.install(worker.ANIMA_AESTHETIC.text_encoder_file, b"garbage")
+        self.assert_refused(422, "not-safetensors", "POST", "/v1/load", {})
+        self.assertEqual([], self.backend.loads)
+
+    def test_a_job_uses_its_settings_and_hands_the_prompt_over_whole(self) -> None:
+        """Steps, guidance and tags are the checkpoint's own, and there is no chunking to report."""
+        self.load_anima()
+        status, document = self.call("POST", "/v1/generate", {"prompt": "A castle at dusk."})
+        self.assertEqual(200, status)
+        self.assertEqual((832, 1216, 32, 4.5, 1), (document["width"], document["height"], document["steps"],
+                                                   document["guidanceScale"], document["chunks"]))
+        prompts = self.backend.jobs[0][0]
+        self.assertEqual("safe, masterpiece, best quality, A castle at dusk.", prompts.positive)
+        self.assertTrue(prompts.negative.startswith("nsfw, explicit"))
+        self.assert_refused(422, "prompt-conflicts-with-safe-defaults", "POST", "/v1/generate", {"prompt": "castle, nsfw"})
+
+    def test_provenance_names_both_companions_and_the_sampler(self) -> None:
+        """The image depends on all three files, so the record hashes all three."""
+        self.load_anima()
+        record = self.call("POST", "/v1/generate", {"prompt": "castle"})[1]["provenance"]
+        self.assertEqual("flow-match-euler", record["sampler"])
+        for role, name, content in (("checkpoint", worker.ANIMA_AESTHETIC.file_name, ANIMA_BYTES),
+                                    ("vae", worker.ANIMA_AESTHETIC.vae_file, self.VAE_BYTES),
+                                    ("textEncoder", worker.ANIMA_AESTHETIC.text_encoder_file, self.TEXT_ENCODER_BYTES)):
+            self.assertEqual((name, hashlib.sha256(content).hexdigest()), (record[role]["name"], record[role]["sha256"]))
+
+    def test_its_sides_are_multiples_of_sixteen(self) -> None:
+        """The library refuses other sizes deep in a job; SDXL takes multiples of eight."""
+        self.load_anima()
+        self.assert_refused(400, "invalid-width", "POST", "/v1/generate", {"prompt": "castle", "width": 840})
+        self.assert_refused(400, "invalid-height", "POST", "/v1/generate", {"prompt": "castle", "height": 1208})
+        self.assertEqual([], self.backend.jobs)
+        self.assertEqual(840, worker.generation_settings({"width": 840}, worker.NOOBAI_XL, worker.POLICY_SAFE).width)
+
+    def test_an_owners_fine_tune_is_recognized_by_its_tensors(self) -> None:
+        """Published fine-tunes use either prefix; each one needs the shared companions and gets neutral tags."""
+        vae, text_encoder = self.install_companions()
+        for name, prefix in (("ownerAnimaA.safetensors", "model.diffusion_model."), ("ownerAnimaB.safetensors", "net.")):
+            path = self.install(name, safetensors_bytes({prefix + "llm_adapter.embed.weight": 4}))
+            status, document = self.call("POST", "/v1/load", {"checkpoint": name})
+            self.assertEqual((200, None), (status, document["catalogId"]), name)
+            self.assertEqual(worker.CheckpointFiles(worker.ANIMA, path, vae, text_encoder), self.backend.files[-1])
+        self.assertEqual(200, self.call("POST", "/v1/generate", {"prompt": "castle"})[0])
+        self.assertEqual("safe, castle", self.backend.jobs[0][0].positive)
+
+
 class GenerateTest(WorkerFixture):
     """A job through the real HTTP surface reaches the backend with the rules applied."""
 
@@ -777,7 +904,7 @@ class GenerateTest(WorkerFixture):
 
     def test_generate_returns_the_image_and_its_facts(self) -> None:
         """Documented defaults apply, the seed is reported, and defaults reach the encoder rows."""
-        self.load_recommended()
+        self.load_sdxl()
         status, document = self.call("POST", "/v1/generate", {"prompt": "castle", "seed": 42})
         self.assertEqual(200, status)
         self.assertEqual(png_bytes(832, 1216), base64.b64decode(document["imagePngBase64"]))
@@ -801,13 +928,13 @@ class GenerateTest(WorkerFixture):
         self.assertEqual((32, 5.0), (document["provenance"]["steps"], document["provenance"]["guidanceScale"]))
         document = self.call("POST", "/v1/generate", {"prompt": "castle", "steps": 12, "guidanceScale": 7})[1]
         self.assertEqual((12, 7.0), (document["steps"], document["guidanceScale"]))
-        for profile in (worker.RECOMMENDED, *worker.ALTERNATIVES, worker.OWNER_CHECKPOINT):
+        for profile in (worker.RECOMMENDED, *worker.ALTERNATIVES, worker.OWNER_CHECKPOINT, worker.OWNER_ANIMA_CHECKPOINT):
             self.assertTrue(1 <= profile.steps <= worker.MAX_STEPS and 1.0 < profile.guidance <= worker.MAX_GUIDANCE,
                             profile.catalog_id)
 
     def test_a_guidance_of_one_is_refused_while_the_defaults_apply(self) -> None:
         """With it the library drops the negative prompt, so the safe defaults would only seem to be in force."""
-        self.load_recommended()
+        self.load_sdxl()
         self.assert_refused(422, "guidance-disables-safe-defaults", "POST", "/v1/generate",
                             {"prompt": "castle", "guidanceScale": 1})
         self.assertEqual([], self.backend.jobs)
@@ -816,20 +943,20 @@ class GenerateTest(WorkerFixture):
 
     def test_a_request_cannot_turn_the_defaults_off(self) -> None:
         """A field asking for it is refused instead of being ignored, and nothing runs."""
-        self.load_recommended()
+        self.load_sdxl()
         for field in ("contentPolicy", "content_policy", "safeTags", "disableDefaults", "rawPrompt"):
             self.assert_refused(400, "unknown-field", "POST", "/v1/generate", {"prompt": "castle", field: "owner-private"})
         self.assertEqual([], self.backend.jobs)
 
     def test_a_conflicting_tag_reaches_no_backend(self) -> None:
         """The refusal comes before any tokenization or GPU work."""
-        self.load_recommended()
+        self.load_sdxl()
         self.assert_refused(422, "prompt-conflicts-with-safe-defaults", "POST", "/v1/generate", {"prompt": "castle, nsfw"})
         self.assertEqual([], self.backend.jobs)
 
     def test_long_prompt_passes_all_its_tokens_to_the_backend(self) -> None:
         """The whole path keeps every tag and reports the number of chunks."""
-        self.load_recommended()
+        self.load_sdxl()
         tags = [f"tag{index}" for index in range(100)]
         status, document = self.call("POST", "/v1/generate", {"prompt": ", ".join(tags)})
         self.assertEqual(200, status)
@@ -843,7 +970,7 @@ class GenerateTest(WorkerFixture):
 
     def test_a_prompt_beyond_the_chunk_limit_is_refused(self) -> None:
         """Neither the tokenizer nor the worker may shorten it."""
-        self.load_recommended()
+        self.load_sdxl()
         prompt = " ".join(f"w{index}" for index in range(worker.CHUNK_TOKENS * worker.MAX_CHUNKS))
         self.assert_refused(422, "prompt-too-long", "POST", "/v1/generate", {"prompt": prompt})
         self.assert_refused(422, "prompt-too-long", "POST", "/v1/generate", {"prompt": "x" * (worker.MAX_PROMPT_CHARACTERS + 1)})
@@ -851,7 +978,7 @@ class GenerateTest(WorkerFixture):
 
     def test_loras_are_checked_and_passed_with_their_weights(self) -> None:
         """A LoRA comes from the LoRA directory, passes the same header check, and keeps its weight."""
-        self.load_recommended()
+        self.load_sdxl()
         path = self.install("style.safetensors", LORA_BYTES, "loras")
         status, _ = self.call("POST", "/v1/generate", {"prompt": "castle", "loras": [{"name": "style.safetensors", "weight": 0.7}]})
         self.assertEqual(200, status)
@@ -859,7 +986,7 @@ class GenerateTest(WorkerFixture):
 
     def test_lora_refusals(self) -> None:
         """Missing, malformed or out-of-bounds entries stop the job before the GPU."""
-        self.load_recommended()
+        self.load_sdxl()
         self.install("bad.safetensors", b"\x80\x04", "loras")
         self.install("style.safetensors", LORA_BYTES, "loras")
         self.install("root.safetensors", LORA_BYTES)
@@ -880,7 +1007,7 @@ class GenerateTest(WorkerFixture):
 
     def test_settings_outside_their_bounds_are_refused(self) -> None:
         """Each numeric field has a fixed code, and no value is clamped silently."""
-        self.load_recommended()
+        self.load_sdxl()
         for code, field in (("invalid-width", {"width": 511}), ("invalid-width", {"width": 1544}), ("invalid-width", {"width": 833}),
                             ("invalid-width", {"width": True}), ("invalid-height", {"height": "1024"}),
                             ("invalid-steps", {"steps": 0}), ("invalid-steps", {"steps": 61}),
@@ -893,7 +1020,7 @@ class GenerateTest(WorkerFixture):
 
     def test_second_job_is_busy_while_health_keeps_answering(self) -> None:
         """One GPU job at a time, and the health check does not depend on the job's length."""
-        self.load_recommended()
+        self.load_sdxl()
         self.backend.gate = threading.Event()
         self.addCleanup(self.backend.gate.set)
         results = []
@@ -901,7 +1028,7 @@ class GenerateTest(WorkerFixture):
         job.start()
         self.assertTrue(self.backend.started.wait(30))
         self.assertEqual((200, {"status": "serving"}), self.call("GET", "/healthz"))
-        self.assertEqual(worker.RECOMMENDED.file_name, self.call("GET", "/v1/models")[1]["loaded"])
+        self.assertEqual(worker.NOOBAI_XL.file_name, self.call("GET", "/v1/models")[1]["loaded"])
         with mock.patch.object(worker, "gpu_free_mib", return_value=512):
             self.assertEqual((200, {"freeMiB": 512}), self.call("GET", "/v1/gpu"))
         self.assert_refused(409, "busy", "POST", "/v1/generate", {"prompt": "other"})
@@ -915,7 +1042,7 @@ class GenerateTest(WorkerFixture):
 
     def test_unload_releases_and_a_later_generate_needs_a_load(self) -> None:
         """After unload nothing is resident, and repeating the unload is harmless."""
-        self.load_recommended()
+        self.load_sdxl()
         self.assertEqual((200, {"loaded": None}), self.call("POST", "/v1/unload", {}))
         self.assertEqual((200, {"loaded": None}), self.call("POST", "/v1/unload"))
         self.assert_refused(409, "not-loaded", "POST", "/v1/generate", {"prompt": "castle"})
@@ -923,7 +1050,7 @@ class GenerateTest(WorkerFixture):
 
     def test_a_backend_failure_answers_its_code_and_the_slot_is_free(self) -> None:
         """A fixed-code failure and an unexpected one both leave the worker able to take a job."""
-        self.load_recommended()
+        self.load_sdxl()
         for raised, status, code in ((worker.WorkerError(507, "gpu-out-of-memory"), 507, "gpu-out-of-memory"),
                                      (RuntimeError("private path /models/x"), 500, "internal-error")):
             with mock.patch.object(self.backend, "generate", side_effect=raised):
@@ -942,7 +1069,7 @@ class GenerateTest(WorkerFixture):
 
     def test_log_never_holds_a_prompt(self) -> None:
         """Prompts can quote private adventure text, so a log line has codes and counts only."""
-        self.load_recommended()
+        self.load_sdxl()
         sentinel = "sentinel" + hashlib.sha256(b"prompt").hexdigest()[:12]
         self.assertEqual(200, self.call("POST", "/v1/generate", {"prompt": sentinel, "negativePrompt": sentinel})[0])
         self.assert_refused(422, "prompt-conflicts-with-safe-defaults", "POST", "/v1/generate", {"prompt": f"{sentinel}, nsfw"})
@@ -958,7 +1085,7 @@ class OwnerPrivateWorkerTest(WorkerFixture):
 
     def test_owner_private_is_reported_and_applied(self) -> None:
         """A tag refused under safe passes, and the policy in force is visible to the caller."""
-        self.load_recommended()
+        self.load_sdxl()
         status, document = self.call("POST", "/v1/generate", {"prompt": "castle, nsfw"})
         self.assertEqual(200, status)
         self.assertEqual("owner-private", document["contentPolicy"])
@@ -991,7 +1118,7 @@ class CancellationTest(WorkerFixture):
 
     def test_cancel_at_a_step_boundary_reports_cancelled_and_returns_no_image(self) -> None:
         """The request arrives during step 3 and the job ends at that step's boundary, 20 steps early."""
-        self.load_recommended()
+        self.load_sdxl()
         reached, resume = self.pause_at_step(2)
         results: list = []
         job = self.run_job(results)
@@ -1005,7 +1132,7 @@ class CancellationTest(WorkerFixture):
 
     def test_a_cancelled_job_releases_its_resources(self) -> None:
         """The slot is free, the cache is trimmed, the model stays resident, and the next job runs whole."""
-        self.load_recommended()
+        self.load_sdxl()
         reached, resume = self.pause_at_step(0)
         results: list = []
         job = self.run_job(results)
@@ -1014,7 +1141,7 @@ class CancellationTest(WorkerFixture):
         resume.set()
         job.join(30)
         self.assertEqual(1, self.backend.trims)
-        self.assertEqual(worker.RECOMMENDED.file_name, self.call("GET", "/v1/models")[1]["loaded"])
+        self.assertEqual(worker.NOOBAI_XL.file_name, self.call("GET", "/v1/models")[1]["loaded"])
         self.backend.step_hook = None
         self.backend.steps_run = 0
         status, document = self.call("POST", "/v1/generate", {"prompt": "castle", "steps": 5})
@@ -1025,7 +1152,7 @@ class CancellationTest(WorkerFixture):
 
     def test_cancel_during_the_wait_before_the_first_step_runs_no_step(self) -> None:
         """The check before step one stops a job that was asked to stop while it was still being prepared."""
-        self.load_recommended()
+        self.load_sdxl()
         self.backend.gate = threading.Event()
         self.addCleanup(self.backend.gate.set)
         results: list = []
@@ -1039,7 +1166,7 @@ class CancellationTest(WorkerFixture):
 
     def test_an_image_finished_after_the_request_is_discarded(self) -> None:
         """A backend that never checks still cannot hand over an image the caller asked to cancel."""
-        self.load_recommended()
+        self.load_sdxl()
         self.backend.ignore_cancel = True
         reached, resume = self.pause_at_step(worker.DEFAULT_STEPS - 1)
         results: list = []
@@ -1055,7 +1182,7 @@ class CancellationTest(WorkerFixture):
     def test_cancel_without_a_running_job_is_refused(self) -> None:
         """Idle, loading and unloading all answer the same, and nothing is remembered for a later job."""
         self.assert_refused(409, "no-job", "POST", "/v1/cancel", {})
-        self.load_recommended()
+        self.load_sdxl()
         self.assert_refused(409, "no-job", "POST", "/v1/cancel")
         status, _ = self.call("POST", "/v1/generate", {"prompt": "castle"})
         self.assertEqual(200, status)
@@ -1067,7 +1194,7 @@ class CancellationTest(WorkerFixture):
 
     def test_a_failed_backend_job_leaves_no_cancel_target(self) -> None:
         """After a job fails with a fixed code, a late cancel finds nothing to stop."""
-        self.load_recommended()
+        self.load_sdxl()
         with mock.patch.object(self.backend, "generate", side_effect=worker.WorkerError(507, "gpu-out-of-memory")):
             self.assert_refused(507, "gpu-out-of-memory", "POST", "/v1/generate", {"prompt": "castle"})
         self.assert_refused(409, "no-job", "POST", "/v1/cancel", {})
@@ -1160,7 +1287,7 @@ class OutputValidationTest(WorkerFixture):
 
     def test_an_invalid_image_is_never_returned(self) -> None:
         """Whatever the backend hands over, the caller gets the fixed code, the slot frees and the cache is trimmed."""
-        self.load_recommended()
+        self.load_sdxl()
         for output in (b"\x89PNG scripted", png_bytes(1024, 1216), b"", png_bytes(832, 1216)[:-1]):
             self.backend.output = output
             trims = self.backend.trims
@@ -1172,7 +1299,7 @@ class OutputValidationTest(WorkerFixture):
 
     def test_the_requested_size_not_the_default_is_what_must_match(self) -> None:
         """A backend answering the default size for a custom request is refused."""
-        self.load_recommended()
+        self.load_sdxl()
         self.backend.output = png_bytes(832, 1216)
         self.assert_refused(500, "invalid-output", "POST", "/v1/generate", {"prompt": "castle", "width": 1024, "height": 1024})
         self.backend.output = png_bytes(1024, 1024)
@@ -1189,16 +1316,17 @@ class ProvenanceTest(WorkerFixture):
 
     def test_provenance_content(self) -> None:
         """The record holds the checkpoint, LoRA, seed, steps, sampler, prompt hashes and versions."""
-        self.load_recommended()
+        self.load_sdxl()
         self.install("style.safetensors", LORA_BYTES, "loras")
         document = self.generate(seed=42, negativePrompt="blurry", steps=12,
                                  loras=[{"name": "style.safetensors", "weight": 0.7}])
         record = document["provenance"]
-        positive, negative = worker.compose_prompts(worker.RECOMMENDED, "castle", "blurry", worker.POLICY_SAFE)
+        positive, negative = worker.compose_prompts(worker.NOOBAI_XL, "castle", "blurry", worker.POLICY_SAFE)
         image = base64.b64decode(document["imagePngBase64"])
-        self.assertEqual({"name": worker.RECOMMENDED.file_name, "sha256": hashlib.sha256(CHECKPOINT_BYTES).hexdigest(),
+        self.assertEqual({"name": worker.NOOBAI_XL.file_name, "sha256": hashlib.sha256(CHECKPOINT_BYTES).hexdigest(),
                           "catalogId": "noobai-xl-1.1"}, record["checkpoint"])
         self.assertIsNone(record["vae"])
+        self.assertIsNone(record["textEncoder"])
         self.assertEqual([{"name": "style.safetensors", "sha256": hashlib.sha256(LORA_BYTES).hexdigest(), "weight": 0.7}],
                          record["loras"])
         self.assertEqual((42, 12, 6.0, "euler-ancestral", 832, 1216, "safe"),
@@ -1216,7 +1344,7 @@ class ProvenanceTest(WorkerFixture):
 
     def test_provenance_holds_no_prompt_text(self) -> None:
         """Prompts can quote private adventure text, and a hash is the most the record may say about them."""
-        self.load_recommended()
+        self.load_sdxl()
         sentinel = "sentinel" + hashlib.sha256(b"provenance").hexdigest()[:12]
         record = self.generate(prompt=sentinel, negativePrompt=sentinel)["provenance"]
         self.assertNotIn(sentinel, json.dumps(record))
@@ -1224,7 +1352,7 @@ class ProvenanceTest(WorkerFixture):
 
     def test_the_seed_the_worker_chose_is_in_the_record(self) -> None:
         """Without a seed in the request the record still allows a repeat."""
-        self.load_recommended()
+        self.load_sdxl()
         document = self.generate()
         self.assertEqual(document["seed"], document["provenance"]["seed"])
 
@@ -1240,7 +1368,7 @@ class ProvenanceTest(WorkerFixture):
 
     def test_another_checkpoint_gives_another_hash_and_unload_forgets_it(self) -> None:
         """The record follows the resident file, never the one loaded before."""
-        self.load_recommended()
+        self.load_sdxl()
         first = self.generate()["provenance"]["checkpoint"]["sha256"]
         other = safetensors_bytes({worker.SDXL_CHECKPOINT_PREFIX + "ln_final.weight": 8})
         self.install(worker.SDXL_BASE.file_name, other)
@@ -1253,7 +1381,7 @@ class ProvenanceTest(WorkerFixture):
 
     def test_a_changed_lora_file_gets_a_new_hash(self) -> None:
         """The hash is cached by size and time, so replacing the file must not return the old one."""
-        self.load_recommended()
+        self.load_sdxl()
         self.install("style.safetensors", LORA_BYTES, "loras")
         loras = [{"name": "style.safetensors"}]
         first = self.generate(loras=loras)["provenance"]["loras"][0]["sha256"]
@@ -1350,6 +1478,7 @@ class FakeTorch(types.ModuleType):
     def __init__(self, cuda_available: bool = True) -> None:
         super().__init__("torch")
         self.float16 = "float16"
+        self.bfloat16 = "bfloat16"
         self.cuda = types.SimpleNamespace(is_available=lambda: cuda_available, OutOfMemoryError=type("OutOfMemoryError", (RuntimeError,), {}),
                                           empty_cache=mock.Mock(), ipc_collect=mock.Mock())
         self.generators: list = []
@@ -1419,7 +1548,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_load_is_single_file_offline_and_uses_the_baked_configuration(self) -> None:
         """Without `config`, the library would look the configuration up online."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         call = self.pipeline_class.from_single_file.call_args
         self.assertEqual((str(Path("/models/w.safetensors")),), call.args)
         self.assertEqual({"config": "/baked", "local_files_only": True, "torch_dtype": "float16"}, call.kwargs)
@@ -1430,7 +1559,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_a_loaded_pipeline_decodes_in_tiles(self) -> None:
         """Every recommended size is cut: the library's own tile side of 1024 would decode 1024x1024 whole."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         self.assertEqual((512, 64), (self.pipeline.vae.tile_sample_min_size, self.pipeline.vae.tile_latent_min_size))
         names = [call[0] for call in self.pipeline.method_calls]
         self.assertEqual(1, names.count("vae.enable_tiling"))
@@ -1438,7 +1567,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_separate_vae_is_loaded_the_same_way_and_handed_over(self) -> None:
         """Pony's VAE is one more single file, with its configuration in the same baked directory."""
-        self.backend.load(Path("/models/p.safetensors"), Path("/models/v.safetensors"))
+        self.backend.load(sdxl_files("/models/p.safetensors", "/models/v.safetensors"))
         vae_call = self.vae_class.from_single_file.call_args
         self.assertEqual({"config": "/baked", "local_files_only": True, "torch_dtype": "float16", "subfolder": "vae"}, vae_call.kwargs)
         self.assertIs(self.vae_class.from_single_file.return_value, self.pipeline_class.from_single_file.call_args.kwargs["vae"])
@@ -1447,7 +1576,7 @@ class SdxlBackendCallTest(unittest.TestCase):
         """Running on the CPU would look like a hang, so it is an explicit refusal."""
         self.torch.cuda.is_available = lambda: False
         with self.assertRaises(worker.WorkerError) as refused:
-            self.backend.load(Path("/models/w.safetensors"), None)
+            self.backend.load(sdxl_files("/models/w.safetensors"))
         self.assertEqual((503, "gpu-unavailable"), (refused.exception.status, refused.exception.code))
         self.pipeline_class.from_single_file.assert_not_called()
 
@@ -1457,13 +1586,13 @@ class SdxlBackendCallTest(unittest.TestCase):
                                      (ValueError("/models/private"), 422, "checkpoint-load-failed")):
             self.pipeline_class.from_single_file.side_effect = raised
             with self.assertRaises(worker.WorkerError) as refused:
-                self.backend.load(Path("/models/w.safetensors"), None)
+                self.backend.load(sdxl_files("/models/w.safetensors"))
             self.assertEqual((status, code), (refused.exception.status, refused.exception.code))
             self.assertIsNone(refused.exception.__cause__)
 
     def test_generate_passes_chunked_embeddings_of_matching_shapes(self) -> None:
         """Chunks join on the sequence axis, and the pooled vector is the first chunk's only."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         image = self.backend.generate(self.rows, self.settings, [], worker.Cancellation())
         self.assertEqual(b"PNG:PNG", image)
         call = self.pipeline.call_args.kwargs
@@ -1479,7 +1608,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_loras_load_before_encoding_and_leave_after_the_job(self) -> None:
         """A LoRA can change the text encoders, and none may outlive its job."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         loras = [worker.LoraChoice(Path("/models/loras/a.safetensors"), 0.5), worker.LoraChoice(Path("/models/loras/b.safetensors"), 1.0)]
         self.backend.generate(self.rows, self.settings, loras, worker.Cancellation())
         calls = self.pipeline.method_calls
@@ -1493,7 +1622,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_a_failed_job_still_removes_its_loras(self) -> None:
         """Otherwise the next job would run with this job's styles."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         self.pipeline.side_effect = ValueError("/models/private")
         loras = [worker.LoraChoice(Path("/models/loras/a.safetensors"), 0.5)]
         with self.assertRaises(worker.WorkerError) as refused:
@@ -1516,7 +1645,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_the_pipeline_gets_a_step_end_callback_without_tensors(self) -> None:
         """Handing no tensors to the callback keeps the latents out of its hands."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         self.pipeline_running(3)
         self.assertEqual(b"PNG:PNG", self.backend.generate(self.rows, self.settings, [], worker.Cancellation()))
         self.assertEqual(3, self.steps_seen)
@@ -1524,7 +1653,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_cancel_stops_at_the_step_boundary_and_returns_no_image(self) -> None:
         """The callback raises after the step that was running, so later steps and the decode never happen."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         cancel = worker.Cancellation()
         self.pipeline_running(10, lambda step: cancel.request() if step == 3 else None)
         with self.assertRaises(worker.JobCancelled):
@@ -1533,7 +1662,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_a_cancel_before_the_first_step_never_calls_the_pipeline(self) -> None:
         """A request that arrives while the prompts are encoded stops the job before any denoising."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         cancel = worker.Cancellation()
         cancel.request()
         with self.assertRaises(worker.JobCancelled):
@@ -1542,7 +1671,7 @@ class SdxlBackendCallTest(unittest.TestCase):
 
     def test_a_cancelled_job_still_removes_its_loras_and_is_no_failure(self) -> None:
         """A cancel is reported as a cancel, not as `generation-failed`, and no style outlives the job."""
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         cancel = worker.Cancellation()
         self.pipeline_running(5, lambda step: cancel.request() if step == 1 else None)
         loras = [worker.LoraChoice(Path("/models/loras/a.safetensors"), 0.5)]
@@ -1554,10 +1683,18 @@ class SdxlBackendCallTest(unittest.TestCase):
         """What a stopped job left cached goes back to the card while the model stays resident."""
         self.backend.trim()
         self.torch.cuda.empty_cache.assert_not_called()
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         self.backend.trim()
         self.torch.cuda.empty_cache.assert_called_once_with()
-        self.assertIs(self.pipeline.tokenizer, self.backend.tokenizers()[0])
+        self.assertIs(self.pipeline, self.backend._pipeline)
+
+    def test_prompts_are_tokenized_by_the_loaded_pipelines_own_tokenizers(self) -> None:
+        """The rows come from the resident checkpoint, each side framed by the tokenizer of its encoder."""
+        self.pipeline.tokenizer, self.pipeline.tokenizer_2 = tokenizer_pair()
+        self.backend.load(sdxl_files("/models/w.safetensors"))
+        rows = self.backend.prepare("castle, dusk", "blurry")
+        self.assertEqual(worker.token_rows(self.pipeline.tokenizer, self.pipeline.tokenizer_2, "castle, dusk", "blurry"), rows)
+        self.assertEqual(1, rows.chunks)
 
     def test_versions_name_only_installed_libraries(self) -> None:
         """A library that is absent is left out instead of being reported as unknown."""
@@ -1573,12 +1710,259 @@ class SdxlBackendCallTest(unittest.TestCase):
         """Whether this really frees the card is unproven until a GPU run measures it."""
         self.backend.unload()
         self.torch.cuda.empty_cache.assert_not_called()
-        self.backend.load(Path("/models/w.safetensors"), None)
+        self.backend.load(sdxl_files("/models/w.safetensors"))
         self.backend.unload()
         self.torch.cuda.empty_cache.assert_called_once_with()
         self.torch.cuda.ipc_collect.assert_called_once_with()
         self.backend.unload()
         self.torch.cuda.empty_cache.assert_called_once_with()
+
+
+class FakeModule:
+    """A model part with torch's forward pre-hooks; `run` calls them as a forward pass would."""
+
+    def __init__(self) -> None:
+        self.hooks: list = []
+        self.runs = 0
+
+    def register_forward_pre_hook(self, hook) -> types.SimpleNamespace:
+        self.hooks.append(hook)
+        return types.SimpleNamespace(remove=lambda: self.hooks.remove(hook))
+
+    def run(self) -> None:
+        for hook in list(self.hooks):
+            assert hook(self, ()) is None, "a returned value would replace the module's input"
+        self.runs += 1
+
+
+class AnimaBackendCallTest(unittest.TestCase):
+    """The Anima backend's calls into the libraries, on recording stand-ins."""
+
+    FILES = worker.CheckpointFiles(worker.ANIMA, Path("/models/a.safetensors"), Path("/models/v.safetensors"),
+                                   Path("/models/t.safetensors"))
+
+    def setUp(self) -> None:
+        self.torch = FakeTorch()
+        self.tensors = {
+            "a.safetensors": {"model.diffusion_model.x_embedder.a": "image", "model.diffusion_model.llm_adapter.embed.weight": "text"},
+            "v.safetensors": {"decoder.conv1.weight": "vae"}, "t.safetensors": {"model.norm.weight": "encoder"}}
+        self.meta = mock.MagicMock()
+        self.diffusers = types.ModuleType("diffusers")
+        self.transformers = types.ModuleType("transformers")
+        for name in ("AnimaAutoBlocks", "AnimaTextConditioner", "AutoencoderKLQwenImage", "CosmosTransformer3DModel",
+                     "FlowMatchEulerDiscreteScheduler", "ClassifierFreeGuidance"):
+            setattr(self.diffusers, name, mock.MagicMock(name=name))
+        for name in ("Qwen2Tokenizer", "Qwen3Config", "Qwen3Model", "T5TokenizerFast"):
+            setattr(self.transformers, name, mock.MagicMock(name=name))
+        # `eval` returns the model itself, as torch does.
+        self.conditioner = self.diffusers.AnimaTextConditioner.from_config.return_value
+        self.vae = self.diffusers.AutoencoderKLQwenImage.from_config.return_value
+        self.text_encoder = self.transformers.Qwen3Model.return_value
+        for model in (self.conditioner, self.vae, self.text_encoder):
+            model.eval.return_value = model
+        self.library_log = mock.Mock(CRITICAL=50)
+        self.pipeline = self.diffusers.AnimaAutoBlocks.return_value.init_pipeline.return_value
+        self.diffusers.AnimaAutoBlocks.return_value.sub_blocks = {}
+        self.pipeline.transformer = FakeModule()
+        self.pipeline.vae.decoder = FakeModule()
+        self.pipeline.return_value = [mock.Mock(save=lambda stream, format: stream.write(b"PNG:" + format.encode()))]
+        modules = {"torch": self.torch, "diffusers": self.diffusers, "transformers": self.transformers,
+                   "accelerate": types.SimpleNamespace(init_empty_weights=self.meta),
+                   "safetensors.torch": types.SimpleNamespace(load_file=lambda path: dict(self.tensors[Path(path).name])),
+                   "diffusers.utils": types.SimpleNamespace(logging=self.library_log),
+                   "diffusers.loaders.single_file_utils": types.SimpleNamespace(
+                       convert_wan_vae_to_diffusers=lambda tensors: {f"converted.{name}": value for name, value in tensors.items()})}
+        patcher = mock.patch.dict(sys.modules, modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.backend = worker.AnimaBackend(config_directory="/baked")
+        self.settings = worker.GenerationSettings(832, 1216, 24, 4.5, 42)
+        self.prompts = worker.WholePrompts("castle", "blurry")
+
+    def test_each_part_gets_its_tensors_and_nothing_is_looked_up_online(self) -> None:
+        """One file feeds two parts, every filled part is strict, and each configuration is the baked one."""
+        self.backend.load(self.FILES)
+        image_model = self.diffusers.CosmosTransformer3DModel.from_single_file.call_args
+        self.assertEqual(({"x_embedder.a": "image"},), image_model.args)
+        self.assertEqual({"config": "/baked", "subfolder": "transformer", "local_files_only": True, "torch_dtype": "bfloat16"},
+                         image_model.kwargs)
+        for model, tensors in ((self.conditioner, {"embed.weight": "text"}), (self.vae, {"converted.decoder.conv1.weight": "vae"}),
+                               (self.text_encoder, {"norm.weight": "encoder"})):
+            model.load_state_dict.assert_called_once_with(tensors, strict=True, assign=True)
+            model.eval.assert_called_once_with()
+            model.to.assert_not_called()
+        self.assertEqual(3, self.meta.return_value.__enter__.call_count)
+        lookups = {"text_conditioner": self.diffusers.AnimaTextConditioner.load_config,
+                   "vae": self.diffusers.AutoencoderKLQwenImage.load_config,
+                   "scheduler": self.diffusers.FlowMatchEulerDiscreteScheduler.from_pretrained}
+        for folder, lookup in lookups.items():
+            lookup.assert_called_once_with("/baked", subfolder=folder, local_files_only=True)
+        for folder, lookup in {"text_encoder": self.transformers.Qwen3Config, "tokenizer": self.transformers.Qwen2Tokenizer,
+                               "t5_tokenizer": self.transformers.T5TokenizerFast}.items():
+            lookup.from_pretrained.assert_called_once_with(f"/baked/{folder}", local_files_only=True)
+        self.assertEqual({"transformer", "text_conditioner", "text_encoder", "vae", "tokenizer", "t5_tokenizer", "scheduler"},
+                         set(self.pipeline.update_components.call_args.kwargs))
+        self.pipeline.to.assert_called_once_with("cuda")
+        self.library_log.set_verbosity.assert_called_once_with(50)
+
+    def test_the_other_published_prefix_loads_the_same_parts(self) -> None:
+        """Fine-tunes exported by the training tools name their tensors `net.`."""
+        self.tensors["a.safetensors"] = {"net.x_embedder.a": "image", "net.llm_adapter.embed.weight": "text"}
+        self.backend.load(self.FILES)
+        self.assertEqual(({"x_embedder.a": "image"},), self.diffusers.CosmosTransformer3DModel.from_single_file.call_args.args)
+        self.conditioner.load_state_dict.assert_called_once_with({"embed.weight": "text"}, strict=True, assign=True)
+
+    def test_the_vae_decodes_in_overlapping_tiles(self) -> None:
+        """Decoding a whole image at once is the memory peak of a job."""
+        self.backend.load(self.FILES)
+        self.vae.enable_tiling.assert_called_once_with(tile_sample_min_height=512, tile_sample_min_width=512,
+                                                       tile_sample_stride_height=384, tile_sample_stride_width=384)
+
+    def test_load_refusals_are_fixed_codes(self) -> None:
+        """No CUDA device, no memory, a misshapen part and a file of another kind each end in a code."""
+        self.torch.cuda.is_available = lambda: False
+        with self.assertRaises(worker.WorkerError) as refused:
+            self.backend.load(self.FILES)
+        self.assertEqual((503, "gpu-unavailable"), (refused.exception.status, refused.exception.code))
+        self.torch.cuda.is_available = lambda: True
+        for raised, status, code in ((self.torch.cuda.OutOfMemoryError(), 507, "gpu-out-of-memory"),
+                                     (RuntimeError("missing keys in /models/private"), 422, "checkpoint-load-failed")):
+            self.vae.load_state_dict.side_effect = raised
+            with self.assertRaises(worker.WorkerError) as refused:
+                self.backend.load(self.FILES)
+            self.assertEqual((status, code), (refused.exception.status, refused.exception.code))
+            self.assertIsNone(refused.exception.__cause__)
+        self.tensors["a.safetensors"] = {"other.weight": "x"}
+        with self.assertRaises(worker.WorkerError) as refused:
+            self.backend.load(self.FILES)
+        self.assertEqual("checkpoint-load-failed", refused.exception.code)
+
+    def test_a_prompt_that_the_library_would_cut_is_refused(self) -> None:
+        """Either tokenizer may be the longer one, and the negative prompt counts as well."""
+        self.backend.load(self.FILES)
+
+        def tokenizer(per_word: int):
+            def tokenize(text: str, truncation: bool) -> types.SimpleNamespace:
+                assert truncation is False, "the worker must never let a tokenizer cut"
+                return types.SimpleNamespace(input_ids=[0] * (per_word * len(text.split())))
+            return tokenize
+        limit = " ".join(["word"] * (worker.ANIMA_MAX_TOKENS // 2))
+        for per_word in ((1, 2), (2, 1)):
+            self.pipeline.tokenizer, self.pipeline.t5_tokenizer = map(tokenizer, per_word)
+            self.assertEqual(worker.WholePrompts(limit, "bad"), self.backend.prepare(limit, "bad"))
+            for texts in ((limit + " more", "bad"), ("castle", limit + " more")):
+                with self.assertRaises(worker.WorkerError) as refused:
+                    self.backend.prepare(*texts)
+                self.assertEqual((422, "prompt-too-long"), (refused.exception.status, refused.exception.code))
+
+    def test_generate_passes_the_settings_and_the_whole_prompts(self) -> None:
+        """The guidance lives in a component of the pipeline, so each job sets its own before the call."""
+        self.backend.load(self.FILES)
+        self.assertEqual(b"PNG:PNG", self.backend.generate(self.prompts, self.settings, [], worker.Cancellation()))
+        call = self.pipeline.call_args.kwargs
+        self.assertEqual(("castle", "blurry", worker.ANIMA_MAX_TOKENS), (call["prompt"], call["negative_prompt"], call["max_sequence_length"]))
+        self.assertEqual((832, 1216, 24, "images"), (call["width"], call["height"], call["num_inference_steps"], call["output"]))
+        self.assertEqual([("cuda", 42)], self.torch.generators)
+        self.diffusers.ClassifierFreeGuidance.assert_called_once_with(guidance_scale=4.5)
+        self.pipeline.update_components.assert_called_with(guider=self.diffusers.ClassifierFreeGuidance.return_value)
+        self.assertEqual(([], []), (self.pipeline.transformer.hooks, self.pipeline.vae.decoder.hooks))
+
+    def running(self, steps: int, hook=None) -> None:
+        """Make the stand-in pipeline run its transformer twice in each step and its decoder at the end."""
+        def run(**_):
+            for step in range(steps):
+                if hook is not None:
+                    hook(step)
+                self.pipeline.transformer.run()
+                self.pipeline.transformer.run()
+            if hook is not None:
+                hook(steps)
+            self.pipeline.vae.decoder.run()
+            return self.pipeline.return_value
+        self.pipeline.side_effect = run
+
+    def test_cancel_stops_before_the_next_model_call(self) -> None:
+        """The library has no step callback here, so the check sits in front of the transformer and the decoder."""
+        self.backend.load(self.FILES)
+        for requested_at, transformer_runs in ((3, 6), (10, 20)):
+            with self.subTest(requested_at=requested_at):
+                cancel = worker.Cancellation()
+                self.pipeline.transformer.runs = 0
+                self.running(10, lambda step: cancel.request() if step == requested_at else None)
+                with self.assertRaises(worker.JobCancelled):
+                    self.backend.generate(self.prompts, self.settings, [], cancel)
+                self.assertEqual((transformer_runs, 0), (self.pipeline.transformer.runs, self.pipeline.vae.decoder.runs))
+                self.assertEqual(([], []), (self.pipeline.transformer.hooks, self.pipeline.vae.decoder.hooks))
+
+    def test_a_cancel_before_the_job_never_calls_the_pipeline(self) -> None:
+        self.backend.load(self.FILES)
+        cancel = worker.Cancellation()
+        cancel.request()
+        with self.assertRaises(worker.JobCancelled):
+            self.backend.generate(self.prompts, self.settings, [], cancel)
+        self.pipeline.assert_not_called()
+
+    def test_a_failed_job_removes_its_loras_and_its_checks(self) -> None:
+        """Neither a style nor a stale cancel check may reach the next job, and the message stays inside."""
+        self.backend.load(self.FILES)
+        self.pipeline.side_effect = ValueError("a private prompt")
+        loras = [worker.LoraChoice(Path("/models/loras/a.safetensors"), 0.5)]
+        with self.assertRaises(worker.WorkerError) as refused:
+            self.backend.generate(self.prompts, self.settings, loras, worker.Cancellation())
+        self.assertEqual((500, "generation-failed"), (refused.exception.status, refused.exception.code))
+        self.assertIsNone(refused.exception.__cause__)
+        self.pipeline.set_adapters.assert_called_once_with(["job-lora-0"], adapter_weights=[0.5])
+        self.pipeline.delete_adapters.assert_called_once_with(["job-lora-0"])
+        self.assertEqual([], self.pipeline.transformer.hooks)
+
+    def test_progress_bars_are_off_at_every_depth(self) -> None:
+        """The library passes the setting to its outermost blocks only, and the loop lies deeper."""
+        loop = mock.Mock(sub_blocks={}, spec=["sub_blocks", "set_progress_bar_config"])
+        outer = types.SimpleNamespace(sub_blocks={"denoise": types.SimpleNamespace(sub_blocks={"loop": loop})})
+        worker.silence_progress(outer)
+        loop.set_progress_bar_config.assert_called_once_with(disable=True)
+
+
+class ArchitectureBackendTest(unittest.TestCase):
+    """One checkpoint is resident at a time, on the backend of its architecture."""
+
+    def setUp(self) -> None:
+        self.sdxl, self.anima = mock.Mock(), mock.Mock()
+        self.backend = worker.ArchitectureBackend({worker.SDXL: self.sdxl, worker.ANIMA: self.anima})
+
+    def test_calls_reach_the_backend_of_the_resident_checkpoint(self) -> None:
+        self.backend.load(AnimaBackendCallTest.FILES)
+        self.anima.load.assert_called_once_with(AnimaBackendCallTest.FILES)
+        self.assertIs(self.anima.prepare.return_value, self.backend.prepare("a", "b"))
+        self.assertIs(self.anima.generate.return_value, self.backend.generate(None, None, [], None))
+        self.assertIs(self.anima.versions.return_value, self.backend.versions())
+        self.backend.trim()
+        self.anima.trim.assert_called_once_with()
+        self.assertEqual([], self.sdxl.method_calls)
+
+    def test_an_unload_releases_it_once(self) -> None:
+        self.backend.unload()
+        self.backend.load(sdxl_files("/models/w.safetensors"))
+        self.backend.unload()
+        self.backend.unload()
+        self.sdxl.unload.assert_called_once_with()
+        self.assertEqual([], self.anima.method_calls)
+
+    def test_a_failed_load_leaves_none_resident(self) -> None:
+        self.anima.load.side_effect = worker.WorkerError(422, "checkpoint-load-failed")
+        with self.assertRaises(worker.WorkerError):
+            self.backend.load(AnimaBackendCallTest.FILES)
+        self.backend.trim()
+        self.backend.unload()
+        self.assertEqual({}, self.backend.versions())
+        self.anima.trim.assert_not_called()
+        self.anima.unload.assert_not_called()
+
+    def test_the_real_one_knows_both_architectures(self) -> None:
+        """Building it imports no library: the container's health check depends on that."""
+        real = worker.ArchitectureBackend()
+        self.assertEqual({worker.SDXL: worker.SdxlBackend, worker.ANIMA: worker.AnimaBackend},
+                         {architecture: type(backend) for architecture, backend in real._backends.items()})
 
 
 if __name__ == "__main__":

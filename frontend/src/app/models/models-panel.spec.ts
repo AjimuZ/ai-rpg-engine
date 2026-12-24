@@ -361,7 +361,7 @@ describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () =>
     expect(other).toContain('Name to assign: Qwen3.5-9B-Q4_K_M');
     expect(lines('[data-model="gemma-4-26b-a4b-it-qat-q4_0"] > ul > li').slice(0, 3)).toEqual(
       ['Too large for this computer', 'Needs about 18,000 MiB', 'The local server is not running, so installed files are not known.']);
-    expect(lines('[data-model="noobai-xl-1.1"] > ul > li')).toContain('Draws in an anime or illustrated style.');
+    expect(lines('[data-model="anima-aesthetic-v1.1"] > ul > li')).toContain('Draws in an anime or illustrated style.');
     expect(lines('[data-presets] button')).toEqual(['Fill the forms: Everything on this computer', 'Fill the forms: Local, with the runtime for deliberate text',
       'Fill the forms: Text on the runtime']);
     expect(server.of('GET', '/api/v1/models/advice')).toHaveLength(1);
@@ -388,7 +388,7 @@ describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () =>
     await mount();
     press('[data-preset="local-only"] button');
     for (const slot of ['text.light', 'text.standard', 'text.deliberate']) expect(draft(slot), slot).toEqual(['local', LOCAL_TEXT, 'none']);
-    expect(draft('image')).toEqual(['local-image', 'noobai-xl-1.1', undefined]);
+    expect(draft('image')).toEqual(['local-image', 'anima-aesthetic-v1.1', undefined]);
     // The fallback of another class goes with the backend it belonged to.
     expect(root.querySelector('[data-slot="text.standard"] [data-fallback]')).toBeNull();
     expect(text('[data-preset-notice]')).toBe('The forms were filled. Save each slot you want to change.');
@@ -430,7 +430,7 @@ describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () =>
     choose(field('text.light', 'backend'), 'claude');
     fixture.detectChanges();
     expect(suggestions('text.light', 'model')).toBeNull();
-    expect(suggestions('image', 'model')).toEqual(['noobai-xl-1.1']);
+    expect(suggestions('image', 'model')).toEqual(['anima-aesthetic-v1.1']);
   });
 
   it('explains a set this computer cannot run and a note it does not know', /** Raw codes never reach the page. */ async () => {

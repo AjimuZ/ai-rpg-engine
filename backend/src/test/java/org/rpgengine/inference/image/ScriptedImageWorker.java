@@ -35,8 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * answer per route. Everything received is recorded, oldest first.
  */
 public final class ScriptedImageWorker implements AutoCloseable {
-    public static final String RECOMMENDED_FILE = "NoobAI-XL-v1.1.safetensors";
-    public static final String RECOMMENDED_ID = "noobai-xl-1.1";
+    public static final String RECOMMENDED_FILE = "anima-aesthetic-v1.1.safetensors";
+    public static final String RECOMMENDED_ID = "anima-aesthetic-v1.1";
     public static final String BASE_FILE = "sd_xl_base_1.0.safetensors";
     public static final String BASE_ID = "sdxl-base-1.0";
     public static final String OWNER_FILE = "ownerMix_v2.safetensors";
@@ -234,7 +234,8 @@ public final class ScriptedImageWorker implements AutoCloseable {
     private String models() {
         ObjectNode document = JSON.createObjectNode().put("recommended", RECOMMENDED_ID)
                 .put("selected", RECOMMENDED_ID).put("contentPolicy", "safe");
-        document.putArray("alternatives").add("wai-illustrious-sdxl-v17").add("pony-diffusion-v6-xl").add(BASE_ID);
+        document.putArray("alternatives").add("noobai-xl-1.1").add("realvisxl-v5.0").add("wai-illustrious-sdxl-v17")
+                .add("pony-diffusion-v6-xl").add(BASE_ID);
         document.putArray("checkpoints").add(RECOMMENDED_FILE).add(BASE_FILE).add(OWNER_FILE);
         document.putArray("loras");
         document.put("loaded", loaded);
@@ -330,8 +331,9 @@ public final class ScriptedImageWorker implements AutoCloseable {
                 .put("steps", body.has("steps") ? body.path("steps").intValue() : OWN_STEPS)
                 .put("guidanceScale", body.has("guidanceScale") ? body.path("guidanceScale").doubleValue() : OWN_GUIDANCE)
                 .put("chunks", 1);
-        answer.putObject("provenance").putObject("checkpoint").put("name", file).put("sha256", CHECKPOINT_SHA256)
-                .put("catalogId", catalogId(file));
+        ObjectNode provenance = answer.putObject("provenance").put("sampler",
+                file.equals(RECOMMENDED_FILE) ? "flow-match-euler" : "euler-ancestral");
+        provenance.putObject("checkpoint").put("name", file).put("sha256", CHECKPOINT_SHA256).put("catalogId", catalogId(file));
         return answer;
     }
 

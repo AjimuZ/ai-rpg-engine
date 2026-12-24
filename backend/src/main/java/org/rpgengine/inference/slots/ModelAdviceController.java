@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.rpgengine.identity.LocalHttpAdmission;
@@ -124,9 +125,11 @@ public class ModelAdviceController {
                 .findFirst().flatMap(ImageServerFacts::checkpoints);
         List<Object> entries = new ArrayList<>();
         for (ModelAdvisor.Assessment assessment : report.advice().image()) {
-            String weights = report.entry(assessment).weights().name();
+            // The worker refuses a checkpoint whose separate decoder or text encoder is missing.
+            Set<String> needed = report.entry(assessment).files().stream().map(CatalogEntry.ModelFile::name)
+                    .collect(Collectors.toSet());
             entries.add(render(assessment, LOCAL_IMAGE, report.advice().recommendedImage(),
-                    files.map(names -> names.contains(weights)).orElse(null)));
+                    files.map(names -> names.containsAll(needed)).orElse(null)));
         }
         return entries;
     }

@@ -1,4 +1,4 @@
-"""Generate images from single-file SDXL safetensors checkpoints and LoRA files on the local GPU.
+"""Generate images from SDXL and Anima safetensors checkpoints and LoRA files on the local GPU.
 
 Runs as the Compose service `image-worker` (docs/34-inference-backends-and-model-selection.md
 section 8). The engine is its only peer, over an internal network:
@@ -18,9 +18,12 @@ Guarantees:
   header check before a library sees it, so pickle or truncated files never reach a loader;
 - no library is allowed to go online: configurations and tokenizers come from the directory
   baked into the image, and every load passes `local_files_only`;
-- a prompt is never truncated. Tokens are split into chunks that the text encoders each accept,
-  every token lands in exactly one chunk in order, and a prompt that needs more than
-  `MAX_CHUNKS` chunks is refused with `prompt-too-long`;
+- the architecture comes from the checkpoint's own tensor names, never from its file name: a file
+  that is neither SDXL nor Anima, or not what its catalog entry says, is refused;
+- a prompt is never truncated. For SDXL, tokens are split into chunks that the text encoders each
+  accept, every token lands in exactly one chunk in order, and a prompt that needs more than
+  `MAX_CHUNKS` chunks is refused with `prompt-too-long`. Anima takes a prompt in one piece, and
+  one longer than `ANIMA_MAX_TOKENS` for either of its tokenizers is refused the same way;
 - the safe-content defaults are applied to every job. A request has no field that changes them
   and unknown fields are refused; only the owner's `IMAGE_CONTENT_POLICY=owner-private` turns
   them off, and every answer reports the policy in force. Under `safe`, a prompt tag that the
@@ -36,13 +39,13 @@ Guarantees:
 - the GPU reading comes from the driver's own tool in a separate process, so it creates no CUDA
   context here. A tool that is missing, slow, failing or unclear gives null, never an error;
 - a generate job can be cancelled. `POST /v1/cancel` is served by its own thread without the job
-  slot, and the backend checks the request before the first step and after every step. A
+  slot, and the backend checks the request before the first step and between two steps. A
   cancelled job answers 409 `cancelled`, frees the slot and the job's cached memory, and its
   image is never returned, even when the last step had already finished;
 - an image is returned only after `validate_png` accepted it: a decodable PNG within the size
   bounds whose dimensions equal the requested ones. Anything else answers 500 `invalid-output`;
-- a result carries a `provenance` record: checkpoint, optional VAE and LoRA names with their
-  SHA-256, seed, steps, guidance, sampler, prompt hashes, the output hash, and the worker and
+- a result carries a `provenance` record: checkpoint, separate VAE, separate text encoder and
+  LoRA names with their SHA-256, seed, steps, guidance, sampler, prompt hashes, the output hash, and the worker and
   library versions;
 - every refusal carries one fixed code. Log lines hold fixed codes and counts, never a prompt.
 
@@ -59,8 +62,8 @@ load time, and a prompt hash does not hide a guessable prompt.
 Exit status: 0 stopped by SIGTERM, a passing `--health` or a printed `--gpu-memory`; 1 a failing
 `--health` or an unknown `--gpu-memory`, which prints nothing; 78 a refused configuration.
 
-Only the standard library is imported here at startup. `SdxlBackend` imports the heavy libraries
-when it first loads a model, so the health check stays fast and the rules below can be tested
+Only the standard library is imported here at startup. The backends import the heavy libraries
+when they first load a model, so the health check stays fast and the rules below can be tested
 without them.
 """
 
@@ -89,14 +92,15 @@ from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.7.0"
+WORKER_VERSION = "0.8.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
-SAMPLER = "euler-ancestral"
 MODELS_DIRECTORY = "/models"
 # Configurations and tokenizers of SDXL base 1.0, baked into the image by checksum.
 CONFIG_DIRECTORY = "/opt/image-worker/sdxl-config"
+# The same for Anima, from the Diffusers conversion that its authors publish.
+ANIMA_CONFIG_DIRECTORY = "/opt/image-worker/anima-config"
 LORA_SUBDIRECTORY = "loras"
 LISTEN_PORT = 8080
 POLICY_VARIABLE = "IMAGE_CONTENT_POLICY"
@@ -123,17 +127,21 @@ CHUNK_TOKENS = CLIP_TOKEN_LIMIT - 2
 # A chunk ends after a comma found this close to its end, so that a tag stays whole.
 COMMA_BACKTRACK_TOKENS = 20
 MAX_CHUNKS = 8
+# Anima's two tokenizers each count a whole prompt, end token included. The library cuts at the length it is given,
+# 512 unless told otherwise, so the worker counts first and passes this limit. Prompts beyond 512 are unmeasured.
+ANIMA_MAX_TOKENS = 1024
 
 # The recommended presets are 832x1216 and 1024x1344 (docs/34 section 8).
 DEFAULT_WIDTH = 832
 DEFAULT_HEIGHT = 1216
 MIN_SIDE = 512
 MAX_SIDE = 1536
-SIDE_STEP = 8
 # The side of one decode tile in pixels, and how many pixels one latent value covers. SDXL's VAE runs in float32, so
 # decoding a whole image at once is the memory peak of a job. The size is set here because the library takes it from
 # the VAE's configuration, which says 1024: with that value a 1024x1024 image would still be decoded whole.
 DECODE_TILE_SIDE = 512
+# The distance between two tiles of Anima's VAE, which leaves 128 pixels of overlap to blend.
+DECODE_TILE_STRIDE = 384
 LATENT_SCALE = 8
 # Inside the ranges of both NoobAI-XL (25 to 30) and WAI-illustrious (15 to 30).
 DEFAULT_STEPS = 28
@@ -150,6 +158,11 @@ MAX_HEADER_BYTES = 64 * 1024 * 1024
 HEADER_LENGTH_BYTES = 8
 # Every single-file SDXL checkpoint holds its second text encoder under this prefix.
 SDXL_CHECKPOINT_PREFIX = "conditioner.embedders.1.model."
+# Every tensor of an Anima file starts with one of these; both occur in published files. The part that turns the
+# prompt into conditioning lies under `ANIMA_CONDITIONER` below it, and only Anima has it.
+ANIMA_PREFIXES = ("model.diffusion_model.", "net.")
+ANIMA_CONDITIONER = "llm_adapter."
+ANIMA_TEXT_ENCODER_PREFIX = "model."
 
 # A generated PNG of the largest accepted size is far below this; a larger answer is a fault.
 MAX_IMAGE_BYTES = 32 * 1024 * 1024
@@ -180,13 +193,32 @@ class WorkerError(Exception):
 
 
 @dataclass(frozen=True)
+class Architecture:
+    """A family of checkpoints that one backend runs.
+
+    `sampler` is the only one the backend uses, and both sides of an image are multiples of
+    `side_step` pixels.
+    """
+
+    name: str
+    sampler: str
+    side_step: int
+
+
+SDXL = Architecture("sdxl", "euler-ancestral", 8)
+# One latent value covers 8 pixels and the transformer takes them in pairs.
+ANIMA = Architecture("anima", "flow-match-euler", 16)
+
+
+@dataclass(frozen=True)
 class CheckpointProfile:
     """What the worker knows about one checkpoint: its catalog identity and default tags.
 
     `catalog_id` and the file names equal `backend/.../inference/model-catalog.json`, which
     `test_image_worker.py` compares. `rating_tags` and `safe_negative` exist only under the safe
     policy; the quality tags belong to the checkpoint and apply under both. `steps` and
-    `guidance` are what a job gets when it names none.
+    `guidance` are what a job gets when it names none. `vae_file` and `text_encoder_file` name
+    files that the checkpoint does not hold itself; each one is then required.
     """
 
     catalog_id: str | None
@@ -198,8 +230,19 @@ class CheckpointProfile:
     safe_negative: tuple[str, ...]
     steps: int = DEFAULT_STEPS
     guidance: float = DEFAULT_GUIDANCE
+    architecture: Architecture = SDXL
+    text_encoder_file: str | None = None
 
 
+# Tags, steps and guidance of the model card, which reads both tags and sentences. It has no score
+# tags in the Aesthetic version. The checkpoint holds the image model only: the text encoder and
+# the VAE are files of their own. Its license forbids commercial use of the model, not of the
+# images; it is `RECOMMENDED` by the owner's decision (ADR 0072).
+ANIMA_AESTHETIC = CheckpointProfile(
+    "anima-aesthetic-v1.1", "anima-aesthetic-v1.1.safetensors", "qwen_image_vae.safetensors",
+    ("masterpiece", "best quality"), ("safe",),
+    ("worst quality", "low quality", "artist name", "blurry", "jpeg artifacts", "chromatic aberration"),
+    SAFE_NEGATIVE_TAGS, steps=32, guidance=4.5, architecture=ANIMA, text_encoder_file="qwen_3_06b_base.safetensors")
 WAI_ILLUSTRIOUS = CheckpointProfile(
     "wai-illustrious-sdxl-v17", "waiIllustriousSDXL_v170.safetensors", None,
     ("masterpiece", "best quality", "amazing quality"), ("general",),
@@ -216,8 +259,7 @@ SDXL_BASE = CheckpointProfile(
     ("high quality",), (), ("low quality", "blurry"), SAFE_NEGATIVE_TAGS)
 # Tags of the model card, plus `extra digits` and `fewer digits` for hands. The card also negates
 # `mammal, anthro, furry, ambiguous form, feral, semi-anthro`; those are left out, because an
-# adventure may show an animal or a beastfolk character. Its license forbids commercial use; it is
-# `RECOMMENDED` by the owner's decision (ADR 0058).
+# adventure may show an animal or a beastfolk character. Its license forbids commercial use.
 NOOBAI_XL = CheckpointProfile(
     "noobai-xl-1.1", "NoobAI-XL-v1.1.safetensors", None,
     ("masterpiece", "best quality", "newest", "absurdres", "highres"), ("safe",),
@@ -234,16 +276,21 @@ REALVIS_XL = CheckpointProfile(
      "deformed mouth", "cartoon", "anime", "3d render"), SAFE_NEGATIVE_TAGS, steps=32, guidance=5.0)
 # A file the owner placed in the model directory: nothing is known about its vocabulary.
 OWNER_CHECKPOINT = CheckpointProfile(None, None, None, (), ("general",), (), SAFE_NEGATIVE_TAGS)
+# The same for a fine-tuned Anima, which needs the base model's text encoder and VAE beside it.
+OWNER_ANIMA_CHECKPOINT = CheckpointProfile(
+    None, None, ANIMA_AESTHETIC.vae_file, (), ("safe",), (), SAFE_NEGATIVE_TAGS, steps=ANIMA_AESTHETIC.steps,
+    guidance=ANIMA_AESTHETIC.guidance, architecture=ANIMA, text_encoder_file=ANIMA_AESTHETIC.text_encoder_file)
 
-RECOMMENDED = NOOBAI_XL
-ALTERNATIVES = (REALVIS_XL, WAI_ILLUSTRIOUS, PONY_V6, SDXL_BASE)
+RECOMMENDED = ANIMA_AESTHETIC
+ALTERNATIVES = (NOOBAI_XL, REALVIS_XL, WAI_ILLUSTRIOUS, PONY_V6, SDXL_BASE)
 
 
 def checkpoint_profile(requested: str) -> tuple[CheckpointProfile, str]:
     """Return the profile and file name of a catalog ID or file name.
 
-    A name outside the catalog is an owner file with neutral defaults. Raises `WorkerError` 400
-    `invalid-file-name` for a name that could not be a checkpoint in the model directory.
+    A name outside the catalog is an owner file with neutral defaults, `OWNER_CHECKPOINT` until
+    `resolved_profile` has seen its header. Raises `WorkerError` 400 `invalid-file-name` for a
+    name that could not be a checkpoint in the model directory.
     """
     for profile in (RECOMMENDED, *ALTERNATIVES):
         if requested in (profile.catalog_id, profile.file_name):
@@ -251,6 +298,34 @@ def checkpoint_profile(requested: str) -> tuple[CheckpointProfile, str]:
     if not FILE_NAME_RULE.fullmatch(requested):
         raise WorkerError(400, "invalid-file-name")
     return OWNER_CHECKPOINT, requested
+
+
+def anima_prefix(header: Mapping[str, object]) -> str | None:
+    """Return the prefix of an Anima checkpoint's tensors, or None when the header is no Anima file."""
+    for prefix in ANIMA_PREFIXES:
+        if any(key.startswith(prefix + ANIMA_CONDITIONER) for key in header):
+            return prefix
+    return None
+
+
+def resolved_profile(profile: CheckpointProfile, header: Mapping[str, object]) -> CheckpointProfile:
+    """Return the profile to use for a checkpoint with this header.
+
+    An owner file gets the neutral profile of the architecture its tensors show. Raises
+    `WorkerError` 422 `unsupported-checkpoint` for a file that is neither SDXL nor Anima, and for
+    a catalog name whose file is of the other architecture.
+    """
+    if any(key.startswith(SDXL_CHECKPOINT_PREFIX) for key in header):
+        found = OWNER_CHECKPOINT
+    elif anima_prefix(header) is not None:
+        found = OWNER_ANIMA_CHECKPOINT
+    else:
+        raise WorkerError(422, "unsupported-checkpoint")
+    if profile is OWNER_CHECKPOINT:
+        return found
+    if profile.architecture != found.architecture:
+        raise WorkerError(422, "unsupported-checkpoint")
+    return profile
 
 
 def tag_key(tag: str) -> str:
@@ -348,6 +423,20 @@ class TokenRows:
     negative_first: list[list[int]]
     negative_second: list[list[int]]
 
+    @property
+    def chunks(self) -> int:
+        """Return how many encoder rows each side has."""
+        return len(self.positive_first)
+
+
+@dataclass(frozen=True)
+class WholePrompts:
+    """Both prompts of one Anima job, already known to fit its tokenizers in one piece."""
+
+    positive: str
+    negative: str
+    chunks: int = 1
+
 
 def token_rows(first: Tokenizer, second: Tokenizer, positive: str, negative: str) -> TokenRows:
     """Tokenize both prompts for both SDXL encoders, with equal chunk counts.
@@ -430,6 +519,16 @@ def read_safetensors_header(path: Path) -> dict:
             if length <= MAX_HEADER_BYTES:
                 prefix += file.read(length)
         return check_safetensors_header(prefix, os.fstat(file.fileno()).st_size)
+
+
+@dataclass(frozen=True)
+class CheckpointFiles:
+    """The checked files of one checkpoint; a file that its architecture has inside is None."""
+
+    architecture: Architecture
+    checkpoint: Path
+    vae: Path | None = None
+    text_encoder: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -559,19 +658,25 @@ def validate_png(data: bytes, width: int, height: int) -> None:
 
 
 class Backend(Protocol):
-    """The GPU boundary of the worker; `SdxlBackend` is the real one."""
+    """The GPU boundary of the worker; `ArchitectureBackend` is the real one."""
 
-    def load(self, checkpoint: Path, vae: Path | None) -> None: ...
+    def load(self, files: CheckpointFiles) -> None:
+        """Make this checkpoint resident; the caller unloads the previous one first."""
 
     def unload(self) -> None: ...
 
-    def tokenizers(self) -> tuple[Tokenizer, Tokenizer]: ...
+    def prepare(self, positive: str, negative: str) -> TokenRows | WholePrompts:
+        """Return both prompts as the resident checkpoint takes them.
 
-    def generate(self, rows: TokenRows, settings: GenerationSettings, loras: list[LoraChoice],
+        Raises `WorkerError` 422 `prompt-too-long` instead of dropping any part of a prompt.
+        """
+
+    def generate(self, prompts: TokenRows | WholePrompts, settings: GenerationSettings, loras: list[LoraChoice],
                  cancel: Cancellation) -> bytes:
         """Return one PNG, or raise `JobCancelled`; a backend must never return a partial image.
 
-        `cancel.raise_if_requested()` runs before the first step and after every step.
+        `prompts` came from this backend's `prepare`. `cancel.raise_if_requested()` runs before the
+        first step, between two steps and after the last one.
         """
 
     def trim(self) -> None:
@@ -581,49 +686,54 @@ class Backend(Protocol):
         """Return the installed versions of the libraries that produce an image, by name."""
 
 
-class SdxlBackend:
-    """Run StableDiffusionXLPipeline on the GPU from single-file checkpoints.
+class LibraryBackend:
+    """What the two GPU backends share: the resident pipeline, its memory and a job's LoRAs.
 
-    This is the only code that imports torch and diffusers. Requires a CUDA device: a host
-    without one gets 503 `gpu-unavailable`, because the CPU would take minutes per step. Other
-    failures surface as fixed codes, never as a library's message, which can quote file names.
+    Only the subclasses import torch and diffusers. They require a CUDA device: a host without one
+    gets 503 `gpu-unavailable`, because the CPU would take minutes per step. Other failures
+    surface as fixed codes, never as a library's message, which can quote file names or a prompt.
     """
 
-    def __init__(self, config_directory: str = CONFIG_DIRECTORY, device: str = "cuda") -> None:
+    def __init__(self, config_directory: str, device: str = "cuda") -> None:
         self._config_directory = config_directory
         self._device = device
         self._pipeline = None
         self._torch = None
 
-    def load(self, checkpoint: Path, vae: Path | None) -> None:
-        """Make this checkpoint resident, replacing no other: the caller unloads first.
-
-        The configuration directory is what keeps this offline: without it the loader would
-        look the configuration up online, and `local_files_only` alone can fall back to that.
-        """
-        import torch
-        from diffusers import AutoencoderKL, EulerAncestralDiscreteScheduler, StableDiffusionXLPipeline
-
+    def _require_device(self, torch) -> None:
         if self._device == "cuda" and not torch.cuda.is_available():
             raise WorkerError(503, "gpu-unavailable")
-        common = {"config": self._config_directory, "local_files_only": True, "torch_dtype": torch.float16}
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _fixed_codes(torch, status: int, code: str) -> Iterator[None]:
+        """Turn any failure of the libraries into `code`, or `gpu-out-of-memory`; a cancel passes through."""
         try:
-            components = {}
-            if vae is not None:
-                components["vae"] = AutoencoderKL.from_single_file(str(vae), subfolder="vae", **common)
-            pipeline = StableDiffusionXLPipeline.from_single_file(str(checkpoint), **common, **components)
-            pipeline.scheduler = EulerAncestralDiscreteScheduler.from_config(pipeline.scheduler.config)
-            pipeline.set_progress_bar_config(disable=True)
-            pipeline.vae.enable_tiling()
-            pipeline.vae.tile_sample_min_size = DECODE_TILE_SIDE
-            pipeline.vae.tile_latent_min_size = DECODE_TILE_SIDE // LATENT_SCALE
-            pipeline.to(self._device)
+            yield
+        except JobCancelled:
+            raise
         except torch.cuda.OutOfMemoryError:
             raise WorkerError(507, "gpu-out-of-memory") from None
         except Exception:
-            raise WorkerError(422, "checkpoint-load-failed") from None
-        self._torch = torch
-        self._pipeline = pipeline
+            raise WorkerError(status, code) from None
+
+    @contextlib.contextmanager
+    def _job_loras(self, loras: list[LoraChoice]) -> Iterator[None]:
+        """Hold the job's LoRAs in the pipeline and remove them afterwards, even after a failure or a cancel."""
+        pipeline = self._pipeline
+        adapters = []
+        try:
+            for index, lora in enumerate(loras):
+                adapter = f"job-lora-{index}"
+                pipeline.load_lora_weights(str(lora.path.parent), weight_name=lora.path.name, adapter_name=adapter,
+                                           local_files_only=True)
+                adapters.append(adapter)
+            if adapters:
+                pipeline.set_adapters(adapters, adapter_weights=[lora.weight for lora in loras])
+            yield
+        finally:
+            if adapters:
+                pipeline.delete_adapters(adapters)
 
     def unload(self) -> None:
         """Drop the pipeline and return its cached GPU memory; a no-op when nothing is loaded."""
@@ -634,10 +744,6 @@ class SdxlBackend:
         if torch is not None and self._device == "cuda":
             torch.cuda.empty_cache()
             torch.cuda.ipc_collect()
-
-    def tokenizers(self) -> tuple[Tokenizer, Tokenizer]:
-        """Return the two tokenizers of the loaded pipeline; the caller ensures one is loaded."""
-        return self._pipeline.tokenizer, self._pipeline.tokenizer_2
 
     def trim(self) -> None:
         """Collect garbage and return cached GPU memory, keeping the pipeline resident."""
@@ -655,57 +761,234 @@ class SdxlBackend:
                 continue
         return found
 
-    def generate(self, rows: TokenRows, settings: GenerationSettings, loras: list[LoraChoice],
+
+def encoded_png(image) -> bytes:
+    """Return a library image as PNG bytes."""
+    encoded = io.BytesIO()
+    image.save(encoded, format="PNG")
+    return encoded.getvalue()
+
+
+class SdxlBackend(LibraryBackend):
+    """Run StableDiffusionXLPipeline on the GPU from single-file checkpoints."""
+
+    def __init__(self, config_directory: str = CONFIG_DIRECTORY, device: str = "cuda") -> None:
+        super().__init__(config_directory, device)
+
+    def load(self, files: CheckpointFiles) -> None:
+        """Make this checkpoint resident, replacing no other: the caller unloads first.
+
+        The configuration directory is what keeps this offline: without it the loader would
+        look the configuration up online, and `local_files_only` alone can fall back to that.
+        """
+        import torch
+        from diffusers import AutoencoderKL, EulerAncestralDiscreteScheduler, StableDiffusionXLPipeline
+
+        self._require_device(torch)
+        common = {"config": self._config_directory, "local_files_only": True, "torch_dtype": torch.float16}
+        with self._fixed_codes(torch, 422, "checkpoint-load-failed"):
+            components = {}
+            if files.vae is not None:
+                components["vae"] = AutoencoderKL.from_single_file(str(files.vae), subfolder="vae", **common)
+            pipeline = StableDiffusionXLPipeline.from_single_file(str(files.checkpoint), **common, **components)
+            pipeline.scheduler = EulerAncestralDiscreteScheduler.from_config(pipeline.scheduler.config)
+            pipeline.set_progress_bar_config(disable=True)
+            pipeline.vae.enable_tiling()
+            pipeline.vae.tile_sample_min_size = DECODE_TILE_SIDE
+            pipeline.vae.tile_latent_min_size = DECODE_TILE_SIDE // LATENT_SCALE
+            pipeline.to(self._device)
+        self._torch = torch
+        self._pipeline = pipeline
+
+    def prepare(self, positive: str, negative: str) -> TokenRows:
+        """Return the encoder rows of both prompts; see `token_rows`. The caller ensures a model is loaded."""
+        return token_rows(self._pipeline.tokenizer, self._pipeline.tokenizer_2, positive, negative)
+
+    def generate(self, prompts: TokenRows, settings: GenerationSettings, loras: list[LoraChoice],
                  cancel: Cancellation) -> bytes:
         """Return one PNG, or raise `JobCancelled` at the first step boundary after a cancel request.
 
-        The job's LoRAs are removed afterwards, even after a failure or a cancel. LoRAs are loaded
-        before encoding, because a LoRA can change the text encoders too. Cancelling raises out of
-        the pipeline's step-end callback, so the image is never decoded and nothing partial leaves.
+        LoRAs are loaded before encoding, because a LoRA can change the text encoders too.
+        Cancelling raises out of the pipeline's step-end callback, so the image is never decoded
+        and nothing partial leaves.
         """
         torch = self._torch
         pipeline = self._pipeline
-        adapters = []
 
         def at_step_end(_pipeline: object, _step: int, _timestep: object, tensors: dict) -> dict:
             cancel.raise_if_requested()
             return tensors
 
-        try:
-            cancel.raise_if_requested()
-            for index, lora in enumerate(loras):
-                adapter = f"job-lora-{index}"
-                pipeline.load_lora_weights(str(lora.path.parent), weight_name=lora.path.name, adapter_name=adapter,
-                                           local_files_only=True)
-                adapters.append(adapter)
-            if adapters:
-                pipeline.set_adapters(adapters, adapter_weights=[lora.weight for lora in loras])
+        cancel.raise_if_requested()
+        with self._fixed_codes(torch, 500, "generation-failed"), self._job_loras(loras):
             with torch.no_grad():
                 positive, positive_pooled = embed_rows(torch, pipeline.text_encoder, pipeline.text_encoder_2,
-                                                       rows.positive_first, rows.positive_second, self._device)
+                                                       prompts.positive_first, prompts.positive_second, self._device)
                 negative, negative_pooled = embed_rows(torch, pipeline.text_encoder, pipeline.text_encoder_2,
-                                                       rows.negative_first, rows.negative_second, self._device)
+                                                       prompts.negative_first, prompts.negative_second, self._device)
             cancel.raise_if_requested()
-            image = pipeline(
+            return encoded_png(pipeline(
                 prompt_embeds=positive, pooled_prompt_embeds=positive_pooled,
                 negative_prompt_embeds=negative, negative_pooled_prompt_embeds=negative_pooled,
                 width=settings.width, height=settings.height, num_inference_steps=settings.steps,
                 guidance_scale=settings.guidance_scale,
                 generator=torch.Generator(device=self._device).manual_seed(settings.seed),
                 callback_on_step_end=at_step_end, callback_on_step_end_tensor_inputs=[],
-            ).images[0]
-            encoded = io.BytesIO()
-            image.save(encoded, format="PNG")
-            return encoded.getvalue()
-        except JobCancelled:
-            raise
-        except torch.cuda.OutOfMemoryError:
-            raise WorkerError(507, "gpu-out-of-memory") from None
-        except Exception:
-            raise WorkerError(500, "generation-failed") from None
-        finally:
-            if adapters:
-                pipeline.delete_adapters(adapters)
+            ).images[0])
+
+
+def silence_progress(blocks) -> None:
+    """Turn off the progress bar of every nested block: the library sets it only on the outermost ones."""
+    for block in getattr(blocks, "sub_blocks", {}).values():
+        if hasattr(block, "set_progress_bar_config"):
+            block.set_progress_bar_config(disable=True)
+        silence_progress(block)
+
+
+class AnimaBackend(LibraryBackend):
+    """Run the library's Anima pipeline on the GPU from the three files that the authors publish.
+
+    The library offers no single-file loader for the whole model, so this class gives each part its
+    tensors: the image transformer and the text conditioner from the checkpoint, the text encoder
+    and the VAE from their own files. Every part is built without weights and then filled strictly:
+    a missing, unexpected or misshapen tensor fails the load instead of leaving random values.
+    """
+
+    def __init__(self, config_directory: str = ANIMA_CONFIG_DIRECTORY, device: str = "cuda") -> None:
+        super().__init__(config_directory, device)
+
+    def load(self, files: CheckpointFiles) -> None:
+        """Make this checkpoint resident, replacing no other: the caller unloads first.
+
+        Every configuration comes from the baked directory with `local_files_only`, so nothing is
+        looked up online. The weights keep the bfloat16 of the published files.
+        """
+        import torch
+        from accelerate import init_empty_weights
+        from diffusers import (AnimaAutoBlocks, AnimaTextConditioner, AutoencoderKLQwenImage, CosmosTransformer3DModel,
+                               FlowMatchEulerDiscreteScheduler)
+        from diffusers.loaders.single_file_utils import convert_wan_vae_to_diffusers
+        from diffusers.utils import logging as library_logging
+        from safetensors.torch import load_file
+        from transformers import Qwen2Tokenizer, Qwen3Config, Qwen3Model, T5TokenizerFast
+
+        self._require_device(torch)
+        # The pipeline logs a failing step with its whole traceback, which can quote a prompt or a path.
+        library_logging.set_verbosity(library_logging.CRITICAL)
+        directory = self._config_directory
+
+        def filled(build: Callable[[], object], tensors: dict) -> object:
+            with init_empty_weights():
+                model = build()
+            model.load_state_dict(tensors, strict=True, assign=True)
+            return model.eval()
+
+        with self._fixed_codes(torch, 422, "checkpoint-load-failed"):
+            tensors = load_file(str(files.checkpoint))
+            prefix = anima_prefix(tensors)
+            conditioner_prefix = prefix + ANIMA_CONDITIONER
+            conditioner = {name.removeprefix(conditioner_prefix): tensors.pop(name)
+                           for name in list(tensors) if name.startswith(conditioner_prefix)}
+            image_model = {name.removeprefix(prefix): tensor for name, tensor in tensors.items()}
+            transformer = CosmosTransformer3DModel.from_single_file(
+                image_model, config=directory, subfolder="transformer", local_files_only=True,
+                torch_dtype=torch.bfloat16)
+            text_conditioner = filled(lambda: AnimaTextConditioner.from_config(AnimaTextConditioner.load_config(
+                directory, subfolder="text_conditioner", local_files_only=True)), conditioner)
+            vae = filled(lambda: AutoencoderKLQwenImage.from_config(AutoencoderKLQwenImage.load_config(
+                directory, subfolder="vae", local_files_only=True)),
+                convert_wan_vae_to_diffusers(load_file(str(files.vae))))
+            vae.enable_tiling(tile_sample_min_height=DECODE_TILE_SIDE, tile_sample_min_width=DECODE_TILE_SIDE,
+                              tile_sample_stride_height=DECODE_TILE_STRIDE, tile_sample_stride_width=DECODE_TILE_STRIDE)
+            # Its weights are not converted after this: that would also round the position table, kept in float32.
+            text_encoder = filled(
+                lambda: Qwen3Model(Qwen3Config.from_pretrained(f"{directory}/text_encoder", local_files_only=True)),
+                {name.removeprefix(ANIMA_TEXT_ENCODER_PREFIX): tensor
+                 for name, tensor in load_file(str(files.text_encoder)).items()})
+            blocks = AnimaAutoBlocks()
+            silence_progress(blocks)
+            pipeline = blocks.init_pipeline()
+            pipeline.update_components(
+                transformer=transformer, text_conditioner=text_conditioner, text_encoder=text_encoder, vae=vae,
+                tokenizer=Qwen2Tokenizer.from_pretrained(f"{directory}/tokenizer", local_files_only=True),
+                t5_tokenizer=T5TokenizerFast.from_pretrained(f"{directory}/t5_tokenizer", local_files_only=True),
+                scheduler=FlowMatchEulerDiscreteScheduler.from_pretrained(directory, subfolder="scheduler",
+                                                                          local_files_only=True))
+            pipeline.to(self._device)
+        self._torch = torch
+        self._pipeline = pipeline
+
+    def prepare(self, positive: str, negative: str) -> WholePrompts:
+        """Return both prompts, or refuse one that the library would cut at `ANIMA_MAX_TOKENS`."""
+        for tokenizer in (self._pipeline.tokenizer, self._pipeline.t5_tokenizer):
+            for text in (positive, negative):
+                if len(tokenizer(text, truncation=False).input_ids) > ANIMA_MAX_TOKENS:
+                    raise WorkerError(422, "prompt-too-long")
+        return WholePrompts(positive, negative)
+
+    def generate(self, prompts: WholePrompts, settings: GenerationSettings, loras: list[LoraChoice],
+                 cancel: Cancellation) -> bytes:
+        """Return one PNG, or raise `JobCancelled` before the next model call after a cancel request.
+
+        The library has no step callback here, so the request is checked whenever the image
+        transformer or the VAE decoder is about to run: twice in each step, and before the decode.
+        """
+        from diffusers import ClassifierFreeGuidance
+
+        torch = self._torch
+        pipeline = self._pipeline
+
+        def before_call(_module: object, _arguments: tuple) -> None:
+            cancel.raise_if_requested()
+
+        cancel.raise_if_requested()
+        checks = []
+        with self._fixed_codes(torch, 500, "generation-failed"), self._job_loras(loras):
+            try:
+                for module in (pipeline.transformer, pipeline.vae.decoder):
+                    checks.append(module.register_forward_pre_hook(before_call))
+                pipeline.update_components(guider=ClassifierFreeGuidance(guidance_scale=settings.guidance_scale))
+                return encoded_png(pipeline(
+                    prompt=prompts.positive, negative_prompt=prompts.negative, max_sequence_length=ANIMA_MAX_TOKENS,
+                    width=settings.width, height=settings.height, num_inference_steps=settings.steps,
+                    generator=torch.Generator(device=self._device).manual_seed(settings.seed), output="images")[0])
+            finally:
+                for check in checks:
+                    check.remove()
+
+
+class ArchitectureBackend:
+    """Hand every call to the backend of the resident checkpoint's architecture; at most one holds a model."""
+
+    def __init__(self, backends: Mapping[Architecture, Backend] | None = None) -> None:
+        self._backends = {SDXL: SdxlBackend(), ANIMA: AnimaBackend()} if backends is None else dict(backends)
+        self._resident: Backend | None = None
+
+    def load(self, files: CheckpointFiles) -> None:
+        """Load on the backend of this architecture; a failed load leaves none resident."""
+        backend = self._backends[files.architecture]
+        backend.load(files)
+        self._resident = backend
+
+    def unload(self) -> None:
+        """Release the resident checkpoint; a no-op when there is none."""
+        resident, self._resident = self._resident, None
+        if resident is not None:
+            resident.unload()
+
+    def prepare(self, positive: str, negative: str) -> TokenRows | WholePrompts:
+        return self._resident.prepare(positive, negative)
+
+    def generate(self, prompts: TokenRows | WholePrompts, settings: GenerationSettings, loras: list[LoraChoice],
+                 cancel: Cancellation) -> bytes:
+        return self._resident.generate(prompts, settings, loras, cancel)
+
+    def trim(self) -> None:
+        if self._resident is not None:
+            self._resident.trim()
+
+    def versions(self) -> dict[str, str]:
+        return {} if self._resident is None else self._resident.versions()
 
 
 def whole_number(body: dict, name: str, default: int, low: int, high: int) -> int:
@@ -743,7 +1026,7 @@ def generation_settings(body: dict, profile: CheckpointProfile, policy: str) -> 
     sides = []
     for name, default in (("width", DEFAULT_WIDTH), ("height", DEFAULT_HEIGHT)):
         side = whole_number(body, name, default, MIN_SIDE, MAX_SIDE)
-        if side % SIDE_STEP:
+        if side % profile.architecture.side_step:
             raise WorkerError(400, f"invalid-{name}")
         sides.append(side)
     seed = body["seed"] if "seed" in body else secrets.randbelow(MAX_SEED + 1)
@@ -779,7 +1062,6 @@ class ImageWorker:
         self._loaded: CheckpointProfile | None = None
         self._loaded_file: str | None = None
         self._loaded_hashes: dict[str, str] = {}
-        self._vae_name: str | None = None
         self._lora_hashes: dict[tuple[Path, int, int], str] = {}
         self._build = self._build_identity(pin_file)
 
@@ -849,7 +1131,7 @@ class ImageWorker:
         return self._selected if requested is None else checkpoint_profile(requested)
 
     def load(self, body: dict) -> dict:
-        """Make a checkpoint resident, and its separate VAE when its profile names one.
+        """Make a checkpoint resident, with the separate VAE and text encoder that its profile names.
 
         A different resident checkpoint is unloaded first, because two never fit together on the
         reference host. A file that fails its checks leaves the resident model in place.
@@ -861,23 +1143,22 @@ class ImageWorker:
         profile, name = self._profile(requested)
         with self._exclusive():
             path = self._model_file(self._models, name, "checkpoint-missing")
-            if not any(key.startswith(SDXL_CHECKPOINT_PREFIX) for key in read_safetensors_header(path)):
-                raise WorkerError(422, "not-sdxl-checkpoint")
+            profile = resolved_profile(profile, read_safetensors_header(path))
             vae = self._model_file(self._models, profile.vae_file, "vae-missing") if profile.vae_file else None
+            text_encoder = (self._model_file(self._models, profile.text_encoder_file, "text-encoder-missing")
+                            if profile.text_encoder_file else None)
             if self._loaded_file != name:
                 # Hashed before the unload, so that an unreadable file leaves the resident model alone.
-                hashes = {"checkpoint": file_sha256(path)}
-                if vae is not None:
-                    hashes["vae"] = file_sha256(vae)
+                hashes = {role: file_sha256(file) for role, file in
+                          (("checkpoint", path), ("vae", vae), ("textEncoder", text_encoder)) if file is not None}
                 self._backend.unload()
                 self._loaded = self._loaded_file = None
                 self._loaded_hashes = {}
-                self._vae_name = None
-                self._backend.load(path, vae)
+                self._backend.load(CheckpointFiles(profile.architecture, path, vae, text_encoder))
                 self._loaded, self._loaded_file = profile, name
                 self._loaded_hashes = hashes
-                self._vae_name = profile.vae_file
-            event(self._log, "loaded", catalog=profile.catalog_id is not None, separate_vae=vae is not None)
+            event(self._log, "loaded", catalog=profile.catalog_id is not None,
+                  architecture=profile.architecture.name, separate_vae=vae is not None)
             return {"loaded": name, "catalogId": profile.catalog_id, "contentPolicy": self._policy}
 
     def unload(self, body: dict) -> dict:
@@ -887,7 +1168,6 @@ class ImageWorker:
             self._backend.unload()
             self._loaded = self._loaded_file = None
             self._loaded_hashes = {}
-            self._vae_name = None
             event(self._log, "unloaded")
             return {"loaded": None}
 
@@ -918,19 +1198,20 @@ class ImageWorker:
     def _provenance(self, prompts: dict[str, str], settings: GenerationSettings, loras: list[LoraChoice],
                     lora_hashes: list[str], image: bytes) -> dict:
         """Return the record of how `image` was made; every value is a name, a number or a hash."""
-        vae = None if self._vae_name is None else {"name": self._vae_name, "sha256": self._loaded_hashes["vae"]}
+        separate = {role: {"name": name, "sha256": self._loaded_hashes[role]} if name else None
+                    for role, name in (("vae", self._loaded.vae_file), ("textEncoder", self._loaded.text_encoder_file))}
         return {
             **self._build,
             "libraries": self._backend.versions(),
             "checkpoint": {"name": self._loaded_file, "sha256": self._loaded_hashes["checkpoint"],
                            "catalogId": self._loaded.catalog_id},
-            "vae": vae,
+            **separate,
             "loras": [{"name": lora.path.name, "sha256": digest, "weight": lora.weight}
                       for lora, digest in zip(loras, lora_hashes)],
             "seed": settings.seed,
             "steps": settings.steps,
             "guidanceScale": settings.guidance_scale,
-            "sampler": SAMPLER,
+            "sampler": self._loaded.architecture.sampler,
             "width": settings.width,
             "height": settings.height,
             "contentPolicy": self._policy,
@@ -986,13 +1267,12 @@ class ImageWorker:
         positive_text, negative_text = compose_prompts(self._loaded, prompt, negative, self._policy)
         loras = self._loras(requested_loras)
         lora_hashes = [self._lora_hash(lora) for lora in loras]
-        first, second = self._backend.tokenizers()
-        rows = token_rows(first, second, positive_text, negative_text)
+        prepared = self._backend.prepare(positive_text, negative_text)
         cancelled = False
         image = None
         try:
             cancel.raise_if_requested()
-            image = self._backend.generate(rows, settings, loras, cancel)
+            image = self._backend.generate(prepared, settings, loras, cancel)
         except JobCancelled:
             cancelled = True
         cancelled = cancelled or cancel.requested
@@ -1004,14 +1284,13 @@ class ImageWorker:
                 refused = invalid
         if cancelled or refused:
             # Outside the `except` blocks, so that the failed job's tensors are no longer referenced.
-            image = rows = None
+            image = prepared = None
             self._backend.trim()
             event(self._log, "cancelled" if cancelled else "output-refused", steps=settings.steps)
             raise WorkerError(409, "cancelled") if cancelled else refused
         prompts = {"promptSha256": text_sha256(prompt), "negativePromptSha256": text_sha256(negative),
                    "composedPromptSha256": text_sha256(positive_text), "composedNegativeSha256": text_sha256(negative_text)}
-        chunks = len(rows.positive_first)
-        event(self._log, "generated", chunks=chunks, loras=len(loras), steps=settings.steps)
+        event(self._log, "generated", chunks=prepared.chunks, loras=len(loras), steps=settings.steps)
         return {
             "imagePngBase64": base64.b64encode(image).decode("ascii"),
             "checkpoint": self._loaded_file,
@@ -1022,7 +1301,7 @@ class ImageWorker:
             "height": settings.height,
             "steps": settings.steps,
             "guidanceScale": settings.guidance_scale,
-            "chunks": chunks,
+            "chunks": prepared.chunks,
             "provenance": self._provenance(prompts, settings, loras, lora_hashes, image),
         }
 
@@ -1187,7 +1466,7 @@ def stop_on_signal(_signal: int, _frame: object) -> NoReturn:
 
 def main(arguments: list[str] | None = None) -> int:
     """Start serving, or return the exit status documented in the module header."""
-    parser = argparse.ArgumentParser(description="Generate images from single-file SDXL checkpoints.")
+    parser = argparse.ArgumentParser(description="Generate images from SDXL and Anima checkpoints.")
     parser.add_argument("--models-dir", default=MODELS_DIRECTORY)
     parser.add_argument("--port", type=int, default=LISTEN_PORT)
     parser.add_argument("--health", action="store_true")
@@ -1216,7 +1495,7 @@ def main(arguments: list[str] | None = None) -> int:
         event(sys.stderr, "startup-refused", reason="the model directory does not exist")
         return CONFIG_STATUS
     signal.signal(signal.SIGTERM, stop_on_signal)
-    worker = ImageWorker(models, SdxlBackend(), policy, selected=selected)
+    worker = ImageWorker(models, ArchitectureBackend(), policy, selected=selected)
     with WorkerServer(("0.0.0.0", options.port), worker, sys.stderr) as server:
         event(sys.stderr, "started", content_policy=policy)
         server.serve_forever()

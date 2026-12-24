@@ -40,7 +40,10 @@ REAL_LIBRARIES = textwrap.dedent('''\
     sys.modules["image_worker"] = worker
     specification.loader.exec_module(worker)
     import diffusers, safetensors.torch, torch, transformers
+    from accelerate import init_empty_weights
+    from diffusers import AnimaTextConditioner, AutoencoderKLQwenImage, CosmosTransformer3DModel
     from transformers import CLIPTextConfig, CLIPTextModel, CLIPTextModelWithProjection, CLIPTokenizer
+    from transformers import Qwen2Tokenizer, Qwen3Config, Qwen3Model, T5TokenizerFast
     first = CLIPTokenizer.from_pretrained(worker.CONFIG_DIRECTORY, subfolder="tokenizer", local_files_only=True)
     second = CLIPTokenizer.from_pretrained(worker.CONFIG_DIRECTORY, subfolder="tokenizer_2", local_files_only=True)
     tags = ", ".join(f"tag number {index}" for index in range(60))
@@ -56,11 +59,20 @@ REAL_LIBRARIES = textwrap.dedent('''\
         fake = pathlib.Path(directory) / "fake.safetensors"
         safetensors.torch.save_file({"a": torch.zeros(1)}, str(fake))
         try:
-            worker.SdxlBackend(device="cpu").load(fake, None)
+            worker.SdxlBackend(device="cpu").load(worker.CheckpointFiles(worker.SDXL, fake))
             load_code = "loaded"
         except worker.WorkerError as refusal:
             load_code = refusal.code
+    anima = worker.ANIMA_CONFIG_DIRECTORY
+    kinds = {"transformer": CosmosTransformer3DModel, "text_conditioner": AnimaTextConditioner, "vae": AutoencoderKLQwenImage}
+    with init_empty_weights():
+        parts = {name: kind.from_config(kind.load_config(anima, subfolder=name, local_files_only=True))
+                 for name, kind in kinds.items()}
+        parts["text_encoder"] = Qwen3Model(Qwen3Config.from_pretrained(anima + "/text_encoder", local_files_only=True))
+    anima_tokens = [len(kind.from_pretrained(f"{anima}/{name}", local_files_only=True)(tags, truncation=False).input_ids)
+                    for name, kind in (("tokenizer", Qwen2Tokenizer), ("t5_tokenizer", T5TokenizerFast))]
     print(json.dumps({
+        "anima_tensors": {name: len(part.state_dict()) for name, part in parts.items()}, "anima_tokens": anima_tokens,
         "torch": torch.__version__, "diffusers": diffusers.__version__, "transformers": transformers.__version__,
         "chunks": len(rows.positive_first),
         "row_lengths": sorted({len(row) for side in (rows.positive_first, rows.positive_second,
@@ -187,7 +199,7 @@ class ImageWorkerContainerTest(unittest.TestCase):
         self.assertEqual((200, {"status": "serving"}), self.call_worker("GET", "/healthz"))
         status, document = self.call_worker("GET", "/v1/models")
         self.assertEqual(200, status)
-        self.assertEqual("noobai-xl-1.1", document["recommended"])
+        self.assertEqual("anima-aesthetic-v1.1", document["recommended"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual((404, {"error": "checkpoint-missing"}), self.call_worker("POST", "/v1/load"))
 
@@ -210,6 +222,11 @@ class ImageWorkerContainerTest(unittest.TestCase):
         self.assertEqual(0, report["second_padding"])
         self.assertEqual([1, 77 * report["chunks"], 16], report["embeddings"])
         self.assertEqual([1, 6], report["pooled"])
+        # Each baked Anima configuration builds a part with as many tensors as its published file has.
+        self.assertEqual({"transformer": 567, "text_conditioner": 118, "vae": 194, "text_encoder": 310},
+                         report["anima_tensors"])
+        for tokens in report["anima_tokens"]:
+            self.assertGreater(tokens, 60)
         # A file that is no checkpoint fails fast with no network, instead of a lookup online.
         self.assertEqual("checkpoint-load-failed", report["load_code"])
 

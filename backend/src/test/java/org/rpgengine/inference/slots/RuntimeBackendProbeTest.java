@@ -260,6 +260,21 @@ class RuntimeBackendProbeTest {
     }
 
     @Test
+    void aCheckpointWithSeparatePartsIsReadyOnlyWithAllOfThem() {
+        List<String> parts = List.of("anima-aesthetic-v1.1.safetensors", "qwen_3_06b_base.safetensors",
+                "qwen_image_vae.safetensors");
+        for (int installed = 0; installed <= parts.size(); installed++) {
+            List<String> listed = parts.subList(0, installed);
+            List<String> asked = new ArrayList<>();
+            assertThat(probeImage(asked, "anima-aesthetic-v1.1", model -> Optional.of(listed.contains(model)
+                    ? BackendCheck.ready() : BackendCheck.failed("model-not-listed")))).as("%d of 3", installed)
+                    .isEqualTo(installed == parts.size() ? BackendProbe.Outcome.ready()
+                            : BackendProbe.Outcome.failed("model-not-listed"));
+            assertThat(asked).as("the first missing part ends the questions").hasSize(1 + Math.min(installed + 1, parts.size()));
+        }
+    }
+
+    @Test
     void aSilentImageBackendIsUnreachableAndOneThatCannotTellIsReady() {
         List<String> asked = new ArrayList<>();
         assertThat(probeImage(asked, "noobai-xl-1.1", model -> Optional.of(BackendCheck.unreachable("runtime-unreachable"))))

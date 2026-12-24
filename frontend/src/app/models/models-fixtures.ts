@@ -49,11 +49,11 @@ export const LOCAL_TEXT = 'gemma-4-12b-it-qat-q4_0';
  * too large, an image model, the three suggested sets, and offers of two text backends and one image backend.
  */
 export function initialAdvice(): Record<string, unknown> {
-  const image = { slot: 'image', backend: 'local-image', model: 'noobai-xl-1.1', effort: null };
+  const image = { slot: 'image', backend: 'local-image', model: 'anima-aesthetic-v1.1', effort: null };
   const local = (slot: string) => ({ slot, backend: 'local', model: LOCAL_TEXT, effort: 'none' });
   const runtime = (slot: string) => ({ slot, backend: 'codex', model: null, effort: null });
   return {
-    catalog: { revision: 2, reviewed: '2026-10-28' },
+    catalog: { revision: 4, reviewed: '2026-10-28' },
     profile: { state: 'ready', generatedAt: AT, gpu: 'NVIDIA GeForce RTX 4070', gpuTotalMiB: 12282, gpuFreeMiB: 11012, containerMemoryMiB: 7823 },
     hostNotes: ['container-gpu-unverified', 'single-memory-module'],
     text: [
@@ -65,8 +65,8 @@ export function initialAdvice(): Record<string, unknown> {
         context: null, recommended: false, installed: null, license: 'apache-2.0', notes: ['exceeds-vram', 'exceeds-memory'] },
     ],
     image: [
-      { id: 'noobai-xl-1.1', name: 'NoobAI-XL 1.1', backend: 'local-image', model: 'noobai-xl-1.1', fit: 'gpu', requiredMiB: 9000, context: null,
-        recommended: true, installed: null, license: 'fair-ai-public-license-1.0-sd', notes: ['style-anime', 'license-restricted', 'nsfw-capable'] },
+      { id: 'anima-aesthetic-v1.1', name: 'Anima Aesthetic v1.1', backend: 'local-image', model: 'anima-aesthetic-v1.1', fit: 'gpu', requiredMiB: 7928, context: null,
+        recommended: true, installed: null, license: 'circlestone-labs-non-commercial-1.2', notes: ['style-anime', 'license-restricted', 'nsfw-capable'] },
     ],
     presets: [
       { name: 'local-only', available: true, slots: [local('text.light'), local('text.standard'), local('text.deliberate'), image] },
@@ -76,7 +76,7 @@ export function initialAdvice(): Record<string, unknown> {
     offers: [
       { backend: 'codex', models: [{ model: 'model-one', efforts: ['low', 'medium'], defaultEffort: 'medium' }, { model: 'model-five', efforts: [], defaultEffort: null }] },
       { backend: 'local', models: [{ model: LOCAL_TEXT, efforts: ['none', 'low'], defaultEffort: 'none' }] },
-      { backend: 'local-image', models: [{ model: 'noobai-xl-1.1', efforts: [], defaultEffort: null }] },
+      { backend: 'local-image', models: [{ model: 'anima-aesthetic-v1.1', efforts: [], defaultEffort: null }] },
     ],
   };
 }

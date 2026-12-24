@@ -304,8 +304,17 @@ class WorkerImageAdapterTest {
         assertFails(adapter.submit(other), "image-sampler-unsupported");
         assertThat(worker.seen()).isEmpty();
 
-        ImageRequest same = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6.0, 1, WorkerImageAdapter.WORKER_SAMPLER);
-        assertThat(resultOf(adapter.submit(same)).provenance().sampler()).isEqualTo(WorkerImageAdapter.WORKER_SAMPLER);
+        ImageRequest same = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6.0, 1, "euler-ancestral");
+        assertThat(resultOf(adapter.submit(same)).provenance().sampler()).isEqualTo("euler-ancestral");
+    }
+
+    @Test
+    void aPictureFromTheSamplerOfTheOtherArchitectureIsRefused() throws Exception {
+        ImageRequest named = new ImageRequest(PROMPT, "", null, 512, 512, 1, 6.0, 1, "flow-match-euler");
+
+        assertFails(adapter.submit(named), "image-sampler-unsupported");
+        worker.alreadyHolds(ScriptedImageWorker.RECOMMENDED_FILE);
+        assertThat(resultOf(adapter.submit(named)).provenance().sampler()).isEqualTo("flow-match-euler");
     }
 
     @Test

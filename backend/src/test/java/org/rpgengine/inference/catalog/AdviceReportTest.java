@@ -74,7 +74,7 @@ class AdviceReportTest {
                 "  * gemma-4-12b-it-qat-q4_0: fits the GPU, needs about 8413 MiB with a context of 32768 tokens",
                 "      notes: container-gpu-unverified, estimate-only, italian-unconfirmed",
                 "  hybrid: text.light=local/gemma-4-12b-it-qat-q4_0, text.standard=local/gemma-4-12b-it-qat-q4_0, "
-                        + "text.deliberate=runtime, image=local-image/noobai-xl-1.1");
+                        + "text.deliberate=runtime, image=local-image/anima-aesthetic-v1.1");
         assertThat(lines).filteredOn(line -> line.startsWith("  * ")).hasSize(2);
         catalog.entries().forEach(entry -> assertThat(lines).as(entry.id())
                 .anyMatch(line -> line.strip().replace("* ", "").startsWith(entry.id() + ": ")));

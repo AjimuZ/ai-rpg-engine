@@ -154,8 +154,8 @@ Usage: ./start.sh [COMMAND]
                 service, built once, several GB) with images turned on in the
                 engine. It needs an NVIDIA GPU that reports at least 11425 MiB, a
                 calculated figure, and refuses a smaller one. Install a checkpoint
-                first with --models fetch noobai-xl-1.1; without one the game keeps
-                its catalog art (docs/34, section 10).
+                first with --models fetch anima-aesthetic-v1.1; without one the
+                game keeps its catalog art (docs/34, section 10).
   --with-api    The same start, and also the gateway to the hosted services whose
                 key you stored with --models key set. The provider bills every
                 request; the daily and monthly call limits stop them. Then assign
@@ -738,7 +738,7 @@ resolve_image_budget() {
 warn_about_images() {
     local memory
     if ! compgen -G "$MODELS_DIR/*.safetensors" >/dev/null; then
-        warn "no image checkpoint is installed in $MODELS_DIR, so the game keeps its catalog art. Install one with ./start.sh --models fetch noobai-xl-1.1 (its license forbids commercial use of the model and its images)."
+        warn "no image checkpoint is installed in $MODELS_DIR, so the game keeps its catalog art. Install one with ./start.sh --models fetch anima-aesthetic-v1.1 (its license allows only non-commercial use of the model)."
     fi
     memory="$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)"
     case "$memory" in

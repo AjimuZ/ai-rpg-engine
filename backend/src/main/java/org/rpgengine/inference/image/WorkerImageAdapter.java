@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -37,8 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
  * answered. {@code no-job} means the worker has not started the call yet, so the cancel is sent again until the call ends.
  * A worker keeps working after a client merely gives up, so a call that timed out is followed by one cancel too.
  *
- * <p>A completed result passed {@link PngCheck} against the requested size and, when the request names a checkpoint, the
- * worker's answer named that checkpoint. Failures are fixed codes: {@code image-queue-full}, {@code image-server-busy},
+ * <p>A completed result passed {@link PngCheck} against the requested size and, when the request names a checkpoint or a
+ * sampler, the worker's answer named the same. Failures are fixed codes: {@code image-queue-full}, {@code image-server-busy},
  * {@code image-not-loaded}, {@code image-wrong-checkpoint}, {@code image-sampler-unsupported},
  * {@code image-prompt-too-long}, {@code image-prompt-refused}, {@code image-out-of-memory},
  * {@code image-generation-failed}, {@code image-timeout}, {@code image-unreachable}, {@code image-status},
@@ -48,8 +49,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
     static final String BACKEND = "local-image";
-    /** The worker's only sampler; its generate route has no field for another. */
-    static final String WORKER_SAMPLER = "euler-ancestral";
+    /** The worker's samplers, one per architecture; its generate route has no field to choose one. */
+    static final Set<String> WORKER_SAMPLERS = Set.of("euler-ancestral", "flow-match-euler");
     /** Base64 of {@link PngCheck#MAX_BYTES} and a short document around it. */
     static final int MAX_RESPONSE_BYTES = 33 * 1024 * 1024;
     private static final int MAX_CANCEL_BYTES = 64 * 1024;
@@ -265,7 +266,7 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
     }
 
     private byte[] generate(ImageRequest request) throws Failure {
-        if (request.sampler() != null && !WORKER_SAMPLER.equals(request.sampler())) {
+        if (request.sampler() != null && !WORKER_SAMPLERS.contains(request.sampler())) {
             throw new Failure("image-sampler-unsupported");
         }
         WorkerClient.Answer answer;
@@ -323,6 +324,10 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
         if (request.model() != null && !request.model().equals(WorkerClient.text(root.path("checkpoint")))
                 && !request.model().equals(WorkerClient.text(root.path("catalogId")))) {
             throw new Failure("image-wrong-checkpoint");
+        }
+        if (request.sampler() != null
+                && !request.sampler().equals(WorkerClient.text(root.path("provenance").path("sampler")))) {
+            throw new Failure("image-sampler-unsupported");
         }
         Integer steps = request.steps() == null ? usedSteps(root) : request.steps();
         Double guidance = request.guidance() == null ? usedGuidance(root) : request.guidance();

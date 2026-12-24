@@ -1,6 +1,6 @@
 {
   "schema": "rpg-engine.model-catalog/1",
-  "revision": 3,
+  "revision": 4,
   "reviewed": "2026-10-28",
   "entries": [
     {
@@ -578,6 +578,83 @@
       ],
       "contentNotes": [
         "nsfw-capable"
+      ],
+      "measured": null
+    },
+    {
+      "id": "anima-aesthetic-v1.1",
+      "kind": "image",
+      "displayName": "Anima Aesthetic v1.1",
+      "format": "safetensors",
+      "source": {
+        "host": "huggingface",
+        "page": "https://huggingface.co/circlestone-labs/Anima",
+        "repository": "circlestone-labs/Anima",
+        "revision": "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101"
+      },
+      "files": [
+        {
+          "role": "weights",
+          "name": "anima-aesthetic-v1.1.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-aesthetic-v1.1.safetensors",
+          "bytes": 4182230656,
+          "sha256": "3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082",
+          "verification": {
+            "method": "source-api",
+            "date": "2026-12-24"
+          }
+        },
+        {
+          "role": "text-encoder",
+          "name": "qwen_3_06b_base.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors",
+          "bytes": 1192135096,
+          "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+          "verification": {
+            "method": "source-api",
+            "date": "2026-12-24"
+          }
+        },
+        {
+          "role": "vae",
+          "name": "qwen_image_vae.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246,
+          "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+          "verification": {
+            "method": "source-api",
+            "date": "2026-12-24"
+          }
+        }
+      ],
+      "license": {
+        "id": "circlestone-labs-non-commercial-1.2",
+        "class": "restricted",
+        "url": "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md",
+        "basis": "model-card",
+        "confirmationRequired": true
+      },
+      "attribution": "Anima by CircleStone Labs and Comfy Org, CircleStone Labs Non-Commercial License v1.2: the model is for non-commercial use only. Built on NVIDIA Cosmos, NVIDIA Open Model License.",
+      "requirements": {
+        "activationBytes": 2684354560,
+        "resolution": "1024x1024",
+        "basis": "estimate"
+      },
+      "languages": {
+        "en": "unnamed"
+      },
+      "capabilities": [
+        "anima",
+        "negative-prompt",
+        "lora",
+        "anime-style"
+      ],
+      "slots": [
+        "image"
+      ],
+      "contentNotes": [
+        "nsfw-capable",
+        "monetized-use-forbidden"
       ],
       "measured": null
     }

@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.rpgengine.inference.BackendCheck;
 import org.rpgengine.inference.EffectiveSettings;
+import org.rpgengine.inference.ImageAssignments;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ModelAllowlist;
 import org.rpgengine.inference.NarrationTaskPort;
@@ -37,7 +38,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>An image backend answers through {@link ImageGenerationPort#check}. The packaged worker lists file
  * names while a slot may hold a catalog ID, which the worker also accepts, so a name it does not list is
- * asked again as the weights file of the catalog entry with that ID.
+ * asked again as the files of the catalog entry with that ID: all of them for the packaged worker, which
+ * refuses a checkpoint without its separate parts, and the weights alone for any other server.
  */
 @Component
 public class RuntimeBackendProbe implements BackendProbe {
@@ -92,9 +94,11 @@ public class RuntimeBackendProbe implements BackendProbe {
     private Outcome probe(ImageGenerationPort image, String model) {
         BackendCheck answer = image.check(model).orElseGet(BackendCheck::ready);
         if (NOT_LISTED.equals(answer.code())) {
-            Optional<String> file = weights(model);
-            if (file.isPresent()) {
-                answer = image.check(file.get()).orElse(answer);
+            for (String file : files(image.backend(), model)) {
+                answer = image.check(file).orElse(answer);
+                if (answer.state() != BackendCheck.State.READY) {
+                    break;
+                }
             }
         }
         return outcome(answer);
@@ -108,9 +112,12 @@ public class RuntimeBackendProbe implements BackendProbe {
         };
     }
 
-    /** @return the weights file of the image entry with this catalog ID */
-    private Optional<String> weights(String id) {
-        return catalog.entry(id).filter(entry -> entry.kind() == CatalogEntry.Kind.IMAGE).map(entry -> entry.weights().name());
+    /** @return the files {@code backend} must list for the image entry with this catalog ID, none for another name */
+    private List<String> files(String backend, String id) {
+        return catalog.entry(id).filter(entry -> entry.kind() == CatalogEntry.Kind.IMAGE)
+                .map(entry -> backend.equals(ImageAssignments.DEFAULT_BACKEND)
+                        ? entry.files().stream().map(CatalogEntry.ModelFile::name).toList() : List.of(entry.weights().name()))
+                .orElse(List.of());
     }
 
     private Outcome probeText(String backend, EffectiveSettings settings, boolean live) {

@@ -41,7 +41,7 @@ class ModelAdviceCommandTest {
     void aProfileIsRatedOnStandardOutput() throws IOException {
         assertThat(run(Map.of(ModelAdviceCommand.PROFILE, profile()), ModelAdviceCommand.NAME)).hasValue(0);
         assertThat(out.toString(StandardCharsets.UTF_8)).contains("NVIDIA GeForce RTX 4070",
-                "* gemma-4-12b-it-qat-q4_0:", "* noobai-xl-1.1:", "local-only: text.light=local/gemma-4-12b-it-qat-q4_0");
+                "* gemma-4-12b-it-qat-q4_0:", "* anima-aesthetic-v1.1:", "local-only: text.light=local/gemma-4-12b-it-qat-q4_0");
         assertThat(err.size()).isZero();
     }
 

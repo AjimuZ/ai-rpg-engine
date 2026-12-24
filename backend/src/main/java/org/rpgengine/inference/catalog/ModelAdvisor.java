@@ -48,8 +48,8 @@ import org.rpgengine.inference.catalog.CatalogEntry.TextRequirements;
 public final class ModelAdvisor {
     private static final long MIB = 1L << 20;
     private static final int CONTEXT_STEP = 1024;
-    /** The image default the owner chose in ADR 0058, although its license forbids commercial use. */
-    static final String OWNER_DEFAULT_IMAGE = "noobai-xl-1.1";
+    /** The image default the owner chose in ADR 0072, although its license forbids commercial use of the model. */
+    static final String OWNER_DEFAULT_IMAGE = "anima-aesthetic-v1.1";
 
     private final Settings settings;
 
