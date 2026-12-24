@@ -35,6 +35,10 @@ stand-in: a plain start's Compose calls carry no profile or overlay, and `--with
 same way: the rendering gains exactly the image and admission settings and is refused without a GPU budget, and the
 launcher cases cover the budget computed from the card, the refusals before any Compose call, the warnings, and that the
 launcher's sizes equal the overlay's defaults and cover the catalog's estimates. Neither starts a container.
+`compose.gateway.yaml` (P21.3-E.6) is checked the same way: three new engine variables and the switch for images.
+`test_gateway_key_launcher.py` (P21.3-E.6) runs `--models key` and `--models budget` in a temporary copy and reads the
+written files back with the gateway's own parser. Its key is random, and every run proves that no output and no Docker
+call held it. It needs no Docker. These cases have not been run.
 `test_model_server.py` (P21.2-A) starts the pinned model server in a uniquely named
 project with an empty temporary `MODELS_DIR`, and removes it afterwards. It belongs to
 the default suite, needs no flag and never pulls: it runs wherever the image is on the

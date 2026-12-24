@@ -3599,7 +3599,13 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Built: `ModelBackendsController`; image backends in the offers of the advice route; one ordered list of backends in `SlotBackends`; the controller in the repository's error-code check.
     - Tests (not executed): new `ModelBackendsControllerTest` (5); one new case in `ModelAdviceControllerTest` and one in `ModelSettingsHttpTest`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation, every test and a real gateway.
-    - Still open: the launcher's key command, and the keys and budgets in Settings → Models.
+    - Still open after this step: the launcher's key command (P21.3-E.6 below), and the keys and budgets in Settings → Models.
+  - P21.3-E.6 (24 December 2026; read, not run): the owner can store an API key with `./start.sh --models key set` and use it with `./start.sh --with-api`. Rules in `docs/34` section 12 "P21.3-E.6".
+    - Built: `--models key set|list|remove`, `--models budget`, the start option `--with-api` with `compose.gateway.yaml`, the gateway in `--logs` and `--check`, and the exact values of the stored keys in the log redactor.
+    - Decided while building: call limits stay with an address, not with a backend, so a high limit for the owner's own server never reaches a paid service; `localhost` is refused, because in the gateway's container it can never reach the owner's server.
+    - Tests (not executed): new `test_gateway_key_launcher.py` (16), which reads the written files with the gateway's own parser; two new cases and seven extended ones in `test_launcher.py`; three new cases in `test_compose.py`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; `bash -n start.sh`; the changed Python files parse, and so does `compose.gateway.yaml` with a YAML parser; the Bash rules the parser depends on, in a snippet outside the project. Not checked: every test, the hidden prompt in a real terminal, Compose rendering, a container and any provider.
+    - Still open after this step: the keys and budgets in Settings → Models.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so

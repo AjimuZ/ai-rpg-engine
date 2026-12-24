@@ -1,0 +1,15 @@
+# Overlay merged only by `./start.sh --with-api` (P21.3-E.6, docs/34 section 12), together with
+# `--profile gateway`. It gives the engine the address of the `gateway` service of compose.yaml, which
+# installs the backends openai-compatible, anthropic-api, openai-images and a1111-http, and lets a
+# player ask for images. A plain start never reads this file.
+# No key is here or in .env: the gateway alone reads the files of `./start.sh --models key set`.
+# A backend works only for a slot that names it, so this file alone sends no paid request.
+services:
+  engine:
+    environment:
+      ENGINE_INFERENCE_GATEWAY_URL: http://gateway:8080
+      # `generic` leaves out what older compatible servers refuse (see .env.example).
+      ENGINE_INFERENCE_HOSTED_OPENAI_DIALECT: ${OPENAI_COMPATIBLE_DIALECT:-openai}
+      # Quality decides most of the price of a picture.
+      ENGINE_INFERENCE_HOSTED_IMAGE_QUALITY: ${OPENAI_IMAGE_QUALITY:-medium}
+      ENGINE_PRESENTATION_IMAGES_ENABLED: "true"

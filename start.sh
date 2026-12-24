@@ -9,11 +9,14 @@
 #                    | --stop | --models profile [--gpu-check]
 #                    | --models fetch [--accept-license ID[,ID...]] ID...
 #                    | --models advise | --models list [ID...] | --models verify [ID...]
-#                    | --models remove [--confirm-remove ID[,ID...]] ID... | --help]
+#                    | --models remove [--confirm-remove ID[,ID...]] ID...
+#                    | --models key set SERVICE [OPTIONS] | --models key list
+#                    | --models key remove BACKEND
+#                    | --models budget BACKEND --daily N --monthly N | --help]
 #                    (no argument: validate, build, start)
-#        ./start.sh [--with-models] [--with-images]
-#                    (the same start, plus the local model server, the local image worker, or both,
-#                    and the engine's addresses for them)
+#        ./start.sh [--with-models] [--with-images] [--with-api]
+#                    (the same start, plus the local model server, the local image worker, the
+#                    gateway to hosted services, or any of them, and the engine's addresses for them)
 #
 # Exit status: 0 success; 1 failure (prerequisite, configuration, build, start,
 # health timeout, or a command that could not run); 2 usage error; 3 only for
@@ -67,6 +70,9 @@ readonly MODELS_OVERLAY="compose.models.yaml"
 # Overlay that gives the engine the image worker's address, the GPU admission settings and
 # the switch for images (docs/34 section 10, ADR 0060). It is merged only by `--with-images`.
 readonly IMAGES_OVERLAY="compose.images.yaml"
+# Overlay that gives the engine the gateway's address, and with it the hosted backends (docs/34
+# section 12). It is merged only by `--with-api`, because each request to one may cost money.
+readonly GATEWAY_OVERLAY="compose.gateway.yaml"
 # GPU MiB the desktop held on the reference host before a load: one sample, not a rule.
 readonly DESKTOP_RESERVE_MIB=1313
 # Admission sizes for a local image, calculated and never measured. compose.images.yaml repeats
@@ -99,6 +105,12 @@ readonly ID_FILE="$STATE_DIR/installation-id"
 readonly DEFAULT_SECRET_FILE="$SECRET_DIR/postgres-password"
 # The single owner's UUID (ADR 0046): created once, then passed to the engine on every start.
 readonly OWNER_FILE="$STATE_DIR/owner-id"
+# What the `gateway` service reads: its allowlist, and one key per file. The allowlist is rendered
+# from one fragment per backend, which only this script reads.
+readonly GATEWAY_DIR="$STATE_DIR/gateway"
+readonly GATEWAY_FILE="$GATEWAY_DIR/destinations.json"
+readonly GATEWAY_PARTS_DIR="$GATEWAY_DIR/destinations.d"
+readonly GATEWAY_KEY_DIR="$SECRET_DIR/gateway"
 
 # Filled in by resolve_config / identity helpers.
 APP_PORT_VALUE=""
@@ -143,14 +155,18 @@ Usage: ./start.sh [COMMAND]
                 engine. It needs an NVIDIA GPU that reports at least 11425 MiB, a
                 calculated figure, and refuses a smaller one. Install a checkpoint
                 first with --models fetch noobai-xl-1.1; without one the game keeps
-                its catalog art (docs/34, section 10). --with-models and
-                --with-images can be given together, in any order.
+                its catalog art (docs/34, section 10).
+  --with-api    The same start, and also the gateway to the hosted services whose
+                key you stored with --models key set. The provider bills every
+                request; the daily and monthly call limits stop them. Then assign
+                a slot in Settings > Models. The three --with options can be given
+                together, in any order.
   --check      Inspect prerequisites and configuration; changes nothing.
   --login       Run the supported owner-controlled runtime sign-in (device code).
   --status      Show service health, storage readiness and gameplay readiness.
   --logs [SERVICE] [--no-follow]
                 Show the last 200 redacted log lines, then follow. SERVICE is
-                engine, postgres, codex, models or image-worker.
+                engine, postgres, codex, models, image-worker or gateway.
   --stop        Stop and remove this installation's containers and networks.
                 Volumes (database, content, assets, runtime account) are kept.
   --models profile [--gpu-check]
@@ -183,6 +199,28 @@ Usage: ./start.sh [COMMAND]
                 Your own files are never touched. Stop the installation first if
                 it runs a model server. Without a terminal, --confirm-remove must
                 name every requested model.
+  --models key set openai
+  --models key set anthropic [--workspace ID] [--daily N --monthly N]
+  --models key set compatible|images-compatible --url URL [--no-key]
+                [--allow-plaintext-key] [--daily N --monthly N]
+  --models key set a1111 --url URL [--with-key] [--allow-plaintext-key]
+                Ask for an API key at a hidden prompt and store it in a private
+                file for the gateway. Never put a key on the command line. openai
+                serves text and images; compatible and images-compatible are
+                another server with the same API; a1111 is your own Forge or
+                AUTOMATIC1111 server. For a server on this computer use the host
+                name host.docker.internal, not localhost. A new paid service gets
+                a limit of 200 calls a day and 2000 a month, 20 and 200 for
+                images. Limits count calls, not money: also set a spending limit
+                with the provider.
+  --models key list
+                Show each configured service, whether its key is stored, and its
+                limits. Never shows a key.
+  --models key remove BACKEND
+                Forget a service and erase its key. BACKEND is openai-compatible,
+                anthropic-api, openai-images or a1111-http, as in Settings.
+  --models budget BACKEND --daily N --monthly N
+                Change the call limits of a configured service.
   --help        Show this text.
 
 Prerequisites: GNU Bash 4.4+, Docker Engine 29.0+ running Linux containers,
@@ -272,14 +310,19 @@ tail_one() { sed -n '$p'; }
 compose() { docker compose --file compose.yaml "${COMPOSE_SELECTION[@]}" "$@"; }
 
 # redact_stream - filter stdin to stdout, masking credential-shaped text and the
-# database password value. Defence in depth: services should not log secrets,
-# but diagnostics shown to the owner must never be the place they leak.
+# exact values of the database password and the gateway's keys. Defence in depth:
+# services should not log secrets, but diagnostics shown to the owner must never
+# be the place they leak.
 redact_stream() {
-    local secret="" line
-    if [ -n "$SECRET_FILE" ] && [ -f "$SECRET_FILE" ]; then
+    local secret line file
+    local -a secrets=()
+    for file in "$SECRET_FILE" "$(config_value GATEWAY_KEYS_DIR "$GATEWAY_KEY_DIR")"/*; do
+        [ -f "$file" ] || continue
         # Builtin read: the value never appears in a process argument list.
-        secret="$(<"$SECRET_FILE")" || secret=""
-    fi
+        secret="$(<"$file")" || secret=""
+        # A shorter value would mask ordinary text; no password or key is that short.
+        if [ "${#secret}" -ge 8 ]; then secrets+=("$secret"); fi
+    done
     # GNU sed (Git Bash, Linux): case-insensitive key=value, bearer tokens,
     # signed tokens and common API-key prefixes.
     sed -E \
@@ -288,9 +331,9 @@ redact_stream() {
         -e 's/eyJ[A-Za-z0-9_-]{10,}(\.[A-Za-z0-9_-]+){0,2}/[redacted]/g' \
         -e 's/sk-[A-Za-z0-9_-]{16,}/[redacted]/g' |
         while IFS= read -r line || [ -n "$line" ]; do
-            # Literal (quoted) replacement of the exact password value, which an
+            # Literal (quoted) replacement of the exact values, which an
             # owner-provisioned secret might make unrecognizable to the patterns.
-            if [ "${#secret}" -ge 8 ]; then line="${line//"$secret"/[redacted]}"; fi
+            for secret in "${secrets[@]}"; do line="${line//"$secret"/[redacted]}"; done
             printf '%s\n' "$line"
         done
 }
@@ -722,13 +765,13 @@ report_image_gpu() {
 
 # --- Commands --------------------------------------------------------------------
 
-# cmd_start [MODELS] [IMAGES] - the default command: validate, initialize, build, start, wait.
+# cmd_start [MODELS] [IMAGES] [API] - the default command: validate, initialize, build, start, wait.
 # Idempotent: every step reuses existing state and a second run only confirms it.
-# A 1 for MODELS or IMAGES selects that optional service and the overlay that gives the engine
-# its settings. With neither, the Compose selection is compose.yaml's own, so nothing of the
+# A 1 for MODELS, IMAGES or API selects that optional service and the overlay that gives the
+# engine its settings. With none, the Compose selection is compose.yaml's own, so nothing of the
 # optional services is pulled, built, created or started.
 cmd_start() {
-    local with_models="${1:-0}" with_images="${2:-0}"
+    local with_models="${1:-0}" with_images="${2:-0}" with_api="${3:-0}"
     trap on_interrupt INT TERM
     require_utilities
     check_docker
@@ -757,6 +800,13 @@ cmd_start() {
         info "local image worker selected: the engine may use $ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB MiB of GPU memory (sizes are calculated, not measured). Its first build downloads several GB."
         warn_about_images
     fi
+    if [ "$with_api" -eq 1 ]; then
+        [ -f "$GATEWAY_OVERLAY" ] || die "$GATEWAY_OVERLAY is missing; --with-api needs the file from the checkout."
+        resolve_gateway_files
+        COMPOSE_SELECTION+=(--file "$GATEWAY_OVERLAY" --profile gateway)
+        info "hosted services selected: a slot uses one only after you assign it in Settings > Models, and the provider bills each request"
+        list_destinations
+    fi
     check_port
     report_text_slots
     info "building images (cached layers are reused; the first build downloads dependencies and can take several minutes)"
@@ -769,6 +819,9 @@ cmd_start() {
         fi
         if [ "$with_images" -eq 1 ]; then
             info "the image worker needs an NVIDIA GPU visible to containers: ./start.sh --models profile --gpu-check tests it, and ./start.sh --logs image-worker shows its own log. A plain ./start.sh starts without it."
+        fi
+        if [ "$with_api" -eq 1 ]; then
+            info "./start.sh --logs gateway shows whether the gateway refused its files. A plain ./start.sh starts without it."
         fi
         die "services did not become healthy. Run ./start.sh --logs for more detail; rerun ./start.sh to retry (data is preserved)."
     fi
@@ -791,16 +844,17 @@ cmd_start() {
 # cmd_start_with OPTION... - the start with optional local services. Each option may be given
 # once, in any order; anything else is a usage error that changes nothing.
 cmd_start_with() {
-    local models=0 images=0 option
+    local models=0 images=0 api=0 option
     for option in "$@"; do
         case "$option" in
             --with-models) models=$((models + 1)) ;;
             --with-images) images=$((images + 1)) ;;
+            --with-api) api=$((api + 1)) ;;
             *) usage >&2; exit 2 ;;
         esac
     done
-    if [ "$models" -gt 1 ] || [ "$images" -gt 1 ]; then usage >&2; exit 2; fi
-    cmd_start "$models" "$images"
+    if [ "$models" -gt 1 ] || [ "$images" -gt 1 ] || [ "$api" -gt 1 ]; then usage >&2; exit 2; fi
+    cmd_start "$models" "$images" "$api"
 }
 
 # cmd_check - read-only inspection of prerequisites and configuration. Reports
@@ -831,6 +885,7 @@ cmd_check() {
         fi
         [ -r /dev/urandom ] || { warn "no /dev/urandom: provision $SECRET_FILE manually"; failed=1; }
     fi
+    report_gateway_files
     if [ -n "$PROJECT" ] && service_running engine; then
         info "port $APP_PORT_VALUE: in use by this installation's engine"
     elif port_is_busy "$APP_PORT_VALUE"; then
@@ -884,6 +939,7 @@ cmd_logs() {
             # Compose knows an optional service only while its profile is selected.
             models) service="$arg"; COMPOSE_SELECTION=(--profile models) ;;
             image-worker) service="$arg"; COMPOSE_SELECTION=(--profile images) ;;
+            gateway) service="$arg"; COMPOSE_SELECTION=(--profile gateway) ;;
             *) echo "start.sh: unknown logs argument '$arg'" >&2; usage >&2; exit 2 ;;
         esac
     done
@@ -1324,11 +1380,17 @@ resolve_models_dir() {
         mkdir -p -- "$directory" || die "could not create the model directory $directory."
         chmod 755 -- "$directory" 2>/dev/null || true
     fi
-    # Compose needs a path docker.exe understands, as for the password file.
-    case "$directory" in
-        /*) if command -v cygpath >/dev/null 2>&1; then directory="$(cygpath -m "$directory")"; fi ;;
+    MODELS_DIR="$(docker_path "$directory")"
+    export MODELS_DIR
+}
+
+# docker_path PATH - print PATH as docker.exe understands it, as resolve_config does for the
+# password file: an absolute MSYS path in mixed form, any other path unchanged.
+docker_path() {
+    case "$1" in
+        /*) if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; return; fi ;;
     esac
-    export MODELS_DIR="$directory"
+    printf '%s' "$1"
 }
 
 # fetch_tool SERVICE ARGS... - run the fetch helper once in SERVICE, with this host
@@ -1582,6 +1644,436 @@ cmd_models_advise() {
         die "the model advice could not be printed; see the message above."
 }
 
+# --- Keys and limits of hosted services ------------------------------------------
+# `./start.sh --models key` and `--models budget` write what the `gateway` service reads (docs/34
+# section 12, P21.3-E.6). A key is typed at a hidden prompt and goes from there to its file only:
+# never an argument, a variable of another process, a message or a log line. The allowlist is
+# rendered from fragments of one line each, which this script wrote, because the host has no JSON
+# parser (ADR 0009). An allowlist that the owner edited by hand is recognized and left alone.
+
+# The backends of Settings > Models that the gateway serves. Each is also the identifier of its
+# destination, the name of its protocol and the name of its fragment.
+readonly GATEWAY_BACKENDS=(openai-compatible anthropic-api openai-images a1111-http)
+# Every key file this script writes, named after the service of `--models key set`.
+readonly GATEWAY_KEY_FILES=(openai.key anthropic.key compatible.key images-compatible.key a1111.key)
+# Origin, host, port and path prefix. No character of a match needs escaping in JSON.
+readonly GATEWAY_URL_RULE='^(https?://([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:([0-9]{1,5}))?)(/[A-Za-z0-9._~/-]*)?$'
+readonly WORKSPACE_RULE='^[A-Za-z0-9_-]{1,128}$'
+readonly CALL_LIMIT_RULE='^[1-9][0-9]{0,8}$'
+# The API version whose rules the engine's anthropic-api adapter follows.
+readonly ANTHROPIC_VERSION="2026-10-21"
+# Calls per day and per month of a new paid destination.
+readonly TEXT_CALL_LIMITS="200 2000"
+readonly IMAGE_CALL_LIMITS="20 200"
+
+# What the command line asked for, filled in by the functions below.
+declare -A GATEWAY_OPTIONS=()
+GATEWAY_ORIGIN=""
+GATEWAY_BASE_PATH=""
+GATEWAY_BUDGET=""
+# The key between the prompt and its file; emptied as soon as it is written.
+GATEWAY_KEY=""
+
+# read_part BACKEND - print the fragment of one destination, nothing when it is not configured.
+read_part() {
+    local file="$GATEWAY_PARTS_DIR/$1.json"
+    [ ! -s "$file" ] || printf '%s' "$(<"$file")"
+}
+
+# part_text PART FIELD - print the string FIELD of a fragment, nothing when it has none.
+part_text() {
+    local rule="\"$2\":\"([^\"]*)\""
+    [[ ! "$1" =~ $rule ]] || printf '%s' "${BASH_REMATCH[1]}"
+}
+
+# part_budget PART - print the limits of a fragment as "DAILY MONTHLY", nothing without limits.
+part_budget() {
+    local rule='"budget":\{"daily_calls":([0-9]+),"monthly_calls":([0-9]+)\}'
+    [[ ! "$1" =~ $rule ]] || printf '%s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+}
+
+# budget_field LIMITS - print "DAILY MONTHLY" as the last field of a fragment, nothing for none.
+budget_field() {
+    [ -z "$1" ] || printf ',"budget":{"daily_calls":%s,"monthly_calls":%s}' "${1% *}" "${1#* }"
+}
+
+# render_destinations - print the allowlist document of the current fragments.
+render_destinations() {
+    local backend part list=""
+    for backend in "${GATEWAY_BACKENDS[@]}"; do
+        part="$(read_part "$backend")"
+        [ -z "$part" ] || list+="${list:+,}"$'\n'"  $part"
+    done
+    printf '{"schema":"rpg-engine.gateway-destinations/1","destinations":[%s\n]}\n' "$list"
+}
+
+# gateway_is_managed - succeed when the gateway's files are this script's to write: no setting
+# points elsewhere, and the allowlist is absent, empty or exactly what the fragments render.
+gateway_is_managed() {
+    [ -z "$(config_value GATEWAY_DESTINATIONS_FILE "")$(config_value GATEWAY_KEYS_DIR "")" ] || return 1
+    [ ! -s "$GATEWAY_FILE" ] || [ "$(<"$GATEWAY_FILE")" = "$(render_destinations)" ]
+}
+
+# describe_destination BACKEND - print one line about a configured destination, never its key.
+describe_destination() {
+    local part file budget key="no key" limits="no call limit"
+    part="$(read_part "$1")"
+    file="$(part_text "$part" file)"
+    if [ -n "$file" ]; then
+        if [ -s "$GATEWAY_KEY_DIR/$file" ]; then key="key stored"; else key="key MISSING"; fi
+    fi
+    budget="$(part_budget "$part")"
+    [ -z "$budget" ] || limits="at most ${budget% *} calls a day and ${budget#* } a month"
+    info "$1: $(part_text "$part" url)$(part_text "$part" base_path), $key, $limits"
+}
+
+# list_destinations - describe every configured destination.
+list_destinations() {
+    local backend found=0
+    if ! gateway_is_managed; then
+        info "hosted services: you manage the gateway's files by hand, so they are not listed"
+        return 0
+    fi
+    for backend in "${GATEWAY_BACKENDS[@]}"; do
+        [ -n "$(read_part "$backend")" ] || continue
+        found=1
+        describe_destination "$backend"
+    done
+    [ "$found" -eq 1 ] || info "no hosted service is configured. ./start.sh --models key set openai stores a key."
+}
+
+# report_gateway_files - the line of --check about hosted services. Reads only.
+report_gateway_files() {
+    local backend count=0
+    if ! gateway_is_managed; then
+        info "hosted services: the gateway's files are managed by hand"
+        return 0
+    fi
+    for backend in "${GATEWAY_BACKENDS[@]}"; do
+        [ -z "$(read_part "$backend")" ] || count=$((count + 1))
+    done
+    info "hosted services: $count configured (used only by --with-api)"
+}
+
+# resolve_gateway_files - check that the gateway has something to serve, and export the owner's
+# paths in the form Compose needs. The defaults are compose.yaml's own.
+resolve_gateway_files() {
+    local file directory
+    file="$(config_value GATEWAY_DESTINATIONS_FILE "$GATEWAY_FILE")"
+    directory="$(config_value GATEWAY_KEYS_DIR "$GATEWAY_KEY_DIR")"
+    { [ -s "$file" ] && grep -q '"id"' "$file"; } ||
+        die "no hosted service is configured, so --with-api has nothing to start. Store a key first: ./start.sh --models key set openai (or anthropic, compatible, images-compatible, a1111)."
+    [ -d "$directory" ] || die "the key directory $directory does not exist; correct GATEWAY_KEYS_DIR, or create it."
+    case "$file" in /*) GATEWAY_DESTINATIONS_FILE="$(docker_path "$file")"; export GATEWAY_DESTINATIONS_FILE ;; esac
+    case "$directory" in /*) GATEWAY_KEYS_DIR="$(docker_path "$directory")"; export GATEWAY_KEYS_DIR ;; esac
+}
+
+# option_given NAME - succeed when the command line had this option, even with an empty value.
+option_given() { [ -n "${GATEWAY_OPTIONS[$1]+given}" ]; }
+
+# parse_gateway_options ALLOWED ARGS... - read the options named in ALLOWED, each at most once,
+# into GATEWAY_OPTIONS. A refused argument is never repeated on the screen: it may be a key.
+parse_gateway_options() {
+    local option
+    local -a allowed=()
+    read -r -a allowed <<<"$1"
+    shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
+        option="$1"
+        list_contains "$option" "${allowed[@]}" ||
+            models_usage_error "this command does not take one of its arguments (options here: ${allowed[*]:-none}). A key is never given on the command line: you are asked for it."
+        ! option_given "$option" || models_usage_error "$option is given twice."
+        case "$option" in
+            --url | --workspace | --daily | --monthly)
+                [ "$#" -ge 2 ] || models_usage_error "$option needs a value."
+                GATEWAY_OPTIONS[$option]="$2"
+                shift 2
+                ;;
+            *)
+                GATEWAY_OPTIONS[$option]=1
+                shift
+                ;;
+        esac
+    done
+}
+
+# read_budget_options - leave the limits of the command line in GATEWAY_BUDGET, empty for none.
+# The gateway accepts no destination with only one of the two.
+read_budget_options() {
+    local value
+    GATEWAY_BUDGET=""
+    if ! option_given --daily && ! option_given --monthly; then return 0; fi
+    for value in "${GATEWAY_OPTIONS[--daily]:-}" "${GATEWAY_OPTIONS[--monthly]:-}"; do
+        [[ "$value" =~ $CALL_LIMIT_RULE ]] ||
+            models_usage_error "--daily and --monthly go together, each a number of calls from 1 to 999999999."
+    done
+    GATEWAY_BUDGET="${GATEWAY_OPTIONS[--daily]} ${GATEWAY_OPTIONS[--monthly]}"
+}
+
+# parse_gateway_url URL SERVICE - leave the origin of an address in GATEWAY_ORIGIN and the path that
+# stands for /v1 there in GATEWAY_BASE_PATH. A refusal never repeats the address, which may hold a
+# password.
+parse_gateway_url() {
+    # The ranges of the rule mean ASCII only in this locale.
+    local LC_ALL=C host port path
+    { [ "${#1}" -le 1024 ] && [[ "$1" =~ $GATEWAY_URL_RULE ]]; } ||
+        models_usage_error "--url needs an address such as https://host/v1 or http://host:port, without a user name, a query or a key."
+    GATEWAY_ORIGIN="${BASH_REMATCH[1]}"
+    host="${BASH_REMATCH[2]}"
+    port="${BASH_REMATCH[5]:-1}"
+    path="${BASH_REMATCH[6]:-}"
+    if [ "$((10#$port))" -lt 1 ] || [ "$((10#$port))" -gt 65535 ]; then
+        models_usage_error "the port in --url is outside 1-65535."
+    fi
+    case "${host,,}" in
+        localhost | 127.* | 0.0.0.0)
+            models_usage_error "in --url that host name means the gateway's own container. For a server on this computer use host.docker.internal (Docker Desktop) or this computer's network address."
+            ;;
+    esac
+    while [ "${path%/}" != "$path" ]; do path="${path%/}"; done
+    case "$path/" in
+        *//* | */./* | */../*) models_usage_error "the path in --url has an empty or dotted part." ;;
+        */chat/completions/ | */images/generations/ | */sdapi/*)
+            models_usage_error "--url needs the base address of the server, not the address of one of its routes."
+            ;;
+    esac
+    [ "$2" != a1111 ] || [ -z "$path" ] || models_usage_error "for a1111, --url has no path."
+    GATEWAY_BASE_PATH="${path:-/v1}"
+}
+
+# prepare_gateway_change - check that a change may be written, before anything is asked or changed.
+prepare_gateway_change() {
+    require_utilities
+    gateway_is_managed ||
+        die "you manage the gateway's files by hand: GATEWAY_DESTINATIONS_FILE or GATEWAY_KEYS_DIR is set, or $GATEWAY_FILE was edited. Edit them directly; or unset both settings and empty that file, and this command writes its own destinations again. Nothing was changed."
+    # Only a running gateway needs the installation; a damaged identity must fail before the change.
+    load_identity || true
+}
+
+# read_gateway_key SERVICE - ask for a key without showing it and leave it in GATEWAY_KEY. The
+# rules are the gateway's: 8 to 8192 visible ASCII characters.
+read_gateway_key() {
+    local LC_ALL=C
+    stdin_is_terminal ||
+        die "a key is typed at a hidden prompt, so this command needs a terminal. Nothing was changed."
+    printf 'start.sh: paste the key for %s and press Enter (it is not shown): ' "$1"
+    GATEWAY_KEY=""
+    IFS= read -rs GATEWAY_KEY || true
+    printf '\n'
+    GATEWAY_KEY="${GATEWAY_KEY%$'\r'}"
+    case "$GATEWAY_KEY" in
+        '') die "no key was entered. Nothing was changed." ;;
+        *[![:graph:]]*) die "the key holds a space or another character that no key has; copy it again. Nothing was changed." ;;
+    esac
+    if [ "${#GATEWAY_KEY}" -lt 8 ] || [ "${#GATEWAY_KEY}" -gt 8192 ]; then
+        die "the key has an impossible length; copy it again. Nothing was changed."
+    fi
+}
+
+# budget_for BACKEND - print the limits of a destination about to be written: those just given, else
+# those it has at the same address, else the defaults. A server over plain http is the owner's own
+# and bills nothing, so it gets none. Limits never follow a backend to another address.
+budget_for() {
+    local part
+    part="$(read_part "$1")"
+    if [ -n "$GATEWAY_BUDGET" ]; then
+        printf '%s' "$GATEWAY_BUDGET"
+    elif [ "$(part_text "$part" url)" = "$GATEWAY_ORIGIN" ] && [ -n "$(part_budget "$part")" ]; then
+        part_budget "$part"
+    else
+        case "$1 $GATEWAY_ORIGIN" in
+            a1111-http\ * | *\ http://*) ;;
+            openai-images\ *) printf '%s' "$IMAGE_CALL_LIMITS" ;;
+            *) printf '%s' "$TEXT_CALL_LIMITS" ;;
+        esac
+    fi
+}
+
+# destination_part BACKEND KEY_FILE HEADERS - print the fragment of a destination at GATEWAY_ORIGIN.
+# HEADERS are JSON fields. Every value matched a rule above, so none needs escaping.
+destination_part() {
+    local backend="$1" key_file="$2" headers="$3"
+    printf '{"id":"%s","protocol":"%s","url":"%s"' "$backend" "$backend" "$GATEWAY_ORIGIN"
+    case "$backend" in openai-*) printf ',"base_path":"%s"' "$GATEWAY_BASE_PATH" ;; esac
+    if [ -n "$key_file" ]; then
+        printf ',"key":{"file":"%s","header":"Authorization","prefix":"Bearer "}' "$key_file"
+        case "$GATEWAY_ORIGIN" in http://*) printf ',"plaintext_key":true' ;; esac
+    fi
+    [ -z "$headers" ] || printf ',"headers":{%s}' "$headers"
+    budget_field "$(budget_for "$backend")"
+    printf '}'
+}
+
+# create_gateway_directories - make the directories of the gateway's files. The container reads them
+# as another user, so they and their files are world-readable below .local/secrets, which only this
+# account can enter.
+create_gateway_directories() {
+    (umask 077 && mkdir -p -- "$SECRET_DIR") || die "could not create $SECRET_DIR."
+    (umask 022 && mkdir -p -- "$GATEWAY_KEY_DIR" "$GATEWAY_PARTS_DIR") || die "could not create the gateway's directories."
+    chmod 700 -- "$SECRET_DIR" 2>/dev/null || true
+    chmod 755 -- "$GATEWAY_KEY_DIR" "$GATEWAY_DIR" 2>/dev/null || true
+}
+
+# write_gateway_file PATH TEXT - replace a file's content in place, so that a bind mount of the file
+# keeps showing it. TEXT stays inside this shell.
+write_gateway_file() {
+    (umask 022 && printf '%s' "$2" >"$1") || die "could not write $1."
+    chmod 644 -- "$1" 2>/dev/null || true
+}
+
+# store_destinations - write the allowlist from the fragments, then erase each key no destination uses.
+store_destinations() {
+    local backend file used=" "
+    write_gateway_file "$GATEWAY_FILE" "$(render_destinations)"$'\n'
+    for backend in "${GATEWAY_BACKENDS[@]}"; do used+="$(part_text "$(read_part "$backend")" file) "; done
+    for file in "${GATEWAY_KEY_FILES[@]}"; do
+        case "$used" in *" $file "*) continue ;; esac
+        [ -s "$GATEWAY_KEY_DIR/$file" ] || continue
+        write_gateway_file "$GATEWAY_KEY_DIR/$file" ""
+        info "erased the key in $file, which no service uses any more"
+    done
+}
+
+# reload_gateway - make a running gateway read the change, since it reads its files once at start.
+reload_gateway() {
+    COMPOSE_SELECTION=(--profile gateway)
+    if [ -n "$PROJECT" ] && service_running gateway; then
+        info "restarting the gateway to read the change"
+        compose restart gateway >/dev/null 2>&1 ||
+            die "the change is saved, but the gateway did not restart. Run ./start.sh --stop, then ./start.sh --with-api."
+    else
+        info "the gateway is not running; ./start.sh --with-api starts it with this change"
+    fi
+}
+
+# cmd_models_key_set SERVICE OPTIONS... - store a key and the destinations that use it. Everything is
+# checked before the key is asked for, and nothing is written before the key is accepted.
+cmd_models_key_set() {
+    local service="${1:-}" key_file headers="" backend part
+    local -a backends=()
+    [ "$#" -eq 0 ] || shift
+    case "$service" in
+        openai)
+            parse_gateway_options "" "$@"
+            backends=(openai-compatible openai-images)
+            GATEWAY_ORIGIN="https://api.openai.com"
+            GATEWAY_BASE_PATH=/v1
+            ;;
+        anthropic)
+            parse_gateway_options "--workspace --daily --monthly" "$@"
+            backends=(anthropic-api)
+            GATEWAY_ORIGIN="https://api.anthropic.com"
+            headers="\"anthropic-version\":\"$ANTHROPIC_VERSION\""
+            if option_given --workspace; then
+                [[ "${GATEWAY_OPTIONS[--workspace]}" =~ $WORKSPACE_RULE ]] ||
+                    models_usage_error "--workspace needs the ID of a workspace."
+                headers+=",\"anthropic-workspace-id\":\"${GATEWAY_OPTIONS[--workspace]}\""
+            fi
+            ;;
+        compatible | images-compatible)
+            parse_gateway_options "--url --no-key --allow-plaintext-key --daily --monthly" "$@"
+            if [ "$service" = compatible ]; then backends=(openai-compatible); else backends=(openai-images); fi
+            ;;
+        a1111)
+            parse_gateway_options "--url --with-key --allow-plaintext-key" "$@"
+            backends=(a1111-http)
+            ;;
+        *)
+            models_usage_error "--models key set needs one of: openai, anthropic, compatible, images-compatible, a1111. A key is never given on the command line: you are asked for it."
+            ;;
+    esac
+    key_file="$service.key"
+    case "$service" in
+        compatible | images-compatible | a1111)
+            option_given --url || models_usage_error "--models key set $service needs --url."
+            parse_gateway_url "${GATEWAY_OPTIONS[--url]}" "$service"
+            # The owner's own image server usually has no key, the others usually do.
+            if option_given --no-key || { [ "$service" = a1111 ] && ! option_given --with-key; }; then key_file=""; fi
+            ;;
+    esac
+    case "$key_file:$GATEWAY_ORIGIN" in
+        ?*:http://*)
+            option_given --allow-plaintext-key ||
+                models_usage_error "over http:// a key travels unencrypted. Leave the key out if the server needs none (--no-key), or add --allow-plaintext-key for a server on your own network."
+            ;;
+    esac
+    read_budget_options
+    prepare_gateway_change
+    [ -z "$key_file" ] || read_gateway_key "$service"
+    create_gateway_directories
+    # An interruption between these files would look like an edit by hand.
+    trap '' INT TERM
+    if [ -n "$key_file" ]; then
+        write_gateway_file "$GATEWAY_KEY_DIR/$key_file" "$GATEWAY_KEY"
+        GATEWAY_KEY=""
+        info "stored the key in $GATEWAY_KEY_DIR/$key_file, a private file that is not encrypted"
+    fi
+    for backend in "${backends[@]}"; do
+        part="$(destination_part "$backend" "$key_file" "$headers")"
+        write_gateway_file "$GATEWAY_PARTS_DIR/$backend.json" "$part"$'\n'
+    done
+    store_destinations
+    trap - INT TERM
+    for backend in "${backends[@]}"; do describe_destination "$backend"; done
+    reload_gateway
+    info "then choose it for a slot in Settings > Models: ${backends[*]}. Before that the engine only reads the service's list of models, which is free."
+}
+
+# cmd_models_key_remove BACKEND - forget one destination and erase its key unless another uses it.
+cmd_models_key_remove() {
+    { [ "$#" -eq 1 ] && list_contains "$1" "${GATEWAY_BACKENDS[@]}"; } ||
+        models_usage_error "--models key remove needs one of: ${GATEWAY_BACKENDS[*]}."
+    prepare_gateway_change
+    [ -n "$(read_part "$1")" ] || die "$1 is not configured. Nothing was changed."
+    trap '' INT TERM
+    write_gateway_file "$GATEWAY_PARTS_DIR/$1.json" ""
+    store_destinations
+    trap - INT TERM
+    info "$1 is no longer configured. A slot that names it fails until you assign another backend in Settings > Models."
+    reload_gateway
+}
+
+# cmd_models_key ACTION ARGS... - dispatch one key command.
+cmd_models_key() {
+    local action="${1:-}"
+    [ "$#" -eq 0 ] || shift
+    case "$action" in
+        set) cmd_models_key_set "$@" ;;
+        list)
+            [ "$#" -eq 0 ] || models_usage_error "--models key list takes no argument."
+            list_destinations
+            ;;
+        remove) cmd_models_key_remove "$@" ;;
+        *) models_usage_error "--models key needs one of: set, list, remove. A key is never given on the command line." ;;
+    esac
+}
+
+# cmd_models_budget BACKEND --daily N --monthly N - change the call limits of a destination. The
+# gateway keeps its counts, so a higher limit continues from the calls already made.
+cmd_models_budget() {
+    local backend="${1:-}" part marker=',"budget":'
+    [ "$#" -eq 0 ] || shift
+    case "$backend" in
+        openai-compatible | anthropic-api | openai-images) ;;
+        *) models_usage_error "--models budget needs one of: openai-compatible, anthropic-api, openai-images." ;;
+    esac
+    parse_gateway_options "--daily --monthly" "$@"
+    read_budget_options
+    [ -n "$GATEWAY_BUDGET" ] || models_usage_error "--models budget needs --daily N and --monthly N."
+    prepare_gateway_change
+    part="$(read_part "$backend")"
+    [ -n "$part" ] || die "$backend is not configured; ./start.sh --models key set configures it. Nothing was changed."
+    # The limits are the last field of a fragment; without them only its closing brace goes.
+    case "$part" in *"$marker"*) part="${part%"$marker"*}" ;; *) part="${part%?}" ;; esac
+    trap '' INT TERM
+    write_gateway_file "$GATEWAY_PARTS_DIR/$backend.json" "$part$(budget_field "$GATEWAY_BUDGET")}"$'\n'
+    store_destinations
+    trap - INT TERM
+    describe_destination "$backend"
+    reload_gateway
+}
+
 # cmd_models ACTION ARGS... - dispatch one model-management command.
 cmd_models() {
     local action="${1:-}"
@@ -1591,6 +2083,8 @@ cmd_models() {
         advise) cmd_models_advise "$@" ;;
         fetch) cmd_models_fetch "$@" ;;
         list | verify | remove) cmd_models_files "$action" "$@" ;;
+        key) cmd_models_key "$@" ;;
+        budget) cmd_models_budget "$@" ;;
         *) models_usage_error "unknown --models command '$action'" ;;
     esac
 }
@@ -1603,7 +2097,7 @@ main() {
     local command="${1:-}"
     case "$command" in
         '') cmd_start ;;
-        --with-models | --with-images) cmd_start_with "$@" ;;
+        --with-models | --with-images | --with-api) cmd_start_with "$@" ;;
         --check) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_check ;;
         --login) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_login ;;
         --status) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_status ;;

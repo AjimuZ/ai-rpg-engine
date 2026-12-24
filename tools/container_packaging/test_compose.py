@@ -40,6 +40,13 @@ IMAGE_SETTINGS = {
     "ENGINE_PRESENTATION_IMAGES_MAX_WAIT_SECONDS": "300",
     "ENGINE_PRESENTATION_IMAGES_RUNNING_TIMEOUT_SECONDS": "1200",
 }
+# What compose.gateway.yaml gives the engine when .env sets nothing (docs/34 section 12, P21.3-E.6).
+GATEWAY_SETTINGS = {
+    "ENGINE_INFERENCE_GATEWAY_URL": "http://gateway:8080",
+    "ENGINE_INFERENCE_HOSTED_OPENAI_DIALECT": "openai",
+    "ENGINE_INFERENCE_HOSTED_IMAGE_QUALITY": "medium",
+    "ENGINE_PRESENTATION_IMAGES_ENABLED": "true",
+}
 
 
 def example_settings() -> dict[str, str]:
@@ -52,13 +59,14 @@ def example_settings() -> dict[str, str]:
 class ComposeTest(unittest.TestCase):
     """Validate Compose's resolved configuration; unsafe service boundaries fail."""
 
-    def configure(self, *profiles: str, overlay: bool = False, images: bool = False,
+    def configure(self, *profiles: str, overlay: bool = False, images: bool = False, hosted: bool = False,
                   settings: dict[str, str] | None = None) -> subprocess.CompletedProcess:
         """Run `compose config` for exactly these profiles and return the finished process.
 
         With `overlay`, `compose.models.yaml` is merged after `compose.yaml`, as
-        `./start.sh --with-models` does; with `images`, `compose.images.yaml` comes last, as with
-        `--with-images`. Host selections are cleared so that only tracked inputs decide the
+        `./start.sh --with-models` does; `images` then adds `compose.images.yaml`, as with
+        `--with-images`, and `hosted` adds `compose.gateway.yaml` last, as with `--with-api`.
+        Host selections are cleared so that only tracked inputs decide the
         result, and `settings` then exports the named variables, which Compose prefers to the
         environment file.
         """
@@ -68,11 +76,14 @@ class ComposeTest(unittest.TestCase):
             files += ["--file", str(ROOT / "compose.models.yaml")]
         if images:
             files += ["--file", str(ROOT / "compose.images.yaml")]
+        if hosted:
+            files += ["--file", str(ROOT / "compose.gateway.yaml")]
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
                                        "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
                                        "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", PROFILE_SETTING,
-                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS}}
+                                       "OPENAI_COMPATIBLE_DIALECT", "OPENAI_IMAGE_QUALITY",
+                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS, *GATEWAY_SETTINGS}}
         environment.update(settings or {})
         return subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
@@ -80,7 +91,7 @@ class ComposeTest(unittest.TestCase):
             capture_output=True, text=True, timeout=30, check=False, env=environment,
         )
 
-    def render(self, *profiles: str, overlay: bool = False, images: bool = False,
+    def render(self, *profiles: str, overlay: bool = False, images: bool = False, hosted: bool = False,
                settings: dict[str, str] | None = None) -> dict:
         """Return the resolved configuration of `configure`; fail if Compose refuses it.
 
@@ -88,7 +99,7 @@ class ComposeTest(unittest.TestCase):
         """
         if images:
             settings = {"ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": IMAGE_BUDGET, **(settings or {})}
-        result = self.configure(*profiles, overlay=overlay, images=images, settings=settings)
+        result = self.configure(*profiles, overlay=overlay, images=images, hosted=hosted, settings=settings)
         self.assertEqual(0, result.returncode, result.stderr)
         return json.loads(result.stdout)
 
@@ -326,6 +337,43 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual("http://models:8080", environment["ENGINE_INFERENCE_LOCAL_URL"])
         self.assertEqual("http://image-worker:8080", environment["ENGINE_INFERENCE_IMAGE_WORKER_URL"])
         self.assert_only_the_engine_environment_differs(baseline, selected)
+
+    def test_the_gateway_overlay_gives_the_engine_the_address_and_changes_nothing_else(self) -> None:
+        """Three new names and the switch for images: no key, no provider address, and no other service differs."""
+        baseline = self.render("gateway")
+        selected = self.render("gateway", hosted=True)
+        self.assertEqual(set(self.config["services"]) | {"gateway"}, set(selected["services"]))
+        before = baseline["services"]["engine"]["environment"]
+        environment = selected["services"]["engine"]["environment"]
+        self.assertEqual({**before, **GATEWAY_SETTINGS}, environment)
+        self.assertEqual(set(GATEWAY_SETTINGS) - {"ENGINE_PRESENTATION_IMAGES_ENABLED"}, set(environment) - set(before))
+        self.assert_only_the_engine_environment_differs(baseline, selected)
+        # The address is the service's own name and listening port, on a network that both join.
+        self.assertIn("gateway", selected["services"]["engine"]["networks"])
+        self.assertIn("gateway", selected["services"]["gateway"]["networks"])
+        self.assertIn("LISTEN_PORT = 8080\n", (ROOT / "docker/gateway/gateway.py").read_text(encoding="utf-8"))
+        # The overlay alone, with no profile, still adds no service.
+        self.assertEqual(set(self.config["services"]), set(self.render(hosted=True)["services"]))
+
+    def test_the_owner_sets_only_the_dialect_and_the_quality_of_the_gateway_overlay(self) -> None:
+        """The two names of .env.example reach the engine; the address and the switch are fixed."""
+        settings = {"OPENAI_COMPATIBLE_DIALECT": "generic", "OPENAI_IMAGE_QUALITY": "low",
+                    **dict.fromkeys(GATEWAY_SETTINGS, "other")}
+        environment = self.render("gateway", hosted=True, settings=settings)["services"]["engine"]["environment"]
+        self.assertEqual({**GATEWAY_SETTINGS, "ENGINE_INFERENCE_HOSTED_OPENAI_DIALECT": "generic",
+                          "ENGINE_INFERENCE_HOSTED_IMAGE_QUALITY": "low"},
+                         {name: environment[name] for name in GATEWAY_SETTINGS})
+        example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        for name in ("OPENAI_COMPATIBLE_DIALECT", "OPENAI_IMAGE_QUALITY"):
+            self.assertIn(f"\n#{name}=", example)
+
+    def test_the_images_and_gateway_overlays_agree_on_the_setting_they_share(self) -> None:
+        """All three overlays together give the engine the settings of each, with no conflict between them."""
+        environment = self.render("models", "images", "gateway", overlay=True, images=True,
+                                  hosted=True)["services"]["engine"]["environment"]
+        self.assertEqual({"ENGINE_PRESENTATION_IMAGES_ENABLED"}, set(IMAGE_SETTINGS) & set(GATEWAY_SETTINGS))
+        for name, value in {**GATEWAY_SETTINGS, **IMAGE_SETTINGS, "ENGINE_INFERENCE_LOCAL_URL": "http://models:8080"}.items():
+            self.assertEqual(value, environment[name] or "", name)
 
     def model_bind_creates_host_path(self, weights: dict, service: str = "models") -> bool:
         """Return whether a bind of `service` may create its host path; fail if it cannot be told.

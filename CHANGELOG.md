@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Use your own API key for text and images (P21.3-E.6), 24 December 2026
+
+- `./start.sh --models key set openai` (or `anthropic`, `compatible`, `images-compatible`, `a1111`) asks for a key at a hidden
+  prompt and stores it in a private file. `--models key list` and `--models key remove` show and forget a service; none of
+  them ever shows a key.
+- `./start.sh --with-api` starts the game with these services. Then choose the backend and any model name for each slot in
+  Settings → Models. A start without the option never uses them.
+- Each paid service starts with a call limit (200 a day and 2,000 a month for text, 20 and 200 for images). Change it with
+  `./start.sh --models budget`. Limits count calls, not money, so also set a spending limit with the provider
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e6-keys-limits-and-the-start-with-hosted-services)).
+- Checked: read, not run; the shell syntax and the repository checks pass. Not checked: the new tests were not executed, no
+  container was started and no provider has answered.
+
 ## Unreleased — See the model advice in the terminal (P21.3-F.7), 24 December 2026
 
 - `./start.sh --models advise` prints which catalog models fit this computer, which are recommended, the names to assign and

@@ -168,8 +168,9 @@ shares only the internal `images` network with the engine. The engine can reach 
 (P21.5-F). A player's request for an image (P17.6) and the owner-only admission probe (P21.4-F.1) submit to it.
 The optional `gateway` service (P21.3-C.1) runs only under `--profile gateway`, joins
 internal `gateway`, which it shares only with the engine, and `gateway_egress`, which only
-it joins, and publishes nothing. It mounts its allowlist file and keys directory read-only,
-and no launcher command creates those paths yet ([inference backends section 12](34-inference-backends-and-model-selection.md#p213-c1-gateway-container)).
+it joins, and publishes nothing. It mounts its allowlist file and keys directory read-only.
+`./start.sh --models key set` writes both, and `./start.sh --with-api` starts the service with the
+engine pointed at it ([P21.3-E.6](34-inference-backends-and-model-selection.md#p213-e6-keys-limits-and-the-start-with-hosted-services)).
 Its own `gateway_state` volume keeps the call counts of metered destinations, and a reached
 cap stops that destination without moving the call anywhere ([P21.3-C.2](34-inference-backends-and-model-selection.md#p213-c2-gateway-budgets)).
 The one-off `models-fetch` service (P21.2-B) is the only container that adds files to its model directory and the only path by which the engine downloads catalog weights; the owner may still add files by hand. The one-off `models-remove` service (P21.3-F.6), which has no network, is the only one that deletes from it.

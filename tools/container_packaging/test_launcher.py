@@ -51,7 +51,8 @@ def run_bash(*args: str, cwd: Path, extra_env: dict | None = None) -> subprocess
     """Run Bash with captured text output; the caller inspects the result."""
     # Keep launcher state out of any inherited installation, its text slots included.
     env = {name: value for name, value in os.environ.items()
-           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR"}
+           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR",
+                           "GATEWAY_DESTINATIONS_FILE", "GATEWAY_KEYS_DIR"}
            and not name.startswith("ENGINE_INFERENCE_")}
     if extra_env:
         env.update(extra_env)
@@ -117,9 +118,12 @@ class LauncherStaticTest(unittest.TestCase):
             self.assertIsNone(re.search(pattern, self.code), pattern)
 
     def test_does_not_print_secret_values(self) -> None:
-        """Require that no output command expands the secret file or generated value."""
+        """Require that no output command expands the secret file, the generated value or a gateway key."""
         self.assertNotRegex(self.text, r"(echo|printf|info|warn|die)[^\n|>]*\$\(<\"?\$SECRET_FILE")
         self.assertNotRegex(self.text, r"cat\s+\"?\$SECRET_FILE")
+        # The key goes from the prompt to its file, so no other line of output may name its variable.
+        self.assertIsNone(re.search(r"\b(echo|printf|info|warn|die|compose|docker)\b[^\n]*\$\{?GATEWAY_KEY\b", self.code))
+        self.assertNotRegex(self.code, r"export\s+GATEWAY_KEY\b")
 
 
 class LauncherCommandSurfaceTest(unittest.TestCase):
@@ -159,7 +163,8 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         """`--help` exits 0 with every command; unknown or extra arguments exit 2."""
         result = run_bash(str(LAUNCHER), "--help", cwd=Path(tempfile.gettempdir()))
         self.assertEqual(0, result.returncode, result.stderr)
-        for command in ("--check", "--login", "--status", "--logs", "--stop", "--with-models", "--with-images", "--help"):
+        for command in ("--check", "--login", "--status", "--logs", "--stop", "--with-models", "--with-images", "--with-api",
+                        "--models key set", "--models budget", "--help"):
             self.assertIn(command, result.stdout)
         self.assertIn("https://learn.chatgpt.com/docs/auth", result.stdout)
         for args in (["--bogus"], ["--stop", "extra"], ["--status", "x"]):
@@ -203,8 +208,8 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         self.assertEqual(declared - ONE_OFF_PROFILES, selected)
 
     def start_calls(self, *arguments: str, env_file: str | None = None, checkpoint: bool = False,
-                    card: str = "12282", free: str = "9800",
-                    memory: str = "") -> tuple[subprocess.CompletedProcess, list[str]]:
+                    card: str = "12282", free: str = "9800", memory: str = "",
+                    hosted: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
         """Run a start with a Docker stand-in that logs every Compose call and answers readiness.
 
         Any Docker command other than Compose, such as a pull or a run, makes the launcher fail,
@@ -213,14 +218,16 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         copies the example. `checkpoint` puts an empty stand-in for a checkpoint in the model
         directory. `card` is the total MiB that a stand-in for the NVIDIA driver tool reports, empty
         for a host without the tool. `free` is the MiB the image worker reports, empty when it cannot
-        read the card. `memory` is the container memory in bytes, empty when unknown. Returns the
+        read the card. `memory` is the container memory in bytes, empty when unknown. `hosted` puts
+        one destination and an empty key directory where the gateway reads them. Returns the
         result and the logged Compose calls; `models_directory_created` records whether the start
         created the model directory in its temporary checkout, and `env_file_after` holds the .env
         that the start left there, if any.
         """
         with tempfile.TemporaryDirectory(prefix="launcher start ") as tmp:
             copy = Path(tmp)
-            for name in ("start.sh", "compose.yaml", "compose.models.yaml", "compose.images.yaml", ".env.example"):
+            for name in ("start.sh", "compose.yaml", "compose.models.yaml", "compose.images.yaml", "compose.gateway.yaml",
+                         ".env.example"):
                 shutil.copyfile(ROOT / name, copy / name)
             (copy / ".local" / "secrets").mkdir(parents=True)
             (copy / ".local" / "installation-id").write_text("0123456789ab\n", encoding="ascii", newline="\n")
@@ -230,6 +237,11 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
             if checkpoint:
                 (copy / ".local" / "models").mkdir()
                 (copy / ".local" / "models" / "stand-in.safetensors").touch()
+            if hosted:
+                (copy / ".local" / "gateway").mkdir()
+                (copy / ".local" / "gateway" / "destinations.json").write_text('{"destinations":[{"id":"stand-in"}]}\n',
+                                                                               encoding="ascii", newline="\n")
+                (copy / ".local" / "secrets" / "gateway").mkdir()
             log = copy / "docker.log"
             (copy / "docker-fixture.sh").write_text('''docker() {
     case "$*" in
@@ -275,6 +287,7 @@ fi
             self.assertNotIn("--profile", call)
             self.assertNotIn("compose.models.yaml", call)
             self.assertNotIn("compose.images.yaml", call)
+            self.assertNotIn("compose.gateway.yaml", call)
         up = [call for call in calls if " up " in call]
         self.assertEqual(["compose --file compose.yaml up --detach --no-build --wait --wait-timeout 300"], up)
         self.assertFalse(self.models_directory_created)
@@ -320,7 +333,8 @@ fi
     def test_a_start_option_takes_no_other_argument_and_no_repetition(self) -> None:
         """Anything but each start option once is a usage error that reaches no Docker command."""
         for arguments in (["--with-models", "--stop"], ["--with-images", "--stop"], ["--with-images", "x"],
-                          ["--with-models", "--with-models"], ["--with-images", "--with-models", "--with-images"]):
+                          ["--with-models", "--with-models"], ["--with-images", "--with-models", "--with-images"],
+                          ["--with-api", "--with-api"], ["--with-api", "openai"], ["--with-key"]):
             with self.subTest(arguments=arguments):
                 failed, calls = self.start_calls(*arguments)
                 self.assertEqual(2, failed.returncode, failed.stderr)
@@ -352,6 +366,32 @@ fi
                 self.assertTrue(calls)
                 for call in calls:
                     self.assertTrue(call.startswith(prefix), call)
+
+    def test_the_api_option_selects_the_gateway_only_with_a_configured_service(self) -> None:
+        """`--with-api` adds the overlay and the profile to every call; with nothing to serve it changes nothing."""
+        result, calls = self.start_calls("--with-api", hosted=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prefix = "compose --file compose.yaml --file compose.gateway.yaml --profile gateway "
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertTrue(call.startswith(prefix), call)
+        up = [call for call in calls if " up " in call]
+        self.assertEqual([prefix + "up --detach --no-build --wait --wait-timeout 300"], up)
+        self.assertIn("the provider bills each request", result.stdout)
+        refused, calls = self.start_calls("--with-api")
+        self.assertEqual(1, refused.returncode, refused.stdout + refused.stderr)
+        self.assertIn("--models key set openai", refused.stderr)
+        self.assertEqual([], calls)
+
+    def test_the_three_start_options_combine_in_one_fixed_order(self) -> None:
+        """Models, images, then the gateway, whatever the order on the command line."""
+        prefix = ("compose --file compose.yaml --file compose.models.yaml --profile models "
+                  "--file compose.images.yaml --profile images --file compose.gateway.yaml --profile gateway ")
+        result, calls = self.start_calls("--with-api", "--with-images", "--with-models", checkpoint=True, hosted=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertTrue(call.startswith(prefix), call)
 
     def test_images_are_refused_where_no_checkpoint_could_ever_load(self) -> None:
         """A small card, a missing driver tool or a malformed size fails before anything is built or started."""
@@ -387,7 +427,8 @@ fi
 
     def test_the_log_of_an_optional_service_selects_its_profile(self) -> None:
         """Compose knows an optional service only under its profile; the others need none."""
-        for service, selection in (("models", "--profile models "), ("image-worker", "--profile images "), ("engine", "")):
+        for service, selection in (("models", "--profile models "), ("image-worker", "--profile images "),
+                                   ("gateway", "--profile gateway "), ("engine", "")):
             with self.subTest(service=service):
                 result, calls = self.start_calls("--logs", service, "--no-follow")
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -435,6 +476,7 @@ fi
                                       for p in copy.rglob("*") if p.is_file()})
             self.assertFalse((copy / ".local").exists())
             self.assertIn("check passed", result.stdout)
+            self.assertIn("hosted services: 0 configured", result.stdout)
 
     def test_check_reports_an_invalid_port(self) -> None:
         """A non-numeric APP_PORT is a nonzero, actionable failure."""
@@ -533,21 +575,28 @@ class LauncherFunctionTest(unittest.TestCase):
                 self.assertEqual(status == 0, "gameplay: ready" in result.stdout, result.stdout)
 
     def test_redaction(self) -> None:
-        """Credential-shaped text and the exact password value never survive."""
+        """Credential-shaped text and the exact values of the password and of every gateway key never survive."""
         sample = "0123456789abcdef" + "0123456789abcdef"
         (self.dir / "pw").write_text(sample)
+        # A key of no known shape, so that only the exact match can find it, with characters a pattern would read.
+        gateway_key = "odd*[shape]?" + "of-a-key"
+        keys = self.dir / ".local" / "secrets" / "gateway"
+        keys.mkdir(parents=True)
+        (keys / "compatible.key").write_text(gateway_key, encoding="ascii")
+        (keys / "openai.key").write_text("", encoding="ascii")
         # Fixtures are assembled from pieces so no credential-shaped literal is stored in
         # the repository (the secrets check would otherwise flag this file).
         key_value = "pass" + "word=hunter2abc ok"
         bearer = "Authorization: Bearer " + "abc.def-123456"
         api_key = "key " + "sk-" + "abcdefghijklmnopqrstuv x"
-        lines = [f"db {key_value}", bearer, f"leak {sample} end", api_key, "plain line"]
+        lines = [f"db {key_value}", bearer, f"leak {sample} end", api_key, f"echoed {gateway_key} end", "plain line"]
         printf = " ".join(f"'{line}'" for line in lines)
         result = self.call(f'SECRET_FILE="{(self.dir / "pw").as_posix()}"\n'
                            f'printf "%s\\n" {printf} | redact_stream')
         self.assertEqual(0, result.returncode, result.stderr)
-        for fragment in ("hunter2abc", "abc.def-123456", sample, "sk-" + "abcdefghijklmnopqrstuv"):
+        for fragment in ("hunter2abc", "abc.def-123456", sample, "sk-" + "abcdefghijklmnopqrstuv", gateway_key):
             self.assertNotIn(fragment, result.stdout)
+        self.assertIn("echoed [redacted] end", result.stdout)
         self.assertIn("plain line", result.stdout)
 
     def test_identity_and_secret_generation(self) -> None:
