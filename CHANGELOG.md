@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — A pack can declare a merchant (P17.1-D.1), 24 December 2026
+
+- Pack authors can give an NPC a `merchant` block: the item used as money, the money it starts with, the percentages it asks
+  and pays, and its stock. The compiler checks every field and names the one to change
+  ([adventure packs, section 4](docs/09-adventure-packs.md)).
+- Nothing changes for players yet: no playthrough places the stock, and there is no shop screen.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — A character's record can hold experience and levels (P13.6-B), 24 December 2026
 
 - Database migration V39 adds experience, level and unspent points to each character. Existing characters start at level 1

@@ -7315,6 +7315,16 @@ this update. No combat runtime/browser result is claimed.
       or screen-reader review; a container restart or a restore of the packaged playthrough; the unchanged Italian review
       status of the new messages (one author pass); nothing creates artwork at runtime (P17.6). The artwork listing
       recompiles the pinned pack on each read, as `PresentationScopeResolver` does, and is not cached.
+  - P17.1-D.1 (24 December 2026). Partial: a pack can declare a merchant. The P17.1 box stays unchecked: no playthrough
+    places a merchant, nothing trades with one and no shop screen exists.
+    - Delivered. (1) `inventory/MerchantRules`: the fixed terms of one merchant and its two prices, rounded in its favour, so
+      `pays(v) <= asks(v)` for every value. The bounds keep one trade at 88 changes at most, inside `ItemPlan.MAX_CHANGES`.
+      (2) `PackCompiler` validates the optional, closed NPC field `merchant` ([docs/09 section
+      4](09-adventure-packs.md#4-definition-model)) and warns with `MERCHANT_WITHOUT_PURSE`. (3) The test fixture
+      `ArmoryPack.shopFiles()` is a separate pack, `sample:armory-shop`; `files()` is unchanged.
+    - Tests written, not executed: `MerchantRulesTest` (4), `MerchantPackTest` (6).
+    - Checked: read, not compiled, not run; `python -B tools/repository_checks/checks.py all` reports no finding. The value and
+      stack limit of an item of a dependency are not checked by the compiler; the step that places merchants must do it.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

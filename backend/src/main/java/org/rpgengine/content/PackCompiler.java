@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
 import org.rpgengine.rules.WorldClock;
@@ -27,7 +28,8 @@ import org.rpgengine.world.RelationshipRules;
  * ruleset compatibility, module support, hash conflicts and the generation policy (P04.3), and the
  * combat profile rule and encounter templates with their zone graphs, rosters, objectives and
  * opening-action policy (P11.1), and the progression profile with the experience that encounters and
- * quests declare and the items a hostile participant leaves behind (P13.6-A).
+ * quests declare and the items a hostile participant leaves behind (P13.6-A), and the terms and stock of
+ * an NPC that trades (P17.1-D.1).
  *
  * <p>Boundaries: this stage reads only the immutable parser output, a caller-supplied
  * {@link DependencyCatalog} and the {@link EngineContract}; it performs no I/O. Kinds whose
@@ -188,6 +190,8 @@ public final class PackCompiler {
         private final Map<String, EquipmentSlot> equipmentSlots = new HashMap<>();
         /** Simultaneous hands this pack's actors have; used to check two-handed items and loadouts. */
         private int handCapacity = DEFAULT_HANDS;
+        /** NPCs with a merchant block so far; bounded by {@link MerchantRules#MAX_MERCHANTS} (P17.1-D.1). */
+        private int merchants;
         /** Appearance identities must be unique across items so artwork binds to exactly one item. */
         private final Set<String> appearances = new HashSet<>();
         /** "Requires" relations whose cycles would make content unsatisfiable or loop forever. */
@@ -1636,7 +1640,80 @@ public final class PackCompiler {
                 throw f.fail("CONSTRAINT_CONFLICT", "reports", "Only an NPC marked as a witness can report what it saw");
             }
             relationship(f);
+            merchant(f);
             facts(f);
+        }
+
+        /**
+         * Validate an NPC's optional {@code merchant} block (P17.1-D.1): the item it takes as money, the money it starts with,
+         * its two price percentages and its stock. Prices stay whole numbers and it never pays more than it asks. Every item
+         * named must be priced, and one stock line opens at most {@link MerchantRules#MAX_LINE_STACKS} stacks.
+         *
+         * <p>The data of a dependency is not visible here, so the value and stack limit of its items stay unchecked.
+         */
+        private void merchant(Fields f) {
+            Fields shop = f.object("merchant", false);
+            if (shop == null) {
+                return;
+            }
+            if (++merchants > MerchantRules.MAX_MERCHANTS) {
+                throw f.fail("LIMIT", "merchant", "A pack declares at most " + MerchantRules.MAX_MERCHANTS + " merchants");
+            }
+            String currency = shop.ref("currency", ITEM, true);
+            int coins = tradedStack(shop, "currency", currency);
+            if (coins != 0 && coins < MerchantRules.MIN_CURRENCY_STACK) {
+                throw shop.fail("CONSTRAINT_CONFLICT", "currency", "An item used as money must have a maxStack of at least "
+                        + MerchantRules.MIN_CURRENCY_STACK);
+            }
+            int purse = shop.integer("purse", 0, VALUE_MAX, 0);
+            if (coins != 0 && purse > (long) coins * MerchantRules.MAX_PAYMENT_STACKS) {
+                throw shop.fail("RANGE", "purse", "A purse holds at most " + MerchantRules.MAX_PAYMENT_STACKS
+                        + " stacks of its currency");
+            }
+            int sell = shop.integer("sellPercent", 1, MerchantRules.MAX_PERCENT, MerchantRules.DEFAULT_SELL_PERCENT);
+            int buy = shop.integer("buyPercent", 0, MerchantRules.MAX_PERCENT, MerchantRules.DEFAULT_BUY_PERCENT);
+            if (buy > sell) {
+                // Otherwise buying an item and selling it back would print money.
+                throw shop.fail("CONSTRAINT_CONFLICT", "buyPercent", "A merchant pays " + buy + " percent but asks only " + sell);
+            }
+            Set<String> listed = new HashSet<>();
+            for (Fields line : shop.objects("stock", 1, MerchantRules.MAX_STOCK)) {
+                String item = line.ref("item", ITEM, true);
+                if (item.equals(currency)) {
+                    throw line.fail("CONSTRAINT_CONFLICT", "item", "A merchant does not sell its own currency");
+                }
+                if (!listed.add(item)) {
+                    throw line.fail("DUPLICATE", "item", "Item '" + item + "' is already in this merchant's stock");
+                }
+                int stack = tradedStack(line, "item", item);
+                int quantity = line.integer("quantity", 1, MerchantRules.MAX_UNITS, null);
+                if (stack != 0 && quantity > (long) stack * MerchantRules.MAX_LINE_STACKS) {
+                    throw line.fail("RANGE", "quantity", "A stock line holds at most " + MerchantRules.MAX_LINE_STACKS
+                            + " stacks of the item's maxStack " + stack);
+                }
+                line.close();
+            }
+            shop.close();
+            if (buy > 0 && purse == 0) {
+                warnings.add(new PackWarning("MERCHANT_WITHOUT_PURSE", shop.document().location(shop.at("purse")),
+                        "This merchant buys items but starts without money, so it can pay only with what it earns first"));
+            }
+        }
+
+        /**
+         * Require a value on an item that is traded or used as money.
+         *
+         * @return the item's maxStack, or 0 for an item of a dependency, whose data is not visible here
+         */
+        private int tradedStack(Fields f, String key, String reference) {
+            var definition = byId.get(reference);
+            if (definition == null) {
+                return 0;
+            }
+            if (!(definition.data().get("value") instanceof Number)) {
+                throw f.fail("CONSTRAINT_CONFLICT", key, "Item '" + reference + "' has no value, so it cannot be traded");
+            }
+            return definition.data().get("maxStack") instanceof Number stack ? stack.intValue() : 1;
         }
 
         /**

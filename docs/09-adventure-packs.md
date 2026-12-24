@@ -281,7 +281,7 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 | Definition | Required design data |
 | --- | --- |
 | Location | ID, name, public description, links, accessibility, tags, initial conditions, knowledge visibility |
-| NPC | ID, identity, role, personality constraints, goals, initial location, actor profile, private/public facts |
+| NPC | ID, identity, role, personality constraints, goals, initial location, actor profile, optional merchant terms and stock, private/public facts |
 | Faction | ID, public identity, goals, relationships, relevant clocks, initial knowledge |
 | Item | ID, type, stack/slot policy, validated rarity tier and mechanical properties, public appearance/visual identity, description, provenance |
 | Ability | ID, display text, prerequisites, action/resource costs, target policy, effect graph, tags |
@@ -316,6 +316,33 @@ Example:
   "causes": [{"on": "spoken-to", "dimension": "trust", "delta": 2},
              {"on": "promise-broken", "dimension": "trust", "delta": -3}],
   "companion": {"dimension": "trust", "atLeast": 4}
+}
+```
+
+**Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
+
+| Field | Rule |
+| --- | --- |
+| `currency` | Required item reference: the money. The item needs a `value` and a `maxStack` of at least 100 (`CONSTRAINT_CONFLICT`) |
+| `purse` | Money it starts with, 0..1000000, default 0 (`SCHEMA`), and at most 32 stacks of the currency (`RANGE`) |
+| `sellPercent` | Share of an item's `value` the player pays, 1..1000, default 100 (`SCHEMA`) |
+| `buyPercent` | Share of an item's `value` the merchant pays, 0..1000, default 50 (`SCHEMA`). 0 means it buys nothing. More than `sellPercent` is `CONSTRAINT_CONFLICT` |
+| `stock` | 1..32 closed lines `{item, quantity}` with `quantity` 1..9999 (`SCHEMA`). An item is listed once (`DUPLICATE`), has a `value` and is not the currency (`CONSTRAINT_CONFLICT`), and opens at most 8 stacks (`RANGE`) |
+
+A pack declares at most 16 merchants (`LIMIT`). A price is a whole number of currency units per unit of the item: `value` times
+the percentage, divided by the currency's own `value`. What the player pays is rounded up, so nothing is free. What the merchant
+pays is rounded down, and 0 means it does not buy that item. Buying an item and selling it back never gains money.
+
+A merchant that buys but starts with an empty purse compiles with the warning `MERCHANT_WITHOUT_PURSE`. The value and stack limit
+of an item that belongs to a dependency are not checked here, because the compiler sees only the kind of such an item. So far the
+block is only validated: no playthrough gives the NPC its stock, and no command or screen trades with it.
+
+Example:
+
+```json
+"merchant": {
+  "currency": "coin", "purse": 60, "sellPercent": 120, "buyPercent": 50,
+  "stock": [{"item": "potion", "quantity": 3}, {"item": "shield", "quantity": 1}]
 }
 ```
 

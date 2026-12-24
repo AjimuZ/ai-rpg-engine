@@ -122,6 +122,12 @@ public final class ArmoryPack {
             {"schemaVersion":1,"definitions":[
             {"id":"warden","kind":"npc","data":{"name":"Warden","role":"Trail keeper","location":"trailhead"}}]}""";
 
+    /** A second NPC that trades; one line, so a test can change one member of its block. */
+    private static final String PEDDLER = """
+            {"id":"peddler","kind":"npc","data":{"name":"Peddler","role":"Trader","location":"trailhead","merchant":{\
+            "currency":"coin","purse":60,"sellPercent":120,"buyPercent":50,\
+            "stock":[{"item":"potion","quantity":3},{"item":"shield","quantity":1},{"item":"arrows","quantity":40}]}}}""";
+
     private static final String CREATION = """
             {"schemaVersion":1,"definitions":[
             {"id":"traveler","kind":"creation","data":{"name":"Wayfarer","attributeBudget":6,"skillBudget":4,
@@ -171,6 +177,29 @@ public final class ArmoryPack {
         manifest.remove("localizations");
         files.put("adventure.json", JsonMapper.builder().build().writeValueAsBytes(manifest));
         return files;
+    }
+
+    /**
+     * The same pack with a merchant (P17.1-D.1): the NPC {@code peddler} sells potions, a shield and arrows for coins, and
+     * the player starts with 40 coins. A separate pack ID, so {@link #files()} keeps its hash and inventories.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> shopFiles() throws URISyntaxException {
+        var files = files();
+        replace(files, "adventure.json", "\"sample:armory\"", "\"sample:armory-shop\"");
+        replace(files, "npcs.json", "\"location\":\"trailhead\"}}]}", "\"location\":\"trailhead\"}},\n" + PEDDLER + "]}");
+        replace(files, "creation.json", "\"startingItems\":[", "\"startingItems\":[{\"item\":\"coin\",\"quantity\":40},");
+        return files;
+    }
+
+    /** Replace a text that must occur, so a changed fixture fails here and not in a later assertion. */
+    private static void replace(Map<String, byte[]> files, String name, String from, String to) {
+        String text = new String(files.get(name), StandardCharsets.UTF_8);
+        if (!text.contains(from)) {
+            throw new IllegalStateException("fixture text missing in " + name + ": " + from);
+        }
+        files.put(name, text.replace(from, to).getBytes(StandardCharsets.UTF_8));
     }
 
     /** Zip a file map without compression, as the registry accepts it. */
