@@ -5987,8 +5987,8 @@
     </unit>
     <unit id="newPlaythrough.intro">
       <segment>
-        <source>Nothing is saved until you select Create playthrough. Attributes and skills start at the adventure’s defaults.</source>
-      <target>Non viene salvato nulla finché non selezioni Crea partita. Attributi e abilità partono dai valori predefiniti dell’avventura.</target>
+        <source>Nothing is saved until you select Create playthrough.</source>
+      <target>Non viene salvato nulla finché non selezioni Crea partita.</target>
       </segment>
     </unit>
     <unit id="newPlaythrough.noContent">
@@ -6037,6 +6037,60 @@
       <segment>
         <source>Enter a title of 1–200 characters.</source>
       <target>Inserisci un titolo da 1 a 200 caratteri.</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.charactersUnavailable">
+      <segment>
+        <source>The ready-made characters cannot be shown right now. If you create the playthrough anyway, every attribute and skill starts at its lowest value.</source>
+      <target>Al momento non è possibile mostrare i personaggi pronti. Se crei comunque la partita, ogni attributo e ogni competenza parte dal valore più basso.</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.charactersRetry">
+      <segment>
+        <source>Try again</source>
+      <target>Riprova</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.noCharacters">
+      <segment>
+        <source>This adventure has no ready-made characters. Every attribute and skill starts at its lowest value.</source>
+      <target>Questa avventura non ha personaggi pronti. Ogni attributo e ogni competenza parte dal valore più basso.</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.characters">
+      <segment>
+        <source>Starting character</source>
+      <target>Personaggio iniziale</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.attributes">
+      <segment>
+        <source>Attributes:</source>
+      <target>Attributi:</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.skills">
+      <segment>
+        <source>Skills:</source>
+      <target>Competenze:</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.lowest">
+      <segment>
+        <source>An untrained character</source>
+      <target>Un personaggio senza addestramento</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.lowestHelp">
+      <segment>
+        <source>Every attribute and skill starts at its lowest value. Fights and checks are much harder.</source>
+      <target>Ogni attributo e ogni competenza parte dal valore più basso. Scontri e prove sono molto più difficili.</target>
+      </segment>
+    </unit>
+    <unit id="newPlaythrough.charactersLoading">
+      <segment>
+        <source>Loading the ready-made characters…</source>
+      <target>Caricamento dei personaggi pronti in corso…</target>
       </segment>
     </unit>
     <unit id="newPlaythrough.nameLabel">

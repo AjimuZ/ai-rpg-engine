@@ -1,13 +1,22 @@
 # Changelog
 
+## Unreleased — Ready-made characters on New playthrough (P22.1-B), 24 December 2026
+
+- New playthrough now offers the ready-made characters of an adventure, with their attributes and skills, and selects the first
+  one. Before, every new character started with every value at its lowest and lost almost every first fight.
+- You can still choose that untrained character. The page says that it makes fights and checks much harder.
+- If the characters cannot be shown, you can try again or create the playthrough anyway.
+- Playthroughs that already exist do not change.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no browser
+  or screen reader was used. The Italian texts had no independent review.
+
 ## Unreleased — A fairer first fight in both sample adventures (P22.1-A), 24 December 2026
 
 - Vigor and Integrity start at 12 instead of 8. Catch Breath and Stim Patch also work in a fight: one action point heals 2, and
   again two rounds later.
 - You can rest for four hours on the far bank of Lantern Ford and at the data dock of Neon Alley, which restores 6.
 - In Neon Alley, Tech now counts in a fight: it raises Guard and Resistance, while Reflex drives attacks. Initiative uses both.
-- Known limit: New playthrough does not offer the ready-made characters yet, so a new character starts with every attribute and
-  skill at 0 and still loses most first fights. Leaving or offering the truce always works.
+- A character with every attribute and skill at 0 still loses most first fights. Leaving or offering the truce always works.
 - Playthroughs that already exist keep the version they started with.
 - Checked: read, not compiled, not run; the repository checks pass. The win rates behind the change come from a simulator, not
   from the engine. Not checked: the new tests were not executed.

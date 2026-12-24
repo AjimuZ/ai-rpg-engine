@@ -8550,6 +8550,18 @@ old packs working unchanged, and ships in English and Italian.
       `all: 0 finding(s)`.
     - Not proven: compilation, every test, the balance with real players. The Italian name of the rest had no second reader.
     - **Next.** P22.1-B offers the ready-made characters of a pack on New playthrough.
+  - P22.1-B, the ready-made characters on New playthrough, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Delivered.** `GET /api/v1/packs/{contentRevisionId}/characters` lists them with the values creation gives them. The page
+      shows them and preselects the first; the untrained character is the last choice. A failed list can be read again and never
+      blocks creation ([ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)).
+    - **Repaired on the same page.** The space after "Authors:", "License:" and a pack title was lost when the page was built.
+    - **Texts.** Nine new units (catalog 979) and a shorter introduction, `newPlaythrough.intro`. They had no second reader.
+    - Tests (new or changed, not executed): `ReadyCharactersTest`, one case of `CampaignCreationHttpTest`, and five cases of
+      `playthrough-creation.spec.ts` (strict parsing, the choice sent, a failed list, an empty list, two versions).
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, the page in a browser and with a screen reader, the balance with real players.
 - [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
   them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
   secret NPC, goal or hidden fact enters.

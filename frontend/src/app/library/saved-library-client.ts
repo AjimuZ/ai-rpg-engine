@@ -63,6 +63,28 @@ export interface InstalledPack {
   readonly license: string;
 }
 
+/** A pack name with the language it is really in; it differs from the page's when the pack has no translation. */
+export interface PackName {
+  readonly text: string;
+  readonly locale: 'en' | 'it';
+}
+
+/** One attribute or skill of a ready-made character with its starting value. */
+export interface StartingValue {
+  readonly id: string;
+  readonly name: PackName;
+  readonly value: number;
+}
+
+/** One ready-made character of a revision (`GET /api/v1/packs/{id}/characters`, P22.1-B, ADR 0072). */
+export interface ReadyCharacter {
+  /** The value creation accepts as `choices.archetypeId`. */
+  readonly archetypeId: string;
+  readonly name: PackName;
+  readonly attributes: readonly StartingValue[];
+  readonly skills: readonly StartingValue[];
+}
+
 /**
  * Failure categories a screen can explain without exposing server detail.
  * `aborted` means the caller cancelled the request (for example after switching adventure).
@@ -242,6 +264,64 @@ export function parsePacks(value: unknown, adventureId: string): InstalledPack[]
   return packs;
 }
 
+// Bounds of a creation profile (docs/09, `PackCompiler.creation`); local identifiers have at most 128 characters.
+const MAX_CHARACTERS = 32;
+const MAX_VALUES = 256;
+const LOCAL_ID = /^[a-z][a-z0-9._:-]{0,127}$/;
+
+/** Read an object that has exactly the named fields; a missing or additional one is outside the contract. */
+function exact(value: unknown, field: string, keys: readonly string[]): Record<string, unknown> {
+  const source = record(value, field);
+  if (Object.keys(source).length !== keys.length || keys.some(/** Every field is required. */ (key) => !(key in source))) invalid(field);
+  return source;
+}
+
+/** Read a pack name; the fallback flag must agree with the language that was asked for. */
+function packName(value: unknown, locale: 'en' | 'it'): PackName {
+  const source = exact(value, 'name', ['text', 'locale', 'fallback']);
+  const actual = source['locale'];
+  if (actual !== 'en' && actual !== 'it') invalid('name');
+  if (source['fallback'] !== (actual !== locale)) invalid('name');
+  return { text: text(source, 'text', MANIFEST_TEXT), locale: actual };
+}
+
+/** Read the attributes or skills of one ready-made character; identities are unique in one list. */
+function startingValues(value: unknown, field: string, locale: 'en' | 'it'): StartingValue[] {
+  if (!Array.isArray(value) || value.length > MAX_VALUES) invalid(field);
+  const values = (value as unknown[]).map(/** Validate each value independently. */ (item) => {
+    const source = exact(item, field, ['id', 'name', 'value']);
+    return { id: text(source, 'id', 300), name: packName(source['name'], locale), value: count(source, 'value') };
+  });
+  if (new Set(values.map(/** Identity, never a name, distinguishes values. */ (item) => item.id)).size !== values.length) invalid(field);
+  return values;
+}
+
+/**
+ * Validate the ready-made characters of one revision.
+ *
+ * @param value decoded JSON body
+ * @param contentRevisionId the revision the caller asked about; a reply for any other revision is foreign
+ * @param locale the language the caller asked for
+ * @returns validated characters in the pack's order, possibly none
+ * @throws SavedLibraryError `invalid` for malformed, unknown-field, duplicate or foreign data
+ */
+export function parseReadyCharacters(value: unknown, contentRevisionId: string, locale: 'en' | 'it'): ReadyCharacter[] {
+  const source = exact(value, 'characters', ['contentRevisionId', 'locale', 'characters']);
+  if (source['contentRevisionId'] !== contentRevisionId) invalid('contentRevisionId');
+  if (source['locale'] !== locale) invalid('locale');
+  const list = source['characters'];
+  if (!Array.isArray(list) || list.length > MAX_CHARACTERS) invalid('characters');
+  const characters = (list as unknown[]).map(/** Validate each character independently. */ (item) => {
+    const row = exact(item, 'character', ['archetypeId', 'name', 'attributes', 'skills']);
+    const archetypeId = row['archetypeId'];
+    if (typeof archetypeId !== 'string' || !LOCAL_ID.test(archetypeId)) invalid('archetypeId');
+    return { archetypeId: archetypeId as string, name: packName(row['name'], locale),
+      attributes: startingValues(row['attributes'], 'attributes', locale), skills: startingValues(row['skills'], 'skills', locale) };
+  });
+  if (new Set(characters.map(/** The identity is what creation receives. */ (item) => item.archetypeId)).size !== characters.length) invalid('characters');
+  return characters;
+}
+
 /** Read-only persisted library access shared by the library and saved-adventure screens. */
 @Injectable({ providedIn: 'root' })
 export class SavedLibraryClient {
@@ -277,6 +357,13 @@ export class SavedLibraryClient {
     if (!isUuid(adventureId)) throw new SavedLibraryError('missing', 'Unknown adventure identity');
     const query = new URLSearchParams({ adventureId, limit: String(PAGE_LIMIT) });
     return parsePacks(await this.read(`/api/v1/packs?${query}`, signal), adventureId);
+  }
+
+  /** List the ready-made characters of one sealed revision, named in `locale` where the pack has that language. */
+  async readyCharacters(adventureId: string, contentRevisionId: string, locale: 'en' | 'it', signal: AbortSignal): Promise<ReadyCharacter[]> {
+    if (!isUuid(adventureId) || !isUuid(contentRevisionId)) throw new SavedLibraryError('missing', 'Unknown revision identity');
+    const query = new URLSearchParams({ adventureId, locale });
+    return parseReadyCharacters(await this.read(`/api/v1/packs/${contentRevisionId}/characters?${query}`, signal), contentRevisionId, locale);
   }
 
   /**

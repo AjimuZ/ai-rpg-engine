@@ -292,7 +292,7 @@ section 17 reserves tuning for a versioned revision with human playtests.
 | Finding | Measured |
 | --- | --- |
 | The first fight of both samples is close to a coin toss | The ready-made character (both attributes and the weapon skill at 2) wins 61.4 percent. Creation uses the pack's fixed pool of 8, not the documented 24 |
-| The character the browser creates loses it | New playthrough offers no ready-made character, so every attribute and skill is 0: 0.8 percent of the fights are won. Leaving always works, and the truce of both fights has no check |
+| The character the browser created loses it | Before P22.1-B, New playthrough offered no ready-made character, so every attribute and skill was 0: 0.8 percent of the fights are won. Leaving always works, and the truce of both fights has no check |
 | A fight offers no decision | Strike then Guard is optimal in every state of nine exactly solved cases. In a duel the third action point is worth nothing, because Brace already gives the same +2 |
 | One attribute decides | One more point of the attacking attribute is worth 26 or 27 points of win rate; Insight 0.5; Resolve 0. A social character is punished whenever a fight cannot be avoided |
 | A larger party is weaker | At the same relative band, 150 percent, one to four actors win 43, 13, 3 and 0.5 percent. Every opponent aims at the player, and the player's fall alone is DEFEAT |
@@ -307,9 +307,10 @@ real choice from 0 to 42 percent. The rest at a safe place was modeled only as H
 its interruptions.
 
 **The first version of this section was wrong about who plays that fight.** It called the ready-made character "preselected", but
-the page never offers one. For a character with every value at 0 the same changes raise the first fight from 0.8 to 10.3 percent
-only. Content alone therefore does not make the first fight fair in the browser: New playthrough must offer the ready-made
-characters of a pack (P22.1-B).
+the page did not offer one. For a character with every value at 0 the same changes raise the first fight from 0.8 to 10.3 percent
+only. Content alone therefore did not make the first fight fair in the browser. Since P22.1-B, New playthrough offers the
+ready-made characters of a pack and preselects the first one
+([ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)).
 
 **Rules, each a versioned revision (P22.16):**
 

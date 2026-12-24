@@ -70,7 +70,11 @@ export interface CreationCommand {
   readonly contentRevisionId: string;
   readonly title: string;
   readonly narrativeLocale: 'en' | 'it';
-  readonly choices: { readonly name: string; readonly attributes: Record<string, never>; readonly skills: Record<string, never> };
+  /** `archetypeId` names a ready-made character (P22.1-B); without it every attribute and skill starts at its lowest value. */
+  readonly choices: {
+    readonly name: string; readonly archetypeId?: string;
+    readonly attributes: Record<string, never>; readonly skills: Record<string, never>;
+  };
 }
 
 /** Identities of a created (or replayed) playthrough; nothing else is returned by creation. */

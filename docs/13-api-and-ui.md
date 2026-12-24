@@ -178,24 +178,35 @@ returns 404 `PACK_SCOPE_UNAVAILABLE`, not an empty page. Storage failures return
 `PACK_READ_STORAGE_UNAVAILABLE`, and a sealed manifest without its schema-guaranteed fields returns 503
 `PACK_READ_CONTENT_UNAVAILABLE`.
 
-The browser binds it in `SavedLibraryClient.packs`. Its strict parser `parsePacks` rejects unknown page or row
+`GET /api/v1/packs/{contentRevisionId}/characters?adventureId=<uuid>&locale=<en|it>` (`ReadyCharacterService`,
+[ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)) returns `{contentRevisionId, locale, characters}`:
+the ready-made characters of one sealed revision, in the order of the pack, or an empty list. Each has exactly `archetypeId`,
+`name`, `attributes` and `skills`; a value is `{id, name, value}`, and a name is `{text, locale, fallback}`. The values are
+resolved by the code that creates the character. Budgets, traits, starting items, abilities and secrets are never returned.
+Admission and error codes are the ones of the listing above: 400 for a missing or malformed control, 404 for a missing, foreign
+or unsealed revision, and 503 when storage or the sealed content cannot be read.
+
+The browser binds the listing in `SavedLibraryClient.packs`. Its strict parser `parsePacks` rejects unknown page or row
 fields, rows of another adventure, duplicate revisions, noncanonical UUIDs and unbounded text. The saved-adventure
 view links to `/adventures/<adventureId>/create`. A URL matcher sends a canonical UUID there to
 `PlaythroughCreation`, while preview identities keep the preview form. The screen reads the adventure and its
 sealed revisions, preselects the only revision (several must be chosen), and validates a trimmed playthrough title
-(1–200) and character name (1–60).
+(1–200) and character name (1–60). For the chosen revision it reads the ready-made characters
+(`SavedLibraryClient.readyCharacters`), shows their attributes and skills, and preselects the first. The last choice is an
+untrained character, with every attribute and skill at its lowest value. When the list is empty or cannot be read, the screen
+says that the playthrough starts with that character, offers to read a failed list again, and does not block creation.
 
 Only the player's "Create playthrough" press sends `POST /api/v1/campaigns` (`CampaignTransport.create`, with the
 CSRF proof). The body is `{requestId, adventureId, contentRevisionId, title, narrativeLocale, choices: {name,
-attributes: {}, skills: {}}}`: no archetype, so allocations are the profile's minima, and `narrativeLocale` is the
-interface language. The 201 reply must have exactly `campaignId`, `actorId` and the requested
+archetypeId, attributes: {}, skills: {}}}`. `archetypeId` is missing for the untrained character, whose values are the
+profile's minima, and `narrativeLocale` is the interface language. The 201 reply must have exactly `campaignId`, `actorId` and the requested
 `contentRevisionId`. Then the screen opens `/saved/<adventureId>?playthrough=<campaignId>`, the live campaign view.
 
 A lost reply (network failure, or a body cut off) or an unverifiable one keeps the request identity: pressing
 again with the same choices repeats the same request, and the server returns the stored playthrough. A refusal
 (`CREATION_*` code) or changed choices start a new identity. Refusal codes have a closed table of English and
-Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Creation profiles,
-archetypes and custom allocations are not offered, because no read API projects them yet.
+Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Custom
+allocations are not offered, because no read API projects the budgets of a creation profile yet.
 
 ## 1. Contract status
 
