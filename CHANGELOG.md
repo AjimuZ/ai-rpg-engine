@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — Signing in is enough for narration in the packaged installation (P21.3-F.1), 24 December 2026
+
+- After `./start.sh --login` the packaged engine can narrate. Until now the sign-in had no effect, because the engine kept
+  its runtime connection disabled and no text slot had a model.
+- A new installation gets a suggested model for each text slot in its `.env`: `gpt-6-luna` for short tasks and
+  `gpt-6.1-sol` for narration and planning. You can edit or empty the lines, and Settings > Models overrides them.
+- **An existing `.env` is not changed.** `./start.sh` prints which model each slot has, says how to assign one when none
+  is assigned, and warns about an incomplete slot before the build. To use the suggestions, copy the slot lines of
+  `.env.example` into `.env`.
+- To run without narration, set `ENGINE_INFERENCE_CODEX_TRANSPORT=disabled` in `.env`.
+- After sign-in, public story text goes to the runtime vendor and counts against your plan ([ADR
+  0059](docs/adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
+- Checked: read, not compiled, not run. `start.sh` passes `sh -n`, the Python files parse, every suggested pair is in the
+  pinned runtime catalog, and the repository checks pass. Not checked: no test ran, the packaged installation was not
+  started, and no narrated turn was seen.
+
 ## Unreleased — The gateway knows three hosted protocols and reports its state (P21.3-E.1), 24 December 2026
 
 - For owners who write the gateway's destinations file by hand: a destination can declare the protocol

@@ -3552,6 +3552,17 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** The new cases in `test_gateway.py` (`HostedProtocolTest`, `StatusRouteTest`) were not executed, no
       container was built, and no provider or compatible server has answered.
     - **Still open.** The text and image adapters, the launcher's key command, and the keys and budgets in Settings → Models.
+  - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
+    per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
+    - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so
+      `./start.sh --login` changed nothing. The statements that narration waits only for the sign-in were wrong until this change.
+    - **Delivered.** Ten variables in `compose.yaml` (the transport and three lines per slot), the suggestions in `.env.example`,
+      and one launcher line with the three assignments, with a hint for an older `.env` and a warning for an incomplete slot.
+    - **Checked.** `sh -n start.sh`, a parse of the Python files, a comparison of the suggested pairs with
+      `docker/codex-runtime/engine-model-catalog.json`, and `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** `ShippedSlotAssignmentsTest` was not compiled, the new cases in `test_compose.py` and `test_launcher.py`
+      were not executed, the packaged stack was not started and no narrated turn was seen. `gpt-6.1-sol` has never completed a
+      turn in this project.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

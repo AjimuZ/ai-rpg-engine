@@ -207,6 +207,23 @@ config_value() {
     printf '%s' "${value:-$default}"
 }
 
+# slot_summary NAME - startup assignment of one text slot (LIGHT, STANDARD or
+# DELIBERATE): "model/effort", "unassigned", or "incomplete" when only part of the
+# slot's lines is set, which the engine refuses at startup.
+slot_summary() {
+    local model effort alternatives
+    model="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_MODEL" "")"
+    effort="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_EFFORT" "")"
+    alternatives="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_ALTERNATIVES" "")"
+    if [ -n "$model" ] && [ -n "$effort" ]; then
+        printf '%s/%s' "$model" "$effort"
+    elif [ -z "$model$effort$alternatives" ]; then
+        printf 'unassigned'
+    else
+        printf 'incomplete'
+    fi
+}
+
 # tail_one - print only the last line of stdin (tail is not in the host-command
 # allowlist, so use sed).
 tail_one() { sed -n '$p'; }
@@ -562,6 +579,25 @@ report_gameplay() {
     return 1
 }
 
+# report_text_slots - print which model each text slot has at startup (names only).
+# An existing .env is never rewritten, so an installation older than the slot lines
+# is told how to assign its slots.
+report_text_slots() {
+    local light standard deliberate
+    light="$(slot_summary LIGHT)"
+    standard="$(slot_summary STANDARD)"
+    deliberate="$(slot_summary DELIBERATE)"
+    info "text slots at startup: light=$light, standard=$standard, deliberate=$deliberate (Settings > Models overrides them)"
+    case " $light $standard $deliberate " in
+        ' unassigned unassigned unassigned ')
+            info "no text slot is assigned at startup: assign them in Settings > Models, or copy the slot lines of .env.example into .env"
+            ;;
+        *' incomplete '*)
+            warn "an incomplete text slot stops the engine at startup: in .env, set both its MODEL and EFFORT lines, or empty its three lines."
+            ;;
+    esac
+}
+
 # --- Commands --------------------------------------------------------------------
 
 # cmd_start - the default command: validate, initialize, build, start, wait.
@@ -592,6 +628,7 @@ cmd_start() {
         info "local model server selected: the engine will use http://models:8080 (no model is loaded until a task needs one)"
     fi
     check_port
+    report_text_slots
     info "building images (cached layers are reused; the first build downloads dependencies and can take several minutes)"
     compose build || die "the image build failed; see the build output above. Rerunning reuses cached layers."
     info "starting services"

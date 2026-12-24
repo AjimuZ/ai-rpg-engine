@@ -48,10 +48,10 @@ BASH = find_bash()
 
 def run_bash(*args: str, cwd: Path, extra_env: dict | None = None) -> subprocess.CompletedProcess:
     """Run Bash with captured text output; the caller inspects the result."""
-    env = dict(os.environ)
-    # Keep launcher state out of any inherited installation.
-    for name in ("APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME"):
-        env.pop(name, None)
+    # Keep launcher state out of any inherited installation, its text slots included.
+    env = {name: value for name, value in os.environ.items()
+           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME"}
+           and not name.startswith("ENGINE_INFERENCE_")}
     if extra_env:
         env.update(extra_env)
     return subprocess.run([BASH, *args], cwd=cwd, env=env, capture_output=True,
@@ -201,13 +201,16 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         selected = {words[index + 1] for index, word in enumerate(words) if word == "--profile"}
         self.assertEqual(declared - ONE_OFF_PROFILES, selected)
 
-    def start_calls(self, *arguments: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    def start_calls(self, *arguments: str,
+                    env_file: str | None = None) -> tuple[subprocess.CompletedProcess, list[str]]:
         """Run a start with a Docker stand-in that logs every Compose call and answers readiness.
 
         Any Docker command other than Compose, such as a pull or a run, makes the launcher fail,
         so a start that stays inside the logged calls neither pulls nor starts anything else.
-        Returns the result and the logged Compose calls; `models_directory_created` records
-        whether the start created the model directory in its temporary checkout.
+        `env_file` is the text of an .env that exists before the start; without it the launcher
+        copies the example. Returns the result and the logged Compose calls;
+        `models_directory_created` records whether the start created the model directory in its
+        temporary checkout, and `env_file_after` holds the .env that the start left there, if any.
         """
         with tempfile.TemporaryDirectory(prefix="launcher start ") as tmp:
             copy = Path(tmp)
@@ -216,6 +219,8 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
             (copy / ".local" / "secrets").mkdir(parents=True)
             (copy / ".local" / "installation-id").write_text("0123456789ab\n", encoding="ascii", newline="\n")
             (copy / ".local" / "secrets" / "postgres-password").write_text("fixture-password", encoding="ascii")
+            if env_file is not None:
+                (copy / ".env").write_text(env_file, encoding="utf-8", newline="\n")
             log = copy / "docker.log"
             (copy / "docker-fixture.sh").write_text('''docker() {
     case "$*" in
@@ -237,6 +242,8 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
                 "FIXTURE_LOG": log.as_posix()})
             calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
             self.models_directory_created = (copy / ".local" / "models").is_dir()
+            left = copy / ".env"
+            self.env_file_after = left.read_text(encoding="utf-8") if left.exists() else None
         return result, calls
 
     def test_a_plain_start_neither_selects_nor_pulls_the_model_server(self) -> None:
@@ -252,6 +259,30 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         self.assertEqual(["compose --file compose.yaml up --detach --no-build --wait --wait-timeout 300"], up)
         self.assertFalse(self.models_directory_created)
         self.assertNotIn("models:8080", result.stdout)
+        # A new installation copies the example, whose slot lines assign every text slot (ADR 0059).
+        self.assertIn("light=gpt-6-luna/low", result.stdout)
+        self.assertNotIn("no text slot is assigned", result.stdout)
+
+    def test_an_env_file_older_than_the_slot_lines_is_kept_and_explained(self) -> None:
+        """The launcher never rewrites .env: it says that no slot is assigned and how to assign one."""
+        existing = "APP_PORT=8080\nPOSTGRES_DB=engine\n"
+        result, calls = self.start_calls(env_file=existing)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(existing, self.env_file_after)
+        self.assertIn("light=unassigned, standard=unassigned, deliberate=unassigned", result.stdout)
+        self.assertIn("no text slot is assigned at startup", result.stdout)
+        self.assertIn(".env.example", result.stdout)
+        up = [call for call in calls if " up " in call]
+        self.assertEqual(["compose --file compose.yaml up --detach --no-build --wait --wait-timeout 300"], up)
+
+    def test_an_incomplete_slot_is_named_before_the_build(self) -> None:
+        """Half a pair stops the engine at startup, so the launcher warns before the long build."""
+        result, _ = self.start_calls(env_file="ENGINE_INFERENCE_SLOTS_LIGHT_MODEL=model-a\n")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("light=incomplete, standard=unassigned, deliberate=unassigned", result.stdout)
+        self.assertLess(result.stdout.index("light=incomplete"), result.stdout.index("building images"))
+        self.assertIn("an incomplete text slot stops the engine", result.stderr)
+        self.assertNotIn("no text slot is assigned", result.stdout)
 
     def test_the_models_option_selects_the_service_and_the_engine_address(self) -> None:
         """`--with-models` adds the overlay and the profile to every Compose call, and nothing else."""
@@ -361,6 +392,23 @@ class LauncherFunctionTest(unittest.TestCase):
         self.assertFalse((self.dir / "pwned").exists())
         override = self.call('echo "$(config_value APP_PORT 1)"', extra_env={"APP_PORT": "7777"})
         self.assertEqual("7777", override.stdout.strip())
+
+    def test_slot_summary_names_the_pair_or_what_is_missing(self) -> None:
+        """A slot is its model and effort, unassigned when all three lines are empty, else incomplete."""
+        cases = [({"MODEL": "model-a", "EFFORT": "low"}, "model-a/low"),
+                 ({"MODEL": "model-a", "EFFORT": "low", "ALTERNATIVES": "model-b@low"}, "model-a/low"),
+                 ({}, "unassigned"),
+                 ({"MODEL": "", "EFFORT": "", "ALTERNATIVES": ""}, "unassigned"),
+                 ({"MODEL": "model-a"}, "incomplete"),
+                 ({"EFFORT": "low"}, "incomplete"),
+                 ({"ALTERNATIVES": "model-b@low"}, "incomplete")]
+        for lines, expected in cases:
+            with self.subTest(lines=lines):
+                (self.dir / ".env").write_text("".join(
+                    f"ENGINE_INFERENCE_SLOTS_STANDARD_{part}={value}\n" for part, value in lines.items()),
+                    encoding="utf-8", newline="\n")
+                result = self.call('printf "[%s][%s]" "$(slot_summary STANDARD)" "$(slot_summary LIGHT)"')
+                self.assertEqual(f"[{expected}][unassigned]", result.stdout, result.stderr)
 
     def test_redaction(self) -> None:
         """Credential-shaped text and the exact password value never survive."""

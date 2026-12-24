@@ -85,7 +85,7 @@ live evidence, and the packaged backend refuses `max-active` above 1.
 | Root `.env.example` | Sanitized public configuration example without working credentials |
 | Version/compatibility records | Pin build/runtime images, dependency locks, runtime protocol, Compose features, and supported host environment; the pre-scaffold baseline is in [ADR 0009](adr/0009-toolchain-baseline.md) |
 
-The tracked root [`.env.example`](../.env.example) contains the consumed application port and neutral database labels. It contains no database password or runtime-account setting. P02.3 supplies the engine/runtime images, root Compose and packaged interface; P02.6 adds the launcher, which creates the ignored `.env` from this example on first start and the private database-password file. Keep actual `.env`, secret files, account state, and private data untracked. The root [`.dockerignore`](../.dockerignore) and independent [runtime context policy](../docker/codex-runtime/.dockerignore) exclude local `.agents`, `.claude`, `.codex`, `AGENTS.md`, and `CLAUDE.md`; gameplay containers do not inherit development instructions or hooks.
+The tracked root [`.env.example`](../.env.example) contains the consumed application port, neutral database labels and, since P21.3-F.1, a suggested model and effort for each text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)). It contains no database password or runtime-account setting. P02.3 supplies the engine/runtime images, root Compose and packaged interface; P02.6 adds the launcher, which creates the ignored `.env` from this example on first start and the private database-password file. Keep actual `.env`, secret files, account state, and private data untracked. The root [`.dockerignore`](../.dockerignore) and independent [runtime context policy](../docker/codex-runtime/.dockerignore) exclude local `.agents`, `.claude`, `.codex`, `AGENTS.md`, and `CLAUDE.md`; gameplay containers do not inherit development instructions or hooks.
 
 The context policies default-deny inputs: the root admits only Angular/Java build inputs and the engine Dockerfile, while the runtime context admits its reviewed Dockerfile/profile files. Final recursive exclusions protect private names even inside admitted source trees. New build inputs require policy and regression-test updates. The policies do not inspect arbitrary source contents for secrets. Build-context tests export neutral scratch-stage fixtures through real BuildKit without sending checkout contents or starting services; the opt-in integration test builds the actual stack. A host with no `docker` executable skips the BuildKit context and Compose render cases with an explicit reason. The CI packaging step (`PACKAGING_REQUIRE_DOCKER=1`) and any hosted GitHub Actions job run them anyway, so a missing tool still fails there. See the [test guide](../tools/container_packaging/README.md#hosts-without-docker).
 
@@ -227,10 +227,11 @@ mapped to 503 because no runtime adapter exists; `UNKNOWN` ranks lowest so it ne
 the root or readiness status. Since P08.1 the component reads the runtime-neutral task
 port's cached status without inference: it is `UP` only when the selected adapter is
 connected, on the pinned version and signed in (`READY`), and `UNKNOWN` otherwise. The
-packaged profile names the real socket (`engine.inference.codex.socket-path`) but keeps
-`engine.inference.codex.transport` at its `disabled` default, so packaged gameplay stays
-`UNKNOWN` until the narration consumer (P08.5) enables `unix` and a Docker-capable packaged
-check verifies it. Neither has run yet. Startup failures (unreachable database, rejected credentials, schema/migration mismatch)
+packaged profile names the real socket (`engine.inference.codex.socket-path`), and since P21.3-F.1
+`compose.yaml` selects the `unix` transport unless `.env` sets
+`ENGINE_INFERENCE_CODEX_TRANSPORT=disabled`. Packaged gameplay is therefore `UNKNOWN` until the owner
+signs in and `UP` after it. The adapter retries by itself, so the sign-in needs no engine restart. No
+packaged check has shown this yet. Startup failures (unreachable database, rejected credentials, schema/migration mismatch)
 abort with a fixed message and action that never echo driver text or credentials; a missing
 secret tree is reported by Boot's configuration-data analyzer. The container health check
 still proves root availability only. Verified live: an unreachable database prints the

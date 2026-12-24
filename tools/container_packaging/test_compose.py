@@ -18,18 +18,30 @@ from docker_requirement import requires_docker_cli
 
 
 ROOT = Path(__file__).resolve().parents[2]
+TEXT_SLOTS = ("LIGHT", "STANDARD", "DELIBERATE")
+SLOT_SETTINGS = {f"ENGINE_INFERENCE_SLOTS_{slot}_{part}"
+                 for slot in TEXT_SLOTS for part in ("MODEL", "EFFORT", "ALTERNATIVES")}
+# Everything compose.yaml passes to the engine for narration (ADR 0059). The owner's .env may set each name.
+NARRATION_SETTINGS = {"ENGINE_INFERENCE_CODEX_TRANSPORT"} | SLOT_SETTINGS
+
+
+def example_settings() -> dict[str, str]:
+    """Return the assignments of the tracked .env.example, comments left out."""
+    lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
 @requires_docker_cli
 class ComposeTest(unittest.TestCase):
     """Validate Compose's resolved configuration; unsafe service boundaries fail."""
 
-    def render(self, *profiles: str, overlay: bool = False) -> dict:
+    def render(self, *profiles: str, overlay: bool = False, settings: dict[str, str] | None = None) -> dict:
         """Return the resolved configuration for exactly these profiles; fail if invalid.
 
         With `overlay`, `compose.models.yaml` is merged after `compose.yaml`, as
         `./start.sh --with-models` does. Host selections are cleared so that only
-        tracked inputs decide the result.
+        tracked inputs decide the result, and `settings` then exports the named variables,
+        which Compose prefers to the environment file.
         """
         selection = [argument for profile in profiles for argument in ("--profile", profile)]
         files = ["--file", str(ROOT / "compose.yaml")]
@@ -38,7 +50,8 @@ class ComposeTest(unittest.TestCase):
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
                                        "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
-                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN"}}
+                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", *NARRATION_SETTINGS}}
+        environment.update(settings or {})
         result = subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
              *files, *selection, "config", "--format", "json"],
@@ -141,15 +154,33 @@ class ComposeTest(unittest.TestCase):
         self.assertNotIn("models", self.config["services"]["engine"]["depends_on"])
 
     def test_the_default_engine_has_no_local_backend_address(self) -> None:
-        """A plain start configures exactly the packaged database and profile, and no model server."""
+        """A plain start configures the packaged database, owner and narration runtime, and no model server."""
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual({"SPRING_PROFILES_ACTIVE", "SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME",
-                          "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", "ENGINE_PROVISIONING_ENABLED"},
-                         set(environment))
+                          "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", "ENGINE_PROVISIONING_ENABLED",
+                          *NARRATION_SETTINGS}, set(environment))
+        self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
         self.assertNotIn("ENGINE_INFERENCE_LOCAL_URL", (ROOT / "compose.yaml").read_text(encoding="utf-8"))
         # The profile alone selects the service and does not give the engine its address.
         selected = self.render("models")
         self.assertEqual(environment, selected["services"]["engine"]["environment"])
+
+    def test_an_empty_transport_setting_keeps_the_runtime_enabled(self) -> None:
+        """The engine refuses a blank transport, so an empty setting means `unix`; `disabled` passes through."""
+        for value, expected in (("", "unix"), ("disabled", "disabled")):
+            with self.subTest(value=value):
+                engine = self.render(settings={"ENGINE_INFERENCE_CODEX_TRANSPORT": value})["services"]["engine"]
+                self.assertEqual(expected, engine["environment"]["ENGINE_INFERENCE_CODEX_TRANSPORT"])
+
+    def test_the_engine_receives_the_slot_lines_of_the_environment_file(self) -> None:
+        """Every slot line reaches the engine unchanged; emptied lines arrive empty, which means unassigned."""
+        example = example_settings()
+        environment = self.config["services"]["engine"]["environment"]
+        # Compose versions render an empty interpolation as "" or null; the engine reads both as unset.
+        self.assertEqual({name: example[name] for name in SLOT_SETTINGS},
+                         {name: environment[name] or "" for name in SLOT_SETTINGS})
+        emptied = self.render(settings=dict.fromkeys(SLOT_SETTINGS, ""))["services"]["engine"]["environment"]
+        self.assertFalse([name for name in SLOT_SETTINGS if emptied[name]])
 
     def test_the_engine_receives_the_owner_and_origin_that_the_launcher_exports(self) -> None:
         """Without the launcher the owner is empty and the origin is the default port's (ADR 0046)."""
@@ -435,6 +466,28 @@ class ComposeTest(unittest.TestCase):
         self.assertIn(base[0], adr)
         self.assertIn("USER 10002:10002", dockerfile)
         self.assertNotRegex(dockerfile, r"(?m)^(ARG|ENV)\b", "a key must have no way into the build")
+
+
+class ExampleSlotsTest(unittest.TestCase):
+    """Check the slot lines that a new installation copies into its .env; no Docker is needed."""
+
+    def test_the_example_assigns_every_text_slot_completely_from_the_pinned_catalog(self) -> None:
+        """Every pair, alternatives included, exists in the pinned runtime's catalog and appears once.
+
+        A runtime upgrade that drops a model or an effort fails here, before an owner's tasks are refused.
+        """
+        catalog = json.loads((ROOT / "docker/codex-runtime/engine-model-catalog.json").read_text(encoding="utf-8"))
+        offered = {(model["slug"], level["effort"])
+                   for model in catalog["models"] for level in model["supported_reasoning_levels"]}
+        example = example_settings()
+        for slot in TEXT_SLOTS:
+            with self.subTest(slot=slot):
+                prefix = f"ENGINE_INFERENCE_SLOTS_{slot}_"
+                pairs = [(example[prefix + "MODEL"], example[prefix + "EFFORT"])]
+                alternatives = example[prefix + "ALTERNATIVES"]
+                pairs += [tuple(entry.split("@")) for entry in alternatives.split(",")] if alternatives else []
+                self.assertLessEqual(set(pairs), offered)
+                self.assertEqual(len(pairs), len(set(pairs)), "the engine refuses a repeated pair")
 
 
 if __name__ == "__main__":

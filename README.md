@@ -20,7 +20,8 @@ macOS hosts are not verified.
    keeps what it has.
 5. Optional, owner-run: `./start.sh --login` signs the isolated narration runtime in with a ChatGPT device code
    (enable device-code login in your account first; see the account note below). Without it the game is playable but
-   narration stays pending.
+   narration stays pending. The `.env` of a new installation already names a model for each text slot. An older `.env`
+   does not: `./start.sh` then says how to assign one.
 6. `./start.sh --status` (exit 3 means storage is ready and gameplay is not), `--logs`, and `--stop` (keeps all data).
 
 Steps 2, 3 and 6 (`--check`, start, `--status`, `--stop`) and the redirect of step 4 were run on 21 November 2026 in a
@@ -39,7 +40,7 @@ entry.
 | Duplicate actions have no duplicate effect | Verified at reduced scope | Retries before and after a restore; not a retry across a restart of the packaged installation. |
 | English and Italian interface | Verified at reduced scope | 738-message parity, accessibility scans clean. No independent Italian review; the bundled fantasy sample has no Italian text. |
 | Accessibility | Partial | Automated scans clean and no overflow at 390 px. No person-run keyboard, zoom or screen-reader pass. |
-| AI narration during play | **Not working in the packaged installation until the owner signs in** | The runtime itself passed live probes on the owner's account (5.2–5.7 s for one short turn and resume), but live narration during packaged play was never exercised. Every action stays `COMMITTED_NARRATION_PENDING` without sign-in. |
+| AI narration during play | **Not working in the packaged installation until the owner signs in** | The runtime itself passed live probes on the owner's account (5.2–5.7 s for one short turn and resume), but live narration during packaged play was never exercised. Every action stays `COMMITTED_NARRATION_PENDING` without sign-in. Before 24 December 2026 signing in was not enough, because the packaged engine kept its runtime connection disabled (P21.3-F.1); the correction was read, not run. |
 | Quick-reply suggestions | Not proven | Need live narration. |
 | Progression after a fight (QA-15) | **Open** | The rules are tested, but nothing in play applies them. |
 | Author-fixed characters and facts (QA-34) | **Open** | The combat-profile half is tested; no test covers fixed NPCs and facts. |

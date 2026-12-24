@@ -38,6 +38,22 @@ services:
       ENGINE_HTTP_OWNER_ID: ${ENGINE_HTTP_OWNER_ID:-}
       ENGINE_HTTP_ORIGIN: ${ENGINE_HTTP_ORIGIN:-http://127.0.0.1:8080}
       ENGINE_PROVISIONING_ENABLED: "true"
+      # Narration through the owner's signed-in runtime (ADR 0059, docs/06). `unix` is the packaged
+      # socket; before sign-in the adapter waits and reports that sign-in is required. A blank value
+      # would stop the engine, so an empty setting falls back to `unix`; `disabled` runs without narration.
+      ENGINE_INFERENCE_CODEX_TRANSPORT: ${ENGINE_INFERENCE_CODEX_TRANSPORT:-unix}
+      # Startup assignment of each text slot (docs/34 section 12). Model and effort go together: the
+      # engine refuses to start on half a pair. All three empty means unassigned. An assignment saved
+      # in Settings > Models wins over these.
+      ENGINE_INFERENCE_SLOTS_LIGHT_MODEL: ${ENGINE_INFERENCE_SLOTS_LIGHT_MODEL:-}
+      ENGINE_INFERENCE_SLOTS_LIGHT_EFFORT: ${ENGINE_INFERENCE_SLOTS_LIGHT_EFFORT:-}
+      ENGINE_INFERENCE_SLOTS_LIGHT_ALTERNATIVES: ${ENGINE_INFERENCE_SLOTS_LIGHT_ALTERNATIVES:-}
+      ENGINE_INFERENCE_SLOTS_STANDARD_MODEL: ${ENGINE_INFERENCE_SLOTS_STANDARD_MODEL:-}
+      ENGINE_INFERENCE_SLOTS_STANDARD_EFFORT: ${ENGINE_INFERENCE_SLOTS_STANDARD_EFFORT:-}
+      ENGINE_INFERENCE_SLOTS_STANDARD_ALTERNATIVES: ${ENGINE_INFERENCE_SLOTS_STANDARD_ALTERNATIVES:-}
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_MODEL: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_MODEL:-}
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_EFFORT: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_EFFORT:-}
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_ALTERNATIVES: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_ALTERNATIVES:-}
     secrets:
       - postgres_password
     # Only this service is reachable from the browser. Runtime inference egress
