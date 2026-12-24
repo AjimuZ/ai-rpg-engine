@@ -105,6 +105,12 @@ class ImageAdmissionTest {
         final Set<Thread> threads = ConcurrentHashMap.newKeySet();
         volatile boolean answerAtOnce = true;
         volatile boolean breaks;
+        volatile boolean leased = true;
+
+        @Override
+        public boolean leased() {
+            return leased;
+        }
 
         @Override
         public String backend() {
@@ -303,6 +309,19 @@ class ImageAdmissionTest {
             assertThat(row.demand()).isEqualTo(LARGE);
             assertThat(row.status()).isEqualTo(LeaseStatus.RELEASED);
         });
+        assertNothingLeftBehind();
+    }
+
+    @Test
+    void anAdapterThatUsesNoMemoryHereGetsItsJobAtOnceAndTakesNoLease() throws Exception {
+        port.leased = false;
+        ImageHandle handle = submit(WorkClass.SPECULATIVE, AT_ONCE);
+        assertThat(resultOf(handle).status()).isEqualTo(ImageResult.Status.COMPLETED);
+        assertThat(port.requests).containsExactly(request(CHECKPOINT));
+        assertThat(port.threads).containsExactly(Thread.currentThread());
+
+        driver.tickNow();
+        assertThat(events).as("no model was loaded or unloaded for it").containsExactly("submit");
         assertNothingLeftBehind();
     }
 

@@ -132,6 +132,9 @@ public class RuntimeImageJobs implements AutoCloseable {
     static final String NEGATIVE_PROMPT = "text, watermark, signature, logo, frame, nsfw, gore";
     static final int STEPS = 28;
     static final double GUIDANCE = 6.0;
+    /** The backend whose API has no such settings, and the request's settings it therefore ignores. */
+    private static final String UNSEEDED_BACKEND = "openai-images";
+    private static final List<String> NOT_APPLIED = List.of("seed", "steps", "guidance");
     static final Pattern CODE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern BACKEND = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,39}");
     private static final Pattern MODEL_HASH = Pattern.compile("[0-9a-f]{8,128}");
@@ -161,7 +164,7 @@ public class RuntimeImageJobs implements AutoCloseable {
     private boolean closed;
 
     /**
-     * Spring wiring. Without an image port bean (no worker address or admission switch) every request is
+     * Spring wiring. Without an image port bean (neither a worker with the admission switch nor a gateway) every request is
      * {@link Admission#UNAVAILABLE}; without an admission bean the port is called directly; without stored slots the
      * image slot is unassigned; without a managed-folder root accepted images stay in the database only.
      *
@@ -992,7 +995,10 @@ public class RuntimeImageJobs implements AutoCloseable {
                 ? ", model " + hash.substring(0, 12) : "") + ")";
     }
 
-    /** The provenance object stored with an accepted job: what the adapter reported, the review and the credit. */
+    /**
+     * The provenance object stored with an accepted job: what the adapter reported, the review and the credit. Settings
+     * that the backend ignored stay in it, because the review compared them, and {@code notApplied} names them.
+     */
     private String provenance(ImageProvenance provenance, String credit) {
         var record = new LinkedHashMap<String, Object>();
         record.put("backend", provenance.backend());
@@ -1008,6 +1014,9 @@ public class RuntimeImageJobs implements AutoCloseable {
         record.put("negativePromptSha256", provenance.negativePromptSha256());
         record.put("outputSha256", provenance.outputSha256());
         record.put("outputBytes", provenance.outputBytes());
+        if (UNSEEDED_BACKEND.equals(provenance.backend())) {
+            record.put("notApplied", NOT_APPLIED);
+        }
         record.put("review", Map.of("method", REVIEW, "result", "passed", "reviewedAt",
                 clock.instant().toString()));
         record.put("credit", credit);

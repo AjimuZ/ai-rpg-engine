@@ -107,9 +107,15 @@ final class LeasedImageAdmission implements ImageAdmission, AutoCloseable {
         return model -> demand;
     }
 
-    /** {@inheritDoc} After {@link #close} the job ends {@code image-shutdown}. */
+    /**
+     * {@inheritDoc} After {@link #close} the job ends {@code image-shutdown}. An adapter that is not
+     * {@link ImageGenerationPort#leased} gets the job at once: a lease for it could evict the text model for nothing.
+     */
     @Override
     public ImageHandle submit(ImageGenerationPort adapter, ImageRequest request, Ticket ticket) {
+        if (!adapter.leased()) {
+            return adapter.submit(request);
+        }
         Instant now = clock.instant();
         AdmittedImage image = new AdmittedImage(UUID.randomUUID(), Objects.requireNonNull(adapter, "adapter"),
                 Objects.requireNonNull(request, "request"), now.plus(ticket.maxWait()), this::withdrawLater);

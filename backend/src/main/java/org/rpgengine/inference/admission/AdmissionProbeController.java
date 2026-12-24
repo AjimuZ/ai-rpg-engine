@@ -193,7 +193,8 @@ public class AdmissionProbeController {
 
     private Pending sendImage(UUID owner) {
         try {
-            ImageGenerationPort adapter = port.getIfAvailable();
+            // Only a leased backend shares the GPU with the text model, and any other one could bill this picture.
+            ImageGenerationPort adapter = port.stream().filter(ImageGenerationPort::leased).findFirst().orElse(null);
             if (adapter == null) {
                 return Pending.refused(NO_IMAGE_PORT);
             }

@@ -3590,7 +3590,11 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Built: package `org.rpgengine.inference.hosted` (one adapter, two protocols, the schema rewriting for `anthropic-api`, the reader of the gateway's status), installed by `engine.inference.gateway.url`.
     - Tests (not executed): `HostedTaskAdapterTest`, `OpenAiChatProtocolTest`, `AnthropicMessagesProtocolTest`, `AnthropicSchemaTest` and `GatewayStatusClientTest` against a scripted server; cases in `InferenceBoundaryTest` and `TaskPortSelectionTest`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; a separate script applied the same schema rewriting to the eight shipped contracts and found nothing that the provider's documentation refuses, apart from the quest plan, which goes into the instructions. Not checked: compilation, every test, and any provider.
-    - Still open: the image adapter, the launcher's key command, and the keys and budgets in Settings → Models.
+  - P21.3-E.4 (24 December 2026; read, not compiled, not run): the image slot can use the hosted images API or an owner-run Forge or A1111 server through the gateway. Rules in `docs/34` section 12 "P21.3-E.4".
+    - Built: `OpenAiImageAdapter`, `HostedImageConfiguration` (also the first wiring of `A1111ImageAdapter`), `ImageGenerationPort.leased` and `models`, `HostedDestinations.problem`, and `notApplied` in the stored provenance. A backend without a lease skips the shared admission and is never used by the admission probe.
+    - Tests (not executed): `OpenAiImageAdapterTest` against a scripted server; new cases in seven existing test classes, listed in `docs/34`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation, every test, any provider and any real image server.
+    - Still open: the launcher's key command, and the keys and budgets in Settings → Models.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so

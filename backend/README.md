@@ -1912,6 +1912,11 @@ in one is probably needed in both. Settings, codes and limits are in
 [docs/34 section 12](../docs/34-inference-backends-and-model-selection.md#p213-e3-hosted-text-adapters). Tests use
 `ScriptedGateway`, a scripted HTTP fixture and not a provider; none has been executed yet.
 
+The same address installs two image backends in `org.rpgengine.inference.image` (P21.3-E.4): `openai-images` and
+`a1111-http`. A runtime image job reaches one only when the image slot names it, and neither takes an admission lease
+(`ImageGenerationPort.leased()` is false). Details are in
+[docs/34 section 12](../docs/34-inference-backends-and-model-selection.md#p213-e4-images-through-the-gateway).
+
 `engine.inference.admission.enabled=true` (default `false`; it needs `engine.inference.admission.gpu-budget-mib` and at
 least one of `engine.inference.local.url` and `engine.inference.image-worker.url`) builds the admission coordinator and the
 lease executor over the controls of the configured servers and runs them: a task on a local slot that holds the scheduler's permit loads its model through the

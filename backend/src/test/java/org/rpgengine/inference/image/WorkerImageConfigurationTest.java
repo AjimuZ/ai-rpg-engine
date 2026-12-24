@@ -76,7 +76,8 @@ class WorkerImageConfigurationTest {
 
     @Test
     void anA1111AdapterProvidesNoControlWhateverElseIsSet() {
-        runner.withBean(ImageGenerationPort.class, () -> new A1111ImageAdapter(A1111Settings.of("http://127.0.0.1:9", "forge")))
+        runner.withBean(ImageGenerationPort.class, () -> new A1111ImageAdapter(
+                        A1111Settings.of("http://127.0.0.1:9", "forge"), java.util.Optional::empty))
                 .withPropertyValues("engine.inference.admission.enabled=true").run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(ImageModelControl.class).doesNotHaveBean(ModelServerControl.class);

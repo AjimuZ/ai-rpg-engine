@@ -460,22 +460,11 @@ final class HostedTaskAdapter implements NarrationTaskPort, SmartLifecycle {
 
     /** Ask the gateway for this backend's destination, then the provider for its models. Changes no state. */
     private Reading readiness() throws InterruptedException {
-        Optional<List<HostedDestinations.Destination>> configured = destinations.read();
+        Optional<String> problem = destinations.problem(protocol.backend());
         if (Thread.interrupted()) {
             throw new InterruptedException();
         }
-        if (configured.isEmpty()) {
-            return new Reading("gateway-unreachable", null);
-        }
-        Optional<HostedDestinations.Destination> own = configured.get().stream()
-                .filter(destination -> destination.id().equals(protocol.backend())).findFirst();
-        if (own.isEmpty()) {
-            return new Reading("destination-not-configured", null);
-        }
-        if (!protocol.backend().equals(own.get().protocol())) {
-            return new Reading("destination-protocol-mismatch", null);
-        }
-        return own.get().key() == HostedDestinations.Key.MISSING ? new Reading("key-missing", null) : models();
+        return problem.isPresent() ? new Reading(problem.get(), null) : models();
     }
 
     private Reading models() throws InterruptedException {

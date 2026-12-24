@@ -88,7 +88,7 @@ class RuntimeImageJobsTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
-    private final ScriptedPort port = new ScriptedPort();
+    private final ScriptedPort port = new ScriptedPort(ImageAssignments.DEFAULT_BACKEND);
     private final MovingClock clock = new MovingClock();
     private UUID adventure;
     private UUID campaign;
@@ -453,6 +453,38 @@ class RuntimeImageJobsTest {
     }
 
     /**
+     * With several backends installed the slot decides, and an unassigned slot never means a paid one. A hosted backend
+     * ignores seed, steps and guidance, and the stored provenance says so.
+     */
+    @Test
+    void sendsAJobToAHostedBackendOnlyWhenTheSlotNamesIt() {
+        var hosted = new ScriptedPort("openai-images");
+        Request first = portrait("h1", 1);
+        RuntimeImageJobs unassigned = new RuntimeImageJobs(jdbc, manager, assets, List.of(hosted), ImageAdmission.direct(),
+                ImageAssignments.none(), settings(4, 12, 1), clock, null);
+        assertEquals(RuntimeImageJobs.Capability.UNAVAILABLE, unassigned.capability());
+        assertEquals(Admission.UNAVAILABLE, unassigned.request(first).admission());
+
+        RuntimeImageJobs jobs = new RuntimeImageJobs(jdbc, manager, assets, List.of(port, hosted), ImageAdmission.direct(),
+                () -> Optional.of(new ImageAssignments.Assignment("openai-images", "some-model")), settings(4, 12, 1),
+                clock, null);
+        Ticket paid = jobs.request(first);
+        ImageRequest sent = hosted.requests.getFirst();
+        assertEquals("some-model", sent.model());
+        hosted.complete(0, ScriptedImages.completedBy("openai-images", sent, ScriptedImages.png(sent.width(),
+                sent.height(), 130)));
+        assertEquals(Outcome.ACCEPTED, settled(paid).outcome());
+        assertEquals("[\"seed\", \"steps\", \"guidance\"]", column("provenance->>'notApplied'", paid.job()));
+        assertTrue(port.requests.isEmpty(), "the local backend was not asked");
+
+        Ticket local = jobs(ImageAssignments.none()).request(portrait("h2", 1));
+        port.complete(0, 131);
+        assertEquals(Outcome.ACCEPTED, settled(local).outcome());
+        assertNull(column("provenance->>'notApplied'", local.job()));
+        assertEquals(1, hosted.requests.size());
+    }
+
+    /**
      * A job belongs to the slot of the moment it was requested: when the slot changes while it waits it ends unsent and
      * uncharged, the job already sent keeps its own model, and a restart resumes what waited on the slot of that moment.
      */
@@ -709,10 +741,15 @@ class RuntimeImageJobsTest {
     private static final class ScriptedPort implements ImageGenerationPort {
         final List<ImageRequest> requests = new CopyOnWriteArrayList<>();
         final List<ScriptedHandle> handles = new CopyOnWriteArrayList<>();
+        private final String backend;
+
+        ScriptedPort(String backend) {
+            this.backend = backend;
+        }
 
         @Override
         public String backend() {
-            return ImageAssignments.DEFAULT_BACKEND;
+            return backend;
         }
 
         @Override

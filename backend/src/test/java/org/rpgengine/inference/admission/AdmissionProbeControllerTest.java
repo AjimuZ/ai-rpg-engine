@@ -379,6 +379,48 @@ class AdmissionProbeControllerTest {
     }
 
     @Test
+    void theTestPictureNeverGoesToABackendWithoutALeaseBecauseItCouldBeBilled() {
+        ImageGenerationPort hosted = new ImageGenerationPort() {
+            @Override
+            public String backend() {
+                return "hosted";
+            }
+
+            @Override
+            public boolean leased() {
+                return false;
+            }
+
+            @Override
+            public ImageHandle submit(ImageRequest request) {
+                throw new AssertionError("a paid backend was called");
+            }
+        };
+        ImageGenerationPort worker = port();
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("hosted", hosted);
+        factory.registerSingleton("worker", worker);
+        StubTask task = new StubTask();
+        task.answer.complete(new TaskResult(UUID.randomUUID(), TaskResult.Status.COMPLETED, "{}", null, null, false));
+        List<ImageGenerationPort> used = new ArrayList<>();
+        ImageAdmission images = (adapter, request, ticket) -> {
+            used.add(adapter);
+            StubImage handle = new StubImage();
+            handle.answer.complete(picture());
+            return handle;
+        };
+        AdmissionProbeController controller = new AdmissionProbeController(schedulerAnswering(task), images,
+                factory.getBeanProvider(ImageGenerationPort.class), () -> Optional.of(CAMPAIGN), BUDGET, SHORT, SHORT);
+
+        assertThat(body(controller.probe(owner())).get("image")).isEqualTo(fields("COMPLETED", "none"));
+        assertThat(used).containsExactly(worker);
+
+        factory.destroySingleton("worker");
+        assertThat(body(controller.probe(owner())).get("image")).isEqualTo(fields("UNAVAILABLE", "no-image-port"));
+        assertThat(used).hasSize(1);
+    }
+
+    @Test
     void aFailedImageAndARefusedTextTaskReportTheirFixedCodes() throws Exception {
         StubTask task = new StubTask();
         task.answer.complete(TaskResult.withoutTurn(UUID.randomUUID(), TaskResult.Status.REJECTED, "queue-full"));

@@ -55,7 +55,12 @@ record A1111Settings(String gatewayUrl, String destination, Duration generateTim
         return !value.isNegative() && !value.isZero();
     }
 
-    private static String origin(String text) {
+    /**
+     * @param text gateway address as the owner wrote it, or null
+     * @return its scheme, host and port
+     * @throws IllegalArgumentException for anything else, without quoting it
+     */
+    static String origin(String text) {
         URI uri;
         try {
             uri = new URI(text == null ? "" : text.strip());

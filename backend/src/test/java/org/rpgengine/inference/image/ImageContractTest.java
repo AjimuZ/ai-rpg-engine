@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.BackendCheck;
+import org.rpgengine.inference.HostedDestinations;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageProvenance;
 import org.rpgengine.inference.ImageRequest;
@@ -35,7 +36,10 @@ class ImageContractTest {
         assertThat(types).containsOnly(String.class, int.class, double.class, long.class);
         assertThat(Arrays.stream(A1111ImageAdapter.class.getDeclaredConstructors())
                 .flatMap(constructor -> Arrays.stream(constructor.getParameterTypes())).toList())
-                .containsOnly(A1111Settings.class, int.class);
+                .containsOnly(A1111Settings.class, HostedDestinations.class, int.class);
+        assertThat(Arrays.stream(OpenAiImageAdapter.class.getDeclaredConstructors())
+                .flatMap(constructor -> Arrays.stream(constructor.getParameterTypes())).toList())
+                .containsOnly(OpenAiImageSettings.class, HostedDestinations.class);
     }
 
     @Test

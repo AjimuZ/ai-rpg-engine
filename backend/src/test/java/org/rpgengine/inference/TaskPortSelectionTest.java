@@ -177,7 +177,14 @@ class TaskPortSelectionTest {
             assertThat(port.statusOf("codex")).isEmpty();
             assertThat(context).hasSingleBean(HostedDestinations.class);
             assertThat(context.getBean(HostedDestinations.class).read()).as("nobody listens there").isEmpty();
+            assertThat(context.getBeansOfType(ImageGenerationPort.class).values()).extracting(ImageGenerationPort::backend)
+                    .containsExactlyInAnyOrder("a1111-http", "openai-images");
+            assertThat(context.getBeansOfType(ImageGenerationPort.class).values()).noneMatch(ImageGenerationPort::leased);
         });
+        runner.withPropertyValues("engine.inference.gateway.url=http://127.0.0.1:9",
+                "engine.inference.hosted.image-quality=private-value").run(context -> assertThat(context)
+                .hasFailed().getFailure().hasStackTraceContaining("engine.inference.hosted.image-quality must be")
+                .satisfies(failure -> assertThat(failure.toString()).doesNotContain("private-value")));
         runner.withPropertyValues("engine.inference.gateway.url=ftp://private-host").run(context -> assertThat(context)
                 .hasFailed().getFailure().hasStackTraceContaining("engine.inference.gateway.url must be an http or https URL")
                 .satisfies(failure -> assertThat(failure.toString()).doesNotContain("private-host")));

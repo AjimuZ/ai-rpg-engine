@@ -75,6 +75,8 @@ class WorkerImageAdapterTest {
         assertThat(adapter.check(ScriptedImageWorker.OWNER_FILE)).contains(BackendCheck.ready());
         // The worker lists files; turning a catalog ID into a file name is the caller's part.
         assertThat(adapter.check(ScriptedImageWorker.BASE_ID)).contains(BackendCheck.failed("model-not-listed"));
+        assertThat(adapter.models().orElseThrow()).contains(ScriptedImageWorker.OWNER_FILE).isSorted();
+        assertThat(adapter.leased()).isTrue();
         assertThat(worker.jobCalls()).isEmpty();
         worker.refuseNext("/v1/models", 503, "unavailable");
         assertThat(adapter.check(ScriptedImageWorker.OWNER_FILE)).contains(BackendCheck.unreachable("runtime-unreachable"));

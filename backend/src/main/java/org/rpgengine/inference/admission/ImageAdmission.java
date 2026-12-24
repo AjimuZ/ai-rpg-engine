@@ -12,8 +12,8 @@ import org.rpgengine.inference.scheduling.WorkClass;
 
 /**
  * How an image job reaches its adapter (P21.4-C.1.2.2.2, docs/34 section 10). A bean of this type exists only when
- * {@code engine.inference.admission.enabled} is {@code true}, and then the job waits for a lease and runs as a
- * stepped job. A caller without the bean uses {@link #direct()}:
+ * {@code engine.inference.admission.enabled} is {@code true}, and then a job of a leased adapter waits for a lease and
+ * runs as a stepped job. A caller without the bean uses {@link #direct()}:
  * {@code provider.getIfAvailable(ImageAdmission::direct)}.
  *
  * <p>The result keeps the contract of {@link ImageHandle}. An admission that cannot serve the job ends it

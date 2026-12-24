@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — The image slot can use an API key or your own image server (P21.3-E.4), 24 December 2026
+
+- The image slot can now use `openai-images` (the hosted images API with your key) or `a1111-http` (your own Forge or A1111
+  server). Both go through the gateway. If you leave the slot unassigned, no picture is ever sent to a paid service.
+- One picture is one call and is never repeated. If you cancel it, the provider may still bill it. Quality is `medium`;
+  `engine.inference.hosted.image-quality` changes it.
+- The hosted API has no seed, so the same request gives a different picture each time
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e4-images-through-the-gateway)).
+- Not usable from the launcher yet, for the same reason as the text models below.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no
+  provider or image server has answered.
+
 ## Unreleased — The engine can use a text model through your own API key (P21.3-E.3), 24 December 2026
 
 - A text slot can now use `openai-compatible` (OpenAI, or any server with the same chat API) or `anthropic-api`. The key and

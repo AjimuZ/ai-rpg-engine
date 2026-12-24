@@ -7,10 +7,13 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.inference.BackendCheck;
+import org.rpgengine.inference.HostedDestinations;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageRequest;
 import org.rpgengine.inference.ImageResult;
@@ -26,6 +29,8 @@ class A1111ImageAdapterTest {
     private static final String SERVER_TEXT = "private-server-text";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int SIDE = 512;
+    private static final HostedDestinations CONFIGURED = () -> Optional.of(List.of(new HostedDestinations.Destination(
+            A1111ImageAdapter.BACKEND, A1111ImageAdapter.BACKEND, HostedDestinations.Key.NONE, null, null)));
 
     private ScriptedForgeServer server;
     private A1111ImageAdapter adapter;
@@ -33,7 +38,7 @@ class A1111ImageAdapterTest {
     @BeforeEach
     void start() throws Exception {
         server = new ScriptedForgeServer();
-        adapter = new A1111ImageAdapter(A1111Settings.of(server.url(), ScriptedForgeServer.DESTINATION));
+        adapter = new A1111ImageAdapter(A1111Settings.of(server.url(), ScriptedForgeServer.DESTINATION), CONFIGURED);
     }
 
     @AfterEach
@@ -202,7 +207,7 @@ class A1111ImageAdapterTest {
     void aFullQueueFailsTheSubmissionWithoutBlocking() throws Exception {
         adapter.close();
         adapter = new A1111ImageAdapter(new A1111Settings(server.url(), ScriptedForgeServer.DESTINATION,
-                Duration.ofSeconds(20), Duration.ofSeconds(5), 1));
+                Duration.ofSeconds(20), Duration.ofSeconds(5), 1), CONFIGURED);
         server.holds(ScriptedForgeServer.success(image())).answers(image());
         ImageHandle running = adapter.submit(request());
         assertThat(server.awaitGeneration()).isTrue();
@@ -276,7 +281,7 @@ class A1111ImageAdapterTest {
     void aServerThatDoesNotAnswerInTimeEndsTheJobWithATimeoutCode() throws Exception {
         adapter.close();
         adapter = new A1111ImageAdapter(new A1111Settings(server.url(), ScriptedForgeServer.DESTINATION,
-                Duration.ofMillis(400), Duration.ofSeconds(5), 4));
+                Duration.ofMillis(400), Duration.ofSeconds(5), 4), CONFIGURED);
         server.holds(ScriptedForgeServer.success(image()));
 
         assertFailed(run(request()), "image-timeout");
@@ -295,6 +300,13 @@ class A1111ImageAdapterTest {
                 {"destination-not-allowed", "image-destination-not-allowed"},
                 {"path-not-allowed", "image-destination-not-allowed"},
                 {"method-not-allowed", "image-destination-not-allowed"},
+                {"not-found", "image-destination-not-allowed"},
+                {"key-unavailable", "image-key-missing"},
+                {"budget-exhausted-daily", "image-budget-exhausted"},
+                {"budget-exhausted-monthly", "image-budget-exhausted"},
+                {"budget-unavailable", "image-budget-unavailable"},
+                {"response-refused", "image-malformed"},
+                {"response-encoded", "image-malformed"},
                 {"response-too-large", "image-response-too-large"},
                 {"upstream-timeout", "image-timeout"},
                 {"upstream-unreachable", "image-unreachable"},
@@ -308,9 +320,27 @@ class A1111ImageAdapterTest {
     }
 
     @Test
+    void aCheckReadsTheGatewayAndTheProgressAndGeneratesNothing() throws Exception {
+        assertThat(adapter.leased()).as("the owner's server manages its own memory").isFalse();
+        assertThat(adapter.models()).as("the three routes list none").isEmpty();
+        assertThat(adapter.check("modelA")).contains(BackendCheck.ready());
+        server.busyWith(1);
+        assertThat(adapter.check("modelA")).contains(BackendCheck.failed("image-server-busy"));
+        assertThat(server.paths()).containsOnly("/upstream/forge/sdapi/v1/progress?skip_current_image=true");
+
+        try (var unconfigured = new A1111ImageAdapter(A1111Settings.of(server.url(), ScriptedForgeServer.DESTINATION),
+                () -> Optional.of(List.of()))) {
+            assertThat(unconfigured.check("modelA")).contains(BackendCheck.unreachable("destination-not-configured"));
+        }
+        assertThat(server.paths()).hasSize(2);
+        server.close();
+        assertThat(adapter.check("modelA")).contains(BackendCheck.unreachable("provider-unreachable"));
+    }
+
+    @Test
     void aResponseOverTheBoundIsRefusedWithoutBeingKept() throws Exception {
         adapter.close();
-        adapter = new A1111ImageAdapter(A1111Settings.of(server.url(), ScriptedForgeServer.DESTINATION), 1000);
+        adapter = new A1111ImageAdapter(A1111Settings.of(server.url(), ScriptedForgeServer.DESTINATION), CONFIGURED, 1000);
         server.sendsBytes(5000);
 
         assertFailed(run(request()), "image-response-too-large");

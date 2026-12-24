@@ -13,8 +13,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -24,6 +24,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
+import org.rpgengine.inference.BackendCheck;
+import org.rpgengine.inference.HostedDestinations;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageHandle;
 import org.rpgengine.inference.ImageProvenance;
@@ -50,9 +52,9 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Nothing from the server's text or address reaches a result: failures are fixed codes
  * ({@code image-queue-full}, {@code image-server-busy}, {@code image-timeout}, {@code image-unreachable},
- * {@code image-status}, {@code image-destination-not-allowed}, {@code image-response-too-large},
- * {@code image-malformed}, {@code image-bad-encoding}, {@code image-bad-png}, {@code image-wrong-size},
- * {@code image-interrupted}, {@code image-shutdown}). No redirect is followed and no cookie is kept.
+ * {@code image-status}, {@code image-response-too-large}, {@code image-malformed}, {@code image-bad-encoding},
+ * {@code image-bad-png}, {@code image-wrong-size}, {@code image-interrupted}, {@code image-shutdown} and those of
+ * {@link GatewayRefusals}). No redirect is followed and no cookie is kept.
  * The shapes follow the documented API of those servers; only a scripted server has answered them.
  */
 final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
@@ -67,38 +69,31 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
     /** Largest base64 text that can decode to {@link PngCheck#MAX_BYTES}. */
     private static final int MAX_BASE64_CHARACTERS = (PngCheck.MAX_BYTES + 2) / 3 * 4;
     private static final Pattern MODEL_HASH = Pattern.compile("[0-9a-fA-F]{8,64}");
-    /** Gateway refusal codes (docker/gateway/gateway.py) mapped to this adapter's fixed codes. */
-    private static final Map<String, String> GATEWAY_CODES = Map.ofEntries(
-            Map.entry("destination-not-allowed", "image-destination-not-allowed"),
-            Map.entry("path-not-allowed", "image-destination-not-allowed"),
-            Map.entry("method-not-allowed", "image-destination-not-allowed"),
-            Map.entry("response-too-large", "image-response-too-large"),
-            Map.entry("upstream-timeout", "image-timeout"),
-            Map.entry("request-timeout", "image-timeout"),
-            Map.entry("upstream-unreachable", "image-unreachable"),
-            Map.entry("upstream-tls", "image-unreachable"),
-            Map.entry("upstream-protocol", "image-unreachable"),
-            Map.entry("gateway-busy", "image-unreachable"),
-            Map.entry("key-unavailable", "image-unreachable"));
 
     private final A1111Settings settings;
+    private final HostedDestinations destinations;
     private final JsonMapper json = JsonMapper.builder().build();
     private final HttpClient client;
     private final ThreadPoolExecutor worker;
     private final int responseLimit;
 
-    /** @param settings the gateway destination and the time bounds */
-    A1111ImageAdapter(A1111Settings settings) {
-        this(settings, MAX_RESPONSE_BYTES);
+    /**
+     * @param settings the gateway destination and the time bounds
+     * @param destinations what the owner configured in the gateway, read only by {@link #check}
+     */
+    A1111ImageAdapter(A1111Settings settings, HostedDestinations destinations) {
+        this(settings, destinations, MAX_RESPONSE_BYTES);
     }
 
     /**
      * @param settings the gateway destination and the time bounds
+     * @param destinations what the owner configured in the gateway
      * @param responseLimit largest generation answer accepted, in bytes; the packaged value is
      *        {@link #MAX_RESPONSE_BYTES}, and a smaller one lets tests reach the bound cheaply
      */
-    A1111ImageAdapter(A1111Settings settings, int responseLimit) {
+    A1111ImageAdapter(A1111Settings settings, HostedDestinations destinations, int responseLimit) {
         this.settings = Objects.requireNonNull(settings, "settings");
+        this.destinations = Objects.requireNonNull(destinations, "destinations");
         this.responseLimit = responseLimit;
         client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.NEVER).proxy(HttpClient.Builder.NO_PROXY)
@@ -114,6 +109,30 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
     @Override
     public String backend() {
         return BACKEND;
+    }
+
+    /** The owner's server manages its own memory, so a lease would reserve nothing. */
+    @Override
+    public boolean leased() {
+        return false;
+    }
+
+    /**
+     * Read the gateway's status and the server's progress. The three routes list no checkpoint, so READY says that the
+     * server answers and is idle, not that it has the model.
+     */
+    @Override
+    public Optional<BackendCheck> check(String model) {
+        Optional<String> problem = destinations.problem(BACKEND);
+        if (problem.isPresent()) {
+            return Optional.of(BackendCheck.unreachable(problem.get()));
+        }
+        try {
+            return Optional.of(busy() ? BackendCheck.failed("image-server-busy") : BackendCheck.ready());
+        } catch (Failure failure) {
+            return Optional.of(BackendCheck.unreachable(failure.code.equals("image-timeout")
+                    || failure.code.equals("image-unreachable") ? "provider-unreachable" : "provider-error"));
+        }
     }
 
     @Override
@@ -383,15 +402,6 @@ final class A1111ImageAdapter implements ImageGenerationPort, AutoCloseable {
 
     /** The fixed code for a non-2xx answer: a gateway refusal code when it names one, else the status class. */
     private String refusal(byte[] body) {
-        try {
-            JsonNode root = json.readTree(body);
-            JsonNode code = root == null ? null : root.path("code");
-            if (code != null && code.isString() && GATEWAY_CODES.containsKey(code.stringValue())) {
-                return GATEWAY_CODES.get(code.stringValue());
-            }
-        } catch (JacksonException unreadable) {
-            // Not a gateway document; only the status is known.
-        }
-        return "image-status";
+        return Objects.requireNonNullElse(GatewayRefusals.failure(GatewayRefusals.code(json, body)), "image-status");
     }
 }

@@ -65,4 +65,28 @@ public interface HostedDestinations {
      * @return the configured destinations, possibly none; empty when the gateway gave no usable answer
      */
     Optional<List<Destination>> read();
+
+    /**
+     * Ask the gateway now whether a backend has its own destination there: one with the backend's name and protocol, and
+     * with its key when it needs one.
+     *
+     * @param backend protocol adapter name
+     * @return {@code gateway-unreachable}, {@code destination-not-configured}, {@code destination-protocol-mismatch} or
+     *         {@code key-missing}, or empty when nothing stands in the way of a call
+     */
+    default Optional<String> problem(String backend) {
+        Optional<List<Destination>> configured = read();
+        if (configured.isEmpty()) {
+            return Optional.of("gateway-unreachable");
+        }
+        Optional<Destination> own = configured.get().stream().filter(destination -> destination.id().equals(backend))
+                .findFirst();
+        if (own.isEmpty()) {
+            return Optional.of("destination-not-configured");
+        }
+        if (!backend.equals(own.get().protocol())) {
+            return Optional.of("destination-protocol-mismatch");
+        }
+        return own.get().key() == Key.MISSING ? Optional.of("key-missing") : Optional.empty();
+    }
 }

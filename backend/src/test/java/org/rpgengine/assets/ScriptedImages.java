@@ -38,9 +38,19 @@ final class ScriptedImages {
                 request.prompt().getBytes(StandardCharsets.UTF_8))));
     }
 
+    /** A completed result for the request with honest provenance that names {@code backend}. */
+    static ImageResult completedBy(String backend, ImageRequest request, byte[] png) {
+        return ImageResult.completed(png, provenance(backend, request, png, ManagedAssets.sha256(
+                request.prompt().getBytes(StandardCharsets.UTF_8))));
+    }
+
     /** Provenance of {@code png} for {@code request}, with the given prompt hash. */
     static ImageProvenance provenance(ImageRequest request, byte[] png, String promptSha256) {
-        return new ImageProvenance("scripted", null, null, null, request.seed(), request.steps(), request.guidance(),
+        return provenance("scripted", request, png, promptSha256);
+    }
+
+    private static ImageProvenance provenance(String backend, ImageRequest request, byte[] png, String promptSha256) {
+        return new ImageProvenance(backend, null, null, null, request.seed(), request.steps(), request.guidance(),
                 request.width(), request.height(), promptSha256,
                 ManagedAssets.sha256(request.negativePrompt().getBytes(StandardCharsets.UTF_8)), ManagedAssets.sha256(png),
                 png.length);

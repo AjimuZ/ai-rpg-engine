@@ -122,6 +122,12 @@ final class WorkerImageAdapter implements ImageGenerationPort, AutoCloseable {
                 : BackendCheck.failed("model-not-listed")).orElseGet(() -> BackendCheck.unreachable("runtime-unreachable")));
     }
 
+    /** @return the checkpoint file names the worker can load now */
+    @Override
+    public Optional<List<String>> models() {
+        return facts.checkpoints().map(files -> files.stream().sorted().toList());
+    }
+
     /** Stop accepting jobs; queued jobs end failed with {@code image-shutdown}, a running one is left to its handle. */
     @Override
     public void close() {
