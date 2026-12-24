@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — NoobAI-XL 1.1 is the recommended local image default (P21.5-D), 24 December 2026
+
+- The local image worker loads NoobAI-XL 1.1 when no checkpoint is selected, and the hardware advisor recommends it when
+  it fits. **Its license forbids commercial use of the model and of the images made with it.** To keep the earlier
+  default, set `IMAGE_CHECKPOINT=wai-illustrious-sdxl-v17` in `.env`.
+- The worker's default is 28 steps instead of 24, inside the recommended range of both models.
+- Not checked: no test was run with this change, only a syntax check of the Python files and the repository checks. The
+  model was never downloaded or loaded, and no image was generated.
+
 ## Unreleased — Selectable image checkpoint and NoobAI-XL 1.1 in the catalog (P21.5-C), 24 December 2026
 
 - The new `IMAGE_CHECKPOINT` setting in `.env` selects the checkpoint of the local image worker: a catalog ID or the

@@ -64,7 +64,7 @@ final class WorkerModelControl implements ModelServerControl {
         if (holder != null && !holder.equals(model)) {
             throw new ModelControlException("control-busy");
         }
-        // A catalog ID or file name; the worker takes no field for its recommended checkpoint.
+        // A catalog ID or file name; the worker takes no field for its selected checkpoint.
         byte[] body = ImageModelControl.CURRENT_CHECKPOINT.equals(model) ? EMPTY_OBJECT
                 : json.writeValueAsBytes(json.createObjectNode().put("checkpoint", model));
         unverified = true;

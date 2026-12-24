@@ -252,7 +252,7 @@ class ChunkingTest(unittest.TestCase):
 class SafeDefaultsTest(unittest.TestCase):
     """The default safe-content tags are always applied, and only the owner can turn them off."""
 
-    def test_recommended_checkpoint_gets_its_rating_and_quality_tags(self) -> None:
+    def test_wai_illustrious_gets_its_rating_and_quality_tags(self) -> None:
         """Docs/34 section 8: the `general` rating tag and the quality prefix precede the prompt."""
         positive, negative = worker.compose_prompts(worker.WAI_ILLUSTRIOUS, "castle, dusk", "", worker.POLICY_SAFE)
         self.assertEqual("general, masterpiece, best quality, amazing quality, castle, dusk", positive)
@@ -392,14 +392,14 @@ class CheckpointSettingTest(unittest.TestCase):
                 """Nothing is served."""
 
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(worker, "WorkerServer", Server), \
-                mock.patch.dict("os.environ", {worker.POLICY_VARIABLE: "", worker.CHECKPOINT_VARIABLE: "noobai-xl-1.1"}), \
+                mock.patch.dict("os.environ", {worker.POLICY_VARIABLE: "", worker.CHECKPOINT_VARIABLE: "sdxl-base-1.0"}), \
                 mock.patch.object(worker.signal, "signal"), mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(0, worker.main(["--models-dir", directory, "--port", "0"]))
-            self.assertEqual("noobai-xl-1.1", served[0].describe()["selected"])
+            self.assertEqual("sdxl-base-1.0", served[0].describe()["selected"])
 
 
 class CatalogTest(unittest.TestCase):
-    """WAI-illustrious v17.0 is the recommended default; Pony, SDXL base and NoobAI-XL are the alternatives."""
+    """NoobAI-XL 1.1 is the recommended default; WAI-illustrious, Pony and SDXL base are the alternatives."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -407,12 +407,14 @@ class CatalogTest(unittest.TestCase):
                        json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]}
 
     def test_recommended_and_alternatives(self) -> None:
-        """The worker's default equals ADR 0021's choice, by name, version and file."""
-        self.assertEqual("wai-illustrious-sdxl-v17", worker.RECOMMENDED.catalog_id)
-        self.assertEqual({"pony-diffusion-v6-xl", "sdxl-base-1.0", "noobai-xl-1.1"},
+        """The worker's default equals ADR 0058's choice, by name, version and file."""
+        self.assertEqual("noobai-xl-1.1", worker.RECOMMENDED.catalog_id)
+        self.assertEqual({"wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"},
                          {p.catalog_id for p in worker.ALTERNATIVES})
-        self.assertNotEqual("restricted", self.catalog[worker.RECOMMENDED.catalog_id]["license"]["class"])
-        self.assertEqual("WAI-illustrious-SDXL v17.0", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
+        self.assertEqual("NoobAI-XL 1.1", self.catalog[worker.RECOMMENDED.catalog_id]["displayName"])
+        self.assertEqual("WAI-illustrious-SDXL v17.0", self.catalog["wai-illustrious-sdxl-v17"]["displayName"])
+        # The default forbids commercial use, so its fetch must always ask for the owner's confirmation.
+        self.assertIs(True, self.catalog[worker.RECOMMENDED.catalog_id]["license"]["confirmationRequired"])
         self.assertEqual("Pony Diffusion V6 XL", self.catalog["pony-diffusion-v6-xl"]["displayName"])
 
     def test_every_catalog_image_entry_has_a_profile_with_its_exact_files(self) -> None:
@@ -577,9 +579,9 @@ class ModelFilesTest(WorkerFixture):
         """What the engine reads matches the documented choice, with or without files installed."""
         status, document = self.call("GET", "/v1/models")
         self.assertEqual(200, status)
-        self.assertEqual("wai-illustrious-sdxl-v17", document["recommended"])
-        self.assertEqual("wai-illustrious-sdxl-v17", document["selected"])
-        self.assertEqual(["pony-diffusion-v6-xl", "sdxl-base-1.0", "noobai-xl-1.1"], document["alternatives"])
+        self.assertEqual("noobai-xl-1.1", document["recommended"])
+        self.assertEqual("noobai-xl-1.1", document["selected"])
+        self.assertEqual(["wai-illustrious-sdxl-v17", "pony-diffusion-v6-xl", "sdxl-base-1.0"], document["alternatives"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual([], document["checkpoints"])
         self.assertIsNone(document["loaded"])
@@ -600,7 +602,7 @@ class ModelFilesTest(WorkerFixture):
         self.install(worker.SDXL_BASE.file_name)
         status, document = self.call("POST", "/v1/load")
         self.assertEqual(200, status)
-        self.assertEqual("wai-illustrious-sdxl-v17", document["catalogId"])
+        self.assertEqual("noobai-xl-1.1", document["catalogId"])
         self.assertEqual([(path, None)], self.backend.loads)
 
     def test_missing_recommended_checkpoint_is_reported(self) -> None:
@@ -711,16 +713,16 @@ class ModelFilesTest(WorkerFixture):
 class SelectedCheckpointTest(WorkerFixture):
     """The engine names no checkpoint, so the owner's setting decides what its jobs load."""
 
-    selected = "noobai-xl-1.1"
+    selected = "wai-illustrious-sdxl-v17"
 
     def test_a_load_without_a_name_takes_the_selected_checkpoint(self) -> None:
         """The recommended file is installed too and is not used."""
         self.install(worker.RECOMMENDED.file_name)
-        path = self.install(worker.NOOBAI_XL.file_name)
+        path = self.install(worker.WAI_ILLUSTRIOUS.file_name)
         document = self.call("GET", "/v1/models")[1]
-        self.assertEqual(("wai-illustrious-sdxl-v17", "noobai-xl-1.1"), (document["recommended"], document["selected"]))
+        self.assertEqual(("noobai-xl-1.1", "wai-illustrious-sdxl-v17"), (document["recommended"], document["selected"]))
         status, document = self.call("POST", "/v1/load", {})
-        self.assertEqual((200, "noobai-xl-1.1"), (status, document["catalogId"]))
+        self.assertEqual((200, "wai-illustrious-sdxl-v17"), (status, document["catalogId"]))
         self.assertEqual([(path, None)], self.backend.loads)
 
     def test_a_missing_selected_checkpoint_never_falls_back(self) -> None:
@@ -732,12 +734,12 @@ class SelectedCheckpointTest(WorkerFixture):
     def test_a_named_load_still_wins(self) -> None:
         """The setting is a default, not a lock."""
         path = self.install(worker.RECOMMENDED.file_name)
-        self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": "wai-illustrious-sdxl-v17"})[0])
+        self.assertEqual(200, self.call("POST", "/v1/load", {"checkpoint": "noobai-xl-1.1"})[0])
         self.assertEqual([(path, None)], self.backend.loads)
 
     def test_the_safe_policy_applies_to_the_selected_checkpoint(self) -> None:
         """Choosing another checkpoint is no way around the safe-content defaults."""
-        self.install(worker.NOOBAI_XL.file_name)
+        self.install(worker.WAI_ILLUSTRIOUS.file_name)
         self.assertEqual(200, self.call("POST", "/v1/load", {})[0])
         self.assert_refused(422, "prompt-conflicts-with-safe-defaults", "POST", "/v1/generate", {"prompt": "castle, nsfw"})
 
@@ -770,15 +772,15 @@ class GenerateTest(WorkerFixture):
         status, document = self.call("POST", "/v1/generate", {"prompt": "castle", "seed": 42})
         self.assertEqual(200, status)
         self.assertEqual(png_bytes(832, 1216), base64.b64decode(document["imagePngBase64"]))
-        self.assertEqual("wai-illustrious-sdxl-v17", document["catalogId"])
+        self.assertEqual("noobai-xl-1.1", document["catalogId"])
         self.assertEqual("safe", document["contentPolicy"])
-        self.assertEqual((42, 832, 1216, 24, 6.0, 1), (document["seed"], document["width"], document["height"],
+        self.assertEqual((42, 832, 1216, 28, 6.0, 1), (document["seed"], document["width"], document["height"],
                                                        document["steps"], document["guidanceScale"], document["chunks"]))
         rows, settings, loras = self.backend.jobs[0]
         self.assertEqual(42, settings.seed)
         self.assertEqual([], loras)
         first = self.backend.first
-        self.assertEqual(first.ids("general")[0], rows.positive_first[0][1])
+        self.assertEqual(first.ids("safe")[0], rows.positive_first[0][1])
         self.assertIn(first.ids("nsfw")[0], rows.negative_first[0])
 
     def test_a_request_cannot_turn_the_defaults_off(self) -> None:
@@ -1159,10 +1161,10 @@ class ProvenanceTest(WorkerFixture):
         document = self.generate(seed=42, negativePrompt="blurry", steps=12,
                                  loras=[{"name": "style.safetensors", "weight": 0.7}])
         record = document["provenance"]
-        positive, negative = worker.compose_prompts(worker.WAI_ILLUSTRIOUS, "castle", "blurry", worker.POLICY_SAFE)
+        positive, negative = worker.compose_prompts(worker.RECOMMENDED, "castle", "blurry", worker.POLICY_SAFE)
         image = base64.b64decode(document["imagePngBase64"])
         self.assertEqual({"name": worker.RECOMMENDED.file_name, "sha256": hashlib.sha256(CHECKPOINT_BYTES).hexdigest(),
-                          "catalogId": "wai-illustrious-sdxl-v17"}, record["checkpoint"])
+                          "catalogId": "noobai-xl-1.1"}, record["checkpoint"])
         self.assertIsNone(record["vae"])
         self.assertEqual([{"name": "style.safetensors", "sha256": hashlib.sha256(LORA_BYTES).hexdigest(), "weight": 0.7}],
                          record["loras"])

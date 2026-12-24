@@ -195,7 +195,7 @@ model installation or performance result is delivered by this documentation upda
 - Load versioned adventure packs without changing engine source code.
 - Run authored, emergent, or hybrid adventures without requiring a fixed plot.
 - Generate narration, dialogue, encounter proposals, and tactical choices through Codex by default, or through Claude Code, free local models on the owner's GPU, or an API key, with a model of the owner's choice for each weight class (light, standard, deliberate).
-- Generate scene, portrait and item art locally on the owner's GPU (recommended default: WAI-illustrious-SDXL; another installed checkpoint can be selected), through the owner's own image server, or through an API key.
+- Generate scene, portrait and item art locally on the owner's GPU (recommended default: NoobAI-XL 1.1, whose license forbids commercial use of the model and its images; another installed checkpoint can be selected), through the owner's own image server, or through an API key.
 - Validate every mechanical consequence in the Java backend.
 - Keep character statistics, inventory, skills, equipment, quests, relationships, and world changes persistent.
 - Resume long campaigns from canonical checkpoints after renewing an AI thread.

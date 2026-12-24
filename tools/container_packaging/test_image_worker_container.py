@@ -187,7 +187,7 @@ class ImageWorkerContainerTest(unittest.TestCase):
         self.assertEqual((200, {"status": "serving"}), self.call_worker("GET", "/healthz"))
         status, document = self.call_worker("GET", "/v1/models")
         self.assertEqual(200, status)
-        self.assertEqual("wai-illustrious-sdxl-v17", document["recommended"])
+        self.assertEqual("noobai-xl-1.1", document["recommended"])
         self.assertEqual("safe", document["contentPolicy"])
         self.assertEqual((404, {"error": "checkpoint-missing"}), self.call_worker("POST", "/v1/load"))
 

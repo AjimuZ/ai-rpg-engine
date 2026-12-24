@@ -80,7 +80,7 @@ from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.3.0"
+WORKER_VERSION = "0.4.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
@@ -116,7 +116,8 @@ DEFAULT_HEIGHT = 1216
 MIN_SIDE = 512
 MAX_SIDE = 1536
 SIDE_STEP = 8
-DEFAULT_STEPS = 24
+# Inside the ranges of both NoobAI-XL (25 to 30) and WAI-illustrious (15 to 30).
+DEFAULT_STEPS = 28
 MAX_STEPS = 60
 DEFAULT_GUIDANCE = 6.0
 MAX_GUIDANCE = 12.0
@@ -193,8 +194,8 @@ SDXL_BASE = CheckpointProfile(
     ("high quality",), (), ("low quality", "blurry"), SAFE_NEGATIVE_TAGS)
 # Tags of the model card, plus `extra digits` and `fewer digits` for hands. The card also negates
 # `mammal, anthro, furry, ambiguous form, feral, semi-anthro`; those are left out, because an
-# adventure may show an animal or a beastfolk character. Its license forbids commercial use, so it is
-# never `RECOMMENDED`: only the owner selects it (ADR 0057).
+# adventure may show an animal or a beastfolk character. Its license forbids commercial use; it is
+# `RECOMMENDED` by the owner's decision (ADR 0058).
 NOOBAI_XL = CheckpointProfile(
     "noobai-xl-1.1", "NoobAI-XL-v1.1.safetensors", None,
     ("masterpiece", "best quality", "newest", "absurdres", "highres"), ("safe",),
@@ -203,8 +204,8 @@ NOOBAI_XL = CheckpointProfile(
 # A file the owner placed in the model directory: nothing is known about its vocabulary.
 OWNER_CHECKPOINT = CheckpointProfile(None, None, None, (), ("general",), (), SAFE_NEGATIVE_TAGS)
 
-RECOMMENDED = WAI_ILLUSTRIOUS
-ALTERNATIVES = (PONY_V6, SDXL_BASE, NOOBAI_XL)
+RECOMMENDED = NOOBAI_XL
+ALTERNATIVES = (WAI_ILLUSTRIOUS, PONY_V6, SDXL_BASE)
 
 
 def checkpoint_profile(requested: str) -> tuple[CheckpointProfile, str]:

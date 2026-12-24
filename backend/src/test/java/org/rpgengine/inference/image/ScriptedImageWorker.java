@@ -35,8 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * answer per route. Everything received is recorded, oldest first.
  */
 public final class ScriptedImageWorker implements AutoCloseable {
-    public static final String RECOMMENDED_FILE = "waiIllustriousSDXL_v170.safetensors";
-    public static final String RECOMMENDED_ID = "wai-illustrious-sdxl-v17";
+    public static final String RECOMMENDED_FILE = "NoobAI-XL-v1.1.safetensors";
+    public static final String RECOMMENDED_ID = "noobai-xl-1.1";
     public static final String BASE_FILE = "sd_xl_base_1.0.safetensors";
     public static final String BASE_ID = "sdxl-base-1.0";
     public static final String OWNER_FILE = "ownerMix_v2.safetensors";
@@ -212,7 +212,7 @@ public final class ScriptedImageWorker implements AutoCloseable {
     private String models() {
         ObjectNode document = JSON.createObjectNode().put("recommended", RECOMMENDED_ID)
                 .put("selected", RECOMMENDED_ID).put("contentPolicy", "safe");
-        document.putArray("alternatives").add("pony-diffusion-v6-xl").add(BASE_ID).add("noobai-xl-1.1");
+        document.putArray("alternatives").add("wai-illustrious-sdxl-v17").add("pony-diffusion-v6-xl").add(BASE_ID);
         document.putArray("checkpoints").add(RECOMMENDED_FILE).add(BASE_FILE).add(OWNER_FILE);
         document.putArray("loras");
         document.put("loaded", loaded);

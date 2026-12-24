@@ -63,7 +63,8 @@ public record CatalogEntry(String id, Kind kind, String displayName, String form
      * License class used by the advisor and the fetch confirmation. {@code PERMISSIVE} (Apache-2.0,
      * MIT) and {@code USE_RESTRICTED} (OpenRAIL-style open weights with a list of prohibited uses,
      * which includes FAIPL-1.0-SD) rank equally; {@code RESTRICTED} adds conditions such as a ban
-     * on monetized use and is never a default; {@code UNKNOWN} is never a default either.
+     * on monetized use. Neither {@code RESTRICTED} nor {@code UNKNOWN} supplies a default, except the
+     * one entry the owner declared ({@link ModelAdvisor#OWNER_DEFAULT_IMAGE}, ADR 0058).
      */
     public enum LicenseClass {
         PERMISSIVE, USE_RESTRICTED, RESTRICTED, UNKNOWN

@@ -55,7 +55,7 @@ class ModelAdvisorTest {
         assertThat(advice.hostNotes()).containsExactlyInAnyOrder(Note.CONTAINER_GPU_UNVERIFIED, Note.SINGLE_MEMORY_MODULE);
         assertThat(advice.text()).extracting(Assessment::entryId).containsExactly(G12, QWEN, E4B, E2B, G26);
         assertThat(advice.recommendedText()).isEqualTo(G12);
-        assertThat(advice.recommendedImage()).isEqualTo(WAI);
+        assertThat(advice.recommendedImage()).isEqualTo(NOOBAI);
         Assessment gemma = of(advice.text(), G12);
         assertThat(gemma.fit()).isEqualTo(Fit.GPU);
         assertThat(gemma.context()).isEqualTo(32768);
@@ -68,7 +68,7 @@ class ModelAdvisorTest {
         assertThat(large.context()).isNull();
         assertThat(large.defaultEligible()).isFalse();
         assertThat(large.notes()).contains(Note.EXCEEDS_VRAM, Note.EXCEEDS_MEMORY);
-        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(WAI, SDXL, NOOBAI, PONY);
+        assertThat(advice.image()).extracting(Assessment::entryId).containsExactly(NOOBAI, WAI, SDXL, PONY);
         assertThat(advice.image()).extracting(Assessment::fit).containsOnly(Fit.GPU);
         assertThat(of(advice.image(), WAI).notes()).containsExactly(Note.CONTAINER_GPU_UNVERIFIED, Note.ESTIMATE_ONLY,
                 Note.LICENSE_CONFIRMATION, Note.NSFW_CAPABLE);
@@ -77,8 +77,9 @@ class ModelAdvisorTest {
         assertThat(pony.notes()).contains(Note.LICENSE_RESTRICTED);
         assertThat(pony.requiredBytes()).isEqualTo(6_938_041_050L + 334_641_162L + 2560 * MIB);
         Assessment noobai = of(advice.image(), NOOBAI);
-        assertThat(noobai.defaultEligible()).as("a restricted license is never a default").isFalse();
-        assertThat(noobai.notes()).contains(Note.LICENSE_RESTRICTED, Note.HASH_UNVERIFIED, Note.NSFW_CAPABLE);
+        assertThat(noobai.defaultEligible()).as("the owner declared this restricted entry (ADR 0058)").isTrue();
+        assertThat(noobai.notes()).as("the recommendation hides nothing")
+                .contains(Note.LICENSE_RESTRICTED, Note.HASH_UNVERIFIED, Note.NSFW_CAPABLE);
         assertThat(noobai.requiredBytes()).isEqualTo(7_105_349_958L + 2560 * MIB);
     }
 
@@ -90,13 +91,13 @@ class ModelAdvisorTest {
         assertThat(presets).allMatch(Preset::available);
         assertThat(presets.get(0).slots()).containsExactly(new PresetSlot("text.light", "local", G12),
                 new PresetSlot("text.standard", "local", G12), new PresetSlot("text.deliberate", "local", G12),
-                new PresetSlot("image", "local-image", WAI));
+                new PresetSlot("image", "local-image", NOOBAI));
         assertThat(presets.get(1).slots()).containsExactly(new PresetSlot("text.light", "local", G12),
                 new PresetSlot("text.standard", "local", G12), new PresetSlot("text.deliberate", "runtime", null),
-                new PresetSlot("image", "local-image", WAI));
+                new PresetSlot("image", "local-image", NOOBAI));
         assertThat(presets.get(2).slots()).containsExactly(new PresetSlot("text.light", "runtime", null),
                 new PresetSlot("text.standard", "runtime", null), new PresetSlot("text.deliberate", "runtime", null),
-                new PresetSlot("image", "local-image", WAI));
+                new PresetSlot("image", "local-image", NOOBAI));
     }
 
     @Test
@@ -106,7 +107,7 @@ class ModelAdvisorTest {
         assertThat(advice.hostNotes()).containsExactly(Note.SINGLE_MEMORY_MODULE);
         assertThat(of(advice.text(), G12).notes()).doesNotContain(Note.CONTAINER_GPU_UNVERIFIED);
         assertThat(advice.recommendedText()).isEqualTo(G12);
-        assertThat(advice.recommendedImage()).isEqualTo(WAI);
+        assertThat(advice.recommendedImage()).isEqualTo(NOOBAI);
     }
 
     @Test
@@ -168,6 +169,16 @@ class ModelAdvisorTest {
         assertThat(advice.text()).extracting(Assessment::entryId).containsExactly(G26, G12, QWEN, E4B, E2B);
         assertThat(of(advice.text(), G26).context()).isEqualTo(32768);
         assertThat(advice.recommendedText()).isEqualTo(G26);
+        assertThat(advice.recommendedImage()).isEqualTo(NOOBAI);
+    }
+
+    @Test
+    void whenTheOwnersImageDefaultDoesNotFitTheOrdinaryRuleApplies() throws IOException {
+        // 11,012 - 1,762 = 9,250 MiB: NoobAI-XL needs 9,336.2 MiB and WAI-illustrious 9,176.6 MiB.
+        Advice advice = new ModelAdvisor(new ModelAdvisor.Settings(1762, 3072, 16_384))
+                .advise(catalog, fixture("reference-host"));
+        assertThat(of(advice.image(), NOOBAI).fit()).isEqualTo(Fit.TOO_LARGE);
+        assertThat(of(advice.image(), NOOBAI).defaultEligible()).isFalse();
         assertThat(advice.recommendedImage()).isEqualTo(WAI);
     }
 

@@ -1,6 +1,6 @@
 # ADR 0057: The owner may select a restricted image checkpoint that is never a default
 
-- Status: Accepted (24 December 2026), implemented in P21.5-C
+- Status: Accepted (24 December 2026), implemented in P21.5-C; decision 1 superseded by [ADR 0058](0058-noobai-xl-is-the-recommended-local-image-default.md)
 - Context: P21.5, [ADR 0021](0021-inference-backends-and-model-selection.md), docs/34 sections 5 and 8
 
 ## Context

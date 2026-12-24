@@ -35,17 +35,21 @@ import org.rpgengine.inference.catalog.CatalogEntry.TextRequirements;
  *       for play.</li>
  * </ul>
  *
- * <p>Ranking within a kind: GPU fits, then CPU fits, then entries that do not fit; then entries
- * with a measured profile; then license class (permissive and use-restricted together, then
+ * <p>Ranking within a kind: GPU fits, then CPU fits, then entries that do not fit; then the
+ * owner's declared default ({@link #OWNER_DEFAULT_IMAGE}); then entries with a measured profile;
+ * then license class (permissive and use-restricted together, then
  * restricted, then unknown); then language coverage (English and Italian, evaluated over named over
  * unnamed); then, for CPU fits only, smaller files first because CPU decoding speed is bounded by
  * memory bandwidth divided by model size; finally catalog order. The recommended default is the
  * first ranked entry that fits, has every file digest verified from downloaded bytes and has a
- * permissive or use-restricted license; there may be none.
+ * permissive or use-restricted license; there may be none. The owner's declared default needs only
+ * to fit: its license class and digest state stay visible as notes.
  */
 public final class ModelAdvisor {
     private static final long MIB = 1L << 20;
     private static final int CONTEXT_STEP = 1024;
+    /** The image default the owner chose in ADR 0058, although its license forbids commercial use. */
+    static final String OWNER_DEFAULT_IMAGE = "noobai-xl-1.1";
 
     private final Settings settings;
 
@@ -221,11 +225,16 @@ public final class ModelAdvisor {
 
     private static final Comparator<Ranked> ORDER = Comparator
             .comparingInt((Ranked r) -> r.assessment().fit().ordinal())
+            .thenComparingInt(r -> ownerDefault(r.entry()) ? 0 : 1)
             .thenComparingInt(r -> r.entry().measured() == null ? 1 : 0)
             .thenComparingInt(r -> licenseRank(r.entry().license().licenseClass()))
             .thenComparingInt(r -> -languageScore(r.entry()))
             .thenComparingLong(r -> r.assessment().fit() == Fit.CPU ? r.entry().fileBytes() : 0)
             .thenComparingInt(Ranked::position);
+
+    private static boolean ownerDefault(CatalogEntry entry) {
+        return entry.id().equals(OWNER_DEFAULT_IMAGE);
+    }
 
     private static int licenseRank(LicenseClass licenseClass) {
         return switch (licenseClass) {
@@ -356,7 +365,8 @@ public final class ModelAdvisor {
             notes.add(Note.NSFW_CAPABLE);
         }
         notes.sort(Comparator.naturalOrder());
-        boolean eligible = fit != Fit.TOO_LARGE && entry.verified() && licenseRank(licenseClass) == 0;
+        boolean eligible = fit != Fit.TOO_LARGE
+                && (ownerDefault(entry) || entry.verified() && licenseRank(licenseClass) == 0);
         return new Assessment(entry.id(), entry.kind(), fit, required, budget, context, eligible, notes);
     }
 
