@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — List, verify and remove installed models (P21.3-F.6), 24 December 2026
+
+- `./start.sh --models list` shows which catalog models are installed, their size, and your other model files.
+- `./start.sh --models verify` reads the installed files and compares them with the catalog's SHA-256.
+- `./start.sh --models remove ID` deletes a catalog model after you confirm. It never touches your own files, keeps a file
+  that another installed model needs, and asks you to run `./start.sh --stop` first if a model server is running
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-f6-list-verify-and-remove)).
+- Checked: read, not run; the shell syntax and the repository checks pass. Not checked: the new tests, the Compose rendering
+  and any real model file.
+
 ## Unreleased — Settings shows which models fit your computer (P21.3-F.5), 24 December 2026
 
 - Settings → Models now has "Advice for this computer": which catalog models fit, which are installed, the name to assign,

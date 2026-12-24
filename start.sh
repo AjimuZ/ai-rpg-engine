@@ -7,7 +7,9 @@
 #
 # Usage: ./start.sh [--check | --login | --status | --logs [SERVICE] [--no-follow]
 #                    | --stop | --models profile [--gpu-check]
-#                    | --models fetch [--accept-license ID[,ID...]] ID... | --help]
+#                    | --models fetch [--accept-license ID[,ID...]] ID...
+#                    | --models list [ID...] | --models verify [ID...]
+#                    | --models remove [--confirm-remove ID[,ID...]] ID... | --help]
 #                    (no argument: validate, build, start)
 #        ./start.sh [--with-models] [--with-images]
 #                    (the same start, plus the local model server, the local image worker, or both,
@@ -165,6 +167,18 @@ Usage: ./start.sh [COMMAND]
                 it must name each model it accepts, among those requested, and
                 without a terminal every requested model must be named there.
                 Wildcards are refused, and nothing is downloaded otherwise.
+  --models list [ID...]
+                Show which catalog models are installed, their size on disk, and
+                the other model files in the model directory. Compares names and
+                sizes only.
+  --models verify [ID...]
+                Read the installed files in full and compare their SHA-256 with
+                the catalog. Without an ID it checks every catalog file it finds.
+  --models remove [--confirm-remove ID[,ID...]] ID...
+                Delete the files of each named catalog model after confirmation.
+                Your own files are never touched. Stop the installation first if
+                it runs a model server. Without a terminal, --confirm-remove must
+                name every requested model.
   --help        Show this text.
 
 Prerequisites: GNU Bash 4.4+, Docker Engine 29.0+ running Linux containers,
@@ -1250,28 +1264,31 @@ EOF_PROFILE
 )"
 }
 
-# --- Model fetch (P21.2) --------------------------------------------------------
+# --- Model files (P21.2, P21.3-F.6) -----------------------------------------------
 #
 # `./start.sh --models fetch` is the only path by which catalog weights reach the
 # model directory (docs/34-inference-backends-and-model-selection.md section 5). The
-# catalog, the download and the hash checks all run in one-off pinned containers
+# catalog, the download, the hash checks and the removal all run in one-off pinned containers
 # (docker/model-fetch/model_fetch.py), because ADR 0009 allows no JSON parser, HTTP client
 # or hash tool on the host. Only the confirmation stays here: the license is shown from a
 # container with no network, and the container with egress starts only after every
 # requested model has been accepted. A catalog entry's `confirmationRequired` flag does not
-# relax this: every model is confirmed, whatever its license class.
+# relax this: every model is confirmed, whatever its license class. `list` and `verify` see
+# the directory read-only, and only `remove` can delete from it.
 
 readonly MODEL_CATALOG="backend/src/main/resources/inference/model-catalog.json"
 readonly MODEL_CATALOG_IN_CONTAINER="/catalog/model-catalog.json"
 readonly DEFAULT_MODELS_DIR="./$STATE_DIR/models"
 readonly MODEL_ID_RULE='^[a-z0-9][a-z0-9._-]{0,63}$'
 
-# Name of the running fetch container, shared with the interrupt handler.
+# Name of the running helper container and the command it serves, shared with the interrupt handler.
 FETCH_CONTAINER=""
-# Model IDs named by --accept-license.
+MODEL_ACTION=""
+# Model IDs named on the command line, each once, and those already confirmed by its option.
+MODEL_IDS=()
 ACCEPTED_MODELS=()
 
-# models_usage_error MESSAGE - report a bad fetch command line and exit 2.
+# models_usage_error MESSAGE - report a bad --models command line and exit 2.
 models_usage_error() {
     echo "start.sh: $*" >&2
     usage >&2
@@ -1320,12 +1337,18 @@ fetch_tool() {
         --user "$UID:${GROUPS[0]:-$UID}" "$service" "$@"
 }
 
-# on_fetch_interrupt - Ctrl+C / termination during a fetch. The Compose client may be what
-# was interrupted, so stop the named container: the stop signal makes the helper remove its
-# unfinished files, and then the container itself is removed. Nothing reaches the model
-# directory, because files move there only after every download has been verified.
+# on_fetch_interrupt - Ctrl+C / termination while the helper runs. The Compose client may be
+# what was interrupted, so stop the named container: the stop signal makes the helper remove
+# its unfinished files, and then the container itself is removed. A fetch leaves nothing in the
+# model directory, because files move there only after every download has been verified.
 on_fetch_interrupt() {
-    printf '\nstart.sh: model fetch interrupted. Nothing new was installed; rerun the command to download again.\n' >&2
+    local left
+    case "$MODEL_ACTION" in
+        fetch) left="Nothing new was installed; rerun the command to download again." ;;
+        remove) left="A file reported as removed is gone; the others are untouched." ;;
+        *) left="Nothing was changed." ;;
+    esac
+    printf '\nstart.sh: model %s interrupted. %s\n' "$MODEL_ACTION" "$left" >&2
     if [ -n "$FETCH_CONTAINER" ]; then
         docker stop --time 15 "$FETCH_CONTAINER" >/dev/null 2>&1 || true
         docker rm --force "$FETCH_CONTAINER" >/dev/null 2>&1 || true
@@ -1333,121 +1356,192 @@ on_fetch_interrupt() {
     exit 130
 }
 
-# accept_licenses LIST - add a comma-separated --accept-license value to ACCEPTED_MODELS.
+# accept_models OPTION LIST - add the comma-separated value of OPTION to ACCEPTED_MODELS.
 # An empty element would hide a mistyped list, and a wildcard is not a model ID: both are
 # usage errors, so a confirmation always names exactly what it accepts.
-accept_licenses() {
-    local item
+accept_models() {
+    local option="$1" item
     local -a named=()
-    case "$1" in
-        '' | ,* | *, | *,,*) models_usage_error "--accept-license needs comma-separated model IDs, each one named." ;;
+    case "$2" in
+        '' | ,* | *, | *,,*) models_usage_error "$option needs comma-separated model IDs, each one named." ;;
     esac
-    IFS=, read -r -a named <<<"$1"
+    IFS=, read -r -a named <<<"$2"
     for item in "${named[@]}"; do
         [[ "$item" =~ $MODEL_ID_RULE ]] ||
-            models_usage_error "--accept-license takes exact model IDs; '$item' is not one."
+            models_usage_error "$option takes exact model IDs; '$item' is not one."
         ACCEPTED_MODELS+=("$item")
     done
 }
 
-# confirm_licenses ID... - return when every ID is in ACCEPTED_MODELS or answered with
-# exactly `yes`. Dies on any other answer, on end of input and, without a terminal, on any
-# unnamed ID, always before a download starts.
-confirm_licenses() {
-    local answer identifier
-    for identifier in "$@"; do
+# parse_model_ids ACTION OPTION ARGS... - read `[OPTION ID[,ID...]] ID...` into MODEL_IDS and
+# ACCEPTED_MODELS. An action with a confirmation OPTION needs at least one ID; an empty OPTION
+# means that the action asks for nothing and that no ID stands for every model.
+parse_model_ids() {
+    local action="$1" option="$2" item
+    shift 2
+    while [ "$#" -gt 0 ]; do
+        if [ -n "$option" ] && [ "$1" = "$option" ]; then
+            [ "$#" -ge 2 ] || models_usage_error "$option needs model IDs."
+            accept_models "$option" "$2"
+            shift 2
+        elif [ -n "$option" ] && [ "${1%%=*}=" = "$option=" ]; then
+            accept_models "$option" "${1#*=}"
+            shift
+        elif [ "${1#-}" != "$1" ]; then
+            models_usage_error "unknown --models $action argument '$1'"
+        else
+            [[ "$1" =~ $MODEL_ID_RULE ]] || models_usage_error "'$1' is not a model ID."
+            list_contains "$1" "${MODEL_IDS[@]}" || MODEL_IDS+=("$1")
+            shift
+        fi
+    done
+    [ -z "$option" ] || [ "${#MODEL_IDS[@]}" -gt 0 ] ||
+        models_usage_error "--models $action needs at least one model ID."
+    for item in "${ACCEPTED_MODELS[@]}"; do
+        list_contains "$item" "${MODEL_IDS[@]}" ||
+            models_usage_error "$option names '$item', which this command does not $action."
+    done
+}
+
+# confirm_models ACTION - return when every ID of MODEL_IDS is in ACCEPTED_MODELS or answered
+# with exactly `yes`. ACTION is fetch or remove. Dies on any other answer, on end of input and,
+# without a terminal, on any unnamed ID, always before a file is downloaded or deleted.
+confirm_models() {
+    local action="$1" answer identifier given question unnamed refused
+    for identifier in "${MODEL_IDS[@]}"; do
+        case "$action" in
+            fetch)
+                given="license accepted by --accept-license"
+                question="accept the license of $identifier and download it"
+                unnamed="After reading the license above, name it: --accept-license $identifier. Nothing was downloaded."
+                refused="the license of $identifier was not accepted. Nothing was downloaded."
+                ;;
+            remove)
+                given="removal confirmed by --confirm-remove"
+                question="delete the files of $identifier"
+                unnamed="Name it: --confirm-remove $identifier. Nothing was deleted."
+                refused="the removal of $identifier was not confirmed. Nothing was deleted."
+                ;;
+        esac
         if list_contains "$identifier" "${ACCEPTED_MODELS[@]}"; then
-            info "$identifier: license accepted by --accept-license"
+            info "$identifier: $given"
             continue
         fi
-        stdin_is_terminal ||
-            die "no confirmation for $identifier and no terminal to ask on. After reading the license above, name it: --accept-license $identifier. Nothing was downloaded."
-        printf "start.sh: type yes to accept the license of %s and download it: " "$identifier"
+        stdin_is_terminal || die "no confirmation for $identifier and no terminal to ask on. $unnamed"
+        printf 'start.sh: type yes to %s: ' "$question"
         answer=""
         IFS= read -r answer || true
-        [ "${answer%$'\r'}" = yes ] ||
-            die "the license of $identifier was not accepted. Nothing was downloaded."
+        [ "${answer%$'\r'}" = yes ] || die "$refused"
     done
+}
+
+# prepare_model_tool ACTION - check the host and set what the helper containers need.
+prepare_model_tool() {
+    require_utilities
+    [ -f "$MODEL_CATALOG" ] || die "$MODEL_CATALOG is missing from the checkout; restore it from version control."
+    check_docker
+    resolve_config
+    ensure_identity
+    MODEL_ACTION="$1"
+    FETCH_CONTAINER="$PROJECT-model-$1-$$"
+    trap on_fetch_interrupt INT TERM
+}
+
+# model_tool FAILURE CONSEQUENCE SERVICE COMMAND ARGS... - run one helper command on the
+# catalog. A usage error or an unknown ID ends the launcher with 2, as the helper has explained
+# it; any other failure dies with the two sentences.
+model_tool() {
+    local failure="$1" consequence="$2" service="$3" command="$4" status=0
+    shift 4
+    fetch_tool "$service" "$command" --catalog "$MODEL_CATALOG_IN_CONTAINER" "$@" || status=$?
+    case "$status" in
+        0) ;;
+        2) exit 2 ;;
+        *) die "$failure (exit $status). $consequence" ;;
+    esac
 }
 
 # cmd_models_fetch ARGS... - parse, show the licenses, confirm, then download and install.
 # Exit status: 0 installed or already present; 1 refused or failed, with nothing installed
 # from this command; 2 a usage error or unknown model ID; 130 interrupted.
 cmd_models_fetch() {
-    local -a identifiers=()
-    local item
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-            --accept-license)
-                [ "$#" -ge 2 ] || models_usage_error "--accept-license needs model IDs."
-                accept_licenses "$2"
-                shift 2
-                ;;
-            --accept-license=*)
-                accept_licenses "${1#*=}"
-                shift
-                ;;
-            -*) models_usage_error "unknown --models fetch argument '$1'" ;;
-            *)
-                [[ "$1" =~ $MODEL_ID_RULE ]] || models_usage_error "'$1' is not a model ID."
-                list_contains "$1" "${identifiers[@]}" || identifiers+=("$1")
-                shift
-                ;;
-        esac
-    done
-    [ "${#identifiers[@]}" -gt 0 ] || models_usage_error "--models fetch needs at least one model ID."
-    for item in "${ACCEPTED_MODELS[@]}"; do
-        list_contains "$item" "${identifiers[@]}" ||
-            models_usage_error "--accept-license names '$item', which this command does not fetch."
-    done
+    parse_model_ids fetch --accept-license "$@"
+    prepare_model_tool fetch
 
-    require_utilities
-    [ -f "$MODEL_CATALOG" ] || die "$MODEL_CATALOG is missing from the checkout; restore it from version control."
-    check_docker
-    resolve_config
-    ensure_identity
-    FETCH_CONTAINER="$PROJECT-model-fetch-$$"
-    trap on_fetch_interrupt INT TERM
-
-    info "reading the catalog in a container with no network (the first fetch pulls the pinned helper image, about 45 MB)"
-    local status=0
-    fetch_tool models-license describe --catalog "$MODEL_CATALOG_IN_CONTAINER" "${identifiers[@]}" || status=$?
-    case "$status" in
-        0) ;;
-        2) exit 2 ;;
-        *) die "could not read the licenses (exit $status). Nothing was downloaded." ;;
-    esac
-
-    confirm_licenses "${identifiers[@]}"
+    info "reading the catalog in a container with no network (the first use pulls the pinned helper image, about 45 MB)"
+    model_tool "could not read the licenses" "Nothing was downloaded." models-license describe "${MODEL_IDS[@]}"
+    confirm_models fetch
 
     resolve_models_dir
     info "downloading to $MODELS_DIR; files are installed only after size and SHA-256 match the catalog"
-    local confirmed="${identifiers[*]}"
-    status=0
-    fetch_tool models-fetch install --catalog "$MODEL_CATALOG_IN_CONTAINER" --models-dir /models \
-        --accepted "${confirmed// /,}" "${identifiers[@]}" || status=$?
-    case "$status" in
-        0) info "model fetch complete: ${identifiers[*]}" ;;
-        2) exit 2 ;;
-        *) die "model fetch failed (exit $status); see the message above. Nothing new was installed." ;;
+    local confirmed="${MODEL_IDS[*]}"
+    model_tool "model fetch failed" "See the message above. Nothing new was installed." \
+        models-fetch install --models-dir /models --accepted "${confirmed// /,}" "${MODEL_IDS[@]}"
+    info "model fetch complete: ${MODEL_IDS[*]}"
+}
+
+# require_models_unused - die while a server of this installation that may have a model file
+# open is running. Both profiles are named, because Compose otherwise hides those services; a
+# failed question counts as running.
+require_models_unused() {
+    local running
+    running="$(compose --profile models --profile images ps --status running --services)" ||
+        die "could not ask Docker which services are running. Nothing was deleted."
+    case $'\n'"$running"$'\n' in
+        *$'\nmodels\n'* | *$'\nimage-worker\n'*)
+            die "this installation runs a model server that may be using the file. Stop it first with ./start.sh --stop. Nothing was deleted."
+            ;;
     esac
 }
 
-# cmd_models ARGS... - model-management commands: `profile [--gpu-check]` and `fetch`.
-# verify, advise and remove are planned (P21.3).
-cmd_models() {
-    local action="${1:-}" check=0
-    if [ "$action" = fetch ]; then
-        shift
-        cmd_models_fetch "$@"
-        return
-    fi
-    [ "$action" = profile ] || { echo "start.sh: unknown --models command '${action}'" >&2; usage >&2; exit 2; }
+# cmd_models_files ACTION ARGS... - `list`, `verify` or `remove`, in containers with no network.
+# Exit status: 0 done; 1 refused, failed, or a file that does not match the catalog; 2 a usage
+# error or unknown model ID; 130 interrupted.
+cmd_models_files() {
+    local action="$1" option="" directory
     shift
+    [ "$action" != remove ] || option=--confirm-remove
+    parse_model_ids "$action" "$option" "$@"
+    prepare_model_tool "$action"
+    # Only `list` is useful without a directory, since it also shows what can be fetched. Creating
+    # one for the others would hide a mistyped MODELS_DIR.
+    directory="$(config_value MODELS_DIR "$DEFAULT_MODELS_DIR")"
+    [ "$action" = list ] || [ -d "$directory" ] ||
+        die "the model directory $directory does not exist, so there is nothing to $action."
+    [ "$action" != remove ] || require_models_unused
+    resolve_models_dir
+    info "model directory: $MODELS_DIR"
+    case "$action" in
+        list)
+            model_tool "could not list the models" "See the message above." \
+                models-check list --models-dir /models "${MODEL_IDS[@]}"
+            ;;
+        verify)
+            info "reading the files in full; several GB take minutes"
+            model_tool "model verify found a problem" "See the message above. Move a file that does not match away, then fetch it again. Nothing was changed." \
+                models-check verify --models-dir /models "${MODEL_IDS[@]}"
+            info "model verify complete"
+            ;;
+        remove)
+            model_tool "could not list the models" "Nothing was deleted." \
+                models-check list --models-dir /models "${MODEL_IDS[@]}"
+            confirm_models remove
+            local confirmed="${MODEL_IDS[*]}"
+            model_tool "model remove failed" "See the message above." \
+                models-remove remove --models-dir /models --confirmed "${confirmed// /,}" "${MODEL_IDS[@]}"
+            info "model remove complete: ${MODEL_IDS[*]}"
+            info "a slot that still names a removed model answers 'not listed' until you assign another one in Settings > Models."
+            ;;
+    esac
+}
+
+# cmd_models_profile [--gpu-check] - write the hardware profile and say what happens to it.
+cmd_models_profile() {
+    local check=0
     case "$#:${1:-}" in
         0:) ;;
         1:--gpu-check) check=1 ;;
-        *) echo "start.sh: unknown --models profile argument '$1'" >&2; usage >&2; exit 2 ;;
+        *) models_usage_error "unknown --models profile argument '$1'" ;;
     esac
     require_utilities
     mkdir -p "$STATE_DIR"
@@ -1462,6 +1556,18 @@ cmd_models() {
     if [ "$check" -eq 0 ]; then
         info "run ./start.sh --models profile --gpu-check to test GPU access from a container."
     fi
+}
+
+# cmd_models ACTION ARGS... - dispatch one model-management command. `advise` is planned (P21.3).
+cmd_models() {
+    local action="${1:-}"
+    [ "$#" -eq 0 ] || shift
+    case "$action" in
+        profile) cmd_models_profile "$@" ;;
+        fetch) cmd_models_fetch "$@" ;;
+        list | verify | remove) cmd_models_files "$action" "$@" ;;
+        *) models_usage_error "unknown --models command '$action'" ;;
+    esac
 }
 
 # --- Entry point -----------------------------------------------------------------

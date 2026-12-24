@@ -3637,6 +3637,11 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Tests (not executed): seven cases in `models-panel.spec.ts`, two in `models-client.spec.ts`, and new assertions in `italian-variant.spec.ts`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; the catalog parses as XML, and its 45 new units match the source texts and placeholders. Not checked: compilation, every test, the page in a browser, keyboard and screen reader.
     - Still open: `--models advise`.
+  - P21.3-F.6 (24 December 2026; read, not run): `./start.sh --models list`, `verify` and `remove` manage the installed catalog models. Rules in `docs/34` section 5 "P21.3-F.6".
+    - Built: three commands in `docker/model-fetch/model_fetch.py`, the Compose services `models-check` (read-only directory) and `models-remove`, both without a network, and the launcher's shared parsing and confirmation for `fetch` and `remove`.
+    - Tests (not executed): `ModelFilesTest` (13) in `test_model_fetch.py`; `ModelFilesLauncherTest` (10) and two real-container checks in `test_model_fetch_launcher.py`; the four helper services in `test_compose.py`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; `bash -n start.sh`; the changed Python files parse; `compose.yaml` read with a YAML parser gives the four services the intended networks and mounts. Not checked: every test, Compose rendering, a real container and a real model file.
+    - Still open: `--models advise`.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

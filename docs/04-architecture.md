@@ -172,7 +172,7 @@ it joins, and publishes nothing. It mounts its allowlist file and keys directory
 and no launcher command creates those paths yet ([inference backends section 12](34-inference-backends-and-model-selection.md#p213-c1-gateway-container)).
 Its own `gateway_state` volume keeps the call counts of metered destinations, and a reached
 cap stops that destination without moving the call anywhere ([P21.3-C.2](34-inference-backends-and-model-selection.md#p213-c2-gateway-budgets)).
-The one-off `models-fetch` service (P21.2-B) is the only container that writes its model directory and the only path by which the engine downloads catalog weights; the owner may still add files by hand.
+The one-off `models-fetch` service (P21.2-B) is the only container that adds files to its model directory and the only path by which the engine downloads catalog weights; the owner may still add files by hand. The one-off `models-remove` service (P21.3-F.6), which has no network, is the only one that deletes from it.
 Engine and runtime share UID 10001 for private socket
 access, but never account/data mounts. Engine mounts socket IPC read-only and
 owns separate content/assets volumes. Its Spring `packaged` profile consumes

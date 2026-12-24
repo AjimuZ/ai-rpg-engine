@@ -1,4 +1,4 @@
-"""Check the model-fetch helper's verification and installation rules on fixtures only.
+"""Check the model-fetch helper's rules for installing, listing, verifying and removing, on fixtures only.
 
 Input is `docker/model-fetch/model_fetch.py`, driven through its own `main` with a fixture
 catalog and a recording opener. No case opens a socket: every URL is under the reserved
@@ -512,6 +512,186 @@ class ConfirmationTest(Fixture):
         """The exact list is enough."""
         self.assertEqual(0, self.run_install("a,b", "b", "a")[0])
         self.assertEqual(["a.gguf", "b.gguf"], self.tree())
+
+
+class ModelFilesTest(Fixture):
+    """`list`, `verify` and `remove` (P21.3-F.6): what they report, delete and leave alone."""
+
+    WEIGHTS, SHARED, SECOND = b"weights", b"shared vae", b"second"
+
+    def setUp(self) -> None:
+        super().setUp()
+        shared = file_node("vae.gguf", self.SHARED, role="vae")
+        self.write_catalog(model_node("a", file_node("a.gguf", self.WEIGHTS), shared),
+                           model_node("b", file_node("b.gguf", self.SECOND), shared),
+                           model_node("c", file_node("c.gguf", b"third")))
+        self.opener = FixtureOpener({})
+
+    def tearDown(self) -> None:
+        """None of the three commands may ever open a URL."""
+        self.assertEqual([], self.opener.opened)
+
+    def put(self, **contents: bytes) -> None:
+        """Write files `NAME.gguf` with these contents into the model directory."""
+        for name, content in contents.items():
+            (self.models / f"{name}.gguf").write_bytes(content)
+
+    def command(self, name: str, *arguments: str) -> tuple[int, str, str]:
+        """Run one command on the fixture catalog and directory."""
+        return self.run_helper(name, "--catalog", str(self.catalog), "--models-dir", str(self.models), *arguments,
+                               opener=self.opener)
+
+    def remove(self, *identifiers: str) -> tuple[int, str, str]:
+        """Run `remove` with every requested ID confirmed."""
+        return self.command("remove", "--confirmed", ",".join(identifiers), *identifiers)
+
+    def link(self, name: str, target: Path) -> None:
+        """Create a symbolic link in the model directory, or skip on a host that refuses them."""
+        try:
+            (self.models / name).symlink_to(target)
+        except OSError as failure:
+            self.skipTest(f"this host refuses symbolic links: {failure}")
+
+    def test_list_shows_the_state_of_every_model_and_the_owners_files(self) -> None:
+        """Installed, incomplete and absent models differ, and other model files are named apart."""
+        self.put(a=self.WEIGHTS, vae=self.SHARED, c=b"another size", own=b"mine")
+        (self.models / "notes.txt").write_bytes(b"not a model")
+        status, output, error = self.command("list")
+        self.assertEqual(0, status, error)
+        self.assertIn("  a: installed, 17 bytes", output)
+        self.assertIn("  b: incomplete, 10 bytes", output)
+        self.assertIn("    b.gguf: missing", output)
+        self.assertIn("  c: incomplete, 0 bytes", output)
+        self.assertIn(f"    c.gguf: {model_fetch.OTHER_CONTENT}", output)
+        catalog, _, others = output.partition("Other model files, not from the catalog:")
+        self.assertNotIn("own.gguf", catalog)
+        self.assertIn("  own.gguf: 4 bytes", others)
+        self.assertNotIn("notes.txt", output)
+
+    def test_list_of_named_models_shows_only_those(self) -> None:
+        """The launcher shows this before it asks to remove something."""
+        self.put(own=b"mine")
+        status, output, _ = self.command("list", "c")
+        self.assertEqual(0, status)
+        self.assertIn("  c: not installed", output)
+        self.assertNotIn("  a:", output)
+        self.assertNotIn("own.gguf", output)
+        status, _, error = self.command("list", "missing")
+        self.assertEqual(2, status)
+        self.assertIn("unknown model ID 'missing'", error)
+
+    def test_list_reads_no_content(self) -> None:
+        """Files of many GiB must not be read to be listed."""
+        self.put(a=self.WEIGHTS, vae=self.SHARED)
+        with mock.patch.object(model_fetch, "file_sha256", side_effect=AssertionError("content was read")):
+            self.assertEqual(0, self.command("list")[0])
+
+    def test_verify_reads_the_content_of_what_is_there(self) -> None:
+        """Without an ID every catalog file found counts, and a missing model is no failure."""
+        self.assertIn("no catalog file", self.command("verify")[1])
+        self.put(a=self.WEIGHTS, vae=self.SHARED, own=b"mine")
+        status, output, error = self.command("verify")
+        self.assertEqual(0, status, error)
+        self.assertIn("a.gguf: matches the catalog", output)
+        self.assertEqual(1, output.count("vae.gguf: matches the catalog"))
+        self.assertNotIn("own.gguf", output)
+        # Same size, other bytes: only reading the content can tell.
+        self.put(a=b"WEIGHTS")
+        status, output, _ = self.command("verify")
+        self.assertEqual(1, status)
+        self.assertIn("a.gguf: SHA-256 differs from the catalog", output)
+        self.assertIn("vae.gguf: matches the catalog", output)
+
+    def test_verify_of_a_named_model_needs_all_its_files(self) -> None:
+        """A named model that is missing or replaced fails; an unknown ID is a usage error."""
+        self.put(vae=self.SHARED, c=b"another size")
+        status, output, _ = self.command("verify", "a")
+        self.assertEqual(1, status)
+        self.assertIn("a.gguf: missing", output)
+        status, output, _ = self.command("verify", "c")
+        self.assertEqual(1, status)
+        self.assertIn(f"c.gguf: {model_fetch.OTHER_CONTENT}", output)
+        self.assertEqual(1, self.command("verify")[0])
+        self.assertEqual(2, self.command("verify", "missing")[0])
+        self.assertEqual(["c.gguf", "vae.gguf"], self.tree())
+
+    def test_remove_deletes_the_files_of_the_named_model_only(self) -> None:
+        """Other models and the owner's files stay."""
+        self.put(a=self.WEIGHTS, vae=self.SHARED, c=b"third", own=b"mine")
+        status, output, error = self.remove("a")
+        self.assertEqual(0, status, error)
+        self.assertIn("removed a.gguf", output)
+        self.assertIn("removed vae.gguf", output)
+        self.assertEqual(["c.gguf", "own.gguf"], self.tree())
+
+    def test_remove_keeps_a_file_that_another_installed_model_needs(self) -> None:
+        """A shared VAE goes only with the last model that uses it."""
+        self.put(a=self.WEIGHTS, b=self.SECOND, vae=self.SHARED)
+        status, output, _ = self.remove("a")
+        self.assertEqual(0, status)
+        self.assertIn("kept vae.gguf: b needs it too", output)
+        self.assertEqual(["b.gguf", "vae.gguf"], self.tree())
+        self.put(a=self.WEIGHTS)
+        self.assertEqual(0, self.remove("a", "b")[0])
+        self.assertEqual([], self.tree())
+
+    def test_remove_refuses_everything_when_one_file_is_not_the_catalogs(self) -> None:
+        """Another size under a catalog name is the owner's file, so the command deletes nothing."""
+        self.put(a=self.WEIGHTS, vae=self.SHARED, c=b"another size")
+        status, _, error = self.remove("a", "c")
+        self.assertEqual(1, status)
+        self.assertIn("c.gguf", error)
+        self.assertIn("Nothing was removed", error)
+        self.assertEqual(["a.gguf", "c.gguf", "vae.gguf"], self.tree())
+
+    def test_remove_refuses_a_directory_and_a_link(self) -> None:
+        """Only plain files are deleted; what a link points to is never followed."""
+        (self.models / "c.gguf").mkdir()
+        self.assertEqual(1, self.remove("c")[0])
+        (self.models / "c.gguf").rmdir()
+        outside = self.root / "outside.gguf"
+        outside.write_bytes(b"third")
+        self.link("c.gguf", outside)
+        self.assertEqual(1, self.remove("c")[0])
+        self.assertTrue((self.models / "c.gguf").is_symlink())
+        self.assertEqual(b"third", outside.read_bytes())
+
+    def test_remove_of_an_absent_model_is_no_failure(self) -> None:
+        """Running the command twice has the same result."""
+        status, output, _ = self.remove("c")
+        self.assertEqual(0, status)
+        self.assertIn("c is not installed", output)
+
+    def test_remove_needs_every_id_confirmed_and_known(self) -> None:
+        """The helper repeats the launcher's gate."""
+        self.put(c=b"third")
+        for confirmed, identifiers in (("a", ["c"]), ("", ["c"]), ("*", ["c"]), ("c", ["c", "a"])):
+            with self.subTest(confirmed=confirmed, identifiers=identifiers):
+                status, _, error = self.command("remove", "--confirmed", confirmed, *identifiers)
+                self.assertEqual(2, status)
+                self.assertIn("no confirmation", error)
+        self.assertEqual(2, self.command("remove", "c")[0])
+        self.assertEqual(2, self.command("remove", "--confirmed", "c")[0])
+        self.assertEqual(2, self.remove("missing")[0])
+        self.assertEqual(["c.gguf"], self.tree())
+
+    def test_a_file_that_cannot_be_deleted_is_a_failure(self) -> None:
+        """The failure is reported, without the sentence that belongs to an installation."""
+        self.put(c=b"third")
+        with mock.patch.object(model_fetch.Path, "unlink", side_effect=PermissionError("in use")):
+            status, output, error = self.remove("c")
+        self.assertEqual(1, status)
+        self.assertIn("in use", error)
+        self.assertNotIn("installed by this command", error)
+        self.assertNotIn("removed c.gguf", output)
+
+    def test_an_interrupt_says_what_is_left(self) -> None:
+        """Ctrl+C in a long verification changes nothing and exits 130."""
+        self.put(c=b"third")
+        with mock.patch.object(model_fetch, "file_sha256", side_effect=KeyboardInterrupt()):
+            status, _, error = self.command("verify", "c")
+        self.assertEqual(130, status)
+        self.assertIn("nothing was changed", error)
 
 
 class RedirectTest(unittest.TestCase):

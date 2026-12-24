@@ -154,9 +154,11 @@ no launcher command creates these paths yet ([inference backends section 12](34-
 Its one writable path is the named volume `gateway_state` at `/var/lib/gateway`, UID/GID 10002, mode
 0700, which holds budget counts and no key ([P21.3-C.2](34-inference-backends-and-model-selection.md#p213-c2-gateway-budgets)).
 The one-off services `models-license` (no network) and `models-fetch` (bridge network,
-the only container that writes the model directory, and the only download path for catalog
+the only container that adds files to the model directory, and the only download path for catalog
 weights; the owner may still add files by hand) run only for `./start.sh --models fetch`, under
-the `model-fetch` profile. They join no project network and hold no secret.
+the `model-fetch` profile. `models-check` (model directory read-only) and `models-remove` (writable)
+run for `--models list|verify|remove` under the same profile, both without a network (P21.3-F.6).
+None of them joins a project network or holds a secret.
 Named `database`, `content`, `assets`, `runtime_account`, and `runtime_workspace` volumes persist,
 as does `gateway_state` once the gateway has been selected;
 `runtime_ipc` is tmpfs-backed, UID/GID 10001, mode 0700. The runtime has a read-only
@@ -190,6 +192,9 @@ commands remain in the [packaging guide](../tools/container_packaging/README.md)
 ./start.sh --stop    Stop this installation while preserving persistent data
 ./start.sh --models profile [--gpu-check]  Write the hardware profile for the model advisor (P21.1)
 ./start.sh --models fetch [--accept-license ID[,ID...]] ID...  Confirm licenses, then install hash-verified catalog models (P21.2)
+./start.sh --models list [ID...]    Show which catalog models are installed and the other model files (P21.3-F.6)
+./start.sh --models verify [ID...]  Compare the SHA-256 of installed files with the catalog (P21.3-F.6)
+./start.sh --models remove [--confirm-remove ID[,ID...]] ID...  Delete the files of named catalog models (P21.3-F.6)
 ./start.sh --help    Explain prerequisites and supported commands
 ```
 
@@ -218,6 +223,7 @@ Normal startup must:
 - **Local images (P21.5-F, [ADR 0060](adr/0060-local-images-are-an-optional-start.md)):** `--with-images` runs the ordinary start with `--file compose.images.yaml --profile images` added to every Compose call, after those of `--with-models` when both are given. Before the build it computes `ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB` from the NVIDIA driver tool (total less 1,313 MiB), unless `.env` sets it, and refuses a card on which no checkpoint could be admitted (below 11,425 MiB with the default sizes). It creates `MODELS_DIR` when missing. It warns when no checkpoint is installed, when containers have less than 10,240 MiB of memory, and after the start when the worker cannot read the GPU; the game then keeps its catalog art. The first start builds the worker's image, several GB. All sizes are calculated ([docs/34 section 10](34-inference-backends-and-model-selection.md#p215-f-packaged-start-with-images)). Not verified by any run.
 - **Hardware profile (P21.1):** `--models profile` writes `.local/hardware.json` from the NVIDIA driver tool, `/proc`, PowerShell's CIM classes (Windows only), `df` and `docker info`, and never fails because a probe is missing. It needs no Docker daemon and starts nothing. `--gpu-check` also runs the pinned llama.cpp CUDA image with `--list-devices`, all GPUs, no network, a read-only root, no capabilities and user 65534, removed afterwards, and pulls it by digest first if absent (about 2.6 GB). The profile holds hardware models, sizes and versions only. Every start hands the last one to the engine as `ENGINE_INFERENCE_HARDWARE_PROFILE`, for the model advice (P21.3-F.4). Format and advisor: [inference backends section 5](34-inference-backends-and-model-selection.md#5-catalog-and-hardware-advisor). It ran on the reference host on 31 October 2026 (P21.1-A) and saw the device; behavior under load is unverified.
 - **Model fetch (P21.2):** `--models fetch` prints each named model's license from a container with no network, then needs the exact answer `yes` on a terminal or the model's ID in `--accept-license`. Only then does a second one-off container with egress download the files. They are installed in `MODELS_DIR` (default `./.local/models`) only after every requested file matches the catalog's exact size and SHA-256, so any failure installs nothing. An existing different file is never replaced. Exit 2 means a usage error or unknown ID; exit 1 means a refusal or a failure. Both containers run with the host account's numeric IDs, a read-only root and no capabilities. The first fetch pulls the pinned helper image by digest. It has been tested on fixtures only, with no real model download ([inference backends section 5](34-inference-backends-and-model-selection.md#p212-model-fetch)).
+- **Installed models (P21.3-F.6):** `--models list` compares names and sizes, and `--models verify` reads the files and compares SHA-256. `--models remove` needs the exact answer `yes` or the ID in `--confirm-remove`, refuses while a model server of this installation runs, and deletes only plain files with a catalog name and size. All run without a network. Not verified by any run ([inference backends section 5](34-inference-backends-and-model-selection.md#p213-f6-list-verify-and-remove)).
 - **Limits:** NTFS ignores the `chmod` modes on the password file, and native Linux ownership is not verified. Compose file secrets are bind mounts, not encrypted storage. The password file is a host-user-readable secret, not a vault.
 
 **Health contract (P02.5):** status-only Actuator groups, each HTTP 200 when `UP` and 503 otherwise:

@@ -1,12 +1,12 @@
-"""Check `./start.sh --models fetch` on fixtures: the licence gate, then the real containers.
+"""Check `./start.sh --models fetch|list|verify|remove` on fixtures: the gates, then the real containers.
 
 Every case runs the launcher in a temporary copy whose catalog is a fixture at the real
 catalog path, so the launcher has no setting that could point it elsewhere. Every URL is
 under the reserved `.invalid` domain, so no case can download a model.
 
-`LauncherGateTest` replaces `docker` with a recording function and needs no Docker. It
-proves what is asked and when, and that the container with egress never starts without
-confirmation. A function stands in for the terminal test, because a child process here has
+`LauncherGateTest` and `ModelFilesLauncherTest` replace `docker` with a recording function and need
+no Docker. They prove what is asked and when, and that the container with egress and the one that
+deletes never start without confirmation. A function stands in for the terminal test, because a child process here has
 no terminal; the real prompt in a terminal is a manual check.
 
 The real-container cases run the pinned image, which is small enough to pull, so hosted CI
@@ -59,6 +59,15 @@ DOCKER_STUB = r'''docker() {
             printf 'MODELS_DIR=%s\n' "$MODELS_DIR" >>"$FIXTURE_LOG"
             if [ -n "${FIXTURE_INTERRUPT:-}" ]; then kill -INT "$$"; fi
             return "${FIXTURE_INSTALL_STATUS:-0}" ;;
+        'compose --file compose.yaml --profile model-fetch run '*' models-check '*)
+            printf 'Model fixture state\n'
+            if [ -n "${FIXTURE_INTERRUPT:-}" ]; then kill -INT "$$"; fi
+            return "${FIXTURE_CHECK_STATUS:-0}" ;;
+        'compose --file compose.yaml --profile model-fetch run '*' models-remove '*)
+            return "${FIXTURE_REMOVE_STATUS:-0}" ;;
+        'compose --file compose.yaml --profile models --profile images ps --status running --services')
+            printf '%s\n' "${FIXTURE_RUNNING:-}"
+            return "${FIXTURE_PS_STATUS:-0}" ;;
         'stop --time 15 '* | 'rm --force '*) return 0 ;;
         *) printf 'Unexpected Docker call: %s\n' "$*" >&2; return 97 ;;
     esac
@@ -145,8 +154,11 @@ def environment(**extra: str) -> dict:
     return {**{name: value for name, value in os.environ.items() if name not in cleared}, **extra}
 
 
-class LauncherGateTest(unittest.TestCase):
-    """The gate on the host: nothing with egress starts without a named confirmation."""
+class LauncherFixture(unittest.TestCase):
+    """The launcher in a temporary copy, with `docker` replaced by a recording function."""
+
+    # The --models command that `run_launcher` runs.
+    action = "fetch"
 
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="launcher fetch ")
@@ -160,7 +172,7 @@ class LauncherGateTest(unittest.TestCase):
 
     def run_launcher(self, *arguments: str, answers: str = "", terminal: bool = False,
                      **fixture: str) -> subprocess.CompletedProcess:
-        """Run the fetch command with piped stdin, or sourced with a stand-in for a terminal.
+        """Run the class's --models command with piped stdin, or sourced with a stand-in for a terminal.
 
         The sourced form quotes each argument inside the shell: Git Bash expands a `*` in the
         arguments a Windows process hands it, so only that form delivers a wildcard intact.
@@ -171,10 +183,10 @@ class LauncherGateTest(unittest.TestCase):
         if terminal:
             quoted = " ".join(f"'{argument}'" for argument in arguments)
             script = (f'source "{(self.checkout / "start.sh").as_posix()}"\n'
-                      f'stdin_is_terminal() {{ return 0; }}\nmain --models fetch {quoted}\n')
+                      f'stdin_is_terminal() {{ return 0; }}\nmain --models {self.action} {quoted}\n')
             command = [BASH, "-c", script]
         else:
-            command = [BASH, str(self.checkout / "start.sh"), "--models", "fetch", *arguments]
+            command = [BASH, str(self.checkout / "start.sh"), "--models", self.action, *arguments]
         result = subprocess.run(command, cwd=self.checkout, env=env, input=answers.encode("utf-8"),
                                 capture_output=True, timeout=120, check=False)
         return subprocess.CompletedProcess(command, result.returncode, result.stdout.decode("utf-8"),
@@ -183,6 +195,10 @@ class LauncherGateTest(unittest.TestCase):
     def calls(self) -> list[str]:
         """Return the recorded Docker calls, one per line."""
         return self.log.read_text(encoding="utf-8").splitlines()
+
+
+class LauncherGateTest(LauncherFixture):
+    """The gate on the host: nothing with egress starts without a named confirmation."""
 
     def install_calls(self) -> list[str]:
         """Return the calls that would start the container with egress."""
@@ -357,6 +373,149 @@ class LauncherGateTest(unittest.TestCase):
         self.assertIn("--models fetch [--accept-license ID[,ID...]] ID...", result.stdout)
 
 
+class ModelFilesLauncherTest(LauncherFixture):
+    """`list`, `verify` and `remove` on the host (P21.3-F.6)."""
+
+    CHECK = "models-check {} --catalog /catalog/model-catalog.json --models-dir /models"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.models = self.checkout / ".local" / "models"
+
+    def run_action(self, action: str, *arguments: str, **options) -> subprocess.CompletedProcess:
+        """Run one --models command with an empty record of Docker calls."""
+        self.action = action
+        self.log.write_text("", encoding="utf-8")
+        return self.run_launcher(*arguments, **options)
+
+    def helper_calls(self) -> list[str]:
+        """Return the part after the container options of each helper call, in order."""
+        return [call[call.index(" models-") + 1:] for call in self.calls() if ONE_OFF_CALL in call]
+
+    def test_list_and_verify_only_read(self) -> None:
+        """Both use the service with the read-only directory, and nothing is asked."""
+        self.models.mkdir(parents=True)
+        for action in ("list", "verify"):
+            for identifiers in ([], ["fixture"], ["fixture", "other", "fixture"]):
+                with self.subTest(action=action, identifiers=identifiers):
+                    result = self.run_action(action, *identifiers)
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertIn("Model fixture state", result.stdout)
+                    self.assertNotIn("type yes", result.stdout)
+                    expected = " ".join([self.CHECK.format(action), *dict.fromkeys(identifiers)])
+                    self.assertEqual([expected], self.helper_calls())
+                    self.assertRegex(self.calls()[-1], rf"--name rpg-engine-[0-9a-f]{{12}}-model-{action}-\d+ --user \d+:\d+ ")
+
+    def test_a_missing_directory_matters_only_when_files_are_needed(self) -> None:
+        """`list` also shows what can be fetched; the others name the directory and create nothing."""
+        for action, arguments in (("verify", []), ("remove", ["--confirm-remove", "fixture", "fixture"])):
+            with self.subTest(action):
+                result = self.run_action(action, *arguments)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("the model directory ./.local/models does not exist", result.stderr)
+                self.assertEqual([], self.helper_calls())
+                self.assertFalse(self.models.exists())
+        self.assertEqual(0, self.run_action("list").returncode)
+        self.assertTrue(self.models.is_dir())
+
+    def test_a_difference_is_a_failure_and_an_unknown_id_a_usage_error(self) -> None:
+        """The helper's exit status decides."""
+        self.models.mkdir(parents=True)
+        result = self.run_action("verify", FIXTURE_CHECK_STATUS="1")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("Nothing was changed", result.stderr)
+        self.assertNotIn("complete", result.stdout)
+        for action, arguments in (("list", ["missing"]), ("verify", ["missing"]),
+                                  ("remove", ["--confirm-remove", "missing", "missing"])):
+            with self.subTest(action):
+                self.assertEqual(2, self.run_action(action, *arguments, FIXTURE_CHECK_STATUS="2").returncode)
+                self.assertNotIn(" models-remove ", "\n".join(self.calls()))
+
+    def test_remove_shows_the_files_and_asks_before_it_deletes(self) -> None:
+        """The order is running check, state, question, deletion."""
+        self.models.mkdir(parents=True)
+        result = self.run_action("remove", "fixture", answers="yes\n", terminal=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertLess(result.stdout.index("Model fixture state"), result.stdout.index("type yes to delete the files of fixture"))
+        self.assertEqual([f"{self.CHECK.format('list')} fixture",
+                          "models-remove remove --catalog /catalog/model-catalog.json --models-dir /models "
+                          "--confirmed fixture fixture"], self.helper_calls())
+        calls = self.calls()
+        self.assertLess(next(index for index, call in enumerate(calls) if " ps --status running " in call),
+                        next(index for index, call in enumerate(calls) if ONE_OFF_CALL in call))
+        self.assertIn("answers 'not listed'", result.stdout)
+
+    def test_remove_without_confirmation_deletes_nothing(self) -> None:
+        """Any other answer, end of input and a missing terminal are refusals."""
+        self.models.mkdir(parents=True)
+        for answers in ("no\n", "", "y\n", "YES\n", "fixture\n"):
+            with self.subTest(answers=answers):
+                result = self.run_action("remove", "fixture", answers=answers, terminal=True)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("Nothing was deleted", result.stderr)
+                self.assertEqual(1, len(self.helper_calls()))
+        result = self.run_action("remove", "fixture", answers="yes\n")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("--confirm-remove fixture", result.stderr)
+        self.assertEqual(1, len(self.helper_calls()))
+
+    def test_named_confirmation_removes_without_a_question(self) -> None:
+        """Both spellings work with no terminal, for every named model."""
+        self.models.mkdir(parents=True)
+        for arguments in (["--confirm-remove", "fixture,other", "fixture", "other"],
+                          ["fixture", "other", "--confirm-remove=other,fixture"]):
+            with self.subTest(arguments=arguments):
+                result = self.run_action("remove", *arguments)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertNotIn("type yes", result.stdout)
+                self.assertTrue(self.helper_calls()[-1].endswith("--confirmed fixture,other fixture other"))
+
+    def test_remove_refuses_while_a_model_server_may_use_the_files(self) -> None:
+        """Either server stops it, and so does a question that Docker does not answer."""
+        self.models.mkdir(parents=True)
+        for running in ("models", "image-worker", "engine\npostgres\nmodels"):
+            with self.subTest(running=running):
+                result = self.run_action("remove", "--confirm-remove", "fixture", "fixture", FIXTURE_RUNNING=running)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("./start.sh --stop", result.stderr)
+                self.assertEqual([], self.helper_calls())
+        result = self.run_action("remove", "--confirm-remove", "fixture", "fixture", FIXTURE_PS_STATUS="1")
+        self.assertEqual(1, result.returncode)
+        self.assertEqual([], self.helper_calls())
+        # The other services do not open model files.
+        result = self.run_action("remove", "--confirm-remove", "fixture", "fixture", FIXTURE_RUNNING="engine\npostgres")
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_a_failed_removal_is_reported(self) -> None:
+        """A refusal inside the container is a failure of the command."""
+        self.models.mkdir(parents=True)
+        result = self.run_action("remove", "--confirm-remove", "fixture", "fixture", FIXTURE_REMOVE_STATUS="1")
+        self.assertEqual(1, result.returncode)
+        self.assertNotIn("complete", result.stdout)
+
+    def test_an_interrupt_names_the_command(self) -> None:
+        """The sentence says what the interrupted command left behind."""
+        self.models.mkdir(parents=True)
+        result = self.run_action("verify", FIXTURE_INTERRUPT="1")
+        self.assertEqual(130, result.returncode, result.stderr)
+        self.assertIn("model verify interrupted. Nothing was changed.", result.stderr)
+
+    def test_usage_errors_exit_2_before_any_docker_call(self) -> None:
+        """An unknown option, a malformed ID or a confirmation for something else changes nothing."""
+        cases = [("list", ["--all"]), ("list", ["Fixture"]), ("verify", ["--accept-license", "fixture", "fixture"]),
+                 ("verify", ["../fixture"]), ("remove", []), ("remove", ["--confirm-remove", "fixture"]),
+                 ("remove", ["--confirm-remove"]), ("remove", ["--confirm-remove", "other", "fixture"]),
+                 ("remove", ["--confirm-remove", "*", "fixture"]), ("remove", ["--accept-license", "fixture", "fixture"]),
+                 ("remove", ["--force", "fixture"]), ("prune", ["fixture"])]
+        for action, arguments in cases:
+            with self.subTest(action=action, arguments=arguments):
+                result = self.run_action(action, *arguments, answers="yes\n", terminal=True)
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertIn("Usage:", result.stderr)
+                self.assertEqual([], self.calls())
+                self.assertFalse((self.checkout / ".local").exists())
+
+
 def version_pair(text: str) -> tuple[int, int] | None:
     """Return (major, minor) from a version such as `29.0.1` or `v5.0.0`, or None if unreadable."""
     found = re.match(r"v?(\d+)\.(\d+)", text.strip())
@@ -440,13 +599,13 @@ class FixtureCopyMixin:
         shutil.copyfile(ROOT / HELPER_DIRECTORY / "model_fetch.py", self.helpers / "real_model_fetch.py")
         (self.helpers / "model_fetch.py").write_text(HELPER_WRAPPER, encoding="utf-8", newline="\n")
 
-    def launcher_command(self, *arguments: str) -> list[str]:
-        """Return the real launcher's command line for a fetch."""
-        return [BASH, str(self.checkout / "start.sh"), "--models", "fetch", *arguments]
+    def launcher_command(self, *arguments: str, action: str = "fetch") -> list[str]:
+        """Return the real launcher's command line for a --models command."""
+        return [BASH, str(self.checkout / "start.sh"), "--models", action, *arguments]
 
-    def run_launcher(self, *arguments: str, timeout: int = 300) -> subprocess.CompletedProcess:
+    def run_launcher(self, *arguments: str, action: str = "fetch", timeout: int = 300) -> subprocess.CompletedProcess:
         """Run the real launcher with no terminal and no answers."""
-        return subprocess.run(self.launcher_command(*arguments), cwd=self.checkout, env=environment(),
+        return subprocess.run(self.launcher_command(*arguments, action=action), cwd=self.checkout, env=environment(),
                               input="", capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout, check=False)
 
@@ -500,6 +659,24 @@ class RealLauncherTest(FixtureCopyMixin, unittest.TestCase):
         self.assertEqual(["a.gguf"], self.model_tree())
         self.assertEqual(hashlib.sha256(content).hexdigest(),
                          hashlib.sha256((self.models / "a.gguf").read_bytes()).hexdigest())
+
+    def test_installed_model_is_listed_verified_and_removed_on_the_real_bind_mount(self) -> None:
+        """The read-only and the writable service both work with the host account."""
+        if self.below_floors_refused():
+            return
+        shutil.copyfile(ROOT / HELPER_DIRECTORY / "model_fetch.py", self.helpers / "model_fetch.py")
+        write_catalog(self.checkout, model_node("fixture", file_node("a.gguf", b"fixture weights")))
+        self.models.mkdir(parents=True)
+        (self.models / "a.gguf").write_bytes(b"fixture weights")
+        (self.models / "own.gguf").write_bytes(b"mine")
+        for action, arguments, expected in (
+                ("list", [], "fixture: installed, 15 bytes"), ("verify", ["fixture"], "a.gguf: matches the catalog"),
+                ("remove", ["--confirm-remove", "fixture", "fixture"], "removed a.gguf")):
+            with self.subTest(action):
+                result = self.run_launcher(*arguments, action=action)
+                self.assertEqual(0, result.returncode, result.stdout[-2000:] + result.stderr[-2000:])
+                self.assertIn(expected, result.stdout)
+        self.assertEqual(["own.gguf"], self.model_tree())
 
     def test_mismatches_install_nothing_on_the_real_bind_mount(self) -> None:
         """A wrong digest and a wrong size each fail and leave an empty model directory."""
@@ -620,6 +797,20 @@ class ComposeServiceTest(FixtureCopyMixin, unittest.TestCase):
         result = self.compose_python("models-fetch", trust)
         self.assertEqual(0, result.returncode, result.stdout[-2000:] + result.stderr[-2000:])
         self.assertIn("trust store present", result.stdout)
+        # `models-check` cannot write the model directory, and neither it nor `models-remove` has a route.
+        offline = ("import pathlib\n"
+                   "assert not pathlib.Path('/proc/net/route').read_text().splitlines()[1:]\n"
+                   "print('no route')\n")
+        read_only = ("try:\n"
+                     "    open('/models/x', 'w')\n"
+                     "except OSError:\n"
+                     "    pass\n"
+                     "else:\n"
+                     "    raise AssertionError('/models is writable')\n")
+        for service, code in (("models-check", read_only + offline), ("models-remove", offline)):
+            result = self.compose_python(service, code)
+            self.assertEqual(0, result.returncode, result.stdout[-2000:] + result.stderr[-2000:])
+            self.assertIn("no route", result.stdout)
 
     def test_installed_file_is_readable_by_the_server_account_on_posix(self) -> None:
         """Under umask 077 the real helper still leaves mode 0644 for the server's user 65534."""

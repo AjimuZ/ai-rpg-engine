@@ -114,8 +114,9 @@ versions once at import: at or above the floors each `RealLauncherTest` case run
 below them each case asserts instead that the real launcher refuses, prints no license and
 creates no model directory, and returns. No case is skipped, but below the floors the fetch is
 unproven on that host. Unreadable versions or an unreachable daemon count as no shortfall, so
-those cases run and fail. `test_compose.py` reads the `/models` bind of both the model server
-and `models-fetch` through one helper that tolerates Compose 2.x omitting `create_host_path`.
+those cases run and fail. `test_compose.py` reads the `/models` bind of the model server and of
+the model helpers through one helper that tolerates Compose 2.x omitting `create_host_path`.
+The same three files cover `--models list|verify|remove` (P21.3-F.6); those cases have not been run.
 `ComposeServiceTest`
 calls `docker compose run` itself, never reaches the floors and needs only the Docker CLI. A
 wrapper at the helper's path in the copy supplies the fixture opener, and one case keeps the

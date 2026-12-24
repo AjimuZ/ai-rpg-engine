@@ -1,18 +1,22 @@
-"""Show catalog licenses and install hash-verified model files inside the one-off fetch container.
+"""Show, install, list, verify and remove catalog model files inside one-off containers.
 
-`start.sh --models fetch` runs this file through the Compose services `models-license`
-(no network) and `models-fetch` (egress, writable model directory); see
-docs/34-inference-backends-and-model-selection.md section 5. The owner's confirmation is
-asked on the host, because the container has no terminal.
+`start.sh --models fetch|list|verify|remove` runs this file through four Compose services:
+`models-license` (no network, no model directory), `models-fetch` (egress, writable model
+directory), `models-check` (no network, read-only directory) and `models-remove` (no network,
+writable directory); see docs/34-inference-backends-and-model-selection.md section 5. The
+owner's confirmation is asked on the host, because the container has no terminal.
 
 Commands:
 
     describe --catalog FILE ID...
     install --catalog FILE --models-dir DIR --accepted ID[,ID...] ID...
+    list --catalog FILE --models-dir DIR [ID...]
+    verify --catalog FILE --models-dir DIR [ID...]
+    remove --catalog FILE --models-dir DIR --confirmed ID[,ID...] ID...
 
-Exit status: 0 success; 1 a malformed catalog, or a download, verification or filesystem
-failure; 2 a usage error, an unknown model ID or an ID without accepted confirmation; 130
-and 143 an interrupted or stopped run.
+Exit status: 0 success; 1 a malformed catalog, a download, verification or filesystem
+failure, or a refused removal; 2 a usage error, an unknown model ID or an ID without
+confirmation; 130 and 143 an interrupted or stopped run.
 
 Guarantees of `install`:
 
@@ -26,6 +30,10 @@ Guarantees of `install`:
   `install` on the same directory, which then installs nothing;
 - only HTTPS URLs and HTTPS redirects are followed. Redirects may change host, because the
   publishers serve files from their storage hosts and the hash decides the file's identity.
+
+Guarantees of `remove`: it deletes only plain files that have a catalog name and exactly the
+catalog size, keeps a file that another installed catalog model needs, and refuses the whole
+command before the first deletion when any named file is something else.
 
 The standard library is the only dependency, because the pinned image adds nothing else.
 """
@@ -70,6 +78,14 @@ FAILURE_STATUS = 1
 INTERRUPTED_STATUS = 130
 STOPPED_STATUS = 143
 
+# States of a catalog file in the model directory, as `installed_state` returns them.
+INSTALLED = "installed"
+MISSING = "missing"
+OTHER_CONTENT = "not the catalog's file (another size, or not a plain file)"
+# What an interrupt leaves behind, by command.
+INTERRUPTED_NOTES = {"install": "nothing new was installed",
+                     "remove": "a file reported as removed is gone, the others are untouched"}
+
 
 class CatalogError(Exception):
     """The catalog cannot be trusted as input; the message names the JSON location."""
@@ -81,6 +97,10 @@ class RequestError(Exception):
 
 class FetchError(Exception):
     """A download, verification or filesystem step failed; nothing was installed."""
+
+
+class RemovalError(Exception):
+    """A removal was refused or stopped; the message says what is left in place."""
 
 
 @dataclass(frozen=True)
@@ -387,6 +407,114 @@ def install(models: Sequence[Model], models_dir: Path, opener: urllib.request.Op
         raise FetchError(f"model directory failure: {failure}") from failure
 
 
+def installed_state(item: ModelFile, directory: Path) -> str:
+    """Return INSTALLED, MISSING or OTHER_CONTENT by name, type and size. It reads no content."""
+    path = directory / item.name
+    if not os.path.lexists(path):
+        return MISSING
+    if path.is_file() and not path.is_symlink() and path.stat().st_size == item.size:
+        return INSTALLED
+    return OTHER_CONTENT
+
+
+def is_complete(model: Model, directory: Path) -> bool:
+    """Return whether every file of the model is installed."""
+    return all(installed_state(item, directory) == INSTALLED for item in model.files)
+
+
+def list_models(models: Iterable[Model], directory: Path) -> str:
+    """Return one line per model with its state and bytes on disk, and one per file it lacks."""
+    lines = ["Catalog models, by file name and size (the content is not read; verify reads it):"]
+    for model in models:
+        states = [(item, installed_state(item, directory)) for item in model.files]
+        if all(state == MISSING for _, state in states):
+            lines.append(f"  {model.identifier}: not installed")
+            continue
+        stored = sum(item.size for item, state in states if state == INSTALLED)
+        lacking = [f"    {item.name}: {state}" for item, state in states if state != INSTALLED]
+        lines.append(f"  {model.identifier}: {'incomplete' if lacking else 'installed'}, "
+                     f"{stored} bytes ({stored / PROGRESS_BYTES:.2f} GiB)")
+        lines += lacking
+    return "\n".join(lines)
+
+
+def other_files(catalog: dict[str, Model], directory: Path) -> str:
+    """Return the model files directly in the directory that no catalog entry names, or an empty string.
+
+    Their names are the owner's, so characters a terminal could interpret are shown as `?`.
+    """
+    known = {item.name for model in catalog.values() for item in model.files}
+    lines = []
+    for path in sorted(directory.iterdir()):
+        if path.suffix in EXTENSIONS.values() and path.name not in known and path.is_file():
+            name = "".join(character if character.isprintable() else "?" for character in path.name)
+            lines.append(f"  {name}: {path.stat().st_size} bytes")
+    return "\n".join(["Other model files, not from the catalog:", *lines]) if lines else ""
+
+
+def present_files(catalog: dict[str, Model], directory: Path) -> list[ModelFile]:
+    """Return the catalog files found in the directory, each name once.
+
+    When two entries give one name to different files, the one with the size on disk is meant.
+    """
+    present: dict[str, ModelFile] = {}
+    for model in catalog.values():
+        for item in model.files:
+            state = installed_state(item, directory)
+            if state == INSTALLED or (state != MISSING and item.name not in present):
+                present[item.name] = item
+    return list(present.values())
+
+
+def verify(files: Iterable[ModelFile], directory: Path, report: Callable[[str], None]) -> bool:
+    """Read every file in full and return whether all of them match the catalog's size and SHA-256."""
+    matching = True
+    for item in files:
+        problem = installed_state(item, directory)
+        if problem == INSTALLED:
+            report(f"reading {item.name} ({item.size} bytes)")
+            if file_sha256(directory / item.name) == item.sha256:
+                report(f"{item.name}: matches the catalog")
+                continue
+            problem = "SHA-256 differs from the catalog"
+        matching = False
+        report(f"{item.name}: {problem}")
+    return matching
+
+
+def remove(catalog: dict[str, Model], models: Sequence[Model], directory: Path,
+           report: Callable[[str], None]) -> None:
+    """Delete the files of the named models (see the module guarantees).
+
+    A model that is not installed is reported and is no failure. Raises RemovalError before the
+    first deletion when a named file is not the catalog's, and when a file changes meanwhile.
+    """
+    requested = {model.identifier for model in models}
+    needed: dict[str, str] = {}
+    for model in catalog.values():
+        if model.identifier not in requested and is_complete(model, directory):
+            for item in model.files:
+                needed.setdefault(item.name, model.identifier)
+    selected: dict[str, ModelFile] = {}
+    for model in models:
+        states = [(item, installed_state(item, directory)) for item in model.files]
+        foreign = [item.name for item, state in states if state == OTHER_CONTENT]
+        if foreign:
+            raise RemovalError(f"{', '.join(foreign)}: {OTHER_CONTENT}. Nothing was removed; move or delete it yourself.")
+        present = {item.name: item for item, state in states if state == INSTALLED}
+        if not present:
+            report(f"{model.identifier} is not installed")
+        selected.update(present)
+    for name, item in selected.items():
+        if name in needed:
+            report(f"kept {name}: {needed[name]} needs it too")
+            continue
+        if installed_state(item, directory) != INSTALLED:
+            raise RemovalError(f"{name} changed during this command and was left in place")
+        (directory / name).unlink()
+        report(f"removed {name}")
+
+
 def stop_on_signal(_signal_number: int, _frame: object) -> NoReturn:
     """Turn `docker stop` into a normal unwind. PID 1 would otherwise ignore SIGTERM."""
     raise SystemExit(STOPPED_STATUS)
@@ -396,45 +524,86 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     """Return the parsed command line; argparse exits with status 2 on a usage error."""
     parser = argparse.ArgumentParser(prog="model_fetch", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    shown = commands.add_parser("describe")
-    shown.add_argument("--catalog", type=Path, required=True)
-    shown.add_argument("identifiers", nargs="+", metavar="ID")
-    fetched = commands.add_parser("install")
-    fetched.add_argument("--catalog", type=Path, required=True)
-    fetched.add_argument("--models-dir", type=Path, required=True)
-    fetched.add_argument("--accepted", required=True, help="comma-separated confirmed model IDs")
-    fetched.add_argument("identifiers", nargs="+", metavar="ID")
+    # Command, whether it opens the model directory, its confirmation option, and its ID count.
+    for name, opens_directory, confirmation, count in (
+            ("describe", False, None, "+"), ("install", True, "--accepted", "+"), ("list", True, None, "*"),
+            ("verify", True, None, "*"), ("remove", True, "--confirmed", "+")):
+        command = commands.add_parser(name)
+        command.add_argument("--catalog", type=Path, required=True)
+        if opens_directory:
+            command.add_argument("--models-dir", type=Path, required=True)
+        if confirmation:
+            command.add_argument(confirmation, dest="confirmed", required=True,
+                                 help="comma-separated confirmed model IDs")
+        command.add_argument("identifiers", nargs=count, metavar="ID")
     return parser.parse_args(argv)
+
+
+def require_confirmation(models: Iterable[Model], confirmed: str) -> None:
+    """Raise RequestError unless every model is named in the comma-separated `confirmed`."""
+    unconfirmed = [model.identifier for model in models if model.identifier not in confirmed.split(",")]
+    if unconfirmed:
+        raise RequestError(f"no confirmation for: {', '.join(unconfirmed)}")
+
+
+def run(arguments: argparse.Namespace, opener: urllib.request.OpenerDirector | None,
+        report: Callable[[str], None]) -> int:
+    """Run the parsed command and return 0, or 1 for a verification that found a difference."""
+    catalog = load_catalog(arguments.catalog)
+    # `list` and `verify` may name no model, which means all of them.
+    models = select_models(catalog, arguments.identifiers) if arguments.identifiers else []
+    if arguments.command == "describe":
+        report(describe(models))
+    elif arguments.command == "install":
+        require_confirmation(models, arguments.confirmed)
+        install(models, arguments.models_dir, opener or default_opener(), report)
+    elif arguments.command == "list":
+        report(list_models(models or catalog.values(), arguments.models_dir))
+        others = "" if models else other_files(catalog, arguments.models_dir)
+        if others:
+            report(others)
+    elif arguments.command == "verify":
+        named = {(item.name, item.sha256): item for model in models for item in model.files}
+        files = list(named.values()) if models else present_files(catalog, arguments.models_dir)
+        if not files:
+            report("no catalog file is in the model directory")
+        return 0 if verify(files, arguments.models_dir, report) else FAILURE_STATUS
+    else:
+        require_confirmation(models, arguments.confirmed)
+        remove(catalog, models, arguments.models_dir, report)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None, opener: urllib.request.OpenerDirector | None = None) -> int:
     """Run one command and return the documented exit status. `opener` exists for fixtures."""
     arguments = parse_arguments(argv)
     signal.signal(signal.SIGTERM, stop_on_signal)
+    label = "model fetch" if arguments.command in ("describe", "install") else f"model {arguments.command}"
+
+    def complain(message: str) -> None:
+        print(f"{label}: {message}", file=sys.stderr, flush=True)
+
     try:
-        models = select_models(load_catalog(arguments.catalog), arguments.identifiers)
-        if arguments.command == "describe":
-            print(describe(models), flush=True)
-            return 0
-        unconfirmed = [model.identifier for model in models
-                       if model.identifier not in arguments.accepted.split(",")]
-        if unconfirmed:
-            raise RequestError(f"no confirmation for: {', '.join(unconfirmed)}")
-        install(models, arguments.models_dir, opener or default_opener(),
-                lambda message: print(message, flush=True))
-        return 0
+        return run(arguments, opener, lambda message: print(message, flush=True))
     except RequestError as failure:
-        print(f"model fetch: {failure}", file=sys.stderr, flush=True)
+        complain(str(failure))
         return USAGE_STATUS
     except CatalogError as failure:
-        print(f"model fetch: invalid catalog: {failure}", file=sys.stderr, flush=True)
+        complain(f"invalid catalog: {failure}")
         return FAILURE_STATUS
     except FetchError as failure:
-        print(f"model fetch: {failure}", file=sys.stderr, flush=True)
-        print("model fetch: nothing new was installed by this command.", file=sys.stderr, flush=True)
+        complain(str(failure))
+        complain("nothing new was installed by this command.")
+        return FAILURE_STATUS
+    except RemovalError as failure:
+        complain(str(failure))
+        return FAILURE_STATUS
+    except OSError as failure:
+        # `install` reports its own; here a file could not be read or deleted.
+        complain(f"model directory failure: {failure}")
         return FAILURE_STATUS
     except KeyboardInterrupt:
-        print("model fetch: interrupted; nothing new was installed.", file=sys.stderr, flush=True)
+        complain(f"interrupted; {INTERRUPTED_NOTES.get(arguments.command, 'nothing was changed')}.")
         return INTERRUPTED_STATUS
 
 
