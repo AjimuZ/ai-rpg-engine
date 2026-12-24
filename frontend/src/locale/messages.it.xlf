@@ -239,8 +239,8 @@
         <note category="location">src/app/preview/settings.ts:20,21</note>
       </notes>
       <segment>
-        <source>No campaign or narration service is connected.</source>
-      <target>Non è collegato alcun servizio di campagna o narrazione.</target></segment>
+        <source>Narration uses the models assigned above. Sign in with ./start.sh --login; this page never handles your account.</source>
+      <target>La narrazione usa i modelli assegnati qui sopra. Accedi con ./start.sh --login; questa pagina non gestisce mai il tuo account.</target></segment>
     </unit>
     <unit id="settings.credits">
       <notes>
@@ -4357,6 +4357,51 @@
       <segment>
         <source>The runtime is stopped.</source>
       <target>L’ambiente di esecuzione è fermo.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.modelNotListed">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:109</note>
+      </notes>
+      <segment>
+        <source>The backend does not list this model. Use the name exactly as the backend lists it.</source>
+      <target>Il backend non elenca questo modello. Usa il nome esattamente come compare nel suo elenco.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.signInRequired">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:110</note>
+      </notes>
+      <segment>
+        <source>The runtime needs your sign-in. Run ./start.sh --login in the project folder.</source>
+      <target>L’ambiente di esecuzione richiede l’accesso. Esegui ./start.sh --login nella cartella del progetto.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.unsupportedAuth">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:111</note>
+      </notes>
+      <segment>
+        <source>The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.</source>
+      <target>L’ambiente di esecuzione ha effettuato l’accesso con un metodo che il motore non accetta. Esegui di nuovo ./start.sh --login.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.runtimeUnreachable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:112</note>
+      </notes>
+      <segment>
+        <source>The runtime or the model server does not answer.</source>
+      <target>L’ambiente di esecuzione o il server dei modelli non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.modelServerStarting">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:113</note>
+      </notes>
+      <segment>
+        <source>The model server is still starting.</source>
+      <target>Il server dei modelli si sta ancora avviando.</target>
       </segment>
     </unit>
     <unit id="models.probe.code.probeError">

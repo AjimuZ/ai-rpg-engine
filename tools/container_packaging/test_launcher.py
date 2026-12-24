@@ -410,6 +410,17 @@ class LauncherFunctionTest(unittest.TestCase):
                 result = self.call('printf "[%s][%s]" "$(slot_summary STANDARD)" "$(slot_summary LIGHT)"')
                 self.assertEqual(f"[{expected}][unassigned]", result.stdout, result.stderr)
 
+    def test_an_unready_game_names_the_slots_only_when_the_account_is_signed_in(self) -> None:
+        """Sign-in is the first thing to fix; with it in place, a slot without a model is the usual cause."""
+        for state, code, status, hint in (("signed-in", "503", 1, True), ("signed-out", "503", 1, False),
+                                          ("unknown", "503", 1, False), ("signed-in", "200", 0, False)):
+            with self.subTest(state=state, code=code):
+                result = self.call(f"engine_http_code() {{ printf '{code}'; }}; "
+                                   f"runtime_signin_state() {{ printf '{state}'; }}; report_gameplay")
+                self.assertEqual(status, result.returncode, result.stderr)
+                self.assertEqual(hint, "check that every text slot has a model" in result.stdout, result.stdout)
+                self.assertEqual(status == 0, "gameplay: ready" in result.stdout, result.stdout)
+
     def test_redaction(self) -> None:
         """Credential-shaped text and the exact password value never survive."""
         sample = "0123456789abcdef" + "0123456789abcdef"

@@ -331,10 +331,35 @@ class SlotSettingsServiceTest {
 
     @Test
     void anUnassignedSlotCannotBeProbed() {
-        environment.put(InferenceSlot.STANDARD, SlotAssignment.of("codex", new EffectiveSettings("e", "low")));
         assertThatThrownBy(() -> service.probe(ModelSlot.STANDARD)).isInstanceOf(SlotSettingsService.NotAssigned.class);
         assertThatThrownBy(() -> service.probe(ModelSlot.IMAGE)).isInstanceOf(SlotSettingsService.NotAssigned.class);
         assertThat(probed).isEmpty();
+    }
+
+    @Test
+    void aStartupAssignmentIsProbedWithoutBeingStored() {
+        environment.put(InferenceSlot.STANDARD, SlotAssignment.of("codex", new EffectiveSettings("env-model", "low")));
+        verdicts.put("codex:env-model", BackendProbe.Outcome.unreachable("sign-in-required"));
+        var probedNow = service.probe(ModelSlot.STANDARD);
+        assertThat(probedNow.source()).isEqualTo(Source.ENVIRONMENT);
+        assertThat(probedNow.model()).isEqualTo("env-model");
+        assertThat(probedNow.updatedAt()).isNull();
+        assertThat(probedNow.probe().state()).isEqualTo(ProbeState.UNREACHABLE);
+        assertThat(probedNow.probe().code()).isEqualTo("sign-in-required");
+        assertThat(probedNow.probe().at()).isEqualTo(NOW);
+        assertThat(store.rows).isEmpty();
+        assertThat(service.status().get(1).probe()).isEqualTo(ProbeResult.notRun());
+    }
+
+    @Test
+    void aStartupProbeIsDiscardedWhenAnAssignmentWasSavedMeanwhile() {
+        environment.put(InferenceSlot.STANDARD, SlotAssignment.of("codex", new EffectiveSettings("env-model", "low")));
+        duringProbe = () -> service.update(request(ModelSlot.STANDARD, "codex", "saved", null, null));
+        var status = service.probe(ModelSlot.STANDARD);
+        assertThat(status.source()).isEqualTo(Source.SETTINGS);
+        assertThat(status.model()).isEqualTo("saved");
+        assertThat(status.probe()).isEqualTo(ProbeResult.notRun());
+        assertThat(store.rows.get(ModelSlot.STANDARD).probe()).isEqualTo(ProbeResult.notRun());
     }
 
     @Test

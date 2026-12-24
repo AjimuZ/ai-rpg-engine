@@ -575,7 +575,10 @@ report_gameplay() {
         info "gameplay: ready"
         return 0
     fi
-    info "gameplay: NOT ready (health group answered $code). Saved data stays available; narration is unavailable."
+    info "gameplay: NOT ready (health group answered $code). Saved data stays available; narration may be unavailable."
+    if [ "$state" = "signed-in" ]; then
+        info "the account is signed in: check that every text slot has a model in Settings > Models (or in .env), then allow the runtime a few seconds."
+    fi
     return 1
 }
 

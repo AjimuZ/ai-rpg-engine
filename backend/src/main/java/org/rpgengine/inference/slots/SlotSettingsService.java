@@ -88,7 +88,8 @@ public class SlotSettingsService {
      * @param fallbacks configured fallbacks
      * @param acknowledgedClass last acknowledged class, or null
      * @param acknowledgedAt time of that acknowledgement, or null
-     * @param probe last probe of this assignment; {@code NOT_RUN} unless the assignment is stored
+     * @param probe last recorded probe of this assignment. For an {@code ENVIRONMENT} assignment nothing is recorded, so
+     *        it is {@code NOT_RUN} except in the answer of {@link SlotSettingsService#probe} itself
      * @param updatedAt when the stored assignment was saved, or null
      */
     public record SlotStatus(ModelSlot slot, Source source, String backend, String model, String effort,
@@ -119,12 +120,12 @@ public class SlotSettingsService {
         }
     }
 
-    /** A probe or selection named a slot that has no stored assignment. */
+    /** A probe named a slot without any assignment, or a selection one without a stored assignment. */
     public static final class NotAssigned extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         NotAssigned() {
-            super("slot has no stored assignment");
+            super("slot has no assignment to use");
         }
     }
 
@@ -252,27 +253,28 @@ public class SlotSettingsService {
     }
 
     /**
-     * Run the readiness probe of a stored assignment and record the result. The result is returned
-     * and kept only while the assignment is unchanged; otherwise it is discarded and the current
-     * state is returned.
+     * Run the readiness probe of a slot's effective assignment. The result of a stored assignment is
+     * recorded; it is returned and kept only while the assignment is unchanged, otherwise it is
+     * discarded and the current state is returned. The result of a startup assignment is returned and
+     * never stored, because a stored row would turn that assignment into a saved one.
      *
      * @param slot the slot to probe
      * @return the visible state of the slot
-     * @throws NotAssigned when no assignment is stored for the slot
+     * @throws NotAssigned when the slot has neither a stored nor a startup assignment
      * @throws org.springframework.dao.DataAccessException when storage is unavailable
      */
     public SlotStatus probe(ModelSlot slot) {
-        SlotSettingsStore.Stored current = Optional.ofNullable(stored().get(slot)).orElseThrow(NotAssigned::new);
-        long start = System.nanoTime();
-        BackendProbe.Outcome outcome;
-        try {
-            outcome = Objects.requireNonNull(probe.probe(current.setting().backend(), current.setting().primary()));
-        } catch (RuntimeException failure) {
-            // A probe never throws a runtime condition, so this is a defect; report it as a verdict.
-            outcome = BackendProbe.Outcome.unreachable("probe-error");
+        SlotSettingsStore.Stored current = stored().get(slot);
+        if (current == null) {
+            SlotAssignment startup = environment(slot).orElseThrow(NotAssigned::new);
+            ProbeResult result = run(startup.backend(), startup.primary());
+            SlotStatus status = status(slot, stored());
+            // An assignment saved while the probe ran replaces the one it describes.
+            return status.source() == Source.ENVIRONMENT ? new SlotStatus(status.slot(), status.source(), status.backend(),
+                    status.model(), status.effort(), status.backendClass(), status.fallbacks(), status.acknowledgedClass(),
+                    status.acknowledgedAt(), result, status.updatedAt()) : status;
         }
-        long elapsed = Math.max(0, (System.nanoTime() - start) / 1_000_000);
-        ProbeResult result = new ProbeResult(outcome.state(), outcome.code(), clock.instant(), elapsed);
+        ProbeResult result = run(current.setting().backend(), current.setting().primary());
         synchronized (lock) {
             Map<ModelSlot, SlotSettingsStore.Stored> now = stored();
             SlotSettingsStore.Stored latest = now.get(slot);
@@ -288,6 +290,19 @@ public class SlotSettingsService {
             }
             return status(slot, stored());
         }
+    }
+
+    /** Probe one pair and time it. Runs outside the lock; a probe that throws is a defect and reads as a verdict. */
+    private ProbeResult run(String backend, EffectiveSettings settings) {
+        long start = System.nanoTime();
+        BackendProbe.Outcome outcome;
+        try {
+            outcome = Objects.requireNonNull(probe.probe(backend, settings));
+        } catch (RuntimeException failure) {
+            outcome = BackendProbe.Outcome.unreachable("probe-error");
+        }
+        long elapsed = Math.max(0, (System.nanoTime() - start) / 1_000_000);
+        return new ProbeResult(outcome.state(), outcome.code(), clock.instant(), elapsed);
     }
 
     /**

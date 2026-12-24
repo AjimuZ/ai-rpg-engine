@@ -222,16 +222,16 @@ Normal startup must:
 `liveness` (process only, never touches the database), `readiness` (storage readiness: `readinessState`,
 database connection and Flyway schema validity with no pending migration) and `gameplay`
 (narration runtime/account). The root `/actuator/health` aggregates storage health and lists
-the group names; it exposes no components or details. `gameplay` currently reports `UNKNOWN`
-mapped to 503 because no runtime adapter exists; `UNKNOWN` ranks lowest so it never lowers
-the root or readiness status. Since P08.1 the component reads the runtime-neutral task
-port's cached status without inference: it is `UP` only when the selected adapter is
-connected, on the pinned version and signed in (`READY`), and `UNKNOWN` otherwise. The
+the group names; it exposes no components or details. `gameplay` reads the runtime-neutral task
+port's cached status without inference. Since P21.3-F.2 it is `UP` only when every text slot has a
+model and the backend of each is connected, on the pinned version and signed in (`READY`).
+Otherwise it is `UNKNOWN`, mapped to 503; `UNKNOWN` ranks lowest so it never lowers the root or
+readiness status. An installed backend that no slot uses does not count. The
 packaged profile names the real socket (`engine.inference.codex.socket-path`), and since P21.3-F.1
 `compose.yaml` selects the `unix` transport unless `.env` sets
 `ENGINE_INFERENCE_CODEX_TRANSPORT=disabled`. Packaged gameplay is therefore `UNKNOWN` until the owner
-signs in and `UP` after it. The adapter retries by itself, so the sign-in needs no engine restart. No
-packaged check has shown this yet. Startup failures (unreachable database, rejected credentials, schema/migration mismatch)
+signs in and `UP` after it, provided that each text slot has a model. The adapter retries by itself,
+so the sign-in needs no engine restart. No packaged check has shown this yet. Startup failures (unreachable database, rejected credentials, schema/migration mismatch)
 abort with a fixed message and action that never echo driver text or credentials; a missing
 secret tree is reported by Boot's configuration-data analyzer. The container health check
 still proves root availability only. Verified live: an unreachable database prints the

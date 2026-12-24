@@ -3581,6 +3581,18 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** `ShippedSlotAssignmentsTest` was not compiled, the new cases in `test_compose.py` and `test_launcher.py`
       were not executed, the packaged stack was not started and no narrated turn was seen. `gpt-6.1-sol` has never completed a
       turn in this project.
+  - P21.3-F.2 (24 December 2026; read, not compiled, not run): readiness, probes and messages tell the owner what is missing.
+    - **Health.** `GameplayHealthIndicator` asks the profile resolver for each text slot's backend and that backend for its state.
+      It was `UP` with a ready runtime and no model, and with any ready backend, even one that no slot uses.
+    - **Probe.** A startup assignment can be probed; its result is returned and never stored. The panel already offered the button.
+    - **Messages.** Five reason codes that the adapters send got a sentence in both languages, and `settings.noRuntime` is true
+      again. The catalog holds 825 units.
+    - **Launcher.** `report_gameplay` points to the slots only when the account is signed in.
+    - **Tests (not executed).** New `GameplayHealthIndicatorTest` (5), two cases in `SlotSettingsServiceTest`, one each in
+      `models-panel.spec.ts` and `test_launcher.py`.
+    - **Checked.** `sh -n start.sh`, a parse of the changed Python file, and
+      `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** Compilation, every test, the page in a browser and a packaged start.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

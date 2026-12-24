@@ -102,12 +102,13 @@ public class ModelSettingsController {
     }
 
     /**
-     * Probe the stored assignment of one slot and record the result.
+     * Probe the effective assignment of one slot. The result of a saved assignment is recorded; that
+     * of a startup assignment is only returned.
      *
      * @param request admitted HTTP request whose body is {@code {"slot": "..."}}
      * @return 200 {@code {"slot": {...}}} with the new probe result; 400
-     *         {@code MODEL_SETTINGS_MALFORMED}; 404 {@code MODEL_SLOT_NOT_ASSIGNED}; 503
-     *         {@code MODEL_SETTINGS_STORAGE_UNAVAILABLE}
+     *         {@code MODEL_SETTINGS_MALFORMED}; 404 {@code MODEL_SLOT_NOT_ASSIGNED} when the slot has no
+     *         assignment of either kind; 503 {@code MODEL_SETTINGS_STORAGE_UNAVAILABLE}
      */
     @PostMapping("/api/v1/models/probe")
     public ResponseEntity<?> probe(HttpServletRequest request) {

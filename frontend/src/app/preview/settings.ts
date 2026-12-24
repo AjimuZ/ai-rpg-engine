@@ -38,7 +38,7 @@ import { UiLanguage } from './ui-language';
     <p id="language-status" role="status">{{ languageMessages[language.notice()] }}</p>
     <h2 i18n="@@settings.sound">Sound and appearance</h2><p i18n="@@settings.noAudio">No audio is loaded. Motion is disabled in this preview.</p>
     <app-models-panel />
-    <h2 i18n="@@settings.runtime">Runtime</h2><p i18n="@@settings.noRuntime">No campaign or narration service is connected.</p>
+    <h2 i18n="@@settings.runtime">Runtime</h2><p i18n="@@settings.noRuntime">Narration uses the models assigned above. Sign in with ./start.sh --login; this page never handles your account.</p>
     <h2 i18n="@@settings.credits">Credits</h2><p i18n="@@settings.rights">Original scene, speaker and item vector illustrations, icons, frames and control geometry. Copyright 2026 Azim Ben Othman; distributed under the project MIT license. System fonts; no external media requests.</p>
     <p><a routerLink="/interface-kit" i18n="@@settings.kit">Review interface graphic kit</a> · <a href="/ui/README.md" i18n="@@settings.sources">Asset sources and provenance</a> · <a href="/ui/LICENSE.txt" i18n="@@settings.license">MIT license</a></p>
     </section>`,

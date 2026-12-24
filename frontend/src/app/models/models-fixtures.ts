@@ -62,6 +62,8 @@ export class ModelsServer {
   denyNext = 0;
   /** When set, every non-session request is answered with this status and a storage-unavailable body. */
   outage: number | null = null;
+  /** Reason code of the next probe answers; the backend sends one of a fixed set. */
+  probeCode = 'adapter-not-installed';
   /** When set, a save is answered only after this promise settles, so a test can observe the in-flight state. */
   gate: Promise<void> | null = null;
 
@@ -118,7 +120,7 @@ export class ModelsServer {
   private probe(id: string): Response {
     const slot = this.find(id);
     if (slot['backend'] === null) return json({ code: 'MODEL_SLOT_NOT_ASSIGNED' }, 404);
-    slot['probe'] = { state: 'unreachable', code: 'adapter-not-installed', at: AT, elapsedMillis: 3 };
+    slot['probe'] = { state: 'unreachable', code: this.probeCode, at: AT, elapsedMillis: 3 };
     return json({ slot });
   }
 }

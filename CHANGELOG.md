@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — The engine says why narration is not ready (P21.3-F.2), 24 December 2026
+
+- `./start.sh --status` reports gameplay as ready only when every text slot has a model and the backend of each one is ready.
+  Before, a ready runtime was enough, even with no model assigned. When you are signed in and gameplay is still not ready, the
+  launcher now tells you to check the slots.
+- **Check readiness** in Settings > Models now works for a model set in `.env`. Before, it always asked you to assign a model
+  first. The result is shown and not saved.
+- The page explains five reasons it used to call unknown: the model is not listed, sign-in is needed, the sign-in method is
+  not accepted, the runtime does not answer, and the model server is still starting.
+- The Runtime text in Settings no longer says that no narration service is connected.
+- Checked: read, not compiled, not run; `sh -n start.sh` and the repository checks pass. Not checked: the new backend, page
+  and launcher tests were not executed, and the Italian sentences had no independent review.
+
 ## Unreleased — The engine can list what the player could do (P08.8-A), 24 December 2026
 
 - Nothing changes for players yet. For developers: `ExplorationOptions.read` lists the places, people, abilities and waiting

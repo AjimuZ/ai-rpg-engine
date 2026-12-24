@@ -106,6 +106,11 @@ const PROBE_CODES: Readonly<Record<string, () => string>> = {
   'runtime-starting': () => $localize`:@@models.probe.code.runtimeStarting:The runtime is still starting.`,
   'runtime-unavailable': () => $localize`:@@models.probe.code.runtimeUnavailable:The runtime is unavailable.`,
   'runtime-stopped': () => $localize`:@@models.probe.code.runtimeStopped:The runtime is stopped.`,
+  'model-not-listed': () => $localize`:@@models.probe.code.modelNotListed:The backend does not list this model. Use the name exactly as the backend lists it.`,
+  'sign-in-required': () => $localize`:@@models.probe.code.signInRequired:The runtime needs your sign-in. Run ./start.sh --login in the project folder.`,
+  'unsupported-auth': () => $localize`:@@models.probe.code.unsupportedAuth:The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.`,
+  'runtime-unreachable': () => $localize`:@@models.probe.code.runtimeUnreachable:The runtime or the model server does not answer.`,
+  'model-server-starting': () => $localize`:@@models.probe.code.modelServerStarting:The model server is still starting.`,
   'probe-error': () => $localize`:@@models.probe.code.probeError:The check could not finish.`,
 };
 

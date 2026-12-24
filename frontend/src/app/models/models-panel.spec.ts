@@ -247,6 +247,21 @@ describe('Models panel', /** Register panel checks. */ () => {
     expect((field('text.light', 'model') as HTMLInputElement).value).toBe('edited-not-saved');
   });
 
+  it('explains every reason the engine sends for a slot that is not ready', /** No known code may fall back to the generic text. */ async () => {
+    const reasons: Readonly<Record<string, string>> = {
+      'model-not-listed': 'The backend does not list this model. Use the name exactly as the backend lists it.',
+      'sign-in-required': 'The runtime needs your sign-in. Run ./start.sh --login in the project folder.',
+      'unsupported-auth': 'The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.',
+      'runtime-unreachable': 'The runtime or the model server does not answer.',
+      'model-server-starting': 'The model server is still starting.',
+    };
+    for (const [code, sentence] of Object.entries(reasons)) {
+      server.probeCode = code;
+      (slot('text.light').querySelector('[data-probe-button]') as HTMLButtonElement).click();
+      await settle(() => text('text.light', '[data-probe]') === `Unreachable · ${sentence} Checked ${WHEN} in 3 ms.`, code);
+    }
+  });
+
   it('keeps focusable controls enabled while a request runs and ignores repeated activation', /** Keyboard users keep their place. */ async () => {
     let release!: () => void;
     server.gate = new Promise<void>((accept) => { release = accept; });

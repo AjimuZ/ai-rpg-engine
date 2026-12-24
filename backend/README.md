@@ -567,8 +567,8 @@ interface tests, using the same packaged runtime profile for database access.
 The development server binds to `127.0.0.1:8080`. Only status-only health is exposed
 (no components/details): `/actuator/health` (root, storage health), `/actuator/health/liveness`
 (process only), `/actuator/health/readiness` (database reachable and schema matches the shipped
-migrations; HTTP 503 otherwise) and `/actuator/health/gameplay` (always 503/`UNKNOWN` until a
-narration runtime adapter exists). Startup failures for an unreachable database, rejected
+migrations; HTTP 503 otherwise) and `/actuator/health/gameplay` (503/`UNKNOWN` until every
+text slot has a model on a ready backend). Startup failures for an unreachable database, rejected
 credentials or schema mismatch print a fixed, secret-free description and action
 (`StartupFailureAnalyzer`). There are no gameplay APIs or account integration. Ordinary
 builds contain no browser assets. Engine image/service integration is covered by the
@@ -1000,7 +1000,7 @@ in [docs/06](../docs/06-codex-integration.md#p081-production-adapter).
   (`COMPLETED`, `CANCELLED`, `FAILED`, `TIMED_OUT`, `UNRESOLVED`, `UNAVAILABLE`, `REJECTED`).
 - `UnavailableTaskPort` is wired by default; `CodexConfiguration` replaces it when
   `engine.inference.codex.transport` is `stdio` or `unix`.
-- `GameplayHealthIndicator` (`narrationRuntime`) is UP only when the port is `READY`.
+- `GameplayHealthIndicator` (`narrationRuntime`) is UP only when every text slot has a model on a backend that is `READY`.
 
 | Property | Default | Meaning |
 | --- | --- | --- |
