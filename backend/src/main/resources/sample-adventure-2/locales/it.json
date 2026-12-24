@@ -8,6 +8,7 @@
     {"id": "rules.attributes", "field": "/attributes/tech/name", "text": "Tecnica"},
     {"id": "rules.resources", "field": "/resources/integrity/name", "text": "Integrità"},
     {"id": "rules.rarity", "field": "/tiers/street/name", "text": "Livello di strada"},
+    {"id": "rules.rest", "field": "/policies/rack-nap/name", "text": "Un sonnellino tra i rack"},
     {"id": "tram-stop", "field": "/name", "text": "Fermata del tram"},
     {"id": "tram-stop", "field": "/description", "text": "Una banchina crepata sotto un'insegna al neon tremolante, sopra una corsia bagnata di pioggia."},
     {"id": "data-dock", "field": "/name", "text": "Molo dati"},

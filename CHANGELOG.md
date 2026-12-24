@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — A fairer first fight in both sample adventures (P22.1-A), 24 December 2026
+
+- Vigor and Integrity start at 12 instead of 8. Catch Breath and Stim Patch also work in a fight: one action point heals 2, and
+  again two rounds later.
+- You can rest for four hours on the far bank of Lantern Ford and at the data dock of Neon Alley, which restores 6.
+- In Neon Alley, Tech now counts in a fight: it raises Guard and Resistance, while Reflex drives attacks. Initiative uses both.
+- Known limit: New playthrough does not offer the ready-made characters yet, so a new character starts with every attribute and
+  skill at 0 and still loses most first fights. Leaving or offering the truce always works.
+- Playthroughs that already exist keep the version they started with.
+- Checked: read, not compiled, not run; the repository checks pass. The win rates behind the change come from a simulator, not
+  from the engine. Not checked: the new tests were not executed.
+
 ## Unreleased — Choose what to do from the playthrough page (P08.8-C), 24 December 2026
 
 - "What you can do here" on the playthrough page lists the people you can talk to, the places you can reach, your quests,

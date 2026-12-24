@@ -291,18 +291,25 @@ section 17 reserves tuning for a versioned revision with human playtests.
 
 | Finding | Measured |
 | --- | --- |
-| The first fight of both samples is close to a coin toss | The preselected character wins 61.4 percent. Creation uses the pack's fixed pool of 8, not the documented 24 |
+| The first fight of both samples is close to a coin toss | The ready-made character (both attributes and the weapon skill at 2) wins 61.4 percent. Creation uses the pack's fixed pool of 8, not the documented 24 |
+| The character the browser creates loses it | New playthrough offers no ready-made character, so every attribute and skill is 0: 0.8 percent of the fights are won. Leaving always works, and the truce of both fights has no check |
 | A fight offers no decision | Strike then Guard is optimal in every state of nine exactly solved cases. In a duel the third action point is worth nothing, because Brace already gives the same +2 |
 | One attribute decides | One more point of the attacking attribute is worth 26 or 27 points of win rate; Insight 0.5; Resolve 0. A social character is punished whenever a fight cannot be avoided |
 | A larger party is weaker | At the same relative band, 150 percent, one to four actors win 43, 13, 3 and 0.5 percent. Every opponent aims at the player, and the player's fall alone is DEFEAT |
 | The threat cost does not predict difficulty | Three rosters of cost 12 are won 43, 78 and 88 percent |
-| Wounds add up | Three such fights in a row are won 6 percent of the time with a pool of 8, and neither sample lets the player rest |
+| Wounds add up | Three such fights in a row are won 6 percent of the time with a pool of 8, and neither sample lets the player rest. The abilities of both samples restore 1 outside a fight, free and without limit, so this holds only for a player who does not repeat them |
 | A solo player often has no legal roster | 46 of 320 combinations of party, level and band are empty, 45 of them solo |
 
 **Content only, no engine change (P22.1).** In both samples: pool 12; `steady` and `stim-patch` also heal 2 in a fight for one
 action point with a cooldown of two rounds; a rest at a safe place; and in the second sample the combat roles are split between
-its two attributes. The first fight then goes from 61 to 93 percent, and the share of turns with a real choice from 0 to 42
-percent. The rest at a safe place was modeled only as Health regained between fights, without its time or its interruptions.
+its two attributes. For the ready-made character the first fight then goes from 61 to 93 percent, and the share of turns with a
+real choice from 0 to 42 percent. The rest at a safe place was modeled only as Health regained between fights, without its time or
+its interruptions.
+
+**The first version of this section was wrong about who plays that fight.** It called the ready-made character "preselected", but
+the page never offers one. For a character with every value at 0 the same changes raise the first fight from 0.8 to 10.3 percent
+only. Content alone therefore does not make the first fight fair in the browser: New playthrough must offer the ready-made
+characters of a pack (P22.1-B).
 
 **Rules, each a versioned revision (P22.16):**
 

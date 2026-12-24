@@ -1,3 +1,4 @@
 {"schemaVersion":1,"definitions":[
 {"id":"stim-patch","kind":"ability","data":{"name":"Stim Patch","description":"Recover a little integrity.","target":{"policy":"self"},
-  "effects":[{"type":"modifyResource","resource":"integrity","amount":1}]}}]}
+  "effects":[{"type":"modifyResource","resource":"integrity","amount":1}],
+  "combat":{"cost":1,"cooldownRounds":2,"operations":[{"type":"heal","flat":2}]}}}]}

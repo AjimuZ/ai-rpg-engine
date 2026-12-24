@@ -63,7 +63,9 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Content | lantern-ford (bundled sample) | cyberpunk-neon-alley |
 | --- | --- | --- |
 | Structure | Ford camp ↔ far bank | Tram stop ↔ data dock |
-| Attributes / resource | Awareness, Might / Vigor | Reflex, Tech / Integrity |
+| Attributes / resource | Awareness, Might / Vigor (12) | Reflex, Tech / Integrity (12) |
+| Combat roles | Might: Force, Resolve. Awareness: Finesse, Insight | Reflex: Force, Insight. Tech: Finesse, Resolve |
+| Recovery | Catch Breath, also in a fight; a rest on the far bank | Stim Patch, also in a fight; a rest at the data dock |
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak | Cyberdeck, Machine Pistol, Armored Jacket |
 | People | Ferry keeper Mara, reed cutter Tobin | Night clerk Ines, dock technician Sorin |

@@ -8534,6 +8534,22 @@ old packs working unchanged, and ships in English and Italian.
 - [ ] P22.1 Balance the bundled fights with pack content only: Health pools of 12, one combat use for the ability each sample has, a
   rest at a safe place, and split combat roles in the second sample. Exit: both packs compile, the seeded engine fights repeat the
   direction of the simulated result, and existing playthroughs keep their version.
+  - P22.1-A, the balance of both samples as pack data, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Delivered.** Vigor and Integrity go from 8 to 12. Catch Breath and Stim Patch also heal 2 in a fight, for one action point
+      and a cooldown of two rounds. The far bank and the data dock allow a rest of four hours that restores 6. In Neon Alley, Tech
+      now carries Finesse and Resolve, and Reflex carries Force and Insight. The test copy of Neon Alley is identical.
+    - **Version.** Both packs stay 1.1.0, which no build outside this branch has shipped (P15.7-B).
+    - Tests (new, not executed): `SampleBalanceTest` compiles both samples and the test copy and checks the four changes.
+      `SampleFightsTest` plays 1,000 seeded fights per case on the real scheduler: the ready-made character must win at least 85
+      percent and 20 points more than before, and a character with every value at 0 at most 25 percent.
+    - **Corrected.** Section 13 of the design called the ready-made character "preselected". New playthrough offers none, so the
+      character made in the browser has every value at 0: simulated, it wins 0.8 percent of the first fights before this change
+      and 10.3 percent after it. Leaving and the truce stay open to it.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, the balance with real players. The Italian name of the rest had no second reader.
+    - **Next.** P22.1-B offers the ready-made characters of a pack on New playthrough.
 - [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
   them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
   secret NPC, goal or hidden fact enters.
