@@ -18,9 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * {@link BackendProbe} that answers from the task port and the image ports the installation runs. It
- * sends no work: it reads the port's non-sensitive status of a text backend, or asks an image backend
- * which models it has, so it is bounded and cannot spend quota.
+ * {@link BackendProbe} that answers from the task port and the image ports the installation runs.
+ * {@link #probe} sends no work: it reads the port's non-sensitive status of a text backend, or asks a
+ * backend which models it has, so it is bounded and cannot spend quota. Only {@link #probeLive} lets a
+ * text backend that has a test of its own send one short request.
  *
  * <p>A backend without an adapter in this process is {@code UNREACHABLE} with
  * {@code adapter-not-installed}. For an installed backend the verdict is its adapter's state; a ready
@@ -30,6 +31,9 @@ import org.springframework.stereotype.Component;
  * adapter is usable (signed in, or the model server listed its models), the pair is not excluded and,
  * where the backend lists models, the model is listed: it does not prove the account or server can
  * run that model, which only a task proves.
+ *
+ * <p>A text backend with a check of its own ({@link NarrationTaskPort#check}) gives the verdict itself,
+ * after the allowlist: a pair the owner did not approve is never sent, not even as a test.
  *
  * <p>An image backend answers through {@link ImageGenerationPort#check}. The packaged worker lists file
  * names while a slot may hold a catalog ID, which the worker also accepts, so a name it does not list is
@@ -74,7 +78,14 @@ public class RuntimeBackendProbe implements BackendProbe {
     @Override
     public Outcome probe(String backend, EffectiveSettings settings) {
         Optional<ImageGenerationPort> image = images.get().stream().filter(one -> one.backend().equals(backend)).findFirst();
-        return image.isPresent() ? probe(image.get(), settings.model()) : probeText(backend, settings);
+        return image.isPresent() ? probe(image.get(), settings.model()) : probeText(backend, settings, false);
+    }
+
+    /** An image backend is never tested by generating, so for one this is {@link #probe}. */
+    @Override
+    public Outcome probeLive(String backend, EffectiveSettings settings) {
+        return images.get().stream().anyMatch(one -> one.backend().equals(backend)) ? probe(backend, settings)
+                : probeText(backend, settings, true);
     }
 
     /** An installed image backend that cannot answer without generating is reported usable, as a text one that lists nothing. */
@@ -86,6 +97,10 @@ public class RuntimeBackendProbe implements BackendProbe {
                 answer = image.check(file.get()).orElse(answer);
             }
         }
+        return outcome(answer);
+    }
+
+    private static Outcome outcome(BackendCheck answer) {
         return switch (answer.state()) {
             case READY -> Outcome.ready();
             case FAILED -> Outcome.failed(answer.code());
@@ -100,20 +115,28 @@ public class RuntimeBackendProbe implements BackendProbe {
                 .map(CatalogEntry.ModelFile::name);
     }
 
-    private Outcome probeText(String backend, EffectiveSettings settings) {
-        Optional<RuntimeStatus> installed = port.get().statusOf(backend);
+    private Outcome probeText(String backend, EffectiveSettings settings, boolean live) {
+        NarrationTaskPort tasks = port.get();
+        Optional<RuntimeStatus> installed = tasks.statusOf(backend);
         if (installed.isEmpty()) {
             return Outcome.unreachable("adapter-not-installed");
+        }
+        boolean refused = allowlist.configured(backend) && !allowlist.permits(backend, settings);
+        if (!refused) {
+            Optional<BackendCheck> answer = tasks.check(backend, settings, live);
+            if (answer.isPresent()) {
+                return outcome(answer.get());
+            }
         }
         RuntimeStatus status = installed.get();
         return switch (status.state()) {
             case READY -> {
-                if (allowlist.configured(backend) && !allowlist.permits(backend, settings)) {
+                if (refused) {
                     yield Outcome.failed("model-not-approved");
                 }
                 // The local router names models by file stem, so an ID copied from the catalog can be
                 // absent from its list; tasks would end slot-unsupported, and the probe says so first.
-                yield port.get().listsModel(backend, settings.model()).orElse(true) ? Outcome.ready()
+                yield tasks.listsModel(backend, settings.model()).orElse(true) ? Outcome.ready()
                         : Outcome.failed(NOT_LISTED);
             }
             case STARTING -> Outcome.unreachable("runtime-starting");

@@ -25,6 +25,8 @@ class SlotRoutingTaskPortTest {
         int active;
         Boolean lists;
         List<ModelOffer> offers;
+        BackendCheck verdict;
+        final List<String> checks = new ArrayList<>();
         final List<TaskRequest> requests = new ArrayList<>();
         final List<UUID> retired = new ArrayList<>();
         final List<String> references = new ArrayList<>();
@@ -58,6 +60,12 @@ class SlotRoutingTaskPortTest {
         @Override
         public Optional<List<ModelOffer>> availableModels(String backend) {
             return backend.equals(runtime) ? Optional.ofNullable(offers) : Optional.empty();
+        }
+
+        @Override
+        public Optional<BackendCheck> check(String backend, EffectiveSettings settings, boolean live) {
+            checks.add(backend + ":" + settings.model() + ":" + live);
+            return Optional.ofNullable(verdict);
         }
 
         @Override
@@ -197,6 +205,19 @@ class SlotRoutingTaskPortTest {
         assertThat(port.availableModels("local")).hasValue(local.offers);
         assertThat(port.availableModels("codex")).as("the adapter does not know").isEmpty();
         assertThat(port.availableModels("claude")).as("not installed").isEmpty();
+    }
+
+    @Test
+    void aCheckReachesTheAdapterOfThatBackendOnlyWithItsFlag() {
+        var port = port();
+        var settings = new EffectiveSettings("model-a", "low");
+        local.verdict = BackendCheck.failed("model-not-listed");
+        assertThat(port.check("local", settings, false)).contains(local.verdict);
+        assertThat(port.check("local", settings, true)).contains(local.verdict);
+        assertThat(port.check("codex", settings, false)).as("the adapter has no check of its own").isEmpty();
+        assertThat(port.check("claude", settings, true)).as("not installed").isEmpty();
+        assertThat(local.checks).containsExactly("local:model-a:false", "local:model-a:true");
+        assertThat(codex.checks).containsExactly("codex:model-a:false");
     }
 
     @Test

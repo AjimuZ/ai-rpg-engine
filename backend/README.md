@@ -1895,7 +1895,8 @@ wiring case in `TaskPortSelectionTest`.
 
 `engine.inference.local.url` (unset by default; `http://models:8080` for the packaged service)
 installs `org.rpgengine.inference.local`, and `SlotRoutingTaskPort` then sends each task to the
-adapter of its slot's backend. Without the setting, one task port stays selected as before. The
+adapter of its slot's backend. `engine.inference.gateway.url` brings the same router and, so far, nothing
+else. Without either setting, one task port stays selected. The
 other settings, the request shape, the result codes and the limits are in
 [docs/34 section 12](../docs/34-inference-backends-and-model-selection.md#p213-b-local-text-adapter-and-per-slot-session-retirement).
 Saving a changed slot assignment retires only that slot's sessions (`ScopedSessions.retireSlot`,

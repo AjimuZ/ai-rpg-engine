@@ -8,8 +8,7 @@
  *   <li>{@code BoundedBody}: a response body subscriber with a size limit;</li>
  *   <li>{@code LocalTaskAdapter}: bounded admission, one request at a time, per-session
  *       conversations, cancellation and deadlines;</li>
- *   <li>{@code LocalConfiguration}: selects the adapter and the slot routing port when a server URL
- *       is configured;</li>
+ *   <li>{@code LocalConfiguration}: selects the adapter when a server URL is configured;</li>
  *   <li>{@code LocalModelControl}: the load, unload, model list and slot routes behind the neutral
  *       {@code ModelServerControl}. {@code LocalControlConfiguration} builds it only when
  *       {@code engine.inference.local.url} and {@code engine.inference.admission.enabled} are both set,

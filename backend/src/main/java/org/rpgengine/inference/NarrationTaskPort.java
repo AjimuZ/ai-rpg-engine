@@ -98,6 +98,24 @@ public interface NarrationTaskPort {
     }
 
     /**
+     * Ask a backend now whether it can serve a model, for a check the owner requested. Unlike the methods above it
+     * may block, within the time limits of the adapter, so it is never called on a dispatcher's path.
+     *
+     * @param backend protocol adapter name
+     * @param settings model and effort of the assignment under test
+     * @param live {@code false} asks only what costs nothing, such as the backend's list of models; {@code true}
+     *        sends one short task without any game content, which can be billed and is therefore sent only on the
+     *        owner's explicit request
+     * @return the verdict when this port runs that backend and the backend has a check of its own; otherwise empty,
+     *         and nothing was sent
+     */
+    default Optional<BackendCheck> check(String backend, EffectiveSettings settings, boolean live) {
+        Objects.requireNonNull(backend, "backend");
+        Objects.requireNonNull(settings, "settings");
+        return Optional.empty();
+    }
+
+    /**
      * Attach the scheduler's write-ahead journal (P08.6). A port that can leave work running in
      * an external runtime records an opaque reference through it before starting each task and
      * starts nothing when the record fails; the latest attached journal wins. Ports without

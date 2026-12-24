@@ -103,9 +103,11 @@ public class ModelSettingsController {
 
     /**
      * Probe the effective assignment of one slot. The result of a saved assignment is recorded; that
-     * of a startup assignment is only returned.
+     * of a startup assignment is only returned. With {@code "live": true} a backend that has such a test
+     * sends one real request, which can be billed; an image slot has none, so the pair is malformed.
      *
-     * @param request admitted HTTP request whose body is {@code {"slot": "..."}}
+     * @param request admitted HTTP request whose body is {@code {"slot": "...", "live": false}}, where
+     *        {@code live} is optional
      * @return 200 {@code {"slot": {...}}} with the new probe result; 400
      *         {@code MODEL_SETTINGS_MALFORMED}; 404 {@code MODEL_SLOT_NOT_ASSIGNED} when the slot has no
      *         assignment of either kind; 503 {@code MODEL_SETTINGS_STORAGE_UNAVAILABLE}
@@ -120,8 +122,13 @@ public class ModelSettingsController {
             if (body.length > MAX_BYTES) {
                 return error(413, "MODEL_SETTINGS_TOO_LARGE");
             }
-            Map<String, Object> root = object(body, Set.of("slot"));
-            return ResponseEntity.ok(Map.of("slot", render(service.probe(slot(root.get("slot"))))));
+            Map<String, Object> root = object(body, Set.of("slot", "live"));
+            ModelSlot slot = slot(root.get("slot"));
+            boolean live = live(root);
+            if (live && slot == ModelSlot.IMAGE) {
+                throw new Malformed();
+            }
+            return ResponseEntity.ok(Map.of("slot", render(service.probe(slot, live))));
         } catch (Malformed | IOException failure) {
             return error(400, "MODEL_SETTINGS_MALFORMED");
         } catch (SlotSettingsService.NotAssigned failure) {
@@ -186,6 +193,17 @@ public class ModelSettingsController {
             throw new Malformed();
         }
         return ModelSlot.parse(text).orElseThrow(Malformed::new);
+    }
+
+    /** @return the flag, false when absent; an explicit null is not a boolean and is malformed */
+    private static boolean live(Map<String, Object> root) {
+        if (!root.containsKey("live")) {
+            return false;
+        }
+        if (!(root.get("live") instanceof Boolean flag)) {
+            throw new Malformed();
+        }
+        return flag;
     }
 
     private static String requiredText(Map<String, Object> root, String key) {

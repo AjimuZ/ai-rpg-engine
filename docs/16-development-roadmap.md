@@ -3582,6 +3582,10 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** The new cases in `test_gateway.py` (`HostedProtocolTest`, `StatusRouteTest`) were not executed, no
       container was built, and no provider or compatible server has answered.
     - **Still open.** The text and image adapters, the launcher's key command, and the keys and budgets in Settings → Models.
+  - P21.3-E.2 (24 December 2026; read, not compiled, not run): the neutral types and the check that the hosted text adapters need. No adapter uses them yet. Rules in `docs/34` section 12 "P21.3-E.2".
+    - Built: `NarrationTaskPort.check` with a `live` flag, forwarded by the router; `BackendProbe.probeLive`; `"live"` in the body of `POST /api/v1/models/probe`; `HostedDestinations`; and `TaskPortRoutingConfiguration`, which takes the routing bean out of the local adapter's package and also reacts to `engine.inference.gateway.url`.
+    - Tests (not executed): new cases in `SlotRoutingTaskPortTest`, `RuntimeBackendProbeTest` (3), `SlotSettingsServiceTest`, `ModelSettingsHttpTest` and `TaskPortSelectionTest`; three more types in `InferenceBoundaryTest`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation and every test.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so

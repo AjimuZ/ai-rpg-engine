@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — A model check can send one real request, on request only (P21.3-E.2), 24 December 2026
+
+- `POST /api/v1/models/probe` accepts `"live": true`. A backend that has such a test then sends one short request without game
+  content, which can be billed. The normal check stays free. A pair your allowlist does not approve is never sent, and an
+  image slot has no live check
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e2-live-check-and-neutral-types-for-hosted-backends)).
+- You see no difference yet: no installed backend has such a test, and Settings has no button for it.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — The image model chosen in Settings is the one that is used (P21.5-G), 24 December 2026
 
 - The image slot in Settings > Models now decides which checkpoint draws every new image; until now it changed nothing. Leave

@@ -331,6 +331,45 @@ class SlotSettingsServiceTest {
     }
 
     @Test
+    void aLiveProbeSendsOnlyWhenAskedAndIsStoredLikeTheFreeOne() {
+        List<String> sent = new ArrayList<>();
+        BackendProbe probe = new BackendProbe() {
+            @Override
+            public Outcome probe(String backend, EffectiveSettings settings) {
+                return Outcome.failed("model-not-listed");
+            }
+
+            @Override
+            public Outcome probeLive(String backend, EffectiveSettings settings) {
+                sent.add(backend + ":" + settings.model());
+                duringProbe.run();
+                return Outcome.ready();
+            }
+        };
+        var live = new SlotSettingsService(store, probe, slot -> Optional.ofNullable(environment.get(slot)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        live.update(request(ModelSlot.STANDARD, "anthropic-api", "alias", null, BackendClass.METERED));
+        assertThat(live.probe(ModelSlot.STANDARD).probe().code()).isEqualTo("model-not-listed");
+        assertThat(sent).as("a free probe never sends the request").isEmpty();
+        var tested = live.probe(ModelSlot.STANDARD, true).probe();
+        assertThat(tested.state()).isEqualTo(ProbeState.READY);
+        assertThat(sent).containsExactly("anthropic-api:alias");
+        assertThat(store.rows.get(ModelSlot.STANDARD).probe()).isEqualTo(tested);
+
+        // The verdict of an assignment that was replaced while the request ran describes nothing any more.
+        duringProbe = () -> live.update(request(ModelSlot.STANDARD, "anthropic-api", "newer", null, null));
+        var replaced = live.probe(ModelSlot.STANDARD, true);
+        assertThat(replaced.model()).isEqualTo("newer");
+        assertThat(replaced.probe()).isEqualTo(ProbeResult.notRun());
+
+        // A startup assignment can be tested too, and is still not turned into a saved one.
+        duringProbe = () -> { };
+        environment.put(InferenceSlot.LIGHT, SlotAssignment.of("anthropic-api", new EffectiveSettings("env-model", "low")));
+        assertThat(live.probe(ModelSlot.LIGHT, true).probe().state()).isEqualTo(ProbeState.READY);
+        assertThat(store.rows).doesNotContainKey(ModelSlot.LIGHT);
+    }
+
+    @Test
     void anUnassignedSlotCannotBeProbed() {
         assertThatThrownBy(() -> service.probe(ModelSlot.STANDARD)).isInstanceOf(SlotSettingsService.NotAssigned.class);
         assertThatThrownBy(() -> service.probe(ModelSlot.IMAGE)).isInstanceOf(SlotSettingsService.NotAssigned.class);

@@ -161,6 +161,21 @@ class TaskPortSelectionTest {
     }
 
     @Test
+    void aBlankGatewayUrlSelectsNothingNewAndAnAddressBringsTheRoutingPort() {
+        runner.withPropertyValues("engine.inference.gateway.url= ").run(context -> {
+            assertThat(context).hasSingleBean(NarrationTaskPort.class);
+            assertThat(context.getBean(NarrationTaskPort.class)).isInstanceOf(UnavailableTaskPort.class);
+        });
+        runner.withPropertyValues("engine.inference.gateway.url=http://127.0.0.1:9").run(context -> {
+            assertThat(context).hasNotFailed();
+            NarrationTaskPort port = context.getBean(NarrationTaskPort.class);
+            assertThat(port).isInstanceOf(SlotRoutingTaskPort.class);
+            assertThat(port.statusOf("local")).isEmpty();
+            assertThat(port.statusOf("codex")).isEmpty();
+        });
+    }
+
+    @Test
     void aLocalUrlPutsTheRoutingPortInFrontOfTheAdaptersAndRoutesBySlot() {
         runner.withPropertyValues("engine.inference.local.url=http://127.0.0.1:9",
                 "engine.inference.local.reconnect-initial=50ms", "engine.inference.slots.standard.model=model-a",

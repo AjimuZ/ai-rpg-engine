@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -205,6 +206,18 @@ class ModelSettingsHttpTest {
         assertThat(missing.status()).isEqualTo(404);
         assertThat(missing.body()).isEqualTo("{\"code\":\"MODEL_SLOT_NOT_ASSIGNED\"}");
         assertThat(exchange("POST", "/api/v1/models/probe", "{\"slot\":\"nope\"}", headers()).status()).isEqualTo(400);
+        for (String malformed : List.of("{\"slot\":\"text.standard\",\"live\":null}",
+                "{\"slot\":\"text.standard\",\"live\":\"true\"}", "{\"slot\":\"text.standard\",\"live\":1}",
+                "{\"slot\":\"image\",\"live\":true}", "{\"live\":true}")) {
+            var refused = exchange("POST", "/api/v1/models/probe", malformed, headers());
+            assertThat(refused.status()).as(malformed).isEqualTo(400);
+            assertThat(refused.body()).as(malformed).isEqualTo("{\"code\":\"MODEL_SETTINGS_MALFORMED\"}");
+        }
+        for (String accepted : List.of("{\"slot\":\"text.standard\",\"live\":true}",
+                "{\"slot\":\"text.standard\",\"live\":false}", "{\"slot\":\"image\",\"live\":false}")) {
+            // The shape is accepted; the slot has nothing to probe yet.
+            assertThat(exchange("POST", "/api/v1/models/probe", accepted, headers()).status()).as(accepted).isEqualTo(404);
+        }
 
         put("{\"slot\":\"text.standard\",\"backend\":\"local\",\"model\":\"gemma\",\"effort\":\"low\"}");
         var probed = exchange("POST", "/api/v1/models/probe", "{\"slot\":\"text.standard\"}", headers());

@@ -7,7 +7,7 @@ import org.rpgengine.inference.EffectiveSettings;
 /**
  * Port that tests whether a backend can serve a model right now. It is called only on an owner
  * request or an explicit selection, never on the dispatcher's hot path, and it must be bounded in
- * time by the implementation. It sends no task content and never switches backend or class.
+ * time by the implementation. It sends no game content and never switches backend or class.
  */
 public interface BackendProbe {
     /**
@@ -61,4 +61,16 @@ public interface BackendProbe {
      * @return the verdict; implementations report runtime conditions as a verdict, not an exception
      */
     Outcome probe(String backend, EffectiveSettings settings);
+
+    /**
+     * Test one backend and model with one real request, where the backend has such a test. The request can be billed
+     * and holds no game content. A backend without one answers as {@link #probe} does.
+     *
+     * @param backend protocol adapter name
+     * @param settings model and effort of the assignment under test
+     * @return the verdict; implementations report runtime conditions as a verdict, not an exception
+     */
+    default Outcome probeLive(String backend, EffectiveSettings settings) {
+        return probe(backend, settings);
+    }
 }

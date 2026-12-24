@@ -147,6 +147,71 @@ class RuntimeBackendProbeTest {
                 .isEqualTo(BackendProbe.Outcome.failed("model-not-approved"));
     }
 
+    /** A backend with a check of its own, down in its last known status; it records what it was asked. */
+    private static NarrationTaskPort checking(List<String> asked, BackendCheck answer) {
+        return new NarrationTaskPort() {
+            @Override
+            public TaskHandle submit(TaskRequest request) {
+                throw new AssertionError("a probe never submits a task");
+            }
+
+            @Override
+            public void retireSession(UUID sessionId) {
+                throw new AssertionError("a probe never touches a session");
+            }
+
+            @Override
+            public RuntimeStatus status() {
+                return new RuntimeStatus("openai-compatible", RuntimeStatus.State.UNAVAILABLE, "key-missing", 0, 0);
+            }
+
+            @Override
+            public Optional<BackendCheck> check(String backend, EffectiveSettings settings, boolean live) {
+                asked.add(backend + ":" + settings.model() + ":" + live);
+                return Optional.of(answer);
+            }
+        };
+    }
+
+    @Test
+    void aBackendWithItsOwnCheckGivesTheVerdictAndOnlyALiveProbeAsksForARequest() {
+        List<String> asked = new ArrayList<>();
+        var probe = new RuntimeBackendProbe(() -> checking(asked, BackendCheck.ready()), ModelAllowlist.empty());
+        // The fresh answer wins over the status the adapter remembers.
+        assertThat(probe.probe("openai-compatible", PAIR)).isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(probe.probeLive("openai-compatible", PAIR)).isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(asked).containsExactly("openai-compatible:model-a:false", "openai-compatible:model-a:true");
+        assertThat(new RuntimeBackendProbe(() -> checking(asked, BackendCheck.failed("model-not-listed")),
+                ModelAllowlist.empty()).probe("openai-compatible", PAIR))
+                .isEqualTo(BackendProbe.Outcome.failed("model-not-listed"));
+        assertThat(new RuntimeBackendProbe(() -> checking(asked, BackendCheck.unreachable("gateway-unreachable")),
+                ModelAllowlist.empty()).probeLive("openai-compatible", PAIR))
+                .isEqualTo(BackendProbe.Outcome.unreachable("gateway-unreachable"));
+    }
+
+    @Test
+    void aPairTheOwnerDidNotApproveIsNeverSentNotEvenAsATest() {
+        List<String> asked = new ArrayList<>();
+        var probe = new RuntimeBackendProbe(() -> checking(asked, BackendCheck.ready()),
+                ModelAllowlist.of(Map.of("openai-compatible", List.of(new EffectiveSettings("other", "low")))));
+        assertThat(probe.probeLive("openai-compatible", PAIR)).isEqualTo(BackendProbe.Outcome.unreachable("key-missing"));
+        assertThat(probe.probe("openai-compatible", PAIR)).isEqualTo(BackendProbe.Outcome.unreachable("key-missing"));
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void aLiveProbeOfABackendWithoutATestAnswersAsTheFreeOne() {
+        var ready = new RuntimeBackendProbe(port(status(RuntimeStatus.State.READY, null)), ModelAllowlist.empty());
+        assertThat(ready.probeLive("codex", PAIR)).isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(ready.probeLive("local", PAIR)).isEqualTo(BackendProbe.Outcome.unreachable("adapter-not-installed"));
+        List<String> asked = new ArrayList<>();
+        var image = new RuntimeBackendProbe(UnavailableTaskPort::new, ModelAllowlist.empty(),
+                () -> List.of(images(asked, model -> Optional.of(BackendCheck.ready()))), ModelCatalog.bundled());
+        assertThat(image.probeLive("local-image", new EffectiveSettings("any", "none")))
+                .isEqualTo(BackendProbe.Outcome.ready());
+        assertThat(asked).containsExactly("any");
+    }
+
     /** An image backend with the given answers; it records what it was asked and refuses to generate. */
     private static ImageGenerationPort images(List<String> asked, Function<String, Optional<BackendCheck>> answers) {
         return new ImageGenerationPort() {

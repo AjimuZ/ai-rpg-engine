@@ -253,28 +253,39 @@ public class SlotSettingsService {
     }
 
     /**
+     * Run the free readiness probe of a slot's effective assignment; see {@link #probe(ModelSlot, boolean)}.
+     *
+     * @param slot the slot to probe
+     * @return the visible state of the slot
+     */
+    public SlotStatus probe(ModelSlot slot) {
+        return probe(slot, false);
+    }
+
+    /**
      * Run the readiness probe of a slot's effective assignment. The result of a stored assignment is
      * recorded; it is returned and kept only while the assignment is unchanged, otherwise it is
      * discarded and the current state is returned. The result of a startup assignment is returned and
      * never stored, because a stored row would turn that assignment into a saved one.
      *
      * @param slot the slot to probe
+     * @param live whether to send one real request, which can be billed, where the backend has such a test
      * @return the visible state of the slot
      * @throws NotAssigned when the slot has neither a stored nor a startup assignment
      * @throws org.springframework.dao.DataAccessException when storage is unavailable
      */
-    public SlotStatus probe(ModelSlot slot) {
+    public SlotStatus probe(ModelSlot slot, boolean live) {
         SlotSettingsStore.Stored current = stored().get(slot);
         if (current == null) {
             SlotAssignment startup = environment(slot).orElseThrow(NotAssigned::new);
-            ProbeResult result = run(startup.backend(), startup.primary());
+            ProbeResult result = run(startup.backend(), startup.primary(), live);
             SlotStatus status = status(slot, stored());
             // An assignment saved while the probe ran replaces the one it describes.
             return status.source() == Source.ENVIRONMENT ? new SlotStatus(status.slot(), status.source(), status.backend(),
                     status.model(), status.effort(), status.backendClass(), status.fallbacks(), status.acknowledgedClass(),
                     status.acknowledgedAt(), result, status.updatedAt()) : status;
         }
-        ProbeResult result = run(current.setting().backend(), current.setting().primary());
+        ProbeResult result = run(current.setting().backend(), current.setting().primary(), live);
         synchronized (lock) {
             Map<ModelSlot, SlotSettingsStore.Stored> now = stored();
             SlotSettingsStore.Stored latest = now.get(slot);
@@ -293,11 +304,11 @@ public class SlotSettingsService {
     }
 
     /** Probe one pair and time it. Runs outside the lock; a probe that throws is a defect and reads as a verdict. */
-    private ProbeResult run(String backend, EffectiveSettings settings) {
+    private ProbeResult run(String backend, EffectiveSettings settings, boolean live) {
         long start = System.nanoTime();
         BackendProbe.Outcome outcome;
         try {
-            outcome = Objects.requireNonNull(probe.probe(backend, settings));
+            outcome = Objects.requireNonNull(live ? probe.probeLive(backend, settings) : probe.probe(backend, settings));
         } catch (RuntimeException failure) {
             outcome = BackendProbe.Outcome.unreachable("probe-error");
         }

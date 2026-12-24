@@ -122,6 +122,14 @@ public final class SlotRoutingTaskPort implements NarrationTaskPort {
         return Optional.ofNullable(routes.get(backend)).flatMap(adapter -> adapter.availableModels(backend));
     }
 
+    /** @return the verdict of the adapter of {@code backend}, or empty when none is installed or it has no check */
+    @Override
+    public Optional<BackendCheck> check(String backend, EffectiveSettings settings, boolean live) {
+        Objects.requireNonNull(backend, "backend");
+        Objects.requireNonNull(settings, "settings");
+        return Optional.ofNullable(routes.get(backend)).flatMap(adapter -> adapter.check(backend, settings, live));
+    }
+
     /** Give every adapter the journal; one that leaves no external work ignores it. */
     @Override
     public void attachJournal(DispatchJournal journal) {
