@@ -1795,6 +1795,17 @@ preview, the legal options listing a draft, a page sending either command, a con
 draft, and the guide's drafting help are not implemented. The complexity formula, rates, tier ceilings and the recipe limit
 are provisional. No route or page changed.
 
+### Exploration actions (P08.8)
+
+- `commands.ExplorationOptions` (P08.8-A) asks the admission rules what the player could do with `MOVE`, `SPEAK`, `USE_ABILITY`
+  and `WAIT`, and whether one such command would be admitted. It only reads.
+- The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
+  read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
+  `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
+
+Tests: `ExplorationOptionsTest` and `ActionsHttpTest`, written and not executed yet. Limits: no page reads the route, and typed
+words are not interpreted.
+
 ### Module absence and adventure independence (P15.5-A)
 
 - `commands/ModuleAbsenceTest` (PostgreSQL) registers `CreativePack` twice, with and without the `creativeAbilities`

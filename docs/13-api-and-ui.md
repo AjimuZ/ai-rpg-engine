@@ -217,8 +217,8 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
-| `GET /api/v1/campaigns/{id}/actions` | Legal current actions and known reasons | No hidden-information hints |
-| `POST /api/v1/campaigns/{id}/commands` | Submit typed action or free-text intent | Returns durable operation |
+| `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B): reachable places, people to speak to, learned abilities with the reason one cannot be used, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
 | `POST /api/v1/campaigns/{id}/operations/{operationId}/cancel` | Request cancellation | Receipt determines whether effects already committed |
 | `POST /api/v1/campaigns/{id}/operations/{operationId}/narration/retry` | Narration-only retry of a committed operation whose narration is pending (P08.5) | Never re-runs the action, rolls a draw or changes the receipt; at most three retries |
@@ -701,6 +701,31 @@ no route sends a reply and the page shows none). Draft persistence and the settl
   payload through the same host path and identity rule as the other actions; every other choice, and the roll at any other phase,
   is refused locally with nothing sent. Two messages carry Italian targets (`combat.rollOption`, `combat.rollBinds`).
 - **Not done.** Offers are authored templates only, not budget-checked and not composed by the encounter contract of P13.2-A.
+
+### P08.8 exploration actions
+
+`GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
+the four exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT`. It uses the admission, `no-store` policy and error codes
+of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
+`CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
+this order:
+
+- `scope` (adventure, campaign and content revision IDs, `stateRevision`) and `locale`, the campaign's language;
+- `available`, and `reason` when it is false: the `COMMAND_*` code an exploration command would be refused with now
+  (`COMMAND_MODE_ILLEGAL`, `COMMAND_DECISION_UNAVAILABLE`, `COMMAND_ACTOR_UNAVAILABLE`, `COMMAND_DEPENDENCIES_MISSING` or
+  `COMMAND_CONTENT_UNAVAILABLE`). Then `self` and `wait` are null and the lists are empty;
+- `interpretation`: whether typed words can be turned into an action: `enabled`, `disabled` by the owner, or `unavailable`. No
+  interpretation exists yet, so it is always `disabled`;
+- `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives;
+- `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
+- `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
+  abilities, at most 64. `blocked` is the code a use would be refused with whoever is present, or null;
+- `wait` (`maxSeconds`), or null when no more time can pass.
+
+The name of a place or an ability is `{text, locale, fallback}`, or null for a definition without a public name and for every
+definition of a dependency pack. The options come from the admission rules themselves (`commands.ExplorationOptions`), so a
+blocked link, a secret place or a concealed person is absent rather than listed as refused. An option is still an offer and not a
+permission: the command route checks everything again. No page reads this route yet.
 
 ## 4. Stream contract
 

@@ -67,19 +67,31 @@ public final class RulePackFixture {
     public record World(UUID owner, UUID adventure, UUID revision, UUID campaign, UUID player, UUID warden, UUID lurker) { }
 
     /**
-     * Register the dependency and root packs through real staging and sealing, create one campaign
-     * through the production creation service, then place a public and a secret NPC beside the player.
+     * {@link #create(UUID)} for a new owner.
      *
-     * @return the new identities; the database must hold no other owner
+     * @return the new identities
      * @throws Exception if the bundled fixture cannot be read or a service refuses it
      */
     public World create() throws Exception {
-        UUID[] scope = new UUID[2];
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
+        return create(Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var profile = OwnerProfile.create("Owner", Instant.now());
             entities.persist(profile);
-            scope[0] = profile.getId();
-            var workspace = AdventureWorkspace.create(scope[0], "Rules", "rules", SupportedLocale.EN, Instant.now());
+            return profile.getId();
+        })));
+    }
+
+    /**
+     * Register the dependency and root packs through real staging and sealing, create one campaign
+     * through the production creation service, then place a public and a secret NPC beside the player.
+     *
+     * @param owner an existing owner profile, such as the one an HTTP suite configures
+     * @return the new identities
+     * @throws Exception if the bundled fixture cannot be read or a service refuses it
+     */
+    public World create(UUID owner) throws Exception {
+        UUID[] scope = {owner, null};
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            var workspace = AdventureWorkspace.create(owner, "Rules", "rules", SupportedLocale.EN, Instant.now());
             entities.persist(workspace);
             scope[1] = workspace.getId();
         });

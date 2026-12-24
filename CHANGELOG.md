@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — A route lists what the player can do now (P08.8-B), 24 December 2026
+
+- `GET /api/v1/campaigns/{id}/actions` lists the places one move reaches, the people to speak to, the learned abilities with
+  their costs, and the longest wait, with names in the playthrough's language. When nothing can be done it says why. It never
+  names a secret place, a blocked route or a concealed person ([API](docs/13-api-and-ui.md#p088-exploration-actions)).
+- No page uses it yet, and typed words are still not turned into actions.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — A pack can declare a merchant (P17.1-D.1), 24 December 2026
 
 - Pack authors can give an NPC a `merchant` block: the item used as money, the money it starts with, the percentages it asks

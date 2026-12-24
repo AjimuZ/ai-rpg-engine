@@ -2404,6 +2404,18 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
   - Verification (24 December 2026): the code was read against the rules, the schema and the existing tests;
     `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
   - Not proven: compilation and every test, including the unchanged cases of `CommandRulesTest` on the shared fixture.
+  - P08.8-B, a route lists the actions possible now, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Route.** `GET /api/v1/campaigns/{id}/actions` ([docs/13](13-api-and-ui.md#p088-exploration-actions)) serves
+      `ExplorationOptions` with public names in the campaign's language, from one read-only snapshot (new package `intent`:
+      `ActionReader`, `ActionLists`, `ActionsController`).
+    - **Nothing to do.** In a fight, under an unanswerable decision or on a paused playthrough it answers 200 with empty lists
+      and the code a command would be refused with.
+    - **Check.** `check_localization` now covers `ActionsController`, so its error codes stay explained on the page.
+    - **Unchanged.** No page reads the route. `interpretation` is always `disabled`, because nothing interprets words yet.
+    - Tests (new, not executed): `ActionsHttpTest` (5). A paused playthrough is covered only by `ExplorationOptionsTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`. Not proven: compilation and every test.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
