@@ -49,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ItemCommandsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private CommandExecutionService executions;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -373,6 +374,53 @@ class ItemCommandsTest {
         assertEquals("EFFECT_RESOLVED", effect.get("event_type"));
         assertEquals("INTERNAL", effect.get("visibility"));
         assertEquals(List.of(), healed.receipt().get("resources"));
+    }
+
+    /**
+     * The listed options of held items are the gate's own answers: worn ones can be taken off but not given, one that no free
+     * slot takes says so, and a use says how it aims, whether it consumes and why it is refused.
+     */
+    @Test
+    void theListingSaysWhatEachHeldItemAllows() {
+        UUID shield = instance(player, "shield");
+        UUID elixir = give(player, "elixir", 1, 3);
+        UUID flare = give(player, "flare", 1, 3);
+        UUID greatsword = give(player, "greatsword", 1, 1);
+        UUID potion = give(player, "potion", 3, 5);
+        UUID torch = give(player, "torch", 1, 1);
+        var free = new ExplorationOptions.Wear(null);
+        var full = new ExplorationOptions.Wear(OperationAdmissionFailure.Kind.EQUIPMENT_ILLEGAL);
+        var before = world();
+        assertEquals(List.of(
+                new ExplorationOptions.Item(instance(player, "cloak"), "cloak", 1, true, null, free, false),
+                new ExplorationOptions.Item(elixir, "elixir", 1, false,
+                        new ExplorationOptions.Use("single", 1, true, null), null, true),
+                new ExplorationOptions.Item(flare, "flare", 1, false, new ExplorationOptions.Use("single", 1, true,
+                        OperationAdmissionFailure.Kind.EFFECT_UNSUPPORTED), null, true),
+                new ExplorationOptions.Item(greatsword, "greatsword", 1, false, null, full, true),
+                new ExplorationOptions.Item(instance(player, "kit"), "kit", 1, false, null, null, true),
+                new ExplorationOptions.Item(potion, "potion", 3, false,
+                        new ExplorationOptions.Use("self", 1, true, null), null, true),
+                new ExplorationOptions.Item(shield, "shield", 1, true, null, free, false),
+                new ExplorationOptions.Item(instance(player, "sword"), "sword", 1, true, null, free, false),
+                new ExplorationOptions.Item(torch, "torch", 1, false,
+                        new ExplorationOptions.Use("self", 1, true, null), full, true)), listed());
+        assertEquals(before, world(), "reading the options writes nothing");
+
+        execute(new TypedCommand.UnequipItem(shield));
+        execute(new TypedCommand.EquipItem(torch));
+        var held = listed();
+        assertEquals(new ExplorationOptions.Item(shield, "shield", 1, false, null, full, true), held.get(6));
+        assertEquals(new ExplorationOptions.Item(torch, "torch", 1, true, new ExplorationOptions.Use("self", 1, true,
+                OperationAdmissionFailure.Kind.ITEM_UNAVAILABLE), free, false), held.get(8), "a worn torch cannot be used up");
+    }
+
+    /** The item options as a listing reads them, in one read-only transaction after the catalog was loaded. */
+    private List<ExplorationOptions.Item> listed() {
+        var content = catalogs.pinned(owner, adventure, campaign);
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options().items();
     }
 
     /**

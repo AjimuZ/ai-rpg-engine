@@ -1809,7 +1809,8 @@ are provisional. No route or page changed.
 ### Exploration actions (P08.8)
 
 - `commands.ExplorationOptions` (P08.8-A) asks the admission rules what the player could do with `MOVE`, `SPEAK`, `USE_ABILITY`
-  and `WAIT`, and whether one such command would be admitted. It only reads.
+  and `WAIT` and, since P08.8-C, with held items, known quests and rests, and whether one such command would be admitted. It only
+  reads.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).

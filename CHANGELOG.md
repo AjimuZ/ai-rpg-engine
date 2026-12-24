@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — The list of possible actions covers items, quests and rests (P08.8-C), 24 December 2026
+
+- The server's list of what you can do now also names the items you can use, wear or give away, the quests you can accept,
+  suspend or resume, and the rests you can take where you are. No page shows the list yet.
+- An adventure can translate the names of its rests.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and the time of
+  a listing with many items was not measured.
+
 ## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
 
 - When an update ships a newer version of a sample you already have, the next start adds it beside the old one. New

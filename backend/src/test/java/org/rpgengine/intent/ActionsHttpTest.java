@@ -75,7 +75,7 @@ class ActionsHttpTest {
     void listsTheOptionsInAFixedShape() throws Exception {
         JsonNode body = listing(world.campaign());
         assertEquals(List.of("scope", "locale", "available", "reason", "interpretation", "self", "destinations", "people",
-                "abilities", "wait"), names(body));
+                "abilities", "items", "quests", "rests", "wait"), names(body));
         assertEquals(JSON.readTree("{\"adventureId\":\"" + world.adventure() + "\",\"campaignId\":\"" + world.campaign()
                 + "\",\"contentRevisionId\":\"" + world.revision() + "\",\"stateRevision\":0}"), body.get("scope"));
         assertEquals(List.of("adventureId", "campaignId", "contentRevisionId", "stateRevision"), names(body.get("scope")));
@@ -92,6 +92,14 @@ class ActionsHttpTest {
                 + "\"blocked\":null}", ability(body, "focus").toString());
         assertEquals("COMMAND_PREREQUISITE_UNMET", ability(body, "rally").get("blocked").asText());
         assertEquals("COMMAND_RESOURCE_INSUFFICIENT", ability(body, "volley").get("blocked").asText());
+        assertEquals("[{\"itemId\":\"" + kit() + "\",\"definitionId\":\"kit\",\"name\":{\"text\":\"Trail Kit\",\"locale\":\"en\","
+                + "\"fallback\":false},\"quantity\":1,\"worn\":false,\"use\":null,\"wear\":null,\"giveable\":true}]",
+                body.get("items").toString());
+        assertEquals("[{\"questId\":\"survey\",\"name\":{\"text\":\"Find the Waystone\",\"locale\":\"en\",\"fallback\":false},"
+                + "\"step\":\"accept\"}]", body.get("quests").toString());
+        assertEquals("[{\"restId\":\"breath\",\"name\":{\"text\":\"Rest\",\"locale\":\"en\",\"fallback\":false},\"seconds\":600,"
+                + "\"interruptionPercent\":0,\"restores\":[{\"resourceKey\":\"vigor\",\"amount\":2}]}]",
+                body.get("rests").toString());
         assertEquals("{\"maxSeconds\":14400}", body.get("wait").toString());
     }
 
@@ -99,7 +107,8 @@ class ActionsHttpTest {
     @Test
     void neverNamesWhatThePlayerDoesNotKnow() throws Exception {
         String body = get(path(world.adventure(), world.campaign())).body();
-        for (String hidden : List.of("ridge", "cellar", "tower", "lurker", "Lurker", world.lurker().toString())) {
+        for (String hidden : List.of("ridge", "cellar", "tower", "lurker", "Lurker", "dep-breath",
+                world.lurker().toString())) {
             assertFalse(body.contains(hidden), hidden);
         }
     }
@@ -158,7 +167,7 @@ class ActionsHttpTest {
         assertFalse(body.get("available").asBoolean());
         assertEquals(code, body.get("reason").asText());
         assertTrue(body.get("self").isNull() && body.get("wait").isNull());
-        for (String list : List.of("destinations", "people", "abilities")) {
+        for (String list : List.of("destinations", "people", "abilities", "items", "quests", "rests")) {
             assertEquals("[]", body.get(list).toString(), list);
         }
     }
@@ -168,6 +177,12 @@ class ActionsHttpTest {
         var reply = get(path(world.adventure(), campaign));
         assertEquals(200, reply.status(), reply.body());
         return JSON.readTree(reply.body());
+    }
+
+    /** The one item the player starts with. */
+    private UUID kit() {
+        return jdbc.queryForObject("select id from item_instance where campaign_id = ? and actor_id = ?", UUID.class,
+                world.campaign(), world.player());
     }
 
     /** The listed ability with this ID. */

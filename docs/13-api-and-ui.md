@@ -707,7 +707,9 @@ no route sends a reply and the page shows none). Draft persistence and the settl
 ### P08.8 exploration actions
 
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
-the four exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT`. It uses the admission, `no-store` policy and error codes
+the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
+`UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`. Trades, drafts and entering a
+fight are not listed. It uses the admission, `no-store` policy and error codes
 of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -722,12 +724,20 @@ this order:
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `blocked` is the code a use would be refused with whoever is present, or null;
+- `items` (`itemId`, `definitionId`, `name`, `quantity`, `worn`, `use`, `wear`, `giveable`): the held stacks, at most 256. `use`
+  is null for an item without one, else `targetPolicy`, `maxTargets`, `consumes` and `blocked`. `wear` is null when no slot takes
+  the item, else its `blocked` is the code that taking it off (when worn) or putting it on would be refused with, or null.
+  `giveable` says whether the whole stack can be given to a listed person;
+- `quests` (`questId`, `name`, `step`): the known quests the player can `accept`, `suspend` or `resume`, at most 64;
+- `rests` (`restId`, `name`, `seconds`, `interruptionPercent`, `restores` of `resourceKey` and `amount`): the rests that can be
+  taken here now. An interruption halves the length and the amounts;
 - `wait` (`maxSeconds`), or null when no more time can pass.
 
-The name of a place or an ability is `{text, locale, fallback}`, or null for a definition without a public name and for every
-definition of a dependency pack. The options come from the admission rules themselves (`commands.ExplorationOptions`), so a
-blocked link, a secret place or a concealed person is absent rather than listed as refused. An option is still an offer and not a
-permission: the command route checks everything again. No page reads this route yet.
+The name of a place, ability, item, quest or rest is `{text, locale, fallback}`, or null for a definition without a public name
+and for every definition of a dependency pack. The options come from the admission rules themselves
+(`commands.ExplorationOptions`), so a blocked link, a secret place, a concealed person, an undiscovered quest or a rest that needs
+another place is absent rather than listed as refused. An option is still an offer and not a permission: the command route checks
+everything again. No page reads this route yet.
 
 ## 4. Stream contract
 

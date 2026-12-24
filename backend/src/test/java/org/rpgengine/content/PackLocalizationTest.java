@@ -285,6 +285,27 @@ class PackLocalizationTest {
         assertEquals(before, compile(files).localization().resolve("rules.attributes", "/attributes/awareness/name", "it"));
     }
 
+    /** A rest policy's name is found by the policy alone and can be translated like any other nested name. */
+    @Test
+    void namesRestPolicies() throws Exception {
+        var files = sourceFixture("fantasy-exploration");
+        var rules = read(files, "rules.json");
+        @SuppressWarnings("unchecked")
+        var definitions = (List<Map<String, Object>>) rules.get("definitions");
+        definitions.add(Map.of("id", "rules.rest", "kind", "rule", "data", Map.of("ruleType", "rest", "policies", List.of(
+                Map.of("id", "breath", "name", "Catch your breath", "minutes", 10,
+                        "restores", List.of(Map.of("resource", "vigor", "amount", 2)))))));
+        write(files, "rules.json", rules);
+        overlay(files, "it", List.of(entry("rules.rest", "/policies/breath/name", "Riprendi fiato")));
+        var localization = compile(files).localization();
+        var key = localization.restName("breath").orElseThrow();
+        assertEquals(new PackLocalization.Key("rules.rest", "/policies/breath/name"), key);
+        assertEquals("Riprendi fiato", localization.resolve(key.id(), key.field(), "it").text());
+        assertEquals("Catch your breath", localization.resolve(key.id(), key.field(), "en").text());
+        assertTrue(localization.restName("rules.rest").isEmpty());
+        assertTrue(localization.restName("night").isEmpty());
+    }
+
     /** Duplicate glossary/quote bindings and contradictory policies fail at their source declarations. */
     @Test
     void rejectsAmbiguousSourcePolicies() throws Exception {

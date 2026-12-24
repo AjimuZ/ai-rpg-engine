@@ -2416,6 +2416,22 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     - Tests (new, not executed): `ActionsHttpTest` (5). A paused playthrough is covered only by `ExplorationOptionsTest`.
     - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
       `all: 0 finding(s)`. Not proven: compilation and every test.
+  - P08.8-C, the route also lists items, quests and rests, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** The browser has no control for these commands either, and a page that offered them would have to guess what is
+      legal.
+    - **Options.** Held items with their use, whether their wearing can change and whether they can be given away; known quests
+      with the one step their status allows; and the rests possible at this place and time. Each answer comes from the
+      admission rules.
+    - **Names.** A rest policy's name is now a text that a pack can translate (`/policies/<id>/name`). A sealed pack without that
+      translation keeps loading, because its stored report is never compared again.
+    - **Not listed.** Trades, drafts and entering a fight. No migration, page or command changed.
+    - Tests (new, not executed): one case each in `ItemCommandsTest`, `ClockCommandsTest` and `PackLocalizationTest`, and
+      extended cases in `ExplorationOptionsTest` and `ActionsHttpTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, and the time of a listing with many items. It asks the rules up to three times per
+      stack, and nothing was measured.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

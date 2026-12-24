@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -43,6 +44,18 @@ public final class PackLocalization {
     /** Return immutable glossary bindings; these carry source-owner scope and are not a public projection. */
     public Map<Key, Glossary> glossary() {
         return glossary;
+    }
+
+    /**
+     * The definition that declares a rest policy. Policy IDs are unique in one pack, so a policy names its text without the
+     * rule definition it was written in.
+     *
+     * @param policy local rest policy ID
+     * @return the key of the policy's name, or empty for an unknown policy
+     */
+    public Optional<Key> restName(String policy) {
+        String field = "/policies/" + policy + "/name";
+        return sources.keySet().stream().filter(key -> key.field().equals(field)).findFirst();
     }
 
     /**
@@ -209,7 +222,7 @@ public final class PackLocalization {
                         definition.id(), visibility, "item", "summary");
             }
             List<String> groups = switch (definition.kind()) {
-                case "rule" -> List.of("attributes", "resources", "tiers");
+                case "rule" -> List.of("attributes", "resources", "tiers", "policies");
                 case "creation" -> List.of("archetypes");
                 case "quest" -> List.of("objectives", "outcomes");
                 // Encounter zone, participant, objective and declared action names are public text like quest

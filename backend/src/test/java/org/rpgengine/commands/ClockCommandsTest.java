@@ -44,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ClockCommandsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private CommandExecutionService executions;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -136,6 +137,44 @@ class ClockCommandsTest {
         // A command that takes no time still works at the end of the clock.
         execute(new TypedCommand.AcceptQuest("vigil"));
         assertEquals(WorldClock.END_SECONDS, clock());
+    }
+
+    /**
+     * The listed rests are the ones this place and the clock allow, with their length, risk and gain; a listed quest offers the
+     * one step that fits its status, and a completed one offers none.
+     */
+    @Test
+    void theListingFollowsPlaceClockAndQuestStatus() {
+        var breath = new ExplorationOptions.Rest("catch-breath", 600, 0, List.of(new ExplorationOptions.Cost("vigor", 2)));
+        var night = new ExplorationOptions.Rest("night", 28_800, 0, List.of(new ExplorationOptions.Cost("vigor", 8)));
+        var remedy = new ExplorationOptions.Rest("remedy", 3_600, 0, List.of());
+        var uneasy = new ExplorationOptions.Rest("uneasy", 28_800, 99, List.of(new ExplorationOptions.Cost("vigor", 8)));
+        assertEquals(List.of(breath, night, remedy, uneasy), options().rests());
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.ACCEPT)), options().quests());
+        execute(new TypedCommand.AcceptQuest("vigil"));
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.SUSPEND)), options().quests());
+        execute(new TypedCommand.SuspendQuest("vigil"));
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.RESUME)), options().quests());
+        execute(new TypedCommand.ResumeQuest("vigil"));
+
+        execute(new TypedCommand.Move("camp"));
+        assertEquals(List.of(breath, remedy, uneasy), options().rests(), "the camp is no shelter for the night");
+        execute(new TypedCommand.Move("trailhead"));
+        execute(new TypedCommand.Rest("night"));
+        assertEquals("COMPLETED", questStatus("vigil"));
+        assertEquals(List.of(), options().quests());
+
+        setClock(WorldClock.END_SECONDS - 600);
+        assertEquals(List.of(breath), options().rests());
+        assertEquals(600, options().maxWaitSeconds());
+    }
+
+    /** What the player could do now, read as a listing reads it. */
+    private ExplorationOptions.Options options() {
+        var content = catalogs.pinned(owner, adventure, campaign);
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options();
     }
 
     /** The database refuses time that moves without its revision, by more than a day, backwards or past the end. */

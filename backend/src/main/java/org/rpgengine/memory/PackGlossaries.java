@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import org.rpgengine.content.PackLocalization;
@@ -132,24 +133,46 @@ public class PackGlossaries {
      * @throws IllegalStateException inside an ambient transaction
      */
     public Optional<LocalizedName> name(UUID adventure, UUID revision, SupportedLocale locale, String definition) {
+        return name(adventure, revision, locale, definition, localization -> Optional.of(new PackLocalization.Key(definition,
+                "/name")));
+    }
+
+    /**
+     * Resolve the display name of one rest policy, under the same limits as {@link #name(UUID, UUID, SupportedLocale, String)}.
+     *
+     * @param adventure adventure owning the revision
+     * @param revision the campaign's frozen pinned content revision
+     * @param locale output locale
+     * @param policy root-pack policy id; qualified dependency references are not resolved
+     * @return the name, or empty for a policy without a public name
+     * @throws IllegalStateException inside an ambient transaction
+     */
+    public Optional<LocalizedName> restName(UUID adventure, UUID revision, SupportedLocale locale, String policy) {
+        return name(adventure, revision, locale, policy, localization -> localization.restName(policy));
+    }
+
+    /** Resolve one public name; {@code key} finds its text once the reference is known to be a root-pack one. */
+    private Optional<LocalizedName> name(UUID adventure, UUID revision, SupportedLocale locale, String reference,
+            Function<PackLocalization, Optional<PackLocalization.Key>> key) {
         Objects.requireNonNull(locale, "locale");
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("glossary loading must not extend a caller transaction");
         }
-        if (definition == null || definition.contains("#")) {
+        if (reference == null || reference.contains("#")) {
             return Optional.empty();
         }
         PackLocalization localization = load(adventure, revision);
-        if (localization == null) {
+        var text = localization == null ? Optional.<PackLocalization.Key>empty() : key.apply(localization);
+        if (text.isEmpty()) {
             return Optional.empty();
         }
         try {
-            var resolved = localization.resolve(definition, "/name", locale.tag());
-            String text = resolved.text().strip();
-            if (!"public".equals(resolved.visibility()) || text.isEmpty() || text.length() > GlossaryTerm.MAX_TEXT) {
+            var resolved = localization.resolve(text.get().id(), text.get().field(), locale.tag());
+            String shown = resolved.text().strip();
+            if (!"public".equals(resolved.visibility()) || shown.isEmpty() || shown.length() > GlossaryTerm.MAX_TEXT) {
                 return Optional.empty();
             }
-            return Optional.of(new LocalizedName(text, resolved.locale(), resolved.fallback()));
+            return Optional.of(new LocalizedName(shown, resolved.locale(), resolved.fallback()));
         } catch (IllegalArgumentException missing) {
             // A definition without name text (MISSING_TEXT) simply has no display name.
             return Optional.empty();
