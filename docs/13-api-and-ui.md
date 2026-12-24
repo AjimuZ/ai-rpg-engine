@@ -370,6 +370,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTION_PREVENTED` | P11.4: an active effect prevents this action, its movement or its Focus cost |
 | 422 | `COMMAND_OFFER_UNAVAILABLE` | P11.5: no offer with this identity is on the table: it was never made, was answered or has lapsed |
 | 422 | `COMMAND_ADVANCEMENT_UNAVAILABLE` | P13.6-D: the advancement choice cannot be bought: the content declares no progression, the choice is unknown or not offered, is at its limit or already made, or costs more points than are waiting |
+| 422 | `COMMAND_LOOT_UNAVAILABLE` | P13.6-E: no such unclaimed lot lies here: the fight or lot is unknown, was fought elsewhere or lost, its holder was not defeated, or the lot was already taken |
 | 429 | `COMMAND_ADMISSION_LIMIT` | Two live mutation permits already belong to this owner |
 | 503 | `COMMAND_STORAGE_UNAVAILABLE` | Required transaction/storage unavailable |
 

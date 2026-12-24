@@ -2166,7 +2166,9 @@ weakening ran.
 
 P13.6-C and P13.6-D (24 December 2026) add `AdvancementCommandsTest` (21, on PostgreSQL): the QA-15 cases in play. It covers one
 payment per challenge, levels without a refill, purchases that spend once, replays, stale choices and refusals that write
-nothing. **None of these tests has been executed**, so QA-15 stays open.
+nothing. P13.6-E (the same day) adds `LootCommandsTest` (8, on PostgreSQL): one claim per lot and campaign, replays, a lost field, a
+standing opponent, another location, a fight in progress and a quest that the claimed item ends. **None of these tests has been
+executed**, so QA-15 stays open.
 
 ## 4. Long-campaign evaluation
 

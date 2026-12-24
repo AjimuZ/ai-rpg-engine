@@ -14,7 +14,7 @@ Since P13.2-A the proposal step exists as a contract and a pure decision that no
 
 Since P13.3-A the decided encounter is frozen once and admitted only when feasible for the player, again as pure code that nothing calls yet ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)); see sections 3 and 5.
 
-Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)). Settled fights and ended quests pay their experience since P13.6-C; no command claims loot yet. See section 8.
+Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)). Settled fights and ended quests pay their experience since P13.6-C, and the player claims loot since P13.6-E. See section 8.
 
 Since P13.4-B settled XP turns into levels whose entitlements are recorded once and spent only by validated purchases ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)). Since P13.6-C a settlement applies the award, and since P13.6-D the player spends the points one choice at a time. See section 9.
 
@@ -147,7 +147,12 @@ A quest and its associated fight may refer to the same `challengeSourceId`. The 
   - `SETTLE_ENCOUNTER` claims the challenge its template names, with the verdict that settlement finalizes. A legacy save whose pinned content is unsealed still settles and earns nothing.
   - An exploration command that ends quests claims every ending it caused in one plan. A quest's milestone XP joins the settlement of its items under `quest:<questId>:outcome`; the challenge it shares with a fight has its own settlement. An ending without experience is recorded exactly as before.
   - The settlements, the award of section 9 and the events commit together. The ledger's unique key and the version of the player's record refuse a second payment.
-- **Not implemented.** No command claims a lot, and a challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing.
+- **Claimed in play since P13.6-E** (written, not compiled and not run). The exploration command `CLAIM_LOOT` {encounterId, lotId} takes one lot at the location of its fight ([turn protocol](07-turn-protocol.md#p136-e-claimed-loot)):
+  - Settling a fight hands nothing out. The lots stay open for as long as the campaign lasts, also after the player leaves and returns.
+  - A lot is claimed once per campaign, not once per fight. A template won again offers each lot nobody took once, from the newest fight that left it, so a repeated fight is no source of items.
+  - An opponent that exists only in its template has no item instances. Its units enter the item ledger at the claim, as one creation citing the lot's settlement.
+  - Every refusal is `LOOT_UNAVAILABLE` and writes nothing.
+- **Not implemented.** No read or page shows the open lots, and a challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing. Only the newest 64 settled fights at a location are searched for lots.
 
 ## 9. Default advancement proposal
 

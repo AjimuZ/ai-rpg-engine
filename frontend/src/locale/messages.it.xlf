@@ -3131,6 +3131,15 @@
       <target>Questa scelta di crescita ora non è disponibile. Non è stato modificato nulla.</target>
       </segment>
     </unit>
+    <unit id="campaign.error.lootUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:61</note>
+      </notes>
+      <segment>
+        <source>Those items cannot be taken now. Nothing was changed.</source>
+      <target>Questi oggetti ora non si possono prendere. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
     <unit id="campaign.error.dependenciesMissing">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:39</note>

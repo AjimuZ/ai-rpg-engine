@@ -92,6 +92,22 @@ class EncounterLootTest {
         }
     }
 
+    /**
+     * A stored fight keeps its roster and not its verdict: the form that takes whether the field was kept opens the same lots
+     * as the verdict would, for every kind of ending, and the player's final status answers that question alone.
+     */
+    @Test
+    void theStoredRosterOpensWhatTheVerdictWould() {
+        var lost = Map.of(Kind.DEFEAT, Status.DEFEATED, Kind.PLAYER_SURRENDER, Status.SURRENDERED);
+        for (Kind kind : Kind.values()) {
+            boolean kept = EncounterLoot.kept(lost.getOrDefault(kind, kind == Kind.ESCAPE ? Status.ESCAPED : Status.ACTIVE));
+            assertEquals(!lost.containsKey(kind), kept, kind.name());
+            assertEquals(EncounterLoot.open(FIGHT, outcome(kind), STANDINGS, HOLDINGS),
+                    EncounterLoot.open(FIGHT, kept, STANDINGS, HOLDINGS), kind.name());
+        }
+        assertEquals("loot:" + FIGHT + ":raider-coin", EncounterLoot.sourceKey(FIGHT, "raider-coin"));
+    }
+
     /** Inconsistent inputs are refused: the player's own items, unknown holders, duplicates, bad quantities. */
     @Test
     void inconsistentInputsAreRefused() {
@@ -111,6 +127,6 @@ class EncounterLootTest {
     private static EncounterOutcome outcome(Kind kind) {
         String objective = kind == Kind.OBJECTIVE ? "hold" : null;
         String terms = kind == Kind.AGREEMENT ? "truce" : null;
-        return new EncounterOutcome(kind, objective, terms, Map.of());
+        return new EncounterOutcome(kind, objective, terms, Map.of(), kind == Kind.STALEMATE);
     }
 }

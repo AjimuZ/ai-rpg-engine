@@ -51,6 +51,8 @@ public class CommandRuleCatalogs {
             "LEARN_DRAFT",
             // Spending points reads the pinned growth profile, ranges, rank limits and prerequisites (P13.6-D).
             "ADVANCE_CHARACTER",
+            // Claiming loot reads what the pinned templates' opponents carry and the item's stack bound (P13.6-E).
+            "CLAIM_LOOT",
             // A settlement pays the pinned challenge when content is available and never fails for lack of it (P13.6-C;
             // see Content#optional), so a legacy save can always leave a fight.
             "SETTLE_ENCOUNTER",

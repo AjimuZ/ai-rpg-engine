@@ -1694,10 +1694,12 @@ every part that pays nothing.
 - `Loot.claim(lotId, recipient)` moves a whole lot once (`Transfer`, source key `loot:<encounterId>:<lotId>`). It refuses
   `NOT_AVAILABLE`, `ALREADY_CLAIMED` and `UNKNOWN_LOT`.
 - `Loot.units()` is unchanged by any claim.
+- The overload that takes `kept` opens a stored fight, which keeps its roster and not its verdict. `EncounterLoot.kept(status)`
+  answers it from the player's final status.
 
 The decision is [ADR 0044](../docs/adr/0044-challenge-keyed-rewards-and-claimed-loot.md).
 
-Tests: `ChallengeRewardsTest` (5) and `EncounterLootTest` (4).
+Tests: `ChallengeRewardsTest` (5) and `EncounterLootTest` (5; the fifth, of P13.6-E, was not executed).
 
 Since P13.6-A packs declare reward sources, carried lots and quest experience. `progression/ProgressionRules.from(snapshot)`
 projects them with canonical IDs, and `CommandRuleCatalog.progression` holds the result for every campaign.
@@ -1710,7 +1712,19 @@ quest pass claims every ending of the command at once. Both need the growth prof
 - `SETTLE_ENCOUNTER` reads the catalog through `Content.optional`, like `WAIT`. A save without sealed content still settles.
 - A milestone's XP is written into the quest's existing settlement. `ResolvedCommit` allows two settlements per event.
 
-Limits: no command calls `EncounterLoot`, and a pack cannot give a challenge item rewards.
+Since P13.6-E `TypedCommand.ClaimLoot` (`CLAIM_LOOT` {encounterId, lotId}) takes one lot in exploration:
+
+- `ProgressionStore.openLots(jdbc, campaign, location, rules)` reads the newest 64 settled fights at the player's location and opens
+  their lots. A lot belongs to its template: it is offered once, from the newest fight that left it, and never again after a claim.
+- `CommandRules` refuses anything else with the one category `LOOT_UNAVAILABLE`. At commit it accepts a `loot:` settlement only from
+  the claim that names that lot.
+- `LocalActionResolver` writes the settlement, one `item_creation` row citing it and the public `ITEM_CREATED`, then runs the quest
+  pass. A template's opponent has no item instances, so its units enter the ledger at the claim.
+
+Tests: `LootCommandsTest` (8, on PostgreSQL) and one case each in `TypedCommandTest` and `CampaignCommandHttpTest`. They were written
+and not executed.
+
+Limits: a pack cannot give a challenge item rewards, a lot cannot be split, and no read or page shows the open lots.
 
 ### Levels, training, unlocks and pending purchases (P13.4-B)
 

@@ -30,6 +30,7 @@ import org.rpgengine.progression.Advancement;
 import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.AdvancementPreview;
 import org.rpgengine.progression.ChallengeRewards;
+import org.rpgengine.progression.EncounterLoot;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestChanges;
@@ -183,19 +184,22 @@ final class LocalActionResolver {
     }
 
     /**
-     * What an award or a purchase needs to know about the player (P13.6-C).
+     * What an award, a purchase or a claim needs to know about the player (P13.6-C).
      *
      * @param stored the player's advancement record, or null for a save without one
      * @param settled source keys of the challenges and quest endings already paid to the player
      * @param encounterTemplate canonical template of the fight a settlement ends, or null for any other intention
+     * @param lots open lots at the player's location, read only for an intention that claims one (P13.6-E)
      */
-    record Growth(ProgressionStore.Stored stored, Set<String> settled, String encounterTemplate) {
-        /** Nothing to award or buy: the content declares no progression, or a tactical step settles nothing. */
-        static final Growth NONE = new Growth(null, Set.of(), null);
+    record Growth(ProgressionStore.Stored stored, Set<String> settled, String encounterTemplate,
+            List<ProgressionStore.OpenLot> lots) {
+        /** Nothing to award, buy or claim: the content declares no progression, or a tactical step settles nothing. */
+        static final Growth NONE = new Growth(null, Set.of(), null, List.of());
 
-        /** Freeze the settled keys. */
+        /** Freeze the settled keys and the lots. */
         Growth {
             settled = Set.copyOf(settled);
+            lots = List.copyOf(lots);
         }
     }
 
@@ -219,7 +223,7 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
-     * @param growth the advancement facts an award or a purchase needs (P13.6-C)
+     * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -530,6 +534,7 @@ final class LocalActionResolver {
                 case TypedCommand.ResumeQuest resume -> details.put("questId", resume.questId());
                 case TypedCommand.LearnDraft learn -> learn(learn, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.AdvanceCharacter advance -> advance(advance, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.ClaimLoot claim -> claim(claim, Objects.requireNonNull(catalog, "catalog"));
             }
             // A fight changes quest facts only through items, and a purchase changes none and may not share its commit with an
             // award. In both cases the next exploration command evaluates the quests.
@@ -736,6 +741,35 @@ final class LocalActionResolver {
                     .put("trainingCost", outcome.trainingCost()).put("attributeCost", outcome.attributeCost()));
             summary(0, stored.standing(), outcome.standing()).addObject().put("kind", change.kind().name())
                     .put("id", change.key()).put("from", change.from()).put("to", change.to());
+        }
+
+        /**
+         * Take one lot whole (P13.6-E), from the lots read under the same lock. The opponent existed only in its template, so its
+         * units enter the ledger here: one settlement under the lot's own key, one creation citing it and one public event. The
+         * units join the inventory before the quest step, so an objective that asks for them can end in the same commit.
+         */
+        private void claim(TypedCommand.ClaimLoot claim, CommandRuleCatalog catalog) {
+            String player = snapshot.player().toString();
+            var open = snapshot.growth().lots().stream().filter(lot -> lot.is(claim.encounterId(), claim.lotId())).findFirst()
+                    .orElse(null);
+            if (open == null || !(open.loot().claim(claim.lotId(), player) instanceof EncounterLoot.Claimed taken)) {
+                throw new IllegalStateException("validated lot can no longer be claimed");
+            }
+            var move = taken.transfer();
+            var rule = catalog.characters().items().get(move.definitionId());
+            if (rule == null) {
+                throw new IllegalStateException("claimed item is missing from the pinned catalog");
+            }
+            inventory.deposit(snapshot.player(), move.definitionId(), rule.maxStack(), move.quantity());
+            var body = payload().put("encounterId", claim.encounterId().toString()).put("lotId", claim.lotId())
+                    .put("fromParticipantId", move.fromParticipantId()).put("unequipped", move.unequipped());
+            body.putArray("items").addObject().put("definitionId", move.definitionId()).put("quantity", move.quantity());
+            rewards.add(new ResolvedCommit.Reward(move.sourceKey(), move.recipientKey(), JSON.writeValueAsString(body)));
+            creations.add(new ItemPlan.Creation(snapshot.player(), move.definitionId(), move.quantity(),
+                    ItemPlan.SourceKind.REWARD, move.sourceKey(), events.size()));
+            event("ITEM_CREATED", EventVisibility.PUBLIC, payload().put("actorId", player).put("recipientActorId", player)
+                    .put("definitionId", move.definitionId()).put("quantity", move.quantity()).put("sourceKey", move.sourceKey()));
+            line("CREATED", move.definitionId(), null, move.quantity());
         }
 
         /** Write the receipt's advancement block; the returned list takes the parts of the build a purchase changes. */

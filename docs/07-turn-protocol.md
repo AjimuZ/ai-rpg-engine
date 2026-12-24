@@ -597,6 +597,16 @@ One exploration intention spends the points a level granted. It names the choice
 
 Admission and the canonical commit each decide the choice again over the stored record under the campaign lock ([encounters section 9](12-encounters-and-progression.md#9-default-advancement-proposal)). The commit writes the public `CHARACTER_ADVANCED` {actorId, kind (`SKILL`, `ATTRIBUTE` or `ABILITY`), id, from, to, trainingCost, attributeCost}, the record with one value a step higher and the points spent, and for an ability one `learned_ability` row at rank 1. It takes no world time, draws nothing and changes no pool. It runs no quest step: a purchase changes no fact a quest reads, and one commit carries one advancement change, so a quest that is already complete ends with the next command. The receipt's `advancement` has `gained` 0, an unchanged level and one entry in `changes` {kind, id, from, to}. A lost response replays the receipt; a second choice sent for the same revision is stale.
 
+### P13.6-E claimed loot
+
+One exploration intention takes what a defeated opponent left. It names the fight and the lot alone; what the lot holds is the engine's.
+
+| Intention | Payload | Legal when | Refusal |
+| --- | --- | --- | --- |
+| `CLAIM_LOOT` | `encounterId` (UUID) and `lotId` (1..64, the ID the pack gives the lot). No item, quantity or recipient field exists | Exploration mode; that fight is settled and took place at the player's current location; the player neither fell nor surrendered in it; the lot's holder was left defeated; no fight of the same template already gave this lot away; a later fight of the template did not leave it again; the item is pinned | `MODE_ILLEGAL`, `LOOT_UNAVAILABLE` |
+
+`LOOT_UNAVAILABLE` never says which condition failed, so it reveals no fight or holder. The commit writes one settlement under `loot:<encounterId>:<lotId>` {encounterId, lotId, fromParticipantId, unequipped, items}, one `item_creation` row citing it and one public `ITEM_CREATED`, and puts the units in the player's inventory, never in a slot. It takes no world time and draws nothing. The quest step follows as after any exploration command, so an objective that asks for the item can end in the same commit. The receipt lists the units in `items` with kind `CREATED`. A lost response replays the receipt; a fresh request for the same lot is refused.
+
 ### P10.3 quest intentions
 
 Three more exploration intentions name one quest by its stable identity and nothing else. Status,

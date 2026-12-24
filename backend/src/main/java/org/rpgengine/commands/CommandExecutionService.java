@@ -296,14 +296,15 @@ public class CommandExecutionService {
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
                 stored, clock, conditions, worn, encounter, learned, wornInstances, recipes,
-                growth(jdbc, campaign, player, catalog, command));
+                growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command));
     }
 
     /**
      * The advancement facts one intention can need (P13.6-C). Content that declares no progression costs no read, and
-     * neither does a tactical step other than a settlement, because no other step ends a fight or a quest.
+     * neither does a tactical step other than a settlement, because no other step ends a fight or a quest. The lots left at
+     * the player's location are read only for a claim (P13.6-E).
      */
-    private static LocalActionResolver.Growth growth(JdbcTemplate jdbc, UUID campaign, UUID player,
+    private static LocalActionResolver.Growth growth(JdbcTemplate jdbc, UUID campaign, UUID player, String location,
             CommandRuleCatalog catalog, TypedCommand command) {
         boolean settlement = command instanceof TypedCommand.SettleEncounter;
         if (catalog == null || catalog.progression().equals(ProgressionRules.NONE)
@@ -313,7 +314,9 @@ public class CommandExecutionService {
         String template = settlement
                 ? EncounterWriter.active(jdbc, campaign).map(EncounterWriter.Stored::templateId).orElse(null) : null;
         return new LocalActionResolver.Growth(ProgressionStore.read(jdbc, campaign, player).orElse(null),
-                ProgressionStore.settled(jdbc, campaign, player.toString()), template);
+                ProgressionStore.settled(jdbc, campaign, player.toString()), template,
+                command instanceof TypedCommand.ClaimLoot
+                        ? ProgressionStore.openLots(jdbc, campaign, location, catalog.progression()) : List.of());
     }
 
     /**

@@ -15,13 +15,15 @@ import org.rpgengine.combat.EncounterTemplate;
 import org.rpgengine.persistence.CanonicalValues;
 
 /**
- * Exact ownership of what a settled fight leaves behind (P13.4-A, docs/12 section 8). Pure and deterministic; nothing calls
- * it yet. A pack declares what a hostile participant carries ({@link ProgressionRules#holdings}, P13.6-A).
+ * Exact ownership of what a settled fight leaves behind (P13.4-A, docs/12 section 8). Pure and deterministic. A pack declares
+ * what a hostile participant carries ({@link ProgressionRules#holdings}, P13.6-A); {@link ProgressionStore#openLots} opens the
+ * lots of stored fights and the command {@code CLAIM_LOOT} takes one of them (P13.6-E).
  *
  * <p>Every held lot becomes exactly one {@link Lot} with exactly one holder, and nothing here creates, splits or merges units:
  * a claim moves a whole lot, so the units of each definition are the same before and after any sequence of claims
- * ({@link Loot#units}). Loot is a transfer of admitted holdings, never a creation; reward-table items are created only under
- * a challenge settlement ({@link ChallengeRewards}).
+ * ({@link Loot#units}). A participant that exists only in its encounter's template holds no stored item instances, so its units
+ * enter the item ledger when they are claimed: the commit writes them once, as a creation that cites the settlement of this lot
+ * ({@link Transfer#sourceKey}).
  *
  * <p>Rules:
  * <ul>
@@ -38,6 +40,8 @@ import org.rpgengine.persistence.CanonicalValues;
 public final class EncounterLoot {
     /** Most lots one fight can leave. */
     public static final int MAX_LOTS = 128;
+    /** Start of every claim's source key. */
+    public static final String SOURCE_PREFIX = "loot:";
 
     /** Static entry point only. */
     private EncounterLoot() { }
@@ -121,9 +125,9 @@ public final class EncounterLoot {
     }
 
     /**
-     * The ownership move a claim commits: an existing instance changes holder, and no unit is created.
+     * The ownership move a claim commits: the whole lot changes holder, once.
      *
-     * @param sourceKey once-only identity {@code loot:<encounterId>:<lotId>}
+     * @param sourceKey once-only identity, {@link EncounterLoot#sourceKey}
      * @param fromParticipantId the defeated participant that carried it
      * @param recipientKey the claimant
      * @param definitionId canonical item definition
@@ -202,7 +206,7 @@ public final class EncounterLoot {
                         var next = new ArrayList<>(lots);
                         next.set(index, new Lot(lot.holding(), State.CLAIMED, recipient));
                         var holding = lot.holding();
-                        var transfer = new Transfer("loot:" + encounterId + ":" + holding.lotId(), holding.participantId(),
+                        var transfer = new Transfer(sourceKey(encounterId, holding.lotId()), holding.participantId(),
                                 recipient, holding.definitionId(), holding.quantity(), holding.equipped());
                         return new Claimed(new Loot(encounterId, next), transfer);
                     }
@@ -210,6 +214,27 @@ public final class EncounterLoot {
             }
             return new Refused(Refusal.UNKNOWN_LOT);
         }
+    }
+
+    /**
+     * @param encounterId the frozen encounter's identity
+     * @param lotId the lot
+     * @return the once-only identity of that lot's claim, {@code loot:<encounterId>:<lotId>}
+     */
+    public static String sourceKey(UUID encounterId, String lotId) {
+        return SOURCE_PREFIX + encounterId + ":" + lotId;
+    }
+
+    /**
+     * Whether a player left with this status kept the field. It is the verdict's own answer read from the stored roster: a
+     * fight ends in {@code DEFEAT} exactly when the player is defeated and in {@code PLAYER_SURRENDER} exactly when the player
+     * surrendered.
+     *
+     * @param player the player's final status
+     * @return whether the fallen's lots open
+     */
+    public static boolean kept(EncounterState.Status player) {
+        return player != EncounterState.Status.DEFEATED && player != EncounterState.Status.SURRENDERED;
     }
 
     /**
@@ -236,6 +261,22 @@ public final class EncounterLoot {
      */
     public static Loot open(UUID encounterId, EncounterOutcome outcome, List<Standing> standings, List<Holding> holdings) {
         Objects.requireNonNull(outcome, "outcome");
+        return open(encounterId, outcome.kind() != EncounterOutcome.Kind.DEFEAT
+                && outcome.kind() != EncounterOutcome.Kind.PLAYER_SURRENDER, standings, holdings);
+    }
+
+    /**
+     * Open the loot of a fight read back from storage, which keeps the roster and not the verdict.
+     *
+     * @param encounterId the frozen encounter's identity
+     * @param kept whether the player kept the field ({@link #kept})
+     * @param standings every non-player participant as the fight left it, each once
+     * @param holdings what they carried in, at most {@link #MAX_LOTS}, lot IDs unique
+     * @return every holding as one lot, available only when its holder is a defeated hostile and the player kept the field
+     * @throws IllegalArgumentException for a duplicate participant or lot, a holding of an unknown participant or too many
+     *         lots
+     */
+    public static Loot open(UUID encounterId, boolean kept, List<Standing> standings, List<Holding> holdings) {
         if (holdings.size() > MAX_LOTS) {
             throw new IllegalArgumentException("a fight leaves at most " + MAX_LOTS + " lots");
         }
@@ -245,8 +286,6 @@ public final class EncounterLoot {
                 throw new IllegalArgumentException("duplicate participant " + standing.participantId());
             }
         }
-        boolean kept = outcome.kind() != EncounterOutcome.Kind.DEFEAT
-                && outcome.kind() != EncounterOutcome.Kind.PLAYER_SURRENDER;
         var lotIds = new HashSet<String>();
         var lots = new ArrayList<Lot>();
         for (Holding holding : holdings) {

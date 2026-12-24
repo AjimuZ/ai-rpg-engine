@@ -496,8 +496,9 @@ changed the facts writes the transition, its events and its one-time reward
   the only player requests. Objective satisfaction is sticky.
 - **Reward source.** An ending with item rewards writes one `reward_settlement` for the player with the
   source key `quest:<canonical quest id>:outcome` (recipient key: the actor ID) and reward-sourced
-  `item_creation` rows citing it. The settlement is unique per campaign, source and recipient, so a
-  quest pays at most once whatever outcome or paraphrase is presented later.
+  `item_creation` rows citing it. Since P13.6-E a claimed lot does the same under `loot:<encounterId>:<lotId>`, because an
+  opponent that exists only in its template has no item instances to transfer. The settlement is unique per campaign, source and
+  recipient, so a quest pays at most once whatever outcome or paraphrase is presented later.
 - **Reputation (P15.2-A).** An outcome may carry typed `ReputationChange(faction, delta)` entries. The
   player's standing with a faction (`Reputation`) is not stored: it is derived from the terminal
   `quest_state` rows and their recorded outcomes, summed and clamped once to -100..100

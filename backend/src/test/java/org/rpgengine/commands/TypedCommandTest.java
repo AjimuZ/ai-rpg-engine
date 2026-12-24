@@ -435,6 +435,29 @@ class TypedCommandTest {
     }
 
     /**
+     * A loot claim (P13.6-E) names the fight and the lot alone: an item, a quantity or a recipient in the payload is refused,
+     * and it is an exploration intention.
+     */
+    @Test
+    void decodesALootClaimExactly() {
+        UUID fight = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+        assertTrue(TypedCommand.registered("CLAIM_LOOT"));
+        TypedCommand claim = new TypedCommand.ClaimLoot(fight, "raider-purse");
+        assertEquals(claim, decode("CLAIM_LOOT", Map.of("encounterId", fight.toString(), "lotId", "raider-purse")));
+        assertEquals(Map.of("encounterId", fight.toString(), "lotId", "raider-purse"), claim.payload());
+        assertFalse(claim instanceof TypedCommand.Tactical, "legal only outside a fight");
+        assertInvalid("CLAIM_LOOT", Map.of());
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", fight.toString()));
+        assertInvalid("CLAIM_LOOT", Map.of("lotId", "raider-purse"));
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", "the-ambush", "lotId", "raider-purse"));
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", fight.toString(), "lotId", ""));
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", fight.toString(), "lotId", "x".repeat(65)));
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", fight.toString(), "lotId", 3));
+        assertInvalid("CLAIM_LOOT", Map.of("encounterId", fight.toString(), "lotId", "raider-purse", "quantity", 2));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ClaimLoot(null, "raider-purse"));
+    }
+
+    /**
      * A draft use (P15.4-B) carries the draft as written and its targets, never a cost, cooldown or limit: the exact draft and
      * step field sets decode, an absent attribute or effect is omitted rather than null, the wire spellings are exact, and the
      * structural bounds (steps, numbers, label, targets) fail as an invalid command before any rule runs.

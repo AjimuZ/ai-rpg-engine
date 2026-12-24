@@ -20,6 +20,7 @@ import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.progression.Advancement;
 import org.rpgengine.progression.AdvancementChange;
+import org.rpgengine.progression.EncounterLoot;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
@@ -92,6 +93,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       stored record and the growth profile of the player's vocabulary pack. A missing prerequisite is
  *       {@code PREREQUISITE_UNMET}; no profile or record, an unknown or unoffered choice, a limit, an ability already learned
  *       and too few points share {@code ADVANCEMENT_UNAVAILABLE}.</li>
+ *   <li><b>Loot (P13.6-E)</b> — {@code CLAIM_LOOT} names a lot that {@link ProgressionStore#openLots} still offers at the
+ *       player's location: left by a defeated opponent of a settled fight the player did not lose, never claimed before, and of a
+ *       pinned item. Every other case, an unknown fight included, shares {@code LOOT_UNAVAILABLE}.</li>
  *   <li><b>Causal attribution</b> — at commit, resolved effects may only touch the participants
  *       this intention lawfully involves ({@link #requireAttributed}).</li>
  * </ul>
@@ -173,6 +177,7 @@ final class CommandRules {
             case TypedCommand.ResumeQuest resume -> check.quest(resume.questId(), QuestStatus.SUSPENDED);
             case TypedCommand.LearnDraft learn -> check.learnDraft(learn);
             case TypedCommand.AdvanceCharacter advance -> check.advance(advance);
+            case TypedCommand.ClaimLoot claim -> check.loot(claim);
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
@@ -191,8 +196,9 @@ final class CommandRules {
      * participant, every settled reward addressed to an actor must name one as its recipient, every recorded visit must be a
      * participant's, and every event actor must be absent or a participant. An advancement change must belong to a participant
      * and raise only that actor's own pools (P13.6-C); it changes the build only as the one step an {@code ADVANCE_CHARACTER}
-     * names (P13.6-D). A resolver bug or a forged plan therefore cannot charge or credit an uninvolved actor. Runs under the
-     * commit's campaign lock before any entity changes.
+     * names (P13.6-D). Loot is settled only by the {@code CLAIM_LOOT} that names that very lot (P13.6-E). A resolver bug or a
+     * forged plan therefore cannot charge or credit an uninvolved actor. Runs under the commit's campaign lock before any entity
+     * changes.
      *
      * @throws IllegalStateException for an unattributable or out-of-scope effect
      */
@@ -237,10 +243,13 @@ final class CommandRules {
         }
         // A reward whose recipient names an actor must name a participant; other recipient keys (a group or
         // faction recipient policy) do not identify an actor and are not attributed here. A recorded visit
-        // belongs to the visiting participant.
+        // belongs to the visiting participant. A lot is taken only by the intention that names it.
+        String lot = plan.intent() != null && plan.intent().command() instanceof TypedCommand.ClaimLoot claim
+                ? EncounterLoot.sourceKey(claim.encounterId(), claim.lotId()) : null;
         for (var reward : plan.rewards()) {
             if (isActorKey(reward.recipientKey()) && participants.stream()
-                    .noneMatch(actor -> actor.toString().equals(reward.recipientKey()))) {
+                    .noneMatch(actor -> actor.toString().equals(reward.recipientKey()))
+                    || reward.sourceKey().startsWith(EncounterLoot.SOURCE_PREFIX) && !reward.sourceKey().equals(lot)) {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
             }
         }
@@ -717,6 +726,19 @@ final class CommandRules {
                 throw fail(refusal == Advancement.Refusal.PREREQUISITE_MISSING
                         ? OperationAdmissionFailure.Kind.PREREQUISITE_UNMET
                         : OperationAdmissionFailure.Kind.ADVANCEMENT_UNAVAILABLE);
+            }
+        }
+
+        /**
+         * One lot of a settled fight (P13.6-E): still open at the player's location and of an item the pinned catalog has. The
+         * refusal never says which condition failed, so it reveals no fight, lot or holder the player has not met.
+         */
+        void loot(TypedCommand.ClaimLoot claim) {
+            var items = catalog().characters().items();
+            if (ProgressionStore.openLots(jdbc, campaign, here(), catalog().progression()).stream()
+                    .noneMatch(open -> open.is(claim.encounterId(), claim.lotId())
+                            && items.containsKey(open.lot().holding().definitionId()))) {
+                throw fail(OperationAdmissionFailure.Kind.LOOT_UNAVAILABLE);
             }
         }
 

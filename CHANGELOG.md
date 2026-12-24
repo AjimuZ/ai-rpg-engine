@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Take what a defeated opponent carried (P13.6-E), 24 December 2026
+
+- What a defeated opponent carried now stays where the fight took place, and you can take it there with a separate action. Nothing is
+  handed out by winning, and nothing is left if you lost or surrendered, or by an opponent that is still standing.
+- Each group of items is taken whole and only once in a playthrough, even if you win the same fight again. An item you take counts at
+  once for a quest that asks for it ([details](docs/12-encounters-and-progression.md#8-rewards)).
+- The game page does not show these items yet; that comes in a later step.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — Import and export adventures over HTTP (P16.2-D), 24 December 2026
 
 - The engine now accepts an adventure ZIP from your browser session. It first returns a report (title, authors, license,

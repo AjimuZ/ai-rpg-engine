@@ -178,9 +178,12 @@ class CampaignCommandHttpTest {
         return json.readTree(reply.body());
     }
 
-    /** An advancement choice the pinned content does not offer has its own 422 code and retains no operation (P13.6-D). */
+    /**
+     * An advancement choice the pinned content does not offer (P13.6-D) and a lot nobody left (P13.6-E) each have their own 422
+     * code and retain no operation.
+     */
     @Test
-    void reportsAnUnavailableAdvancementChoice() throws Exception {
+    void reportsAnUnavailableAdvancementChoiceAndLot() throws Exception {
         UUID content = registry.register(adventure, new org.rpgengine.content.PackStaging(org.rpgengine.content.PackStaging.Limits.standard())
                 .archive(new java.io.ByteArrayInputStream(org.rpgengine.characters.ArmoryPack.zip(
                         org.rpgengine.combat.EncounterPack.tactics())))).revisionId();
@@ -192,6 +195,10 @@ class CampaignCommandHttpTest {
                 .replace("\"MOVE\"", "\"ADVANCE_CHARACTER\""));
         assertEquals(422, refused.status(), refused.body());
         assertEquals("{\"code\":\"COMMAND_ADVANCEMENT_UNAVAILABLE\"}", refused.body());
+        var missing = post(commandsPath(), envelope(UUID.randomUUID().toString(), 0, "{\"encounterId\":\"" + UUID.randomUUID()
+                + "\",\"lotId\":\"raider-purse\"}").replace("\"MOVE\"", "\"CLAIM_LOOT\""));
+        assertEquals(422, missing.status(), missing.body());
+        assertEquals("{\"code\":\"COMMAND_LOOT_UNAVAILABLE\"}", missing.body());
         assertEquals(operations, count());
     }
 

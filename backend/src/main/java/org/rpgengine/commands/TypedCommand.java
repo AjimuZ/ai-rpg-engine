@@ -30,7 +30,8 @@ import org.rpgengine.progression.Advancement;
  * stowing one held item, assessing one participant, withdrawing toward an escape zone and settling a decided fight, which
  * returns the campaign to exploration; since P15.4-B also using a creative draft, the one explicit operation that executes
  * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Since P13.6-D the player can spend
- * points on one advancement choice in exploration ({@link AdvanceCharacter}). Unknown types fail closed.
+ * points on one advancement choice in exploration ({@link AdvanceCharacter}), and since P13.6-E take one lot that a defeated
+ * opponent left at the player's location ({@link ClaimLoot}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -45,7 +46,7 @@ public sealed interface TypedCommand
         TypedCommand.Guard, TypedCommand.CombatUseItem, TypedCommand.CombatUseAbility, TypedCommand.SetReactionPolicy,
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
         TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
-        TypedCommand.AdvanceCharacter {
+        TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -253,6 +254,10 @@ public sealed interface TypedCommand
                     fields(payload, "kind", "id");
                     yield new AdvanceCharacter(text(payload.get("kind"), 16), text(payload.get("id"), 256));
                 }
+                case "CLAIM_LOOT" -> {
+                    fields(payload, "encounterId", "lotId");
+                    yield new ClaimLoot(CampaignCommandJson.uuid(payload.get("encounterId")), text(payload.get("lotId"), 64));
+                }
                 default -> throw invalid();
             };
         } catch (IllegalArgumentException | ArithmeticException failure) {
@@ -267,7 +272,8 @@ public sealed interface TypedCommand
                 "TRANSFER_ITEM", "TRADE_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST", "ENGAGE",
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
-                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER").contains(type);
+                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER",
+                "CLAIM_LOOT").contains(type);
     }
 
     /**
@@ -1107,5 +1113,27 @@ public sealed interface TypedCommand
                 default -> new Advancement.Unlock(id);
             };
         }
+    }
+
+    /**
+     * Take one lot that a defeated opponent left (P13.6-E, docs/12 section 8). The intention names the fight and the lot; what
+     * the lot holds, whether it is still there and who gets it are the engine's. A lot moves whole and once in a campaign. It is
+     * legal in exploration only, at the location of the fight.
+     *
+     * @param encounterId the settled fight
+     * @param lotId the lot ID the pack gives it
+     */
+    record ClaimLoot(UUID encounterId, String lotId) implements TypedCommand {
+        /** Require the identity and bounded text; whether the lot is there is a rule, not a shape. */
+        public ClaimLoot {
+            if (encounterId == null) {
+                throw invalid();
+            }
+            lotId = text(lotId, 64);
+        }
+        /** @return the fixed claim identifier */
+        public String type() { return "CLAIM_LOOT"; }
+        /** @return the fight and the lot */
+        public Map<String, Object> payload() { return Map.of("encounterId", encounterId.toString(), "lotId", lotId); }
     }
 }

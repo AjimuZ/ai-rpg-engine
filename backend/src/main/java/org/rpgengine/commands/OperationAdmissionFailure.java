@@ -177,7 +177,12 @@ public final class OperationAdmissionFailure extends RuntimeException {
          * The advancement choice cannot be bought now: the content declares no progression, the choice is unknown or not
          * offered, is at its limit or already made, or costs more points than are waiting (HTTP 422, P13.6-D).
          */
-        ADVANCEMENT_UNAVAILABLE;
+        ADVANCEMENT_UNAVAILABLE,
+        /**
+         * No such unclaimed lot lies at the player's location: the fight or the lot is unknown, was fought elsewhere or lost,
+         * its holder was not defeated, or the lot was already taken (HTTP 422, P13.6-E).
+         */
+        LOOT_UNAVAILABLE;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

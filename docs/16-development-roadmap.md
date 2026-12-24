@@ -5514,6 +5514,23 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings and a syntax-only parse of the changed
       TypeScript files.
     - **Not checked.** Compilation, every test and a played purchase.
+  - P13.6-E, taking what an opponent left, 24 December 2026 (written, not compiled and not run).
+    - **Command.** The exploration intention `CLAIM_LOOT` {encounterId, lotId} takes one lot whole, at the location of its fight. The
+      payload names neither an item nor a quantity.
+    - **Rules.** `ProgressionStore.openLots` opens the lots of stored settled fights through `EncounterLoot`: only a defeated
+      opponent's, and none when the player fell or surrendered. A lot is offered once per template and never after a claim, however
+      often the fight is won. Every refusal is the new `LOOT_UNAVAILABLE` (422).
+    - **Commit.** One settlement under `loot:<encounterId>:<lotId>`, one `item_creation` row and one public `ITEM_CREATED`. Only the
+      claim that names the lot can settle it. The quest step follows, so the item can end a quest in the same commit.
+    - **Ledger.** An opponent that exists only in its template has no item instances, so its units are created at the claim. ADR 0044
+      calls a claim a transfer; the later progression ADR of this task records the difference.
+    - **Unchanged.** No migration, route, page or pack changed. The web client only learned the new error sentence (one message,
+      927 in the Italian catalog). Nothing shows the open lots yet.
+    - **Tests (not executed).** `LootCommandsTest` (8), and one case each in `EncounterLootTest`, `TypedCommandTest` and
+      `CampaignCommandHttpTest` (the last inside the advancement case).
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings and a syntax-only parse of the changed
+      TypeScript files.
+    - **Not checked.** Compilation, every test and a played claim.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 
