@@ -182,7 +182,8 @@ returns 404 `PACK_SCOPE_UNAVAILABLE`, not an empty page. Storage failures return
 [ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)) returns `{contentRevisionId, locale, characters}`:
 the ready-made characters of one sealed revision, in the order of the pack, or an empty list. Each has exactly `archetypeId`,
 `name`, `attributes` and `skills`; a value is `{id, name, value}`, and a name is `{text, locale, fallback}`. The values are
-resolved by the code that creates the character. Budgets, traits, starting items, abilities and secrets are never returned.
+resolved by the code that creates the character, and one that this code refuses is left out: a rank in a dependency's skill is
+checked against that skill's own limit only there. Budgets, traits, starting items, abilities and secrets are never returned.
 Admission and error codes are the ones of the listing above: 400 for a missing or malformed control, 404 for a missing, foreign
 or unsealed revision, and 503 when storage or the sealed content cannot be read.
 
@@ -194,7 +195,8 @@ sealed revisions, preselects the only revision (several must be chosen), and val
 (1–200) and character name (1–60). For the chosen revision it reads the ready-made characters
 (`SavedLibraryClient.readyCharacters`), shows their attributes and skills, and preselects the first. The last choice is an
 untrained character, with every attribute and skill at its lowest value. When the list is empty or cannot be read, the screen
-says that the playthrough starts with that character, offers to read a failed list again, and does not block creation.
+says that the playthrough starts with that character, offers to read a failed list again, and does not block creation. Every
+failed read is announced.
 
 Only the player's "Create playthrough" press sends `POST /api/v1/campaigns` (`CampaignTransport.create`, with the
 CSRF proof). The body is `{requestId, adventureId, contentRevisionId, title, narrativeLocale, choices: {name,
@@ -203,7 +205,8 @@ profile's minima, and `narrativeLocale` is the interface language. The 201 reply
 `contentRevisionId`. Then the screen opens `/saved/<adventureId>?playthrough=<campaignId>`, the live campaign view.
 
 A lost reply (network failure, or a body cut off) or an unverifiable one keeps the request identity: pressing
-again with the same choices repeats the same request, and the server returns the stored playthrough. A refusal
+again with the same choices repeats the same request, and the server returns the stored playthrough. The character
+that was sent stays selected, also when a failed list is read again meanwhile. A refusal
 (`CREATION_*` code) or changed choices start a new identity. Refusal codes have a closed table of English and
 Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Custom
 allocations are not offered, because no read API projects the budgets of a creation profile yet.
@@ -764,19 +767,26 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
-  last. The draft is emptied once the server holds the words, unless it was changed meanwhile; the same holds for Send.
+  last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same
   revision keeps it.
 - A lost reply keeps the request identity, so confirming the same card again cannot act twice. Any other action chosen at a later
   revision is a new request.
 - Words keep that identity also at a later revision and after other actions, whether Send or a card repeats them. The page stores
   it beside the draft (`engine.unanswered-words.v1:["<adventureId>","<campaignId>"]`, `unanswered-words.ts`, the last eight), so a
-  reload or a visit to another playthrough does not lose it. It ends only when the same words are answered, or when the command
-  route refuses them after it has looked the identity up: a 409, 422 or 429 with a `COMMAND_*` code other than
-  `COMMAND_CAMPAIGN_BUSY`. When the refusal is `COMMAND_STALE_REVISION`, the words were never stored, so the same press sends them
-  once more at the revision the player chose them at.
-- The note below the composer promises a repeat only while Send would repeat the lost words to the same person. When a repeated
-  request turns out to have been committed before the press, the note says that the words were not said again.
+  reload or a visit to another playthrough does not lose it. When the device refuses to store it, it lasts as long as the page,
+  and the interface language cannot be changed until it is stored. What another tab does never takes back a repeat that this page
+  has promised.
+- That identity ends only when the operation of the words is over, or when a refusal proves that they were never stored. At a
+  repeat only the command route proves it, after it has looked the identity up: a 409, 422 or 429 with a `COMMAND_*` code.
+  `COMMAND_CAMPAIGN_BUSY` and every 5xx prove nothing even at a first try, because the outcome of a commit can be read too late.
+  When the refusal is `COMMAND_STALE_REVISION`, the words were never stored, so the same press sends them once more at the
+  revision the player chose them at.
+- When a repeat finds an operation that is not over, the draft, the card and the identity stay, and the page asks the player to try
+  again in a moment: such an operation can still end without saying the words.
+- The note below the composer promises a repeat only while Send would repeat the lost words to the same person, also while another
+  action is on its way. When a repeated request turns out to have been committed before the press, the note says that the words
+  were not said again.
 - The confirm button is never natively disabled: while it cannot be used it carries `aria-disabled` and its reason stands in a live
   region, also while the page re-reads or another command is on its way. Focus therefore stays on it after a refusal or a lost reply.
   When a card disappears, a focus inside it moves to the row it came from after "Do not send", if that row is still usable, and

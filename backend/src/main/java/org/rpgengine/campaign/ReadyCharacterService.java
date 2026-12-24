@@ -43,7 +43,7 @@ public class ReadyCharacterService {
      * @param locale language of the names
      * @return the characters in authored order, possibly none
      * @throws CampaignCreationFailure {@code SCOPE_UNAVAILABLE} for a missing, foreign or unsealed revision
-     * @throws IllegalStateException when the sealed content cannot be loaded or cannot create one of them
+     * @throws IllegalStateException when the sealed content cannot be loaded or can create no character
      */
     public List<ReadyCharacters.ReadyCharacter> list(UUID owner, UUID adventure, UUID revision, SupportedLocale locale) {
         Objects.requireNonNull(owner, "owner");

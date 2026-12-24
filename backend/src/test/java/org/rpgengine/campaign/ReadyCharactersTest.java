@@ -2,11 +2,13 @@ package org.rpgengine.campaign;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -95,7 +97,32 @@ class ReadyCharactersTest {
         assertEquals(List.of(), ReadyCharacters.of(CampaignPackSnapshot.local(compile(files)), SupportedLocale.EN));
     }
 
-    /** Content that cannot create a listed character is a broken guarantee, never an input error or an empty list. */
+    /** A rank above the real cap of a dependency's skill compiles but cannot be created, so only that archetype is left out. */
+    @Test
+    void leavesOutAnArchetypeThatCreationRefuses() throws Exception {
+        var mechanics = files("/packs/fantasy-exploration");
+        replace(mechanics, "adventure.json", "sample:fantasy-exploration", "test:mechanics");
+        replace(mechanics, "skills.json", "\"maxRank\": 3", "\"maxRank\": 1");
+        var dependency = compile(mechanics);
+        var files = files("/packs/fantasy-exploration");
+        replace(files, "adventure.json", "\"schemaVersion\": 1,", "\"schemaVersion\": 1, \"dependencies\": [{\"id\": "
+                + "\"test:mechanics\", \"version\": \"1.0.0\", \"hash\": \"" + "a".repeat(64) + "\"}],");
+        replace(files, "creation.json", "\"fieldwork\"", "\"test:mechanics#fieldwork\"");
+        replace(files, "creation.json", "\"skillBudget\": 1", "\"skillBudget\": 5");
+        replace(files, "creation.json", "\"archetypes\": [", "\"archetypes\": [{\"id\": \"expert\", \"name\": \"Expert\", "
+                + "\"attributes\": {}, \"skills\": {\"test:mechanics#fieldwork\": 2}},");
+        var root = new PackCompiler((id, version, hash) -> Optional.of(Map.of("fieldwork", "skill")))
+                .compile(new PackParser().parse(files));
+        var snapshot = new CampaignPackSnapshot(root,
+                Map.of("sample:fantasy-exploration", root, "test:mechanics", dependency));
+        assertThrows(IllegalArgumentException.class, () -> CharacterCreation.resolve(snapshot,
+                new CharacterChoices("Player", "expert", Map.of(), Map.of(), null, null)));
+        var listed = ReadyCharacters.of(snapshot, SupportedLocale.EN);
+        assertEquals(List.of("surveyor"), listed.stream().map(ReadyCharacter::archetypeId).toList());
+        assertEquals(Map.of("test:mechanics#fieldwork", 1), values(listed.getFirst().skills()));
+    }
+
+    /** Content that can create no character at all is a broken guarantee, never an input error or an empty list. */
     @Test
     void contentThatCannotCreateACharacterIsReportedAsBroken() throws Exception {
         var files = files("/packs/fantasy-exploration");
@@ -110,6 +137,13 @@ class ReadyCharactersTest {
     /** @return the listed values by canonical ID */
     private static Map<String, Integer> values(List<Value> values) {
         return values.stream().collect(Collectors.toMap(Value::id, Value::value));
+    }
+
+    /** Replace a text that one file must contain, so a changed fixture cannot turn a case into another one. */
+    private static void replace(Map<String, byte[]> files, String path, String from, String to) {
+        String text = new String(files.get(path), StandardCharsets.UTF_8);
+        assertTrue(text.contains(from), path + " lacks " + from);
+        files.put(path, text.replace(from, to).getBytes(StandardCharsets.UTF_8));
     }
 
     /** Stage one pack folder of the test classpath as a mutable file index. */

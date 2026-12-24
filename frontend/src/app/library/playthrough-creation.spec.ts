@@ -288,26 +288,45 @@ describe('Playthrough creation', /** Register creation checks. */ () => {
     expect(new Set(server.posts.map((body) => body['requestId'])).size).toBe(3);
   });
 
-  it('says when the ready-made characters cannot be read, reads them again and never blocks creation', /** A failed read is not an empty list. */ async () => {
+  it('says when the ready-made characters cannot be read, each time, and reads them again', /** A failed read is not an empty list. */ async () => {
+    server.characters = () => json({ code: 'PACK_READ_CONTENT_UNAVAILABLE' }, 503);
+    const harness = await RouterTestingHarness.create(`/adventures/${ADVENTURE}/create`);
+    const root = harness.routeNativeElement!;
+    const warning = () => root.querySelector('[data-characters-unavailable] [role="alert"]');
+    const again = () => root.querySelector<HTMLButtonElement>('[data-characters-unavailable] button')!;
+    await settle(harness, () => warning() !== null);
+    expect(root.querySelector('[data-characters], [data-no-characters]')).toBeNull();
+    // An alert is announced when it is inserted, so a second failure needs a new one; the button keeps the focus.
+    const first = warning();
+    again().focus();
+    again().click();
+    await settle(harness, () => warning() !== null && warning() !== first);
+    expect(document.activeElement).toBe(again());
+
+    server.characters = (revision) => json(characters(undefined, revision));
+    again().click();
+    await settle(harness, () => !!root.querySelector('[data-characters]'));
+    expect(root.querySelector('[data-characters-unavailable]')).toBeNull();
+    await settle(harness, () => document.activeElement === root.querySelector('[data-archetype-id="scout"] input:checked'));
+  });
+
+  it('repeats a lost creation although the characters were read again meanwhile', /** A list that arrives late may not change the request. */ async () => {
     server.characters = () => json({ code: 'PACK_READ_CONTENT_UNAVAILABLE' }, 503);
     const harness = await RouterTestingHarness.create(`/adventures/${ADVENTURE}/create`);
     const root = harness.routeNativeElement!;
     await settle(harness, () => !!root.querySelector('[data-characters-unavailable]'));
-    expect(root.querySelector('[data-characters], [data-no-characters]')).toBeNull();
     type(root, '#playthrough-title', 'First watch');
     type(root, '#character-name', 'Mara');
-    server.lose = 1;
+    server.lose = 2;
     submit(root);
-    await settle(harness, () => server.posts.length === 1 && !root.querySelector('[role="status"]'));
+    await settle(harness, () => server.posts.length === 1 && root.textContent!.includes('The reply was lost'));
     expect(server.posts[0]['choices']).toEqual({ name: 'Mara', attributes: {}, skills: {} });
-
     server.characters = (revision) => json(characters(undefined, revision));
-    const again = root.querySelector<HTMLButtonElement>('[data-characters-unavailable] button')!;
-    again.focus();
-    again.click();
-    await settle(harness, () => !!root.querySelector('[data-characters]'));
-    expect(root.querySelector('[data-characters-unavailable]')).toBeNull();
-    await settle(harness, () => document.activeElement === root.querySelector('[data-archetype-id="scout"] input'));
+    root.querySelector<HTMLButtonElement>('[data-characters-unavailable] button')!.click();
+    await settle(harness, () => !!root.querySelector('[data-archetype-id=""] input:checked'));
+    submit(root);
+    await settle(harness, () => server.posts.length === 2 && !root.querySelector('[role="status"]'));
+    expect(server.posts[1]).toEqual(server.posts[0]);
   });
 
   it('says when an adventure has no ready-made characters', /** The only character left is named, not implied. */ async () => {

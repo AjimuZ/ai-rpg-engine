@@ -30,10 +30,14 @@ public final class ReadyCharacters {
     /**
      * Project the archetypes of the entrypoint's creation profile.
      *
+     * <p>An archetype that creation refuses is left out, so every listed one can be created. A sealed pack can hold one: the
+     * compiler checks a rank in a dependency's skill only against the global cap of ten, creation against that skill's own.
+     *
      * @param snapshot privileged compiled closure of one revision; it is not retained
      * @param locale language asked for; a text without it falls back to its pack's source language and says so
-     * @return the characters in authored order, empty when the profile declares none
-     * @throws IllegalStateException when the closure cannot create one of them, a broken guarantee of the sealed content
+     * @return the characters in authored order, empty when the profile declares none that can be created
+     * @throws IllegalStateException when the closure can create no character at all or lacks a name, a broken guarantee of the
+     *         sealed content
      */
     public static List<ReadyCharacter> of(CampaignPackSnapshot snapshot, SupportedLocale locale) {
         Objects.requireNonNull(snapshot, "snapshot");
@@ -46,8 +50,14 @@ public final class ReadyCharacters {
             var result = new ArrayList<ReadyCharacter>();
             for (Object declared : list(profile.get("archetypes"))) {
                 String id = (String) ((Map<?, ?>) declared).get("id");
-                var initial = CharacterCreation.resolve(snapshot,
-                        new CharacterChoices(PLACEHOLDER, id, Map.of(), Map.of(), null, null));
+                CharacterCreation.InitialCharacter initial;
+                try {
+                    initial = CharacterCreation.resolve(snapshot, choices(id));
+                } catch (IllegalArgumentException refused) {
+                    // The untrained character shares everything with this one but its presets: when it fails too, the content is broken.
+                    CharacterCreation.resolve(snapshot, choices(null));
+                    continue;
+                }
                 var attributes = new ArrayList<Value>();
                 for (Object attribute : list(profile.get("attributes"))) {
                     String key = (String) attribute;
@@ -67,6 +77,11 @@ public final class ReadyCharacters {
         } catch (IllegalArgumentException broken) {
             throw new IllegalStateException("sealed content cannot create its ready-made characters", broken);
         }
+    }
+
+    /** The choices of one archetype, or of the untrained character for null. */
+    private static CharacterChoices choices(String archetype) {
+        return new CharacterChoices(PLACEHOLDER, archetype, Map.of(), Map.of(), null, null);
     }
 
     /** The rule definition of one pack that declares an attribute; the compiler requires exactly one. */

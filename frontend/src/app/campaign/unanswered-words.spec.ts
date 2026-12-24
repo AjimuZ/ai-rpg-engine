@@ -28,7 +28,7 @@ describe('Unanswered words', /** Identities of requests whose reply never came. 
     expect(later.find({ adventureId: ADVENTURE, campaignId: OTHER_CAMPAIGN }, 'speak:a:Hello')).toBeNull();
     later.keep(SCOPE, { key: 'speak:a:Hello', revision: 4, requestId: OP2 });
     expect(later.find(SCOPE, 'speak:a:Hello')).toEqual({ key: 'speak:a:Hello', revision: 4, requestId: OP2 });
-    later.forget(SCOPE, 'speak:a:Hello');
+    later.forget(SCOPE, OP2);
     expect(page().find(SCOPE, 'speak:a:Hello')).toBeNull();
   });
 
@@ -40,14 +40,46 @@ describe('Unanswered words', /** Identities of requests whose reply never came. 
     expect(words.find(SCOPE, `speak:a:${MAX_UNANSWERED}`)).not.toBeNull();
   });
 
-  it('keeps requests in memory when the device refuses to store them', /** A denied store never loses or revives an identity. */ () => {
+  it('keeps requests in memory when the device refuses them', /** A denied store loses no identity. */ () => {
     const words = page();
     words.keep(SCOPE, { key: 'speak:a:Hello', revision: 2, requestId: OP1 });
+    expect(words.prepareReload()).toBe(true);
     device.denied = true;
+    expect(words.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP1);
     words.keep(SCOPE, { key: 'speak:a:Again', revision: 2, requestId: OP2 });
+    expect(words.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP1);
     expect(words.find(SCOPE, 'speak:a:Again')?.requestId).toBe(OP2);
-    words.forget(SCOPE, 'speak:a:Again');
+    // Leaving the page would lose the second one, until the device takes it after all.
+    expect(words.prepareReload()).toBe(false);
+    words.forget(SCOPE, OP2);
     expect(words.find(SCOPE, 'speak:a:Again')).toBeNull();
+    words.keep(SCOPE, { key: 'speak:a:Again', revision: 3, requestId: OP2.replace('c2', 'c3') });
+    device.denied = false;
+    expect(words.prepareReload()).toBe(true);
+    expect(page().find(SCOPE, 'speak:a:Again')?.revision).toBe(3);
+    expect(page().find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP1);
+  });
+
+  it('never revives a settled request from a device that can be read but not written', /** A full device keeps its old record. */ () => {
+    const words = page();
+    words.keep(SCOPE, { key: 'speak:a:Hello', revision: 2, requestId: OP1 });
+    device.setItem = () => { throw new Error('Quota exceeded'); };
+    words.keep(SCOPE, { key: 'speak:a:Hello', revision: 4, requestId: OP2 });
+    expect(words.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP2);
+    words.forget(SCOPE, OP2);
+    expect(words.find(SCOPE, 'speak:a:Hello')).toBeNull();
+    expect(words.prepareReload()).toBe(true);
+  });
+
+  it('holds a line it has shown when another page settles it, and takes a later identity from there', /** Two tabs share one device. */ () => {
+    const here = page();
+    here.keep(SCOPE, { key: 'speak:a:Hello', revision: 2, requestId: OP1 });
+    device.setItem(KEY, JSON.stringify({ version: 1, lines: [] }));
+    expect(here.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP1);
+    device.setItem(KEY, JSON.stringify({ version: 1, lines: [{ key: 'speak:a:Hello', revision: 5, requestId: OP2 }] }));
+    expect(here.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP2);
+    here.forget(SCOPE, OP1);
+    expect(here.find(SCOPE, 'speak:a:Hello')?.requestId).toBe(OP2);
   });
 
   it.each([

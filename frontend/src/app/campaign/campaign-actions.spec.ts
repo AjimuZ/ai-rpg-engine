@@ -197,6 +197,8 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   /** The confirm button is never natively disabled, because that would drop the focus: it says that it is unavailable and does nothing. */
   const unavailable = () => { expect(confirm().disabled).toBe(false); return confirm().getAttribute('aria-disabled') === 'true'; };
   const note = () => find('[data-send-note]')?.textContent ?? '';
+  /** The section of these actions; the combat panel marks its own list with the same attribute. */
+  const section = () => find('app-campaign-actions [data-actions]');
   const lost = () => { throw new TypeError('network'); };
   const committed = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
   const listed = () => server.calls.filter((url) => url.includes('/actions?')).length;
@@ -479,12 +481,13 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(note()).toBe('');
   });
 
-  it('sends refused words anew when their first try was refused', /** Without a lost reply there is nothing to repeat. */ async () => {
+  /** Send words whose first try gets this refusal, let the playthrough move on and send them again. */
+  async function sendRefused(code: string, status: number): Promise<void> {
     server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
     await open();
     await write('Are you there?');
     await until(() => !send().disabled);
-    server.commandReply = () => json({ code: 'COMMAND_CAMPAIGN_BUSY' }, 409);
+    server.commandReply = () => json({ code }, status);
     send().click();
     await until(() => server.commands.length === 1 && note() !== '' && !note().includes('Sending'));
     await moveOn(3);
@@ -492,8 +495,93 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => !send().disabled);
     send().click();
     await until(() => server.commands.length === 2);
+  }
+
+  it('sends refused words anew when their first try was refused', /** Without a lost reply there is nothing to repeat. */ async () => {
+    await sendRefused('COMMAND_TARGET_ILLEGAL', 422);
     expect(server.commands[1].body['expectedRevision']).toBe(3);
     expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+  });
+
+  it.each<[string, number]>([['COMMAND_CAMPAIGN_BUSY', 409], ['COMMAND_STORAGE_UNAVAILABLE', 503],
+  ])('repeats words whose first try was answered with %s', /** The outcome of a commit that could not be read in time looks the same. */ async (code, status) => {
+    await sendRefused(code, status);
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+  });
+
+  it('keeps words that the engine has not finished with, and says them again only after they ended unsaid', /** An unfinished operation can still fail. */ async () => {
+    await loseWords('Are you there?');
+    const field = () => find<HTMLTextAreaElement>('#campaign-input')!.value;
+    const answer = (status: string, version: number, done = false) => {
+      server.operations.set(OP2, operation(OP2, status, version, done));
+      server.commandReply = () => json(operation(OP2, status, version, done));
+    };
+    answer('VALIDATING', 1);
+    send().click();
+    await until(() => note().includes('has not finished with them') && !send().disabled);
+    expect(field()).toBe('Are you there?');
+    send().click();
+    await until(() => server.commands.length === 3 && note().includes('has not finished with them') && !send().disabled);
+    expect(server.commands[2].body).toEqual(server.commands[0].body);
+    answer('FAILED_BEFORE_COMMIT', 2);
+    send().click();
+    await until(() => server.commands.length === 4 && !note().includes('has not finished with them') && !send().disabled);
+    expect(server.commands[3].body).toEqual(server.commands[0].body);
+    expect(field()).toBe('Are you there?');
+    server.commandReply = committed;
+    send().click();
+    await until(() => server.commands.length === 5 && field() === '');
+    expect(server.commands[4].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+  });
+
+  it('keeps the card of words that the engine has not finished with', /** Send may answer somebody else, so the card has to repeat them. */ async () => {
+    await open();
+    await write('Good evening.');
+    await until(() => !action(`say:${NEIGHBOUR}`)!.disabled);
+    await review(`say:${NEIGHBOUR}`);
+    server.operations.set(OP2, operation(OP2, 'VALIDATING', 1));
+    server.commandReply = () => json(operation(OP2, 'VALIDATING', 1));
+    confirm().click();
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('has not finished with them') && !unavailable());
+    expect(note()).toBe('');
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Good evening.');
+    server.operations.set(OP2, operation(OP2, 'COMMITTED', 2, true));
+    server.commandReply = () => json(operation(OP2, 'COMMITTED', 2, true));
+    confirm().click();
+    await until(() => server.commands.length === 2 && find('[data-action-review]') === null);
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+    await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+  });
+
+  it('keeps the promise to repeat lost words when another tab gets their answer first', /** Its record is gone from the device, not from this page. */ async () => {
+    await loseWords('Are you there?');
+    const place = `engine.unanswered-words.v1:${JSON.stringify([ADVENTURE, CAMPAIGN])}`;
+    expect(drafts.getItem(place)).toContain('Are you there?');
+    drafts.setItem(place, JSON.stringify({ version: 1, lines: [] }));
+    expect(note()).toContain('Press Send again');
+    server.commandReply = committed;
+    send().click();
+    await until(() => server.commands.length === 2 && note().includes('These words had already arrived'));
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+  });
+
+  it('keeps that promise while another action is sent, and makes none for words on their way', /** The note is a live region, so it may not flicker. */ async () => {
+    await loseWords('Are you there?');
+    await review('wait:600');
+    let answer: (reply: Response) => void = () => {};
+    server.commandReply = () => new Promise<Response>((done) => { answer = done; });
+    confirm().click();
+    await until(() => find('[data-action-sending]') !== null);
+    expect(note()).toContain('Press Send again');
+    answer(json({ code: 'COMMAND_MODE_ILLEGAL' }, 422));
+    await until(() => find('[data-action-problem]') !== null && !unavailable());
+    expect(note()).toContain('Press Send again');
+    await review(`say:${SPEAKER}`);
+    confirm().click();
+    await until(() => find('[data-action-sending]') !== null);
+    expect(note()).toBe('');
+    answer(committed());
+    await until(() => find('[data-action-review]') === null);
   });
 
   it('promises a repeat only for the words that Send would repeat', /** Other words are a new message. */ async () => {
@@ -599,13 +687,13 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     server.encounterBody = encounterBody();
     await refresh();
     await until(() => find('[data-combat]') !== null && document.activeElement?.id === 'campaign-input');
-    expect(find('[data-actions]')).toBeNull();
+    expect(section()).toBeNull();
     expect(note()).toBe('The open review was closed because a fight is on or the playthrough is paused.');
     // It explains the present situation only.
     server.resumeBody = resumeCard();
     server.encounterBody = encounterBody({ none: true });
     await refresh();
-    await until(() => find('[data-actions]') !== null);
+    await until(() => section() !== null);
     expect(note()).toBe('');
     expect(server.commands).toEqual([]);
   });
@@ -613,17 +701,36 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   it('reads the list once after a change seen in the stream, and not at all when that change is a fight', /** Nothing is read before the page knows. */ async () => {
     await open();
     expect(listed()).toBe(1);
-    const seen = (cursor: string, revision: number) => [frame(cursor, 'state.committed', { stateRevision: revision, operationId: OP2, status: 'COMMITTED', operationVersion: 1, commandType: 'WAIT', receipt: receipt(revision) })];
+    const cards = () => server.calls.filter((url) => url.includes('/resume?')).length;
+    /** Announce a revision and hold its resume card, so the page renders it without knowing whether a fight is on. */
+    const seen = async (cursor: string, revision: number): Promise<() => void> => {
+      let release = () => {};
+      server.resumeHold = new Promise<void>((done) => { release = done; });
+      const before = cards();
+      server.streams.push([frame(cursor, 'state.committed', { stateRevision: revision, operationId: OP2, status: 'COMMITTED', operationVersion: 1, commandType: 'WAIT', receipt: receipt(revision) })]);
+      // An empty poll is followed by a real pause of one second.
+      await until(() => cards() > before, 2_000);
+      // A render, and with it the read of the list, needs a later turn than the replies.
+      for (let turn = 0; turn < 3; turn++) {
+        await new Promise((accept) => setTimeout(accept, 2));
+        await harness.fixture.whenStable();
+      }
+      server.resumeHold = null;
+      return release;
+    };
     advance(3);
-    server.streams.push(seen('0:2', 3));
-    // An empty poll is followed by a real pause of one second.
-    await until(() => listed() > 1 && action('wait:600')?.getAttribute('aria-disabled') === null, 2_000);
+    const quiet = await seen('0:2', 3);
+    expect(listed()).toBe(1);
+    quiet();
+    await until(() => listed() > 1 && action('wait:600')?.getAttribute('aria-disabled') === null);
     expect(listed()).toBe(2);
     advance(4);
     server.resumeBody = resumeCard({ fight: true });
     server.encounterBody = encounterBody();
-    server.streams.push(seen('0:3', 4));
-    await until(() => find('[data-combat]') !== null, 2_000);
+    const fight = await seen('0:3', 4);
+    expect(listed()).toBe(2);
+    fight();
+    await until(() => find('[data-combat]') !== null);
     expect(listed()).toBe(2);
   }, 15_000);
 
@@ -674,12 +781,12 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     server.resumeBody = resumeCard({ fight: true });
     server.encounterBody = encounterBody();
     await open(() => find('[data-combat]') !== null);
-    expect(find('[data-actions]')).toBeNull();
+    expect(section()).toBeNull();
     expect(listed()).toBe(0);
     server.resumeBody = resumeCard({ paused: true });
     await refresh();
     await until(() => find('[data-paused]') !== null && find('[data-combat]') === null);
-    expect(find('[data-actions]')).toBeNull();
+    expect(section()).toBeNull();
     expect(listed()).toBe(0);
   });
 

@@ -203,10 +203,10 @@ export class CampaignActions {
    */
   readonly unready = computed(() => { const card = this.review(); return this.sending() || this.current() === null || card === null || card.missing !== null; });
   readonly openKey = computed(() => { const card = this.review(); return card === null ? null : rowKey(card.choice); });
-  /** A lost reply is explained only beside the card that can repeat it; once the revision moved on, the result is on the page. */
+  /** A lost or unfinished action is explained only beside the card that can repeat it; once the revision moved on, the result is on the page. */
   readonly problemText = computed(() => {
     const code = this.problem();
-    return code === null || (code === 'LOST' && this.review() === null) ? null : actionProblemMessage(code);
+    return code === null || ((code === 'LOST' || code === 'UNDECIDED') && this.review() === null) ? null : actionProblemMessage(code);
   });
   private read: AbortController | undefined;
   private scopeKey = '';

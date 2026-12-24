@@ -18,7 +18,8 @@ that character, and the server already creates it from an `archetypeId`.
    `{contentRevisionId, locale, characters}`, in the order of the pack. A character has an identity, a name and the value of
    every attribute and skill, each with its name. Every name states its language and whether it is a fallback.
 2. **The values come from creation.** The read resolves each archetype with the code that creates a character, so the page cannot
-   show values that differ from the ones created.
+   show values that differ from the ones created. An archetype that this code refuses is left out of the list. A sealed pack can
+   hold one, because the compiler checks a rank in a dependency's skill only against the global limit.
 3. **Nothing else leaves the server.** Budgets, traits, starting items, abilities, lore and secrets are not in the reply. The scope
    rules and error codes are the ones of the installed-pack listing.
 4. **The first one is preselected.** The page shows each character with its values and sends the `archetypeId` of the selected one.

@@ -2492,6 +2492,24 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above. The words of a
       fight's own chat keep the older rule: their identity ends with the page, and the limit of one line per turn protects them.
+  - P08.8-C, repairs after a third independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **Words said twice, two rarer ways.** With two tabs open, the answer in one took back the repeat that the other still
+      promised. A first try answered with "busy" lost its identity, although a commit whose outcome is read too late gives the same
+      answer. A tab now keeps what it has promised, and "busy" ends nothing.
+    - **Words lost.** A repeat that found an unfinished operation emptied the draft, and that operation could still end unsaid. The
+      draft, the card and the identity now stay, and the page says that the words are not finished with.
+    - **Reload.** When the device refuses to store the identity, the language can no longer be changed without a warning.
+    - **Note.** It no longer says "a new message" about lost words while another action is being sent.
+    - **Tests that could never pass.** Two cases looked for the list of actions with an attribute that the combat panel uses too.
+      Another case would have passed without the change it was written for.
+    - **Texts.** Two new units (catalog 985). They had no second reader.
+    - Tests (new and changed, not executed): six cases more and four changed ones in `campaign-actions.spec.ts`; two more and two
+      changed ones in `unanswered-words.spec.ts`; one more in `ui-language.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
+    - **Left open.** The server never resumes an operation that a failure left unfinished, and closes it only at the next new command
+      after 180 seconds, or at a restart. Until then a repeat of the same words finds it unfinished; any other action ends the wait.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
@@ -8580,6 +8598,18 @@ old packs working unchanged, and ships in English and Italian.
     - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
       `all: 0 finding(s)`.
     - Not proven: compilation, every test, the page in a browser and with a screen reader, the balance with real players.
+  - P22.1-B, repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **One refused archetype hid the whole list.** A rank above the limit of a dependency's skill compiles but cannot be created.
+      Only that archetype is now left out; content that can create no character at all is still reported as broken.
+    - **A repeat that was not one.** After a lost reply, "Try again" on the characters selected another one, so the promised repeat
+      would have created a second playthrough. The character that was sent now stays selected.
+    - **A second failed read was silent** for a screen reader. Every failure is now announced.
+    - **Two browser journeys of `frontend/tools` could fail**, because the characters used the class of the content versions.
+    - Tests (new and changed, not executed): one case more in `ReadyCharactersTest`; one more and one changed in
+      `playthrough-creation.spec.ts`.
+    - Verification (24 December 2026): read; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not
+      proven: the same as above, and the two journeys.
 - [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
   them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
   secret NPC, goal or hidden fact enters.

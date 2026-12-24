@@ -243,6 +243,8 @@ export class CampaignServer {
   commandReply: () => Response | Promise<Response> = () => json(operation(OP1, 'COMMITTED', 1, true), 202);
   /** While set, state reads wait for it, so a test can render the page between a commit and its re-read. */
   stateHold: Promise<void> | null = null;
+  /** While set, resume cards wait for it, so a test can render the page when it knows a new revision but not yet whether a fight is on. */
+  resumeHold: Promise<void> | null = null;
   /**
    * Runtime artwork listing (P17.6-C), called on every read so a test can change it between polls; null answers 404, as for a
    * server without the route, which leaves every earlier screen test unchanged.
@@ -274,7 +276,7 @@ export class CampaignServer {
     if (url.startsWith('/api/v1/campaigns?')) return Promise.resolve(json({ campaigns: [(state() as { campaign: unknown }).campaign], nextAfter: null }));
     if (this.errorCode) return Promise.resolve(json({ code: this.errorCode }, this.statusCode));
     if (url.includes('/state?')) return (this.stateHold ?? Promise.resolve()).then(() => json(this.stateBody));
-    if (url.includes('/resume?')) return Promise.resolve(json(this.resumeBody));
+    if (url.includes('/resume?')) return (this.resumeHold ?? Promise.resolve()).then(() => json(this.resumeBody));
     if (url.includes('/actions?')) {
       return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
     }

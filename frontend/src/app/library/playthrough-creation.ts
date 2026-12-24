@@ -82,15 +82,15 @@ interface CreationScope {
             @if (chosen(current) !== null) {
               @if (characters.error()) {
                 <div class="notice" data-characters-unavailable>
-                  <p role="alert" i18n="@@newPlaythrough.charactersUnavailable">The ready-made characters cannot be shown right now. If you create the playthrough anyway, every attribute and skill starts at its lowest value.</p>
-                  <button type="button" (click)="retry()" i18n="@@newPlaythrough.charactersRetry">Try again</button>
+                  @if (!characters.isLoading()) { <p role="alert" i18n="@@newPlaythrough.charactersUnavailable">The ready-made characters cannot be shown right now. If you create the playthrough anyway, every attribute and skill starts at its lowest value.</p> }
+                  <button type="button" [disabled]="sending()" (click)="retry()" i18n="@@newPlaythrough.charactersRetry">Try again</button>
                 </div>
               } @else if (!characters.isLoading() && ready().length === 0) {
                 <p data-no-characters i18n="@@newPlaythrough.noCharacters">This adventure has no ready-made characters. Every attribute and skill starts at its lowest value.</p>
               } @else if (!characters.isLoading()) {
                 <fieldset data-characters><legend i18n="@@newPlaythrough.characters">Starting character</legend>
                   @for (character of ready(); track character.archetypeId; let index = $index) {
-                    <div class="pack-choice" [attr.data-archetype-id]="character.archetypeId">
+                    <div class="character-choice" [attr.data-archetype-id]="character.archetypeId">
                       <input type="radio" name="character" [id]="'character-' + index" [checked]="character.archetypeId === archetype()"
                         [disabled]="sending()" (change)="picked.set(character.archetypeId)" [attr.aria-describedby]="'character-' + index + '-values'" />
                       <label [for]="'character-' + index" [attr.lang]="character.name.locale">{{ character.name.text }}</label>
@@ -102,7 +102,7 @@ interface CreationScope {
                       </div>
                     </div>
                   }
-                  <div class="pack-choice" data-archetype-id="">
+                  <div class="character-choice" data-archetype-id="">
                     <input type="radio" name="character" id="character-lowest" [checked]="archetype() === null" [disabled]="sending()"
                       (change)="picked.set(null)" aria-describedby="character-lowest-help" />
                     <label for="character-lowest" i18n="@@newPlaythrough.lowest">An untrained character</label>
@@ -147,7 +147,7 @@ export class PlaythroughCreation {
   readonly name = signal('');
   /** The revision the player selected, or null to use the only one listed. */
   readonly revision = signal<string | null>(null);
-  /** The ready-made character the player selected, null for the untrained one, or undefined before any choice. */
+  /** The ready-made character the player selected or a lost request asked for, null for the untrained one, or undefined before any choice. */
   readonly picked = signal<string | null | undefined>(undefined);
   readonly attempted = signal(false);
   readonly sending = signal(false);
@@ -279,7 +279,9 @@ export class PlaythroughCreation {
         this.attempt = null;
         this.problem.set(error.code ?? 'UNAVAILABLE');
       } else {
-        // A lost or unverifiable reply keeps the identity: the playthrough may exist, and repeating cannot duplicate it.
+        // A lost or unverifiable reply keeps the identity: the playthrough may exist, and repeating cannot duplicate it. The character
+        // that was sent becomes the player's choice, or a list read again would preselect another one and change the request.
+        this.picked.set(archetype);
         this.problem.set(error instanceof CampaignProtocolError && error.kind === 'invalid' ? 'INVALID' : 'LOST');
       }
     } finally { this.sending.set(false); }
