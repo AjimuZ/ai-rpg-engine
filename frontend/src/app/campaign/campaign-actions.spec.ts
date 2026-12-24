@@ -525,13 +525,33 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(server.commands[2].body).toEqual(server.commands[0].body);
     answer('FAILED_BEFORE_COMMIT', 2);
     send().click();
-    await until(() => server.commands.length === 4 && !note().includes('has not finished with them') && !send().disabled);
+    await until(() => server.commands.length === 4 && note().includes('These words were not said') && !send().disabled);
     expect(server.commands[3].body).toEqual(server.commands[0].body);
     expect(field()).toBe('Are you there?');
     server.commandReply = committed;
     send().click();
     await until(() => server.commands.length === 5 && field() === '');
     expect(server.commands[4].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    expect(note()).toBe('');
+  });
+
+  it.each([['REJECTED'], ['FAILED_BEFORE_COMMIT'], ['CANCELLED']])('keeps the card of words that ended unsaid as %s, and explains it once', /** Closing it would look like success. */ async (status) => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    server.operations.set(OP2, operation(OP2, status, 2));
+    await open();
+    await write('Good evening.');
+    await until(() => !action(`say:${SPEAKER}`)!.disabled);
+    await review(`say:${SPEAKER}`);
+    server.commandReply = () => json(operation(OP2, status, 2));
+    confirm().click();
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('These words were not said') && !unavailable());
+    expect(note()).toBe('');
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Good evening.');
+    server.commandReply = committed;
+    confirm().click();
+    await until(() => server.commands.length === 2 && find('[data-action-review]') === null);
+    expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '');
   });
 
   it('keeps the card of words that the engine has not finished with', /** Send may answer somebody else, so the card has to repeat them. */ async () => {
@@ -558,11 +578,29 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     const place = `engine.unanswered-words.v1:${JSON.stringify([ADVENTURE, CAMPAIGN])}`;
     expect(drafts.getItem(place)).toContain('Are you there?');
     drafts.setItem(place, JSON.stringify({ version: 1, lines: [] }));
-    expect(note()).toContain('Press Send again');
+    // Other words and back, so that the note is worked out again without the device's record.
+    await write('Good evening.');
+    await until(() => note().includes('What you send now is a new message'));
+    await write('Are you there?');
+    await until(() => note().includes('Press Send again'));
     server.commandReply = committed;
     send().click();
     await until(() => server.commands.length === 2 && note().includes('These words had already arrived'));
     expect(server.commands[1].body).toEqual(server.commands[0].body);
+  });
+
+  it('repeats what another tab has said instead of saying it again', /** The other tab had to give the words a new identity. */ async () => {
+    await loseWords('Are you there?');
+    const place = `engine.unanswered-words.v1:${JSON.stringify([ADVENTURE, CAMPAIGN])}`;
+    const [line] = JSON.parse(drafts.getItem(place)!).lines;
+    drafts.setItem(place, JSON.stringify({ version: 1, lines: [{ ...line, revision: 3, requestId: OP2, settled: true, order: line.order + 1 }] }));
+    await moveOn(4);
+    await until(() => !send().disabled);
+    expect(note()).toContain('Press Send again');
+    server.commandReply = committed;
+    send().click();
+    await until(() => server.commands.length === 2 && note().includes('These words had already arrived'));
+    expect(server.commands[1].body).toEqual({ ...server.commands[0].body, requestId: OP2, expectedRevision: 3 });
   });
 
   it('keeps that promise while another action is sent, and makes none for words on their way', /** The note is a live region, so it may not flicker. */ async () => {

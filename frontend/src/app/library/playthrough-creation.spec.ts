@@ -88,6 +88,8 @@ class FakeServer {
   /** True once a creation POST was answered with 201. */
   created = false;
   lose = 0;
+  /** Refusals of the next creations that arrive, as `[code, status]`, in order. */
+  readonly refusals: [string, number][] = [];
   /** Sealed revisions the adventure lists. */
   packs: unknown[] = [pack()];
   /** Answer to a read of the ready-made characters of one revision. */
@@ -110,6 +112,8 @@ class FakeServer {
     if (url === '/api/v1/campaigns' && init?.method === 'POST') {
       this.posts.push(JSON.parse(String(init.body)));
       if (this.lose > 0) { this.lose--; return Promise.reject(new TypeError('Network connection lost')); }
+      const refusal = this.refusals.shift();
+      if (refusal) return Promise.resolve(json({ code: refusal[0] }, refusal[1]));
       this.created = true;
       return Promise.resolve(json({ campaignId: CAMPAIGN, actorId: ACTOR, contentRevisionId: REVISION }, 201));
     }
@@ -244,6 +248,48 @@ describe('Playthrough creation', /** Register creation checks. */ () => {
     expect(server.posts[1]['requestId']).not.toBe(server.posts[0]['requestId']);
   });
 
+  it.each<[string, number]>([['CREATION_BUSY', 409], ['CREATION_STORAGE_UNAVAILABLE', 503], ['LOCAL_CAPACITY_EXCEEDED', 429],
+  ])('repeats a lost creation after %s and never says that nothing was created', /** The refusal says nothing about the first request. */ async (code, status) => {
+    const harness = await RouterTestingHarness.create(`/adventures/${ADVENTURE}/create`);
+    const root = harness.routeNativeElement!;
+    await settle(harness, () => !!root.querySelector('[data-characters]'));
+    type(root, '#playthrough-title', 'First watch');
+    type(root, '#character-name', 'Mara');
+    server.lose = 1;
+    server.refusals.push([code, status]);
+    submit(root);
+    await settle(harness, () => server.posts.length === 1 && root.textContent!.includes('The reply was lost'));
+    submit(root);
+    await settle(harness, () => server.posts.length === 2 && !root.querySelector('[role="status"]'));
+    expect(root.textContent).toContain('The reply was lost');
+    expect(root.textContent).not.toContain('Nothing was created');
+    submit(root);
+    await settle(harness, () => TestBed.inject(Router).url.startsWith('/saved/'));
+    expect(server.posts).toEqual([server.posts[0], server.posts[0], server.posts[0]]);
+  });
+
+  it('gives the reason of a refusal that judges the choices, or that no lost request came before', /** Then nothing was created indeed. */ async () => {
+    const harness = await RouterTestingHarness.create(`/adventures/${ADVENTURE}/create`);
+    const root = harness.routeNativeElement!;
+    await settle(harness, () => !!root.querySelector('[data-characters]'));
+    type(root, '#playthrough-title', 'First watch');
+    type(root, '#character-name', 'Mara');
+    server.refusals.push(['CREATION_BUSY', 409], ['CREATION_CHOICES_INVALID', 422], ['CREATION_REQUEST_CONFLICT', 409]);
+    submit(root);
+    await settle(harness, () => root.textContent!.includes('The engine is busy. Nothing was created'));
+    server.lose = 1;
+    submit(root);
+    await settle(harness, () => root.textContent!.includes('The reply was lost'));
+    submit(root);
+    await settle(harness, () => root.textContent!.includes('did not accept these choices'));
+    submit(root);
+    await settle(harness, () => root.textContent!.includes('already used with other choices'));
+    submit(root);
+    await settle(harness, () => TestBed.inject(Router).url.startsWith('/saved/'));
+    expect(new Set(server.posts.slice(0, 4).map((sent) => sent['requestId'])).size).toBe(1);
+    expect(server.posts[4]['requestId']).not.toBe(server.posts[0]['requestId']);
+  });
+
   it('accepts only the ready-made characters of the revision and language it asked for', /** Validation fails closed. */ () => {
     const parse = (body: unknown) => parseReadyCharacters(body, REVISION, 'en');
     const scout = character('scout', 'Scout', 2, 2);
@@ -327,6 +373,29 @@ describe('Playthrough creation', /** Register creation checks. */ () => {
     submit(root);
     await settle(harness, () => server.posts.length === 2 && !root.querySelector('[role="status"]'));
     expect(server.posts[1]).toEqual(server.posts[0]);
+  });
+
+  it('keeps the character of a lost request for its own version only', /** Another version is another request, so it starts from its own first character. */ async () => {
+    server.packs = [pack(), { ...pack(ADVENTURE, LATER), packVersion: '1.1.0' }];
+    server.characters = (revision) => revision === LATER ? json(characters([character('watcher', 'Watcher', 4, 0)], revision)) : json({ code: 'PACK_READ_CONTENT_UNAVAILABLE' }, 503);
+    const harness = await RouterTestingHarness.create(`/adventures/${ADVENTURE}/create`);
+    const root = harness.routeNativeElement!;
+    await settle(harness, () => !!root.querySelector('form'));
+    root.querySelector<HTMLInputElement>(`#revision-${REVISION}`)!.click();
+    await settle(harness, () => !!root.querySelector('[data-characters-unavailable] [role="alert"]'));
+    type(root, '#playthrough-title', 'First watch');
+    type(root, '#character-name', 'Mara');
+    server.lose = 1;
+    submit(root);
+    await settle(harness, () => root.textContent!.includes('The reply was lost'));
+    root.querySelector<HTMLInputElement>(`#revision-${LATER}`)!.click();
+    await settle(harness, () => !!root.querySelector('[data-archetype-id="watcher"] input:checked'));
+    // Back at the version of the lost request its untrained character is selected again, until the player selects one.
+    server.characters = (revision) => json(characters(undefined, revision));
+    root.querySelector<HTMLInputElement>(`#revision-${REVISION}`)!.click();
+    await settle(harness, () => !!root.querySelector('[data-archetype-id=""] input:checked'));
+    root.querySelector<HTMLInputElement>('[data-archetype-id="scout"] input')!.click();
+    await settle(harness, () => !!root.querySelector('[data-archetype-id="scout"] input:checked'));
   });
 
   it('says when an adventure has no ready-made characters', /** The only character left is named, not implied. */ async () => {

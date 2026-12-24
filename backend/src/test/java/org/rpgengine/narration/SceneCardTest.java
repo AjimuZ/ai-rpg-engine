@@ -21,7 +21,6 @@ import org.rpgengine.rules.WorldClock;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -128,7 +127,10 @@ class SceneCardTest {
         assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
     }
 
-    /** Even names, roles and promises at their longest never pass the budget; what comes last is left out. */
+    /**
+     * Even names, roles and promises at their longest never pass the budget: a fact that does not fit is left out and the next one
+     * is tried.
+     */
     @Test
     void neverPassesTheBudget() {
         String wide = "è".repeat(5_000);
@@ -139,8 +141,8 @@ class SceneCardTest {
         var facts = SceneCard.facts(new Scene(SupportedLocale.IT, wide, 1, en(wide), en(wide), people, promises, full, full));
         var ids = facts.stream().map(PublicFact::id).toList();
         assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
-        assertEquals(List.of("scene.place", "scene.time", "scene.person.1", "scene.person.2"), ids.subList(0, 4));
-        assertFalse(ids.contains("scene.conditions"));
+        assertEquals(List.of("scene.place", "scene.time", "scene.person.1", "scene.person.2", "scene.person.3",
+                "scene.quest.1"), ids);
     }
 
     /** Descriptions end at a sentence; other texts are cut at a word and marked, so a lost condition of a promise shows. */

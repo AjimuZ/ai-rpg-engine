@@ -204,10 +204,13 @@ archetypeId, attributes: {}, skills: {}}}`. `archetypeId` is missing for the unt
 profile's minima, and `narrativeLocale` is the interface language. The 201 reply must have exactly `campaignId`, `actorId` and the requested
 `contentRevisionId`. Then the screen opens `/saved/<adventureId>?playthrough=<campaignId>`, the live campaign view.
 
-A lost reply (network failure, or a body cut off) or an unverifiable one keeps the request identity: pressing
-again with the same choices repeats the same request, and the server returns the stored playthrough. The character
-that was sent stays selected, also when a failed list is read again meanwhile. A refusal
-(`CREATION_*` code) or changed choices start a new identity. Refusal codes have a closed table of English and
+The same choices keep one request identity until the playthrough exists, so pressing again repeats the same request.
+After a lost reply (network failure, or a body cut off) or an unverifiable one, the server then returns the stored
+playthrough. The character that was sent stays selected for its content version until the player selects one, also when a
+failed list is read again meanwhile. Changed choices, or `CREATION_REQUEST_CONFLICT`, start a new identity. A refused
+creation stores nothing, so repeating its identity is safe. After a lost reply a 5xx, `CREATION_BUSY` or a refusal
+without a `CREATION_*` code (session, request limit) says nothing about the first request, so the screen goes on saying
+that the playthrough may exist, never "Nothing was created". Refusal codes have a closed table of English and
 Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Custom
 allocations are not offered, because no read API projects the budgets of a creation profile yet.
 
@@ -775,8 +778,12 @@ during a fight or while the playthrough is paused, and during a re-read it can b
 - Words keep that identity also at a later revision and after other actions, whether Send or a card repeats them. The page stores
   it beside the draft (`engine.unanswered-words.v1:["<adventureId>","<campaignId>"]`, `unanswered-words.ts`, the last eight), so a
   reload or a visit to another playthrough does not lose it. When the device refuses to store it, it lasts as long as the page,
-  and the interface language cannot be changed until it is stored. What another tab does never takes back a repeat that this page
-  has promised.
+  and the interface language cannot be changed until it is stored.
+- Tabs share that record. What another tab does never takes back a repeat that this page has promised. When the other tab had to
+  say the same words under a new identity, this page repeats that one, so the server answers with what was said and nothing is said
+  again. For this the record keeps answered lines, with a mark, until newer lines need their place: up to eight texts of the player
+  therefore stay on the device after they were said, as they do in the journal. Marked lines are given up first, then those sent
+  longest ago.
 - That identity ends only when the operation of the words is over, or when a refusal proves that they were never stored. At a
   repeat only the command route proves it, after it has looked the identity up: a 409, 422 or 429 with a `COMMAND_*` code.
   `COMMAND_CAMPAIGN_BUSY` and every 5xx prove nothing even at a first try, because the outcome of a commit can be read too late.
@@ -784,6 +791,8 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   revision the player chose them at.
 - When a repeat finds an operation that is not over, the draft, the card and the identity stay, and the page asks the player to try
   again in a moment: such an operation can still end without saying the words.
+- When the operation ended without saying the words (rejected, failed or cancelled), the draft and the card stay and the page says
+  so once, beside Send or in the card. The next press is a new request.
 - The note below the composer promises a repeat only while Send would repeat the lost words to the same person, also while another
   action is on its way. When a repeated request turns out to have been committed before the press, the note says that the words
   were not said again.

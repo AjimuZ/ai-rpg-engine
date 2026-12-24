@@ -247,11 +247,17 @@ export function targetLimitMessage(limit: number, locale: string): string {
   return $localize`:@@campaign.actions.targetLimit:You can choose up to ${count}:count:.`;
 }
 
+/** Words whose request ended without saying them; the draft and the card both keep them. */
+export function unsaidMessage(): string {
+  return $localize`:@@campaign.reply.unsaid:These words were not said. They are still here, and you can send them again.`;
+}
+
 /** The sentence for a refused, lost or unfinished action; an unknown code gets the generic sentence and is never shown. */
 export function actionProblemMessage(code: string): string {
   switch (code) {
     case 'LOST': return $localize`:@@campaign.actions.lost:The reply was lost, so the action may or may not have arrived. Confirm it again: the same request is repeated and nothing is counted twice.`;
     case 'UNDECIDED': return $localize`:@@campaign.actions.undecided:Your words have arrived, but the engine has not finished with them. Confirm again in a moment to see whether they were said. They are never said twice.`;
+    case 'UNSAID': return unsaidMessage();
     default: return campaignErrorMessage(code);
   }
 }

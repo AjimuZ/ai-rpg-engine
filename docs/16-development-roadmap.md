@@ -2510,6 +2510,23 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
     - **Left open.** The server never resumes an operation that a failure left unfinished, and closes it only at the next new command
       after 180 seconds, or at a restart. Until then a repeat of the same words finds it unfinished; any other action ends the wait.
+  - P08.8-C, repairs after a fourth independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **The backend did not compile.** The record `ActionLists.Listing` named a component `wait`, which Java forbids; it is now
+      `waiting`, and the reply still calls it `wait`. Reading had not found this in three reviews. The sources are now also analysed
+      by the Eclipse compiler 3.47 at level 21, against the libraries in the local Maven cache: it resolves types and writes no class.
+      Before the repairs it reported six errors from four causes (the others: `HostedProtocol.Model`, `MerchantPackTest` and
+      `NarrationSceneTest`); after them none, in 797 sources.
+    - **Words said twice with two tabs.** One tab could give lost words a new identity, get its answer and erase the line, and the
+      other tab then said them again. Answered lines now stay on the device with a mark, so the other tab repeats the later identity.
+      The same mark stops a tab from bringing back an answered line. Lines carry an order, so a full record gives up the oldest.
+    - **Words that ended unsaid** closed their card like a success. The page now says so, and keeps the card.
+    - **Texts.** One new unit (catalog 986). It had no second reader.
+    - Tests (new and changed, not executed): six cases more, two changed and one replaced in `unanswered-words.spec.ts`; four more
+      and two changed in `campaign-actions.spec.ts`.
+    - Verification (24 December 2026): read; analysed as described; type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a real build, every test, two real
+      tabs, extraction parity of the catalog.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
@@ -8610,6 +8627,16 @@ old packs working unchanged, and ships in English and Italian.
       `playthrough-creation.spec.ts`.
     - Verification (24 December 2026): read; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not
       proven: the same as above, and the two journeys.
+  - P22.1-B, repairs after a second independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **A second playthrough after a lost reply.** Every refusal ended the request identity, also one from a busy or failing engine,
+      which says nothing about the lost request. The page then said "Nothing was created", and the next press created a second
+      playthrough. The identity now lasts until the playthrough exists, and the page goes on saying that it may exist.
+    - **The untrained character followed to another version.** The character of a lost request now stays selected only for its own
+      content version.
+    - Tests (new, not executed): five cases in `playthrough-creation.spec.ts`.
+    - Verification (24 December 2026): read; type-checked with stand-ins for the Angular types, without new errors;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
 - [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
   them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
   secret NPC, goal or hidden fact enters.
@@ -8629,6 +8656,13 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: compilation, every test, what a real narrator does with the card. The Italian wording had no second reader.
     - **Left open.** The glossary of the narration stays empty. A playthrough starts at 00:00, while Lantern Ford opens at dusk;
       P22.10 has to let a pack set its first hour.
+  - Repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays unchecked).
+    - **The test module did not compile:** `NarrationSceneTest` had one parenthesis too many (the analysis is described in P08.8).
+    - **Storage trouble while reading the pack stopped the narration.** The scene is now told without the authored texts, and the
+      next narration tries again.
+    - Tests (changed, not executed): `SceneCardTest` now names every fact that fits a full budget.
+    - Verification (24 December 2026): read; the analysis reports no error; `python -B tools/repository_checks/checks.py all`
+      printed `all: 0 finding(s)`. Not proven: the same as above, and the behavior under a real storage failure, which has no test.
 - [ ] P22.3 Recall past scenes by the player's words and the people present, with a text-search index and deterministic probes at
   100, 300 and 500 turns in both languages. Exit: hit, wrong-audience and size checks recorded before and after.
 - [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one

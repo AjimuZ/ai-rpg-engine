@@ -1065,7 +1065,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   under way, and the player's conditions. They take at most 1,200 estimated tokens, and
   descriptions are given up first. Goals, authored facts, beliefs, hidden quests, concealed people
   and promises between others are never read. The addressed character and everybody perceived may
-  speak, never the player's character.
+  speak, never the player's character. A pack that cannot be loaded at that moment costs the card
+  its authored texts, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement

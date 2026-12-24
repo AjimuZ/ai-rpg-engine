@@ -11,9 +11,11 @@ import org.rpgengine.content.PackLocalization;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SceneTexts {
     /** Retained revisions. */
     static final int CACHE_ENTRIES = 16;
+    private static final System.Logger LOG = System.getLogger(SceneTexts.class.getName());
 
     private final PackRegistry packs;
     private final TransactionTemplate reads;
@@ -59,9 +62,9 @@ class SceneTexts {
      *
      * @param adventure adventure owning the revision
      * @param revision the campaign's pinned content revision
-     * @return the texts, or empty when the revision cannot be loaded
+     * @return the texts, or empty when the revision cannot be loaded now, also because storage fails or takes too long: the
+     *         texts are background, and an action is narrated without them rather than not at all
      * @throws IllegalStateException inside an ambient transaction
-     * @throws org.springframework.dao.DataAccessException for storage failures
      */
     Optional<Content> load(UUID adventure, UUID revision) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -73,16 +76,24 @@ class SceneTexts {
                 return Optional.of(cached);
             }
         }
-        Content loaded = reads.execute(status -> {
-            try {
-                CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
-                return new Content(QuestRules.from(snapshot), snapshot.root().localization());
-            } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
-                // Unsealed or changed bytes or an unavailable ruleset. Storage failures are transient and reach the caller.
-                status.setRollbackOnly();
-                return null;
-            }
-        });
+        Content loaded;
+        try {
+            loaded = reads.execute(status -> {
+                try {
+                    CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
+                    return new Content(QuestRules.from(snapshot), snapshot.root().localization());
+                } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
+                    // Unsealed or changed bytes or an unavailable ruleset.
+                    status.setRollbackOnly();
+                    return null;
+                }
+            });
+        } catch (DataAccessException | TransactionException failed) {
+            // Not cached, so the next narration tries again. A database that is down fails the caller's own snapshot next.
+            LOG.log(System.Logger.Level.WARNING, "Scene texts are not available, the scene is told without them: {0}",
+                    failed.getClass().getSimpleName());
+            return Optional.empty();
+        }
         if (loaded != null) {
             synchronized (cache) {
                 cache.put(revision, loaded);

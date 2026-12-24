@@ -7,9 +7,10 @@
  * (`GET /api/v1/packs/{id}/characters`) and preselects the first one, because a character whose attributes and skills all
  * start at their lowest value, the only one offered before, loses most fights. That character stays available as the
  * last choice, and is the only one when the adventure declares no ready-made characters or they cannot be read; the
- * screen says so in both cases. The request identity follows the narrative view's rule: a lost reply keeps it, so
- * repeating the same choices returns the stored playthrough instead of creating a second one; a refusal or changed
- * choices start a new identity. A created playthrough opens in the live campaign view at
+ * screen says so in both cases. The same choices keep their request identity until the playthrough exists, so repeating
+ * them after a lost reply returns the stored playthrough instead of creating a second one; changed choices start a new
+ * identity. After a lost reply a busy or failing engine proves nothing about the first request, so the screen goes on
+ * saying that the playthrough may exist. A created playthrough opens in the live campaign view at
  * `/saved/<adventureId>?playthrough=<campaignId>`.
  */
 import {
@@ -41,6 +42,15 @@ export function creationProblem(code: string): string {
     case 'LOCAL_OWNER_UNCONFIGURED': return $localize`:@@saved.unconfigured:The local owner is not configured, so saved adventures cannot be read.`;
     default: return $localize`:@@newPlaythrough.unavailable:Creating a playthrough is unavailable right now. Nothing was created; try again later.`;
   }
+}
+
+/**
+ * True for a refusal that says nothing about an earlier request with the same identity: the engine was busy or failing, or the
+ * request was stopped before it reached creation. The other `CREATION_*` refusals judge the request itself, so they would have
+ * refused the earlier one too.
+ */
+function inconclusive(refusal: CampaignProtocolError): boolean {
+  return refusal.status >= 500 || refusal.code === 'CREATION_BUSY' || refusal.code?.startsWith('CREATION_') !== true;
 }
 
 /** Adventure and sealed revisions loaded together for one adventure identity. */
@@ -92,7 +102,7 @@ interface CreationScope {
                   @for (character of ready(); track character.archetypeId; let index = $index) {
                     <div class="character-choice" [attr.data-archetype-id]="character.archetypeId">
                       <input type="radio" name="character" [id]="'character-' + index" [checked]="character.archetypeId === archetype()"
-                        [disabled]="sending()" (change)="picked.set(character.archetypeId)" [attr.aria-describedby]="'character-' + index + '-values'" />
+                        [disabled]="sending()" (change)="pick(character.archetypeId)" [attr.aria-describedby]="'character-' + index + '-values'" />
                       <label [for]="'character-' + index" [attr.lang]="character.name.locale">{{ character.name.text }}</label>
                       <div class="muted" [id]="'character-' + index + '-values'">
                         <p><span i18n="@@newPlaythrough.attributes">Attributes:</span>&ngsp;@for (value of character.attributes; track value.id; let last = $last) {<span><span [attr.lang]="value.name.locale">{{ value.name.text }}</span> {{ value.value }}{{ last ? '' : ', ' }}</span>}</p>
@@ -104,7 +114,7 @@ interface CreationScope {
                   }
                   <div class="character-choice" data-archetype-id="">
                     <input type="radio" name="character" id="character-lowest" [checked]="archetype() === null" [disabled]="sending()"
-                      (change)="picked.set(null)" aria-describedby="character-lowest-help" />
+                      (change)="pick(null)" aria-describedby="character-lowest-help" />
                     <label for="character-lowest" i18n="@@newPlaythrough.lowest">An untrained character</label>
                     <p id="character-lowest-help" class="muted" i18n="@@newPlaythrough.lowestHelp">Every attribute and skill starts at its lowest value. Fights and checks are much harder.</p>
                   </div>
@@ -147,15 +157,17 @@ export class PlaythroughCreation {
   readonly name = signal('');
   /** The revision the player selected, or null to use the only one listed. */
   readonly revision = signal<string | null>(null);
-  /** The ready-made character the player selected or a lost request asked for, null for the untrained one, or undefined before any choice. */
+  /** The ready-made character the player selected, null for the untrained one, or undefined before any choice. */
   readonly picked = signal<string | null | undefined>(undefined);
+  /** The character that a lost request asked for, null for the untrained one, and the revision it belongs to; it lasts until the player selects one. */
+  readonly kept = signal<{ readonly revision: string; readonly archetype: string | null } | null>(null);
   readonly attempted = signal(false);
   readonly sending = signal(false);
   /** `LOST`, `INVALID` or the stable code of the last refusal, or null. */
   readonly problem = signal<string | null>(null);
   readonly problemText = creationProblem;
-  /** The identity of the creation in flight or lost, kept so repeating the same choices is idempotent. */
-  private attempt: { readonly key: string; readonly requestId: string } | null = null;
+  /** The identity of the last creation without a playthrough, and whether a reply to it was lost; repeating the same choices is idempotent. */
+  private attempt: { readonly key: string; readonly requestId: string; readonly lost: boolean } | null = null;
   /** True from the press of "Try again" until that read ends. */
   private retrying = false;
 
@@ -197,10 +209,13 @@ export class PlaythroughCreation {
     this.characters.hasValue() ? this.characters.value() : []);
   /**
    * The archetype creation will receive, or null for the untrained character. The first one is preselected, and a choice
-   * that the current revision does not have falls back to it.
+   * that the current revision does not have falls back to it. A lost request keeps its character selected for its own revision, or
+   * a list read again would preselect another one and change the request.
    */
   readonly archetype = computed(/** Never send an identity the screen does not show. */ (): string | null => {
-    const picked = this.picked();
+    const scope = this.scope();
+    const kept = this.kept();
+    const picked = scope && kept !== null && kept.revision === this.chosen(scope) ? kept.archetype : this.picked();
     const ready = this.ready();
     if (picked === null || ready.length === 0) return null;
     return ready.some(/** Only a listed character counts. */ (character) => character.archetypeId === picked) ? picked! : ready[0].archetypeId;
@@ -228,6 +243,12 @@ export class PlaythroughCreation {
     });
   }
 
+  /** Select one ready-made character, or null for the untrained one, in place of what a lost request asked for. */
+  pick(archetypeId: string | null): void {
+    this.kept.set(null);
+    this.picked.set(archetypeId);
+  }
+
   /** Read the ready-made characters again on the player's request. */
   retry(): void {
     this.retrying = true;
@@ -247,8 +268,8 @@ export class PlaythroughCreation {
   }
 
   /**
-   * Submit the creation on the player's explicit request. Invalid input sends nothing. The same choices after a
-   * lost reply reuse the request identity; any other choices, or a refusal, get a new one.
+   * Submit the creation on the player's explicit request. Invalid input sends nothing. The same choices reuse the
+   * request identity, which is always safe because a refused creation stores nothing; any other choices get a new one.
    */
   async create(event: Event): Promise<void> {
     event.preventDefault();
@@ -263,8 +284,9 @@ export class PlaythroughCreation {
       narrativeLocale: this.narrativeLocale, choices: { name: this.name().trim(), ...(archetype === null ? {} : { archetypeId: archetype }), attributes: {}, skills: {} },
     };
     const key = JSON.stringify(body);
-    if (this.attempt?.key !== key) this.attempt = { key, requestId: globalThis.crypto.randomUUID() };
-    const command: CreationCommand = { requestId: this.attempt.requestId, ...body };
+    const attempt = this.attempt?.key === key ? this.attempt : { key, requestId: globalThis.crypto.randomUUID(), lost: false };
+    this.attempt = attempt;
+    const command: CreationCommand = { requestId: attempt.requestId, ...body };
     this.sending.set(true);
     this.problem.set(null);
     try {
@@ -275,13 +297,14 @@ export class PlaythroughCreation {
     } catch (error) {
       if (this.lifetime.signal.aborted) return;
       if (error instanceof CampaignProtocolError && error.kind === 'api') {
-        // A refusal is final for this identity: nothing was stored, so the next try is a new request.
-        this.attempt = null;
-        this.problem.set(error.code ?? 'UNAVAILABLE');
+        // This try stored nothing, so its identity stays safe to repeat; only a conflict means that it belongs to something else.
+        if (error.code === 'CREATION_REQUEST_CONFLICT') this.attempt = null;
+        // An earlier try whose reply was lost may have been stored, and then "Nothing was created" would be false.
+        this.problem.set(attempt.lost && inconclusive(error) ? 'LOST' : error.code ?? 'UNAVAILABLE');
       } else {
-        // A lost or unverifiable reply keeps the identity: the playthrough may exist, and repeating cannot duplicate it. The character
-        // that was sent becomes the player's choice, or a list read again would preselect another one and change the request.
-        this.picked.set(archetype);
+        // The playthrough may exist, and repeating the same request cannot duplicate it.
+        this.attempt = { ...attempt, lost: true };
+        this.kept.set({ revision, archetype });
         this.problem.set(error instanceof CampaignProtocolError && error.kind === 'invalid' ? 'INVALID' : 'LOST');
       }
     } finally { this.sending.set(false); }

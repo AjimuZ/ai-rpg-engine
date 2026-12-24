@@ -197,7 +197,7 @@ class NarrationSceneTest {
                         "when", Map.of("visited", "tower"))),
                 "outcomes", List.of(Map.of("id", "arrived", "kind", "success", "when",
                         Map.of("objective", Map.of("quest", "shadow", "id", "arrive")),
-                        "settlement", Map.of("consequences", List.of("Somebody was behind you."))))))));
+                        "settlement", Map.of("consequences", List.of("Somebody was behind you.")))))));
         put(files, "quests.json", quests);
         put(files, "conditions.json", List.of(Map.of("id", "chilled", "kind", "condition", "data", Map.of("name", "Chilled",
                 "description", "Cold to the bone.", "stacking", "refresh", "durationRounds", 3))));

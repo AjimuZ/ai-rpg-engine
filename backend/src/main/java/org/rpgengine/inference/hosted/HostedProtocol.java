@@ -39,7 +39,7 @@ interface HostedProtocol {
         static final Model UNDESCRIBED = new Model(null, null);
 
         /** Copy the efforts. */
-        Model {
+        public Model {
             efforts = efforts == null ? null : List.copyOf(efforts);
         }
     }

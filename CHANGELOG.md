@@ -9,6 +9,9 @@
 - If you act again before an answer arrives, the earlier action is narrated without its scene.
 - Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no language
   model was used. The Italian wording had no independent review.
+- Repaired after a review: the backend sources had four mistakes that stop a build, one of them in a test of this change. A static
+  analysis of all 797 sources, which builds nothing, now reports none. When the texts of an adventure cannot be read for a moment,
+  the action is still narrated, without them.
 
 ## Unreleased — Ready-made characters on New playthrough (P22.1-B), 24 December 2026
 
@@ -21,6 +24,9 @@
   or screen reader was used. The Italian texts had no independent review.
 - Repaired after a review: reading the characters again after a lost reply no longer leads to a second playthrough, one character
   that cannot be created no longer hides the others, and every failed read is announced.
+- Repaired after a second review: when the reply to Create playthrough is lost and the engine is then busy or failing, the page no
+  longer says that nothing was created, and pressing again cannot create a second playthrough. Another version of the adventure
+  starts again from its own first character.
 
 ## Unreleased — A fairer first fight in both sample adventures (P22.1-A), 24 December 2026
 
@@ -51,6 +57,9 @@
   that cannot be confirmed always says why, and a fight that closes an open review explains it.
 - Repaired after a third review: words can no longer be said twice when another tab got their answer first or the engine answered
   that it was busy, and words that the engine has not finished with stay in your draft.
+- Repaired after a fourth review: with two tabs open, words that one tab had to send again are no longer said twice by the other,
+  and an answered line no longer comes back as unanswered. When your words end without being said, the page tells you. To know what
+  was said, the browser keeps up to eight of your last lines on this device.
 
 ## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
 

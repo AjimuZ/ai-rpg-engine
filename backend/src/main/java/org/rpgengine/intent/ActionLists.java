@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.rpgengine.commands.CommandRuleCatalogs;
 import org.rpgengine.commands.ExplorationOptions;
 import org.rpgengine.commands.OperationAdmissionFailure;
@@ -127,11 +128,12 @@ public class ActionLists {
      * @param items held stacks
      * @param quests known quests the player can take up or set aside
      * @param rests rests that can be taken here
-     * @param wait the wait limit, or null when no time can pass or nothing is available
+     * @param waiting the wait limit, or null when no time can pass or nothing is available; the wire calls it {@code wait}, a name
+     *        that Java forbids for a record component
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Ability> abilities, List<Item> items,
-            List<Quest> quests, List<Rest> rests, Wait wait) { }
+            List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting) { }
 
     /**
      * List the options of one owned campaign.

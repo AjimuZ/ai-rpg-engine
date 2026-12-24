@@ -52,4 +52,6 @@ contract already accepts public facts that the narrator may cite and need not te
   that its own page already shows. Lantern Ford opens at dusk. P22.10 lets a pack set its first hour.
 - A place, role or quest without a translation is told in the source language, and the card names that language.
 - Conditions, places and quests of a dependency pack have no public name here and are left out.
+- When the pack cannot be loaded, also because storage is slow or failing at that moment, the card has only what the campaign's own
+  rows say: the time, the names and the promises. The action is still narrated, and the next narration tries the pack again.
 - The glossary of the narration is still empty, so a translated term is not enforced in prose.

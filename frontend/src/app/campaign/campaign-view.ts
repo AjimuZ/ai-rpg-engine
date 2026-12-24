@@ -42,6 +42,7 @@ import { choiceKey, envelope, resolveChoice, TacticalChoice, TacticalCommand } f
 import { CombatDraftStore } from './combat-draft';
 import { EntryChoice, entryKey, resolveEntry } from './combat-entry';
 import { speechKey } from './exploration-actions';
+import { unsaidMessage } from './exploration-messages';
 import { EncounterOffers } from './encounter-offers';
 import { MusicPanel } from '../music/music-panel';
 import { DEFAULT_MOOD_POLICY, moodOf } from '../music/music-mood';
@@ -259,14 +260,18 @@ export class CampaignPlaythrough {
   readonly problem = signal<string | null>(null);
   /**
    * Stable code of the last refused or lost reply to the story (P17.3-B), `REPEATED` when the words turned out to have arrived
-   * before, `UNDECIDED` when the server holds them but has not finished with them, or null; kept apart from the combat problem line.
+   * before, `UNDECIDED` when the server holds them but has not finished with them, `UNSAID` when it ended without saying them, or
+   * null; kept apart from the combat problem line.
    */
   readonly speech = signal<string | null>(null);
   /** True after a fight or a pause closed the review of an action, until the next command; it is explained only while that lasts. */
   readonly interrupted = signal(false);
-  /** Stable code of the last refused or lost exploration action (P08.8-C), `UNDECIDED` as in `speech`, or null; shown beside the list of actions. */
+  /**
+   * Stable code of the last refused or lost exploration action (P08.8-C), `UNDECIDED` or `UNSAID` as in `speech`, or null; shown
+   * beside the list of actions.
+   */
   readonly actionProblem = signal<string | null>(null);
-  /** Exploration actions that are over; the end of each closes the card it was confirmed in. */
+  /** Exploration actions that are over, without words that ended unsaid; the end of each closes the card it was confirmed in. */
   readonly actionsAnswered = signal(0);
   /** True while the command on its way is an exploration action, which its own card reports instead of the composer. */
   readonly acting = signal(false);
@@ -310,6 +315,7 @@ export class CampaignPlaythrough {
     if (this.interrupted() && this.locked()) return $localize`:@@campaign.actions.interrupted:The open review was closed because a fight is on or the playthrough is paused.`;
     const code = this.speech();
     if (code === 'REPEATED') return $localize`:@@campaign.reply.repeated:These words had already arrived, so they were not said again. To say them once more, write and send them again.`;
+    if (code === 'UNSAID') return unsaidMessage();
     if (code !== null && code !== 'LOST' && code !== 'UNDECIDED') return campaignErrorMessage(code);
     // The promise to repeat the request holds only for the words and the person that Send would use now.
     if (this.repeats()) {
@@ -563,21 +569,21 @@ export class CampaignPlaythrough {
       await this.dispatch(speechKey(to.actorId, text), resolved.command, view.stateRevision, {
         words: true,
         report: (code) => this.speech.set(code),
-        answered: (operation, repeated) => this.said(text, operation, repeated, view.stateRevision),
+        answered: (operation, repeated) => this.speech.set(this.said(text, operation, repeated, view.stateRevision)),
       });
     } finally { this.speaking.set(false); }
   }
 
   /**
-   * Empty the draft once its words are committed, unless the player has changed it meanwhile. When a repeated request had been
-   * committed at or before `shown`, the revision on the page at the press, say so: the player may have meant to say the same words a
-   * second time. An operation that is not over can still end without saying them, so the draft stays and the player learns why.
+   * Empty the draft once its words are committed, unless the player has changed it meanwhile, and return what the player has to learn
+   * about them, or null when they were simply said. `REPEATED`: a repeated request had been committed at or before `shown`, the
+   * revision on the page at the press, and the player may have meant to say the same words a second time. `UNDECIDED`: the operation
+   * can still end without saying them. `UNSAID`: it ended without saying them. In the last two cases the draft stays.
    */
-  private said(text: string, operation: OperationView, repeated: boolean, shown: number): void {
-    if (!decided(operation)) this.speech.set('UNDECIDED');
-    if (operation.committedRevision === null) return;
+  private said(text: string, operation: OperationView, repeated: boolean, shown: number): 'REPEATED' | 'UNDECIDED' | 'UNSAID' | null {
+    if (operation.committedRevision === null) return decided(operation) ? 'UNSAID' : 'UNDECIDED';
     if (this.input.draft().text === text) this.input.edit('');
-    if (repeated && operation.committedRevision <= shown) this.speech.set('REPEATED');
+    return repeated && operation.committedRevision <= shown ? 'REPEATED' : null;
   }
 
   /**
@@ -601,9 +607,10 @@ export class CampaignPlaythrough {
         words: words !== null,
         report: (code) => this.actionProblem.set(code),
         answered: (operation, repeated) => {
-          if (words !== null) this.said(words, operation, repeated, view.stateRevision);
-          // Words that can still go either way keep their card, which can repeat them, as after a lost reply.
-          if (words !== null && !decided(operation)) this.actionProblem.set('UNDECIDED');
+          const outcome = words === null ? null : this.said(words, operation, repeated, view.stateRevision);
+          // Words that were not said keep their card, which can send them again. The line beside Send speaks only of what Send can repeat.
+          if (words !== null && outcome !== 'UNSAID') this.speech.set(outcome);
+          if (outcome === 'UNSAID' || outcome === 'UNDECIDED') this.actionProblem.set(outcome);
           else this.actionsAnswered.update((count) => count + 1);
         },
       });

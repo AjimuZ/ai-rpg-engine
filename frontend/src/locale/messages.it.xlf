@@ -2926,7 +2926,7 @@
     </unit>
     <unit id="campaign.view.receiptLabel">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:231</note>
+        <note category="location">src/app/campaign/campaign-view.ts:232</note>
       </notes>
       <segment>
         <source>Result of the action</source>
@@ -2935,7 +2935,7 @@
     </unit>
     <unit id="campaign.view.live">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:352</note>
+        <note category="location">src/app/campaign/campaign-view.ts:358</note>
       </notes>
       <segment>
         <source>Connected. Waiting for pending actions to finish.</source>
@@ -2944,7 +2944,7 @@
     </unit>
     <unit id="campaign.view.liveIdle">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:353</note>
+        <note category="location">src/app/campaign/campaign-view.ts:359</note>
       </notes>
       <segment>
         <source>Connected. All known actions are finished.</source>
@@ -2953,7 +2953,7 @@
     </unit>
     <unit id="campaign.view.disconnected">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:354</note>
+        <note category="location">src/app/campaign/campaign-view.ts:360</note>
       </notes>
       <segment>
         <source>Connection unavailable. Your last known state and draft remain available; retrying automatically.</source>
@@ -2962,7 +2962,7 @@
     </unit>
     <unit id="campaign.view.connecting">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:355</note>
+        <note category="location">src/app/campaign/campaign-view.ts:361</note>
       </notes>
       <segment>
         <source>Checking the playthrough…</source>
@@ -6371,7 +6371,7 @@
     </unit>
     <unit id="campaign.reply.help">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:186</note>
+        <note category="location">src/app/campaign/campaign-view.ts:187</note>
       </notes>
       <segment>
         <source>Suggestions fill an empty draft. Edit freely; nothing is sent until you press Send or confirm an action below.</source>
@@ -6380,7 +6380,7 @@
     </unit>
     <unit id="campaign.reply.sendHelp">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:205</note>
+        <note category="location">src/app/campaign/campaign-view.ts:206</note>
       </notes>
       <segment>
         <source>Your draft stays on this device. It is sent only when you press Send, as words to <ph id="0" equiv="INTERPOLATION" disp="{{ to.name }}" />, or when you confirm an action below. If the reply is lost, sending the same words again is safe.</source>
@@ -6389,7 +6389,7 @@
     </unit>
     <unit id="campaign.actions.interrupted">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:310</note>
+        <note category="location">src/app/campaign/campaign-view.ts:315</note>
       </notes>
       <segment>
         <source>The open review was closed because a fight is on or the playthrough is paused.</source>
@@ -6398,7 +6398,7 @@
     </unit>
     <unit id="campaign.reply.repeated">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:312</note>
+        <note category="location">src/app/campaign/campaign-view.ts:317</note>
       </notes>
       <segment>
         <source>These words had already arrived, so they were not said again. To say them once more, write and send them again.</source>
@@ -6407,7 +6407,7 @@
     </unit>
     <unit id="campaign.reply.lostEarlier">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:320</note>
+        <note category="location">src/app/campaign/campaign-view.ts:326</note>
       </notes>
       <segment>
         <source>The reply to your last words was lost, so they may or may not have arrived. What you send now is a new message.</source>
@@ -6416,16 +6416,25 @@
     </unit>
     <unit id="campaign.reply.undecided">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:317</note>
+        <note category="location">src/app/campaign/campaign-view.ts:323</note>
       </notes>
       <segment>
         <source>Your words have arrived, but the engine has not finished with them. They stay here: press Send again in a moment to see whether they were said. They are never said twice.</source>
       <target>Le tue parole sono arrivate, ma il motore non ha ancora finito di elaborarle. Restano qui: premi di nuovo Invia tra un momento per sapere se sono state dette. Non vengono mai dette due volte.</target>
       </segment>
     </unit>
+    <unit id="campaign.reply.unsaid">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:252</note>
+      </notes>
+      <segment>
+        <source>These words were not said. They are still here, and you can send them again.</source>
+      <target>Queste parole non sono state dette. Sono ancora qui e puoi inviarle di nuovo.</target>
+      </segment>
+    </unit>
     <unit id="campaign.reply.sending">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:309</note>
+        <note category="location">src/app/campaign/campaign-view.ts:314</note>
       </notes>
       <segment>
         <source>Sending your words…</source>
@@ -6434,7 +6443,7 @@
     </unit>
     <unit id="campaign.reply.lost">
       <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:318</note>
+        <note category="location">src/app/campaign/campaign-view.ts:324</note>
       </notes>
       <segment>
         <source>The reply was lost, so your words may or may not have arrived. Press Send again: the same request is repeated and nothing is counted twice.</source>
@@ -6542,7 +6551,7 @@
     </unit>
     <unit id="campaign.actions.undecided">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:254</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:259</note>
       </notes>
       <segment>
         <source>Your words have arrived, but the engine has not finished with them. Confirm again in a moment to see whether they were said. They are never said twice.</source>
@@ -6902,7 +6911,7 @@
     </unit>
     <unit id="campaign.actions.lost">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:253</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:258</note>
       </notes>
       <segment>
         <source>The reply was lost, so the action may or may not have arrived. Confirm it again: the same request is repeated and nothing is counted twice.</source>
