@@ -1969,7 +1969,10 @@ are in [docs/07 section 6](../docs/07-turn-protocol.md#p085-publication-receipt-
 and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentation-and-retry).
 
 - `NarrationContextAssembler` builds the public context of one committed operation from its
-  `PUBLIC` events only, stated by `EventStatements` in English or Italian.
+  `PUBLIC` events, stated by `EventStatements` in English or Italian, and of the scene around the
+  player (P22.2, [ADR 0073](../docs/adr/0073-the-narrator-is-told-the-scene.md)): `SceneReader` reads
+  what the player perceives in the same snapshot, `SceneTexts` holds the public texts of a sealed
+  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens.
 - `GroundedNarration` is the engine's `NarrationPort`. It runs the contract on the `standard`
   slot (90-second budget including the single repair) and returns a validated
   `NarrationPort.Publication`, or `REJECTED`, `UNAVAILABLE` or `FAILED`.
@@ -1983,7 +1986,8 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   submitting anything.
 
 Tests: `GroundedNarrationTest` (real PostgreSQL, real job service, assembler, runner, sessions
-and contract; only the runtime is the deterministic `NarratorTaskPort`), the retry case in
+and contract; only the runtime is the deterministic `NarratorTaskPort`), `SceneCardTest` and
+`NarrationSceneTest` (P22.2, not executed yet), the retry case in
 `CampaignCommandHttpTest`, the adapted `PresentationJobTest`, and the V13 step of
 `CanonicalMigrationUpgradeTest`.
 

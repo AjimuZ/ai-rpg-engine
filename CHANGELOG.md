@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — The narrator knows the scene (P22.2), 24 December 2026
+
+- The narrator is now told where you are, the day and part of the day, who is with you, what is promised between you and them, your
+  quests under way and your conditions. Before, it received only the events of your last action.
+- Anybody you can see may now speak, not only the person you addressed.
+- What your character does not know is never sent: hidden people and quests, goals, secrets and promises between others.
+- If you act again before an answer arrives, the earlier action is narrated without its scene.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no language
+  model was used. The Italian wording had no independent review.
+
 ## Unreleased — Ready-made characters on New playthrough (P22.1-B), 24 December 2026
 
 - New playthrough now offers the ready-made characters of an adventure, with their attributes and skills, and selects the first

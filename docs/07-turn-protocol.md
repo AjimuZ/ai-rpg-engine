@@ -1051,14 +1051,21 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
 - **Context.** One read-only repeatable-read snapshot of the committed operation builds the
   public `NarrationContext`: the operation's `PUBLIC` events in sequence order, each stated
   deterministically in the campaign's narrative locale (English or Italian) with the display
-  names of the actors it references (`event.<sequence>` is the cited identity); speakers are
-  the characters the player addressed; the decision is the generic free-action decision
-  `decision.next`, because local actions resolve to no pending decision. `INTERNAL` events,
-  raw payloads, hidden canon, planning artifacts and authoring definitions are never read.
+  names of the actors it references (`event.<sequence>` is the cited identity); the decision is
+  the generic free-action decision `decision.next`, because local actions resolve to no pending
+  decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v1`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v2`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
+- **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
+  narrated action is the latest one, the context also holds background facts, identified as
+  `scene.*`: the place, the world day and part of the day, up to four people perceived in that
+  commit with public role and description, up to four open promises with them, up to four quests
+  under way, and the player's conditions. They take at most 1,200 estimated tokens, and
+  descriptions are given up first. Goals, authored facts, beliefs, hidden quests, concealed people
+  and promises between others are never read. The addressed character and everybody perceived may
+  speak, never the player's character.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
@@ -1093,8 +1100,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   pending operation stops a queued or running retry round.
 - **Not part of P08.5.** Browser rendering of published passages and the Retry control
   (P05.6/P05.7), a stream message for retry rounds, audience-filtered privileged phrase sets
-  for the disclosure guard and richer facts (P09.2), pack display names for locations,
-  abilities and resources, automatic regeneration after a runtime switch (P20.2), and live
+  for the disclosure guard (not needed while the narrator receives nothing withheld, ADR 0073), pack
+  display names for locations, abilities and resources inside the event statements, automatic regeneration after a runtime switch (P20.2), and live
   runtime narration quality (QA-07, EN/IT human review).
 
 No second AI request is needed for local consultations. A structured action may need only a narration request. Free-text actions may need interpretation followed by narration. The engine must measure this cost rather than claim every turn is a single call.

@@ -235,7 +235,9 @@ one-event narration (a spoken line, two actors, the fixed instructions and the o
 was 3,131 instruction bytes and 2,491 schema bytes, 2,812 estimated tokens, about 23% of the
 12,000-token standard input budget. `GroundedNarrationTest` now fails when such a request grows past half
 of the budget. This is the estimator's own upper bound, not a runtime tokenizer count, and no
-planner, memory-summary or multi-event context was measured.
+planner, memory-summary or multi-event context was measured. Since P22.2 a narration also carries a
+scene card of at most 1,200 estimated tokens and one line for each person who may speak
+([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)); that larger request has not been measured.
 
 **Selection** (`ContextSelection`, pure and deterministic):
 

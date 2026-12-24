@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
  * visible when it is the campaign's creation-bound player or is referenced by one of the operation's
  * {@code PUBLIC} events, found by {@link EventStatements#referencedActors}. An actor that appears only in
  * {@code INTERNAL} events or in no event of the operation, and an unknown actor ID, never reach the
- * builder, so the scope never confirms that such an actor exists. The scenes, lines and assets come from
+ * builder, so the scope never confirms that such an actor exists. Somebody who is only present may speak
+ * since P22.2 (ADR 0073) but has no poses here until the stage reader of P22.15. The scenes, lines and assets come from
  * the {@code presentation} declaration of the campaign's pinned pack, and each visible actor's poses and
  * expressions from its own {@code actor.definition_id}; an actor without a definition, or whose definition
  * the pack does not declare, is absent from the scope.

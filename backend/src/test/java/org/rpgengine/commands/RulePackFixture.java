@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -89,6 +90,19 @@ public final class RulePackFixture {
      * @throws Exception if the bundled fixture cannot be read or a service refuses it
      */
     public World create(UUID owner) throws Exception {
+        return create(owner, files -> { });
+    }
+
+    /**
+     * {@link #create(UUID)} with a root pack the suite has changed.
+     *
+     * @param owner an existing owner profile
+     * @param change edits the files of the root pack, by path, before they are staged and sealed; the player, the warden and
+     *        the lurker must stay
+     * @return the new identities
+     * @throws Exception if the bundled fixture cannot be read or a service refuses it
+     */
+    public World create(UUID owner, Consumer<Map<String, byte[]>> change) throws Exception {
         UUID[] scope = {owner, null};
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             var workspace = AdventureWorkspace.create(owner, "Rules", "rules", SupportedLocale.EN, Instant.now());
@@ -98,7 +112,9 @@ public final class RulePackFixture {
         var bundled = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(RulePackFixture.class.getResource("/packs/fantasy-exploration").toURI())).files());
         var dependency = register(scope[1], dependencyPack(bundled), "test:dep", List.of());
-        UUID revision = register(scope[1], rootPack(bundled), "test:rules", List.of(pin(dependency))).revisionId();
+        var root = rootPack(bundled);
+        change.accept(root);
+        UUID revision = register(scope[1], root, "test:rules", List.of(pin(dependency))).revisionId();
         var created = creation.create(scope[0], scope[1], request(revision));
         return new World(scope[0], scope[1], revision, created.campaignId(), created.actorId(),
                 placed(created.campaignId(), "warden"), placed(created.campaignId(), "lurker"));

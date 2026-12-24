@@ -75,16 +75,17 @@ running.
 
 ## 5. What the narrator is told
 
-The narration contract already accepts up to 64 public facts that the narrator may cite and need not tell. Today only the current
-events are sent.
+The narration contract already accepts up to 64 public facts that the narrator may cite and need not tell. Before P22.2 only the
+current events were sent.
 
-**Scene card (P22.2).** Code adds a bounded block of public facts, in this order, until its budget ends (*start*: 1,200 tokens):
+**Scene card (P22.2, written: [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)).** Code adds a bounded block of public facts,
+in this order, within its budget (*start*: 1,200 tokens). Descriptions are given up before any short fact:
 
-1. the place: public name and description, and the world day and time;
+1. the place: public name and description, and the world day and part of the day;
 2. each perceived person present, at most four: name, role, public description and, when P22.4 exists, voice and address form;
 3. promises between the player and somebody present;
 4. the active quests with an open objective, by public title;
-5. the player's conditions that are visible to others.
+5. the player's conditions. Packs cannot say yet which ones others can see.
 
 Every perceived person present may speak, not only the one addressed. Facts are marked as background, so an old or static fact is
 never told as a new event. The policy label and its hash change, which renews the narrator's sessions.

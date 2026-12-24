@@ -49,8 +49,10 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
 
     static final String TASK_INSTRUCTION = """
             Task: resolved narration. Describe only the supplied public resolved events and cite the event \
-            or fact identities each passage relies on; every event must be narrated. Preserve the exact \
-            mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
+            or fact identities each passage relies on; every event must be narrated. Facts are the background \
+            of the scene as it stands after the events: use them to keep the place and the people consistent, \
+            never tell one as something that has just happened, and leave out those the events do not need. \
+            Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \
             speech must name a supplied speaker. Optionally add up to three short editable suggestions for \

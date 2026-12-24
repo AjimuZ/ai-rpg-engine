@@ -8583,6 +8583,22 @@ old packs working unchanged, and ships in English and Italian.
 - [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
   them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
   secret NPC, goal or hidden fact enters.
+  - Written on 24 December 2026, not compiled and not run; this box stays unchecked.
+    - **Delivered.** Every narration of the latest action carries background facts about the scene, within 1,200 estimated
+      tokens, and everybody the player perceives may speak ([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). The
+      instruction tells the narrator that facts are background. The policy label is now version 2, which renews its sessions.
+    - **Differs from the design.** Descriptions are given up before any short fact, instead of cutting the list at its end. The
+      hour is told in words, because a digit in a fact is a digit the prose may state. All conditions of the player are told,
+      because packs cannot say which ones others see.
+    - Tests (new, not executed): `SceneCardTest` (wording in both languages, order, limits, budget, cuts) and
+      `NarrationSceneTest` (a real campaign with a concealed person, a hidden quest, a goal, authored secrets, promises between
+      others, a person only reported, a late narration, an Italian campaign). `GroundedNarrationTest` has one more assertion. A
+      script outside the repository recomputed the budget cases of `SceneCardTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, what a real narrator does with the card. The Italian wording had no second reader.
+    - **Left open.** The glossary of the narration stays empty. A playthrough starts at 00:00, while Lantern Ford opens at dusk;
+      P22.10 has to let a pack set its first hour.
 - [ ] P22.3 Recall past scenes by the player's words and the people present, with a text-search index and deterministic probes at
   100, 300 and 500 turns in both languages. Exit: hit, wrong-audience and size checks recorded before and after.
 - [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
@@ -8598,8 +8614,8 @@ old packs working unchanged, and ships in English and Italian.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
   factions, with search, links, unread marks and private notes. Exit: leak tests with a secret NPC and place, and a bounded page
   time on a 500-turn campaign.
-- [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock. Exit: a dated event fires once
-  across a long wait, and a missed meeting is explained.
+- [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
+  playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

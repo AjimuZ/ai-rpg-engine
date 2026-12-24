@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Builds the public narration context of one committed operation from stored canonical data
  * (P08.5), in one read-only repeatable-read snapshot, so every part describes the same commit.
+ * Since P22.2 it also states the scene around the player as background facts ({@link SceneCard}).
  *
  * <p>Audience rule (ADR 0007, docs/06 section 7): the context is assembled only from
  * <ul>
@@ -39,12 +40,22 @@ import tools.jackson.databind.json.JsonMapper;
  *       other actors' resources are never read);</li>
  *   <li>display names of the actors those public events reference, which the player perceived
  *       when the action was validated;</li>
+ *   <li>the scene the player's character has around it ({@link SceneReader}): the place, the world
+ *       time, the people it perceives, its open promises with them, its quests under way and its
+ *       conditions, with public text of the pinned pack only ({@link SceneTexts});</li>
  *   <li>the campaign's presentation settings (locale, locale and glossary revisions), its pinned
  *       content hash and recovery generation.</li>
  * </ul>
- * Hidden canon, planning artifacts, receipts of other actors and authoring definitions are never
- * read. The disclosure guard is therefore empty until P09.2 supplies audience-filtered privileged
- * phrase sets; the contract still refuses and validates against it.
+ * Hidden canon, planning artifacts, receipts of other actors, goals and authored facts are never
+ * read. The disclosure guard is therefore empty: a phrase the narrator never received cannot leak.
+ *
+ * <p>The scene is the campaign's current state, so it is told only while the narrated operation is
+ * the latest commit. When the player has already acted again, the narration of the earlier action
+ * has its events and the addressed characters, and no scene, because the scene of that moment is
+ * no longer stored.
+ *
+ * <p>Who may speak (ADR 0073): the characters the player addressed, then everybody the player's
+ * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does.
  *
  * <p>The narration stops at a generic free-action decision: local actions resolve to "no pending
  * decision" (P07.4), so the next step is any registered intention and no action suggestion can
@@ -57,21 +68,26 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v1";
+    static final String POLICY = "rpgengine.narration.public-policy.v2";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String POLICY_HASH = sha256(POLICY);
 
     private final JdbcTemplate jdbc;
+    private final SceneTexts texts;
+    private final SceneReader scenes;
     private final TransactionTemplate reader;
 
     /**
      * @param jdbc JDBC access joined to the read snapshot
+     * @param texts public texts of pinned revisions
      * @param manager shared transaction manager
      */
-    public NarrationContextAssembler(JdbcTemplate jdbc, PlatformTransactionManager manager) {
+    NarrationContextAssembler(JdbcTemplate jdbc, SceneTexts texts, PlatformTransactionManager manager) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
+        this.texts = Objects.requireNonNull(texts, "texts");
+        scenes = new SceneReader(jdbc);
         reader = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         reader.setReadOnly(true);
         reader.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -90,19 +106,27 @@ public class NarrationContextAssembler {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("narration context requires an independent snapshot");
         }
-        return reader.execute(status -> read(request));
+        // Texts load before the snapshot, because compiling a pack must not hold it open; the snapshot checks the revision.
+        var revisions = jdbc.query("select content_revision_id from campaign where id = ? and adventure_id = ?",
+                (row, index) -> row.getObject(1, UUID.class), request.campaignId(), request.adventureId());
+        UUID revision = revisions.isEmpty() ? null : revisions.getFirst();
+        SceneTexts.Content content = revision == null ? null : texts.load(request.adventureId(), revision).orElse(null);
+        return reader.execute(status -> read(request, revision, content));
     }
 
     /** Read every part inside the snapshot; see the class description for what may be read. */
-    private Assembly read(NarrationPort.Request request) {
+    private Assembly read(NarrationPort.Request request, UUID loaded, SceneTexts.Content content) {
         UUID campaign = request.campaignId();
-        var pinned = jdbc.query("select c.recovery_generation, r.content_hash from campaign c join content_revision r "
+        var heads = jdbc.query("select c.recovery_generation, r.content_hash, c.content_revision_id, c.state_revision, "
+                        + "c.world_time_seconds from campaign c join content_revision r "
                         + "on r.id = c.content_revision_id and r.adventure_id = c.adventure_id "
                         + "where c.id = ? and c.adventure_id = ?",
-                (row, index) -> new Object[] {row.getLong(1), row.getString(2)}, campaign, request.adventureId());
-        if (pinned.isEmpty() || (long) pinned.getFirst()[0] != request.campaignGeneration()) {
+                (row, index) -> new Head(row.getLong(1), row.getString(2), row.getObject(3, UUID.class), row.getLong(4),
+                        row.getLong(5)), campaign, request.adventureId());
+        if (heads.isEmpty() || heads.getFirst().generation() != request.campaignGeneration()) {
             return new Assembly.Unnarratable("stale-scope");
         }
+        Head head = heads.getFirst();
         var committed = jdbc.query("select committed_revision from operation_journal where id = ? and campaign_id = ?",
                 (row, index) -> row.getObject(1, Long.class), request.operationId(), campaign);
         if (committed.isEmpty() || committed.getFirst() == null || committed.getFirst() != request.committedRevision()) {
@@ -156,11 +180,23 @@ public class NarrationContextAssembler {
                 }
             }
         }
+        List<PublicFact> background = List.of();
+        if (head.stateRevision() == request.committedRevision()) {
+            var scene = scenes.read(new SceneReader.Moment(campaign, player, names.get(player), head.stateRevision(),
+                    head.worldSeconds(), locale), head.revision().equals(loaded) ? content : null, referenced);
+            background = SceneCard.facts(scene);
+            for (SceneCard.Person person : scene.people()) {
+                if (speakers.size() < NarrationContext.MAX_SPEAKERS
+                        && speakers.stream().noneMatch(s -> s.actorId().equals(person.actorId()))) {
+                    speakers.add(new KnownActor(person.actorId(), person.name()));
+                }
+            }
+        }
         boolean it = locale == SupportedLocale.IT;
         var binding = new TaskBinding(taskId(request), request.adventureId(), campaign, request.campaignGeneration(),
                 request.committedRevision(), locale, (long) settings.getFirst()[1], (long) settings.getFirst()[2],
-                (String) pinned.getFirst()[1], POLICY_HASH);
-        var context = new NarrationContext(binding, request.operationId(), player, facts, List.of(), speakers, List.of(),
+                head.contentHash(), POLICY_HASH);
+        var context = new NarrationContext(binding, request.operationId(), player, facts, background, speakers, List.of(),
                 new NarrationContext.PendingDecision(DECISION, it ? "Cosa fai adesso?" : "What do you do next?", List.of()),
                 List.of(), List.of(), DisclosureGuard.none());
         return new Assembly.Ready(context);
@@ -182,6 +218,10 @@ public class NarrationContextAssembler {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by every Java platform", impossible);
         }
+    }
+
+    /** The campaign as the snapshot sees it. */
+    private record Head(long generation, String contentHash, UUID revision, long stateRevision, long worldSeconds) {
     }
 
     /** One stored public event. */

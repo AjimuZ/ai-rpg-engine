@@ -157,6 +157,9 @@ class GroundedNarrationTest {
         assertEquals("Aria says to Mara: \"Hello there\"", seen.context().path("events").get(0).path("text").asString());
         assertEquals(mara.toString(), seen.context().path("speakers").get(0).path("actorId").asString());
         assertEquals(0, seen.context().path("displayNumbers").size());
+        // This campaign's content cannot be loaded: the scene still tells the time, and names no place, person or quest.
+        assertEquals("[{\"id\":\"scene.time\",\"text\":\"World time: day 1, night.\"}]",
+                seen.context().path("facts").toString());
 
         assertEquals("DELIVERED|NARRATION_DELIVERED|1", job(operation, "status || '|' || outcome_code || '|' || round"));
         assertEquals("DELIVERED", journal(operation));
