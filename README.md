@@ -42,7 +42,7 @@ entry.
 | Accessibility | Partial | Automated scans clean and no overflow at 390 px. No person-run keyboard, zoom or screen-reader pass. |
 | AI narration during play | **Not working in the packaged installation until the owner signs in** | The runtime itself passed live probes on the owner's account (5.2–5.7 s for one short turn and resume), but live narration during packaged play was never exercised. Every action stays `COMMITTED_NARRATION_PENDING` without sign-in. Before 24 December 2026 signing in was not enough, because the packaged engine kept its runtime connection disabled (P21.3-F.1); the correction was read, not run. |
 | Quick-reply suggestions | Not proven | Need live narration. |
-| Progression after a fight (QA-15) | **Open** | The rules are tested, but nothing in play applies them. |
+| Progression after a fight (QA-15) | **Open** | Since P13.6-C the code pays experience and levels when a fight settles or a quest ends, but it was not compiled or run. Points cannot be spent yet, and no sample adventure declares progression. |
 | Author-fixed characters and facts (QA-34) | **Open** | The combat-profile half is tested; no test covers fixed NPCs and facts. |
 | Change adventure files without editing engine source | Backend import only | Packs import through the backend compiler and tests; there is no import in the packaged interface. |
 | Advanced planning | Deferred, off by default | The playable baseline needs no planner. |

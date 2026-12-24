@@ -14,9 +14,9 @@ Since P13.2-A the proposal step exists as a contract and a pure decision that no
 
 Since P13.3-A the decided encounter is frozen once and admitted only when feasible for the player, again as pure code that nothing calls yet ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)); see sections 3 and 5.
 
-Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim, again as pure code that nothing calls yet ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)); see section 8.
+Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)). Settled fights and ended quests pay their experience since P13.6-C; no command claims loot yet. See section 8.
 
-Since P13.4-B settled XP turns into levels whose entitlements are recorded once and spent only by validated purchases, again as pure code that nothing calls yet ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)); see section 9.
+Since P13.4-B settled XP turns into levels whose entitlements are recorded once and spent only by validated purchases ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)). Since P13.6-C a settlement applies the award; no command makes a purchase yet. See section 9.
 
 ## 2. Encounter input snapshot
 
@@ -130,7 +130,7 @@ Since P10.3 quest rewards use that primitive: an ending quest settles its item r
 
 A quest and its associated fight may refer to the same `challengeSourceId`. The default policy awards that challenge XP once; a separate quest milestone can reward an additional distinct objective. Do not duplicate rewards through aliases, repeated journal views, respawn abuse, or restore/retry delivery.
 
-**Implemented (P13.4-A), pure and not yet called** ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)).
+**Implemented (P13.4-A)** as pure rules ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)).
 
 - **Challenge rewards.** `ChallengeRewards.plan(recipient, settled, claims)` takes the source keys the recipient's ledger already holds and a list of endings. It returns each owed settlement once and the reason for every part that pays nothing.
   - A declared `Source` has a `challengeSourceId`, a magnitude (minor 10, standard 20, major 35 XP, section 9), the outcomes that earn it and reward-table items.
@@ -143,7 +143,11 @@ A quest and its associated fight may refer to the same `challengeSourceId`. The 
   - `claim(lotId, recipient)` moves a whole lot once as a transfer with source key `loot:<encounterId>:<lotId>`, recording any unequip. A held, claimed or unknown lot is refused.
   - No claim creates or loses a unit.
 - **Declared by packs since P13.6-A.** An encounter names its challenge, magnitude and earning outcomes, a hostile participant the lots it carries, and a quest outcome its milestone and shared challenge ([docs/09 section 4](09-adventure-packs.md)). `ProgressionRules` projects them with canonical IDs, so two packs that name the same challenge never share a reward.
-- **Not implemented.** `SETTLE_ENCOUNTER` and quest endings do not call the planner, so quest endings still settle as in P10.3. Settled XP is not yet added to a stored advancement standing (section 9 describes the pure award since P13.4-B). Containers, partial lot claims and campaign-scoped holdings are missing.
+- **Paid in play since P13.6-C** (written, not compiled and not run), when the pack that declares the player's creation profile also declares `progression`:
+  - `SETTLE_ENCOUNTER` claims the challenge its template names, with the verdict that settlement finalizes. A legacy save whose pinned content is unsealed still settles and earns nothing.
+  - An exploration command that ends quests claims every ending it caused in one plan. A quest's milestone XP joins the settlement of its items under `quest:<questId>:outcome`; the challenge it shares with a fight has its own settlement. An ending without experience is recorded exactly as before.
+  - The settlements, the award of section 9 and the events commit together. The ledger's unique key and the version of the player's record refuse a second payment.
+- **Not implemented.** No command claims a lot, and a challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing.
 
 ## 9. Default advancement proposal
 
@@ -167,7 +171,7 @@ Health maximum increases by two per gained level through its formula; Focus maxi
 
 If an award crosses multiple thresholds, record every gained level and entitlement exactly once. Unspent choices remain pending. The UI previews effects before a purchase and commits a validated purchase operation. A new ability is not usable until that operation succeeds.
 
-**Implemented (P13.4-B), pure and not yet called** ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)).
+**Implemented (P13.4-B)** as pure rules ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)).
 
 - **Standing.** `Advancement.Standing` records cumulative XP (at most 1,000,000,000), the level reached and the pending training and attribute points. A `Profile` declares an optional maximum level (none by default), the Health and Focus maximum gained per level (2 and 1) and the unlock cost (1 training point, a provisional default).
 - **Award.** `Advancement.award(profile, standing, xp, health, focus)` adds settled XP and returns one `Gain` per level above the recorded one up to the level the new total reaches: one training point each, plus one attribute point on an even level. It raises the Health and Focus maxima by the per-level gains times the levels gained and leaves both current values unchanged. A zero or repeated award grants nothing, and a standing whose level is not the one its XP reaches is refused. Past a declared maximum level XP still accumulates and grants nothing.
@@ -177,7 +181,12 @@ If an award crosses multiple thresholds, record every gained level and entitleme
   - `Unlock`: an ability at rank one once its skill-rank and ability prerequisites hold, costing the profile's unlock cost.
 
   Checks run in the order definition, cap or learned state, prerequisites, points. A refusal (`UNKNOWN_DEFINITION`, `RANK_CAP`, `ATTRIBUTE_CAP`, `ALREADY_LEARNED`, `PREREQUISITE_MISSING`, `NOT_ENOUGH_TRAINING`, `NO_ATTRIBUTE_POINT`) spends nothing and returns the inputs unchanged.
-- **Not implemented.** Since P13.6-B (V39) `character_state` holds each character's standing, level 1 for everyone, but no award follows a settlement. Purchases do not write the character's skills, attributes or learned abilities, so no ability becomes usable through them yet. Since P13.6-A a pack can declare an advancement profile and the abilities it offers, but nothing in play reads it yet. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) and the safe-boundary rule are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
+- **Applied in play since P13.6-C** (written, not compiled and not run). `character_state` holds each character's standing (V39). One commit makes at most one award, the sum of what it settled:
+  - the public `EXPERIENCE_GAINED` {actorId, amount, total}, and `LEVEL_GAINED` {actorId, level, trainingPoints, attributePoints, gains: [{level, trainingPoints, attributePoints}]} when a threshold was crossed;
+  - the receipt's `advancement` {gained, experience, fromLevel, level, trainingPoints, attributePoints, changes}, where `changes` is empty for an award;
+  - raised Health and Focus maxima with unchanged current values. A quest can end with the command that enters a fight, and that fight then uses the raised maxima from its first round;
+  - a total at 1,000,000,000 XP absorbs the excess, so a full record never blocks a settlement.
+- **Not implemented.** No command spends points, so no skill, attribute or ability changes yet. No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) and the safe-boundary rule are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
 
 **Implemented (P13.5-A), pure and not yet called.** `AdvancementPreview` shows the effect of advancement choices without committing them:
 

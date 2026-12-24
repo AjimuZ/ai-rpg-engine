@@ -18,6 +18,7 @@ import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.combat.CombatMath;
 import org.rpgengine.combat.CombatScheduler;
+import org.rpgengine.combat.EncounterOutcome;
 import org.rpgengine.combat.EncounterPhase;
 import org.rpgengine.combat.EncounterState;
 import org.rpgengine.combat.FrozenEncounter;
@@ -25,6 +26,11 @@ import org.rpgengine.combat.TacticalPlan;
 import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.inventory.InventoryWriter;
 import org.rpgengine.inventory.ItemPlan;
+import org.rpgengine.progression.Advancement;
+import org.rpgengine.progression.AdvancementChange;
+import org.rpgengine.progression.ChallengeRewards;
+import org.rpgengine.progression.ProgressionRules;
+import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
 import org.rpgengine.quests.QuestRules;
@@ -116,8 +122,14 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Settlement (P11.5, ADR 0036): {@code SETTLE_ENCOUNTER} reads only the frozen encounter. Its plan ends the encounter at
  * {@code NARRATIVE_RESUME}, adds the unfinished round's seconds when there is one and moves the campaign back to exploration
- * with no pending decision; it changes no pool, item, location or exploration condition, and runs no quest step, so the next
- * exploration command evaluates what the fight changed, as after any tactical command.
+ * with no pending decision; it changes no pool's value, item, location or exploration condition, and runs no quest step, so the
+ * next exploration command evaluates what the fight changed, as after any tactical command.
+ *
+ * <p>Experience (P13.6-C): when the player's pack declares progression, a settled fight pays the challenge its template names
+ * and an ended quest pays its milestone and the challenge it shares with a fight, each source once ({@link ChallengeRewards}).
+ * The sum is one {@link Advancement#award}: the plan carries the new standing and the raised pool maxima, never a refill, and
+ * one event states the experience and one more the level reached. Points stay pending until the player spends them. A pack
+ * without progression, a save without a character record and a settlement without pinned content earn nothing.
  *
  * <p>Rest (P10.4): the pinned policy restores its resources up to each pool's maximum and, when not
  * interrupted, ends the listed conditions the player has. An interruption is one recorded percentile
@@ -129,6 +141,9 @@ final class LocalActionResolver {
     /** Version of every event type and payload schema written by this resolver. */
     static final int EVENT_VERSION = 1;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Events an award can add, which the quest engine leaves room for: the experience gained and the level reached. */
+    private static final int AWARD_EVENTS = 2;
 
     /** Static calculation entry point only. */
     private LocalActionResolver() { }
@@ -163,6 +178,23 @@ final class LocalActionResolver {
     }
 
     /**
+     * What an award needs to know about the player (P13.6-C).
+     *
+     * @param stored the player's advancement record, or null for a save without one
+     * @param settled source keys of the challenges and quest endings already paid to the player
+     * @param encounterTemplate canonical template of the fight a settlement ends, or null for any other intention
+     */
+    record Growth(ProgressionStore.Stored stored, Set<String> settled, String encounterTemplate) {
+        /** Nothing to award: the content declares no progression, or the intention can end neither a fight nor a quest. */
+        static final Growth NONE = new Growth(null, Set.of(), null);
+
+        /** Freeze the settled keys. */
+        Growth {
+            settled = Set.copyOf(settled);
+        }
+    }
+
+    /**
      * Detached facts the calculation reads.
      *
      * @param player acting player
@@ -182,12 +214,23 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
+     * @param growth the advancement facts an award needs (P13.6-C)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes) {
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
+        /** Snapshot without advancement facts, the shape used before P13.6-C. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, Growth.NONE);
+        }
+
         /** Snapshot without learned recipes, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -276,6 +319,7 @@ final class LocalActionResolver {
             learned = Set.copyOf(learned);
             wornInstances = Set.copyOf(wornInstances);
             recipes = List.copyOf(recipes);
+            Objects.requireNonNull(growth, "growth");
         }
     }
 
@@ -289,18 +333,30 @@ final class LocalActionResolver {
      * @param receiptDetails owner-safe receipt details JSON object
      * @param queryScopes sorted distinct query scopes whose truth the effects change
      * @param items item mutations, created and consumed units and equipment changes
-     * @param rewards one-time reward settlements of quests that ended in this resolution (P10.3)
+     * @param rewards one-time reward settlements of the quests that ended (P10.3) and the challenges paid (P13.6-C) in this
+     *        resolution
      * @param quests quest status, objective and visit writes (P10.3)
      * @param conditions conditions a rest ends (P10.4)
      * @param encounter the encounter an {@code ENGAGE} starts, or null (P11.1)
      * @param progress the tactical plan of a tactical intention, or null (P11.2)
      * @param recipe the recipe version a {@code LEARN_DRAFT} stores, or null (P15.4-B)
+     * @param advancement the experience the player earned and what it raised, or null for none (P13.6-C)
      */
     record Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
             List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
             List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
             List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
-            TacticalPlan progress, LearnedRecipes.Learning recipe) {
+            TacticalPlan progress, LearnedRecipes.Learning recipe, AdvancementChange advancement) {
+        /** Resolution without an advancement change, the shape used before P13.6-C. */
+        Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
+                List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
+                List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
+                List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
+                TacticalPlan progress, LearnedRecipes.Learning recipe) {
+            this(world, resources, placements, events, receiptDetails, queryScopes, items, rewards, quests, conditions,
+                    encounter, progress, recipe, null);
+        }
+
         /** Resolution without a learned recipe, the shape used before P15.4-B. */
         Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
                 List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
@@ -387,6 +443,10 @@ final class LocalActionResolver {
         private TacticalPlan progress;
         /** The recipe version a {@code LEARN_DRAFT} stores (P15.4-B); null otherwise. */
         private LearnedRecipes.Learning recipe;
+        /** The experience this resolution awards (P13.6-C); null while it awards none. */
+        private AdvancementChange advancement;
+        /** Settlements the endings of this resolution owe, by source key (P13.6-C). */
+        private final Map<String, ChallengeRewards.Settlement> owed = new LinkedHashMap<>();
         private final InventoryModel inventory;
         private int nextOrdinal;
         private int nextInstance;
@@ -486,10 +546,13 @@ final class LocalActionResolver {
             placements.forEach(placement -> scopes.add(scope(placement.actorId())));
             removals.forEach(removal -> scopes.add(scope(removal.actorId())));
             scopes.addAll(InventoryWriter.scopes(items));
+            if (advancement != null) {
+                scopes.add(scope(snapshot.player()));
+            }
             return new Resolution(new ResolvedCommit.WorldChange(true, elapsed, mode, null),
                     resources, List.copyOf(placements), List.copyOf(events), JSON.writeValueAsString(details),
                     List.copyOf(scopes), items, List.copyOf(rewards), questChanges, List.copyOf(removals), encounter,
-                    progress, recipe);
+                    progress, recipe, advancement);
         }
 
         /**
@@ -533,7 +596,7 @@ final class LocalActionResolver {
          * Resolve a tactical intention with the combat scheduler over the stored encounter state. The rule gate
          * accepted it on the same rows; a refusal here is a resolver failure. Events keep the scheduler's order; the
          * round time it reports is the elapsed world time and the campaign stays in encounter mode, except after a
-         * settlement, which returns it to exploration with no pending decision.
+         * settlement, which returns it to exploration with no pending decision and pays the challenge of the fight.
          */
         private void tactical(TypedCommand.Tactical tactical, CommandRuleCatalog catalog) {
             var state = snapshot.encounter();
@@ -577,6 +640,91 @@ final class LocalActionResolver {
                                 CanonicalJson.write(note.payload()))));
             }
             details.set("combat", JSON.readTree(CanonicalJson.write(progress.summary())));
+            if (mode == CampaignMode.EXPLORATION) {
+                fightReward(state, catalog);
+            }
+        }
+
+        /**
+         * Pay the challenge a settled fight's template names, unless the verdict does not earn it or it was already paid
+         * (P13.6-C). The verdict is decided from the same stored state the scheduler settled, so both agree.
+         */
+        private void fightReward(EncounterState state, CommandRuleCatalog catalog) {
+            var growth = growth(catalog);
+            String template = snapshot.growth().encounterTemplate();
+            var source = growth == null || template == null ? null : catalog.progression().challenges().get(template);
+            if (source == null) {
+                return;
+            }
+            var plan = ChallengeRewards.plan(snapshot.player().toString(), snapshot.growth().settled(),
+                    List.of(new ChallengeRewards.Fight(state.id(), source, EncounterOutcome.decide(state))));
+            plan.settlements().forEach(this::settle);
+            experience(plan.xp(), growth);
+        }
+
+        /** The growth profile of the player's pack, or null when it declares none or the save has no character record. */
+        private ProgressionRules.Growth growth(CommandRuleCatalog catalog) {
+            String pack = snapshot.vocabularies().get(snapshot.player());
+            return catalog == null || pack == null || snapshot.growth().stored() == null ? null
+                    : catalog.progression().growth().get(pack);
+        }
+
+        /**
+         * Award settled experience once per resolution: the total rises, every level it crosses leaves its points pending and
+         * raises the Health and Focus maxima, and no current value changes. A total at its bound absorbs the excess instead of
+         * failing, so a fight can always be left.
+         */
+        private void experience(int earned, ProgressionRules.Growth growth) {
+            var stored = snapshot.growth().stored();
+            var before = stored.standing();
+            long gained = Math.min(earned, Advancement.MAX_XP - before.xp());
+            if (gained <= 0) {
+                return;
+            }
+            Pool health = pool(snapshot.player(), growth.health());
+            Pool focus = growth.focus() == null ? null : pool(snapshot.player(), growth.focus());
+            var award = Advancement.award(growth.profile(), before, gained, capacity(health), capacity(focus));
+            var maxima = new ArrayList<AdvancementChange.Maximum>();
+            raise(maxima, health, award.health());
+            raise(maxima, focus, award.focus());
+            var after = award.after();
+            advancement = new AdvancementChange(snapshot.player(), stored.rowVersion(), after, null, null, null, maxima);
+            event("EXPERIENCE_GAINED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                    .put("amount", gained).put("total", after.xp()));
+            if (!award.gains().isEmpty()) {
+                var reached = payload().put("actorId", snapshot.player().toString()).put("level", after.level())
+                        .put("trainingPoints", after.trainingPoints()).put("attributePoints", after.attributePoints());
+                var gains = reached.putArray("gains");
+                award.gains().forEach(gain -> gains.addObject().put("level", gain.level())
+                        .put("trainingPoints", gain.trainingPoints()).put("attributePoints", gain.attributePoints()));
+                event("LEVEL_GAINED", EventVisibility.PUBLIC, reached);
+            }
+            var line = details.putObject("advancement");
+            line.put("gained", gained);
+            line.put("experience", after.xp());
+            line.put("fromLevel", before.level());
+            line.put("level", after.level());
+            line.put("trainingPoints", after.trainingPoints());
+            line.put("attributePoints", after.attributePoints());
+            // The parts of the build a purchase changes; an award changes none.
+            line.putArray("changes");
+        }
+
+        /** Only the maximum matters to an award, so it reads each pool as empty; an actor without the pool has none to raise. */
+        private static Advancement.Pool capacity(Pool pool) {
+            return new Advancement.Pool(0, pool == null ? 0 : Math.toIntExact(pool.maximum()));
+        }
+
+        /** Record the raised maximum of an existing pool; an unchanged one is not written. */
+        private static void raise(List<AdvancementChange.Maximum> maxima, Pool pool, Advancement.Pool after) {
+            if (pool != null && after.maximum() != pool.maximum()) {
+                maxima.add(new AdvancementChange.Maximum(pool.id(), pool.rowVersion(), after.maximum()));
+            }
+        }
+
+        /** Record one settlement as the planner formed it; the ledger refuses a second one for the same source. */
+        private void settle(ChallengeRewards.Settlement due) {
+            rewards.add(new ResolvedCommit.Reward(due.sourceKey(), due.recipientKey(), CanonicalJson.write(due.form())));
         }
 
         /**
@@ -725,14 +873,44 @@ final class LocalActionResolver {
                 case TypedCommand.ResumeQuest resume -> new QuestPlan.Request(QuestPlan.Action.RESUME, resume.questId());
                 default -> null;
             };
+            var growth = growth(catalog);
             var result = QuestPlan.evaluate(catalog.quests(), stored.states(), world, request,
-                    ResolvedCommit.MAX_EVENTS - events.size());
+                    ResolvedCommit.MAX_EVENTS - events.size() - (growth == null ? 0 : AWARD_EVENTS));
+            // What the endings are worth is decided before they are announced, because a milestone shares the settlement
+            // of the quest's items (P13.6-C).
+            var plan = growth == null ? null : ChallengeRewards.plan(snapshot.player().toString(),
+                    snapshot.growth().settled(), endings(result.steps(), catalog));
+            if (plan != null) {
+                plan.settlements().forEach(due -> owed.put(due.sourceKey(), due));
+            }
             var indexes = new ArrayList<Integer>();
             for (QuestPlan.Step step : result.steps()) {
                 indexes.add(events.size());
                 announce(step);
             }
             questChanges = QuestChanges.of(result, indexes, newVisits);
+            if (plan != null) {
+                plan.settlements().stream().filter(due -> due.sourceKey().startsWith(ChallengeRewards.CHALLENGE_PREFIX))
+                        .forEach(this::settle);
+                experience(plan.xp(), growth);
+            }
+        }
+
+        /** The endings that are worth experience, in the order they happened; the quest engine creates their items itself. */
+        private static List<ChallengeRewards.Claim> endings(List<QuestPlan.Step> steps, CommandRuleCatalog catalog) {
+            var claims = new ArrayList<ChallengeRewards.Claim>();
+            for (QuestPlan.Step step : steps) {
+                if (step instanceof QuestPlan.Ended ended) {
+                    var outcome = ended.outcome();
+                    var worth = catalog.progression().quest(ended.questId(), outcome.id());
+                    if (worth != null) {
+                        claims.add(new ChallengeRewards.Quest(ended.questId(), outcome.id(),
+                                outcome.kind().ends() == org.rpgengine.quests.QuestStatus.COMPLETED, worth.challenge(),
+                                worth.milestone(), List.of()));
+                    }
+                }
+            }
+            return claims;
         }
 
         /**
@@ -773,12 +951,13 @@ final class LocalActionResolver {
                     boolean completed = outcome.kind().ends() == org.rpgengine.quests.QuestStatus.COMPLETED;
                     kind = completed ? "COMPLETED" : "FAILED";
                     String source = "quest:" + step.questId() + ":outcome";
+                    int xp = owed.containsKey(source) ? owed.get(source).xp() : 0;
                     payload.put("outcomeId", outcome.id()).put("outcomeKind", outcome.kind().wire());
-                    if (!outcome.rewards().isEmpty()) {
+                    if (!outcome.rewards().isEmpty() || xp > 0) {
                         payload.put("sourceKey", source);
                     }
                     event(completed ? "QUEST_COMPLETED" : "QUEST_FAILED", visibility, payload);
-                    settle(source, ended);
+                    settle(source, ended, xp);
                 }
             }
             if (visibility == EventVisibility.PUBLIC) {
@@ -795,11 +974,12 @@ final class LocalActionResolver {
         /**
          * Settle an ending's rewards once: one reward settlement for the player under the quest's source
          * key, and for each rewarded definition one ledger creation citing that settlement and one
-         * announcing event. The units themselves were already deposited in the inventory model.
+         * announcing event. The units themselves were already deposited in the inventory model. The settlement
+         * names the quest's own experience only when it has some, so an ending without any is recorded as before P13.6-C.
          */
-        private void settle(String source, QuestPlan.Ended ended) {
+        private void settle(String source, QuestPlan.Ended ended, int xp) {
             var granted = ended.outcome().rewards();
-            if (granted.isEmpty()) {
+            if (granted.isEmpty() && xp == 0) {
                 return;
             }
             var items = JSON.createArrayNode();
@@ -808,6 +988,9 @@ final class LocalActionResolver {
             }
             var body = payload().put("questId", ended.questId()).put("outcomeId", ended.outcome().id());
             body.set("items", items);
+            if (xp > 0) {
+                body.put("xp", xp);
+            }
             rewards.add(new ResolvedCommit.Reward(source, snapshot.player().toString(),
                     JSON.writeValueAsString(body)));
             for (QuestRules.Reward reward : granted) {

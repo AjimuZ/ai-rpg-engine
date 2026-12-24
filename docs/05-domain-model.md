@@ -311,8 +311,9 @@ V10 adds bounded `campaign_known_fact` and `campaign_known_quest` records with
 composite actor/campaign foreign keys, audience indexes and version guards.
 These hold only explicitly revealed player text and confidence/objective/status;
 secret authored truth and quest graphs stay elsewhere. No legacy knowledge is
-backfilled. Canonical reveal/progression writers remain later command work and
-must persist their evidence and these audience records atomically.
+backfilled. Canonical reveal writers remain later command work and
+must persist their evidence and these audience records atomically. Experience has its own
+record in `character_state` (V39), written by the commit that settles it (P13.6-C).
 
 ### Character rules and state (P10.1)
 
@@ -343,7 +344,8 @@ they change only through `CharacterService`, which checks the campaign's pinned
   policy lists (P10.4). Condition ticks over rounds and the effect of world time on durations are later work (P11).
 - **Abilities.** `learnAbility` checks the pinned skill ranks and prerequisite abilities against the
   actor's stored skills and learned abilities, then records rank 1 with the acquisition revision.
-  Advancement of ranks, levels or attributes is a separate operation and is not offered.
+  Advancement is a separate operation: since P13.6-C a settled fight or an ended quest raises the player's
+  experience and level, but no command raises ranks or attributes yet.
 - **Rarity.** The catalog carries the declared tier ID of each item and no appearance data, so
   artwork, price and inspection cannot change a tier, slot, hands, tags or bonus.
 
@@ -552,7 +554,7 @@ canonical commit to increment revision, turn, time or event sequence.
 - A rumor is not a confirmed world fact; a believed fact can differ from truth.
 - Current real location and an observer's last known location are separate records
   (`actor.location_id` and `actor_sighting` since P09.1).
-- A reward source has one settlement per defined recipient policy. Since P10.3 a quest's source is `quest:<id>:outcome` for the player, enforced by the unique settlement and the immutable terminal quest row.
+- A reward source has one settlement per defined recipient policy. Since P10.3 a quest's source is `quest:<id>:outcome` for the player, enforced by the unique settlement and the immutable terminal quest row. Since P13.6-C a challenge's source is `challenge:<id>`, paid by whichever ends first of the fights and quests that name it.
 - Level/skill/stat changes require a supported advancement operation; narration cannot award them directly.
 - A correction appends evidence of what changed; it does not edit the historical event that originally occurred.
 

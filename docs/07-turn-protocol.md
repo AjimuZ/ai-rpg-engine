@@ -547,8 +547,11 @@ It costs nothing, draws nothing and is never prevented. The verdict is decided a
 phase runs for it), ends every combat effect and Guard stance still held, and writes the public `ENCOUNTER_SETTLED` {encounterId,
 round, seconds, the verdict's outcome, objectiveId?, termsId?, roundCap?, objectives, participants: [{participantId, side, zone,
 status}], effectsEnded: [{participantId, effectId, stacks}]}, attributed to the player. In the same commit the campaign returns to
-`EXPLORATION` with no pending decision; nothing is refilled, moved, awarded or converted to an exploration condition, and no quest step
-runs. The receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
+`EXPLORATION` with no pending decision; nothing is refilled, moved or converted to an exploration condition, and no quest step
+runs. Since P13.6-C the same commit pays the challenge the encounter's template names, once and only when the verdict earns it: a
+settlement under `challenge:<challengeSourceId>`, then `EXPERIENCE_GAINED` and, when a level is reached, `LEVEL_GAINED`
+([encounters section 9](12-encounters-and-progression.md#9-default-advancement-proposal)). Content that is unavailable or declares no
+progression pays nothing and never blocks the settlement. The receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
 with no `options`. Like every command it owes narration. A lost response is retried with the same request ID and replays the stored
 receipt, writing nothing; a fresh request, and every other tactical intention, is then `MODE_ILLEGAL`. The campaign accepts exploration
 commands and a new `ENGAGE` at once. The canonical commit refuses any plan that leaves encounter mode without such a settlement.
@@ -603,7 +606,9 @@ the facts they produce, so reaching a place or obtaining an item can finish an o
 and settle its reward in the same commit ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)).
 Receipts gain a `quests` list of public transitions (`DISCOVERED`, `ACCEPTED`, `SUSPENDED`, `RESUMED`,
 `OBJECTIVE`, `COMPLETED`, `FAILED`, each with `questId`, plus `objectiveId` or `outcomeId`) only when
-one happened; reward units appear as `CREATED` item lines.
+one happened; reward units appear as `CREATED` item lines. Since P13.6-C an ending also pays its milestone experience and the
+challenge it shares with a fight. All endings of one commit make one award, stated after the quest events and shown in the
+receipt's `advancement` block.
 
 ### P07.4 local action execution
 

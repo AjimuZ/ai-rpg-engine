@@ -13,7 +13,8 @@ import org.rpgengine.rules.CharacterSheet;
 
 /**
  * Level-and-training advancement (P13.4-B, docs/12 section 9): cumulative XP thresholds, the entitlements each gained level
- * grants, and the validated purchases that spend them. Pure and deterministic; nothing calls it yet.
+ * grants, and the validated purchases that spend them. Pure and deterministic. The command resolver applies awards since
+ * P13.6-C; no command makes a purchase yet.
  *
  * <p>Three rules always hold. A level's entitlements are granted once, by the award that first crosses its threshold: a
  * {@link Standing} records the level already reached, so an award of zero XP, a repeated total or a replay grants nothing.

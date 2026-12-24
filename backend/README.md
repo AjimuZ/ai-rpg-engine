@@ -1678,8 +1678,15 @@ Tests: `ChallengeRewardsTest` (5) and `EncounterLootTest` (4).
 Since P13.6-A packs declare reward sources, carried lots and quest experience. `progression/ProgressionRules.from(snapshot)`
 projects them with canonical IDs, and `CommandRuleCatalog.progression` holds the result for every campaign.
 
-Limits: no command calls either class. `SETTLE_ENCOUNTER` settles no reward, quest endings still settle as in P10.3, and XP
-does not accumulate into levels.
+Since P13.6-C `LocalActionResolver` calls the planner: `SETTLE_ENCOUNTER` claims the challenge of the active template, and the
+quest pass claims every ending of the command at once. Both need the growth profile of the player's pack.
+
+- `Snapshot.growth` carries the stored record, the source keys already paid and the template being settled. It is read only
+  when the pinned content declares progression, and only for a settlement or an exploration command.
+- `SETTLE_ENCOUNTER` reads the catalog through `Content.optional`, like `WAIT`. A save without sealed content still settles.
+- A milestone's XP is written into the quest's existing settlement. `ResolvedCommit` allows two settlements per event.
+
+Limits: no command calls `EncounterLoot`, and a pack cannot give a challenge item rewards.
 
 ### Levels, training, unlocks and pending purchases (P13.4-B)
 
@@ -1703,8 +1710,20 @@ The decision is [ADR 0045](../docs/adr/0045-level-entitlements-recorded-once-and
 
 Tests: `AdvancementTest` (4).
 
-Limits: nothing calls it. No standing is stored, no award follows a settlement, purchases do not write `character_state` or
-`learned_ability`, and no pack declares an advancement profile. No migration, pack schema, route or command changed.
+Since P13.6-C a commit can carry one `AdvancementChange` (`ResolvedCommit.advancement`):
+
+- `CommandRules.requireAttributed` accepts it only for a participant, only for that actor's own pools, and refuses any change
+  of the build.
+- `CanonicalCommitService` raises a pool that also changes value on the same loaded entity, so it takes one version step. It
+  then applies the standing with `ProgressionStore.applyWithin`, a compare-and-set on the record's version.
+- `CommandReceipts` projects the `advancement` block, and `EventStatements` states `EXPERIENCE_GAINED` and `LEVEL_GAINED` in
+  English and Italian.
+
+Tests: `AdvancementCommandsTest` (14, on PostgreSQL), one case in `ResolvedCommitTest` and one in `EventStatementsTest`. They
+were written and not executed.
+
+Limits: no command makes a purchase, so points stay pending and `learned_ability` never changes through advancement. No sample
+pack declares an advancement profile.
 
 ### Advancement preview and comparison (P13.5-A)
 

@@ -5484,6 +5484,21 @@ this update. No combat runtime/browser result is claimed.
     - **Tests (not executed).** `ProgressionStoreTest` (4, on PostgreSQL) and `AdvancementChangeTest` (3).
     - **Checked.** A parse of `backup.py` and `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** Compilation, V39 on a real database, every test and a dump/restore rehearsal.
+  - P13.6-C, experience in play, 24 December 2026 (written, not compiled and not run).
+    - **Fights.** `SETTLE_ENCOUNTER` pays the challenge its template names, once per challenge and only for a verdict that
+      earns it. A save without sealed content still settles and earns nothing.
+    - **Quests.** An ending pays its milestone in the settlement of its items, and the challenge it shares with a fight when
+      no fight paid it before. Endings without experience are recorded as before.
+    - **Award.** One commit makes one award: the record in `character_state`, raised Health and Focus maxima without a
+      refill, `EXPERIENCE_GAINED` and `LEVEL_GAINED` with English and Italian statements, and the receipt's `advancement`
+      block. A total at its bound absorbs the excess.
+    - **Guards.** The commit refuses an award to another actor, a pool of another actor and any change of the build. A plan
+      now holds up to 512 settlements, two per event.
+    - **Unchanged.** No migration, route, page or pack changed. No command spends points or claims loot yet.
+    - **Tests (not executed).** `AdvancementCommandsTest` (14, on PostgreSQL), one case in `ResolvedCommitTest` and one in
+      `EventStatementsTest`.
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** Compilation, every test and a played fight.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

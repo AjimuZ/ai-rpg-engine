@@ -17,6 +17,7 @@ import org.rpgengine.persistence.CanonicalValues;
 import org.rpgengine.preparation.JobRequest;
 import org.rpgengine.preparation.PlanActivations;
 import org.rpgengine.quests.QuestChanges;
+import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.RewardSettlement;
 import org.rpgengine.rules.WorldClock;
 
@@ -47,7 +48,10 @@ import org.rpgengine.rules.WorldClock;
  * accompanies an entry. Since P11.5 a settlement's progress, whose last step is {@code NARRATIVE_RESUME}, is the one that
  * returns the campaign to exploration, and it must (ADR 0036). P15.4-B adds an optional {@link LearnedRecipes.Learning}
  * ({@code recipe}): the one recipe version a {@code LEARN_DRAFT} intention stores, citing the plan event that announces it;
- * it never accompanies an encounter entry or tactical progress. Preparation intents
+ * it never accompanies an encounter entry or tactical progress. P13.6-C adds an optional {@link AdvancementChange}
+ * ({@code advancement}): the experience a settled fight or an ended quest earned, with the points and pool maxima of the levels
+ * it reached. It never changes a fight in progress, but it may accompany an encounter entry, because the quests an entry
+ * evaluates can end there and the new fight reads its maxima from the pools. Preparation intents
  * (query-scope epoch bumps, critical preparation jobs and cited plan branches) are data
  * too; they commit or roll back with the world change that caused them.
  */
@@ -55,9 +59,11 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
         List<Event> events, List<Reward> rewards, String receiptDetails, boolean narrationRequired,
         Preparation preparation, CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge,
         ItemPlan items, QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter,
-        TacticalPlan progress, LearnedRecipes.Learning recipe) {
+        TacticalPlan progress, LearnedRecipes.Learning recipe, AdvancementChange advancement) {
     /** Most events one plan may carry; the quest engine budgets its steps against what the command already used. */
     public static final int MAX_EVENTS = 256;
+    /** Most reward settlements: every ending is an event of the plan and settles at most itself and one challenge. */
+    private static final int MAX_REWARDS = 2 * MAX_EVENTS;
 
     /**
      * Copy bounded lists to freeze the plan; reject duplicate resource or placement effects,
@@ -71,7 +77,7 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
         resources = bounded(resources, 128, "resources");
         placements = bounded(placements, 16, "placements");
         events = bounded(events, MAX_EVENTS, "events");
-        rewards = bounded(rewards, 128, "rewards");
+        rewards = bounded(rewards, MAX_REWARDS, "rewards");
         knowledge = bounded(knowledge, 128, "knowledge");
         conditions = bounded(conditions, 16, "conditions");
         var removed = new HashSet<String>();
@@ -147,7 +153,21 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
                 || recipe.eventIndex() >= events.size())) {
             throw new IllegalArgumentException("a learned recipe belongs to an exploration plan and cites one of its events");
         }
+        // Advancement is an exploration fact or the pay of a settled fight; no other tactical step carries it (P13.6-C).
+        if (advancement != null && progress != null && progress.last().phase() != EncounterPhase.NARRATIVE_RESUME) {
+            throw new IllegalArgumentException("advancement belongs to an exploration plan or to a settlement");
+        }
         CanonicalValues.requireJsonObject(receiptDetails, "receiptDetails", 32_768);
+    }
+
+    /** Plan without an advancement change, the shape used before P13.6-C. */
+    public ResolvedCommit(Context context, WorldChange world, List<ResourceChange> resources, List<Event> events,
+            List<Reward> rewards, String receiptDetails, boolean narrationRequired, Preparation preparation,
+            CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge, ItemPlan items,
+            QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter, TacticalPlan progress,
+            LearnedRecipes.Learning recipe) {
+        this(context, world, resources, events, rewards, receiptDetails, narrationRequired, preparation, intent,
+                placements, knowledge, items, quests, conditions, encounter, progress, recipe, null);
     }
 
     /** Plan without a learned recipe, the shape used before P15.4-B. */

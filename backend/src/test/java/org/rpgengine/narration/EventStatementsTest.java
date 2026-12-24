@@ -29,6 +29,22 @@ class EventStatementsTest {
         return EventStatements.state(locale, type, 1, JSON.readTree(payload), NAMES).orElse(null);
     }
 
+    /** Experience and levels are stated as recorded, and an incomplete payload has no statement (P13.6-C). */
+    @Test
+    void statesExperienceAndLevelsInBothLocales() {
+        String gained = "{\"actorId\":\"" + PLAYER + "\",\"amount\":20,\"total\":110}";
+        assertEquals("Mira gains 20 experience points (total 110).", state(SupportedLocale.EN, "EXPERIENCE_GAINED", gained));
+        assertEquals("Mira ottiene 20 punti esperienza (totale 110).", state(SupportedLocale.IT, "EXPERIENCE_GAINED", gained));
+        String level = "{\"actorId\":\"" + PLAYER + "\",\"level\":2,\"trainingPoints\":1,\"attributePoints\":1,\"gains\":[]}";
+        assertEquals("Mira reaches level 2.", state(SupportedLocale.EN, "LEVEL_GAINED", level));
+        assertEquals("Mira raggiunge il livello 2.", state(SupportedLocale.IT, "LEVEL_GAINED", level));
+        for (var locale : SupportedLocale.values()) {
+            assertEquals(null, state(locale, "EXPERIENCE_GAINED", "{\"actorId\":\"" + PLAYER + "\",\"amount\":20}"));
+            assertEquals(null, state(locale, "EXPERIENCE_GAINED", "{\"amount\":20,\"total\":110}"));
+            assertEquals(null, state(locale, "LEVEL_GAINED", "{\"actorId\":\"" + PLAYER + "\"}"));
+        }
+    }
+
     /** Using, creating, giving, trading and wearing an item are stated in English and Italian. */
     @Test
     void statesItemEventsInBothLocales() {

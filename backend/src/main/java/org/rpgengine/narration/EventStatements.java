@@ -121,6 +121,22 @@ public final class EventStatements {
                         : it ? actor + " apprende una ricetta (versione " + recipeVersion + ")."
                         : actor + " learns a recipe (version " + recipeVersion + ").";
             }
+            case "EXPERIENCE_GAINED" -> {
+                // P13.6-C: what a settled fight or an ended quest was worth, as the engine recorded it.
+                String actor = name(payload, "actorId", names);
+                Long gained = number(payload, "amount");
+                Long total = number(payload, "total");
+                yield actor == null || gained == null || total == null ? null
+                        : it ? actor + " ottiene " + gained + " punti esperienza (totale " + total + ")."
+                        : actor + " gains " + gained + " experience points (total " + total + ").";
+            }
+            case "LEVEL_GAINED" -> {
+                String actor = name(payload, "actorId", names);
+                Long level = number(payload, "level");
+                yield actor == null || level == null ? null
+                        : it ? actor + " raggiunge il livello " + level + "."
+                        : actor + " reaches level " + level + ".";
+            }
             case "RESOURCE_SPENT" -> {
                 String actor = name(payload, "actorId", names);
                 String resource = token(payload, "resourceKey");
@@ -384,7 +400,8 @@ public final class EventStatements {
             }
             case "ENCOUNTER_SETTLED" -> {
                 // P11.5 (ADR 0036): the return to narrative. It names the outcome already stated and says only what settlement
-                // itself did: the seconds of an unfinished round and the end of combat effects; it awards and moves nothing.
+                // itself did: the seconds of an unfinished round and the end of combat effects. Settlement itself awards and
+                // moves nothing; the experience its challenge pays has its own event (P13.6-C).
                 String outcome = token(payload, "outcome");
                 Long seconds = number(payload, "seconds");
                 if (outcome == null || seconds == null || !payload.path("effectsEnded").isArray()) {

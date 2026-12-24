@@ -12,6 +12,8 @@ import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.inventory.InventoryModel;
+import org.rpgengine.progression.ProgressionRules;
+import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Since P10.2 the same pipeline executes the item commands: the prepare step also reads every
  * participant's item stacks, and the commit applies the resolved {@link org.rpgengine.inventory.ItemPlan}.
+ *
+ * <p>Since P13.6-C the prepare step also reads the player's advancement record and the rewards already paid when the pinned
+ * content declares progression, and the commit applies the experience the intention earned.
  *
  * <p>Sequence for a fresh request, each step its own bounded transaction:
  * <ol>
@@ -140,7 +145,8 @@ public class CommandExecutionService {
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,
                         resolution.placements(), List.of(), resolution.items(), resolution.quests(),
-                        resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe()));
+                        resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe(),
+                        resolution.advancement()));
             }
         } catch (OperationAdmissionFailure rejected) {
             // Current state changed after admission in a way the rules refuse; nothing was applied.
@@ -199,12 +205,14 @@ public class CommandExecutionService {
             // Admission's checks are not a reusable stamp: re-derive every premise under this lock.
             UUID player = CommandSemantics.requireEligible(jdbc, owner, adventure, campaign, intent.command());
             Set<UUID> participants = CommandRules.require(jdbc, campaign, player, intent.command(), content);
-            // A wait is legal without definitions; it only uses them to evaluate clock-driven quests.
+            // A wait is legal without definitions; it only uses them to evaluate clock-driven quests. A settlement only
+            // uses them to pay its challenge, so a save whose content is unsealed can still leave a fight (P13.6-C).
             var catalog = !needsCatalog(intent.command()) ? null
-                    : intent.command() instanceof TypedCommand.Wait ? content.optional(pinned.getValue())
-                    : content.require(pinned.getValue());
-            return new Prepared(context, catalog, snapshot(campaign, player, participants, catalog, operation,
-                    intent.command() instanceof TypedCommand.Tactical));
+                    : intent.command() instanceof TypedCommand.Wait
+                            || intent.command() instanceof TypedCommand.SettleEncounter
+                    ? content.optional(pinned.getValue()) : content.require(pinned.getValue());
+            return new Prepared(context, catalog, snapshot(jdbc, campaign, player, participants, catalog, operation,
+                    intent.command()));
         } catch (OperationAdmissionFailure rejected) {
             journal.transitionTo(OperationStatus.REJECTED, now);
             MutationLeaseService.releaseHeld(jdbc, campaign, operation, token);
@@ -217,9 +225,19 @@ public class CommandExecutionService {
      * Read the detached facts {@link LocalActionResolver} needs, under the prepare locks.
      * Character state may be absent for legacy saves; an expression that then reads an
      * attribute fails closed during calculation instead of reading zero.
+     *
+     * @param jdbc access joined to the caller's transaction
+     * @param campaign campaign whose rows the caller has locked, or reads at one revision
+     * @param player acting player
+     * @param participants actors the intention involves, the player among them
+     * @param catalog pinned rule facts, or null when the intention needs none
+     * @param operation operation that seeds new identities
+     * @param command the intention, which decides what else is read, or null for a planner that only reads
+     * @return the detached facts
      */
-    private LocalActionResolver.Snapshot snapshot(UUID campaign, UUID player, Set<UUID> participants,
-            CommandRuleCatalog catalog, UUID operation, boolean tactical) {
+    static LocalActionResolver.Snapshot snapshot(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> participants,
+            CommandRuleCatalog catalog, UUID operation, TypedCommand command) {
+        boolean tactical = command instanceof TypedCommand.Tactical;
         var actor = jdbc.queryForObject("select location_id, row_version from actor where campaign_id = ? and id = ?",
                 (row, index) -> Map.entry(java.util.Optional.ofNullable(row.getString(1)), row.getLong(2)),
                 campaign, player);
@@ -277,7 +295,25 @@ public class CommandExecutionService {
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes,
+                growth(jdbc, campaign, player, catalog, command));
+    }
+
+    /**
+     * The advancement facts one intention can need (P13.6-C). Content that declares no progression costs no read, and
+     * neither does a tactical step other than a settlement, because no other step ends a fight or a quest.
+     */
+    private static LocalActionResolver.Growth growth(JdbcTemplate jdbc, UUID campaign, UUID player,
+            CommandRuleCatalog catalog, TypedCommand command) {
+        boolean settlement = command instanceof TypedCommand.SettleEncounter;
+        if (catalog == null || catalog.progression().equals(ProgressionRules.NONE)
+                || command instanceof TypedCommand.Tactical && !settlement) {
+            return LocalActionResolver.Growth.NONE;
+        }
+        String template = settlement
+                ? EncounterWriter.active(jdbc, campaign).map(EncounterWriter.Stored::templateId).orElse(null) : null;
+        return new LocalActionResolver.Growth(ProgressionStore.read(jdbc, campaign, player).orElse(null),
+                ProgressionStore.settled(jdbc, campaign, player.toString()), template);
     }
 
     /**
@@ -288,11 +324,11 @@ public class CommandExecutionService {
      * encounter, so a fight in progress never depends on reloading the pinned pack. The exceptions are the two item
      * intentions of a fight: using an item (P11.3), whose use contract is pinned pack data like outside a fight, and
      * readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
-     * pinned creative profile.
+     * pinned creative profile. A settlement (P13.6-C) uses the pinned challenge when there is one, but never needs it.
      */
     private static boolean needsCatalog(TypedCommand command) {
         return command instanceof TypedCommand.CombatUseItem || command instanceof TypedCommand.ReadyItem
-                || command instanceof TypedCommand.CombatUseDraft
+                || command instanceof TypedCommand.CombatUseDraft || command instanceof TypedCommand.SettleEncounter
                 || !(command instanceof TypedCommand.Speak) && !(command instanceof TypedCommand.Tactical);
     }
 
@@ -342,7 +378,7 @@ public class CommandExecutionService {
      * Output of the prepare transaction.
      *
      * @param context commit snapshot tokens, or null when the operation was rejected
-     * @param catalog pinned rule facts for ability use, otherwise null
+     * @param catalog pinned rule facts, or null when the intention needs none or a legacy save has none
      * @param snapshot detached facts for calculation, or null when rejected
      */
     private record Prepared(ResolvedCommit.Context context, CommandRuleCatalog catalog,

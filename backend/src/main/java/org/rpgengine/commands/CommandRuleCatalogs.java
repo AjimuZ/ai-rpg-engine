@@ -49,6 +49,9 @@ public class CommandRuleCatalogs {
             "COMBAT_USE_ITEM", "READY_ITEM", "COMBAT_USE_DRAFT",
             // Learning a draft previews it against the pinned creative profile of the player's vocabulary (P15.4-B).
             "LEARN_DRAFT",
+            // A settlement pays the pinned challenge when content is available and never fails for lack of it (P13.6-C;
+            // see Content#optional), so a legacy save can always leave a fight.
+            "SETTLE_ENCOUNTER",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");
@@ -207,7 +210,8 @@ public class CommandRuleCatalogs {
 
         /**
          * Return the catalog for the campaign's frozen pinned revision when there is one, for commands that
-         * are legal without definitions and only use them to evaluate clock-driven quests.
+         * are legal without definitions: a wait only uses them to evaluate clock-driven quests, and a settlement
+         * only to find the challenge it pays (P13.6-C).
          *
          * @param pinnedRevision revision read under the caller's campaign lock
          * @return the matching catalog, or null when absent or for another revision

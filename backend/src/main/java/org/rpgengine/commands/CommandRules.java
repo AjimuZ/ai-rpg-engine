@@ -179,15 +179,15 @@ final class CommandRules {
      * Reject resolved effects that the admitted intention cannot have caused: every adjusted
      * resource, placed actor, item mutation, created item and equipment change must belong to a
      * participant, every settled reward addressed to an actor must name one as its recipient, every recorded visit must be a
-     * participant's, and every event actor must be absent or a participant. A resolver bug or a forged plan therefore cannot charge or credit an
-     * uninvolved actor. Runs under the commit's campaign lock before any entity changes.
+     * participant's, and every event actor must be absent or a participant. An advancement change must belong to a participant,
+     * raise only that actor's own pools and leave the build alone (P13.6-C). A resolver bug or a forged plan therefore cannot
+     * charge or credit an uninvolved actor. Runs under the commit's campaign lock before any entity changes.
      *
      * @throws IllegalStateException for an unattributable or out-of-scope effect
      */
     static void requireAttributed(JdbcTemplate jdbc, UUID campaign, Set<UUID> participants, ResolvedCommit plan) {
         for (var change : plan.resources()) {
-            List<UUID> owner = jdbc.query("select actor_id from actor_resource where id = ? and campaign_id = ?",
-                    (row, index) -> row.getObject(1, UUID.class), change.resourceId(), campaign);
+            List<UUID> owner = owner(jdbc, campaign, change.resourceId());
             if (owner.isEmpty() || !participants.contains(owner.getFirst())) {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
             }
@@ -255,6 +255,15 @@ final class CommandRules {
         if (plan.recipe() != null && !participants.contains(plan.recipe().actorId())) {
             throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
         }
+        // Advancement belongs to a participant and raises only that actor's pools. An award never changes the build: skills,
+        // attributes and abilities are the player's own choice, which no command makes yet (P13.6-C).
+        if (plan.advancement() != null) {
+            var change = plan.advancement();
+            if (!participants.contains(change.actorId()) || change.purchase() || !change.maxima().stream()
+                    .allMatch(raised -> owner(jdbc, campaign, raised.resourceId()).contains(change.actorId()))) {
+                throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
+            }
+        }
         for (var event : plan.events()) {
             if (event.actorId() != null && !participants.contains(event.actorId())) {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
@@ -267,6 +276,12 @@ final class CommandRules {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
             }
         }
+    }
+
+    /** The actor that owns a resource pool of this campaign, or an empty list for an unknown pool. */
+    private static List<UUID> owner(JdbcTemplate jdbc, UUID campaign, UUID resource) {
+        return jdbc.query("select actor_id from actor_resource where id = ? and campaign_id = ?",
+                (row, index) -> row.getObject(1, UUID.class), resource, campaign);
     }
 
     /** Whether a reward recipient key is the canonical text of an actor identity. */

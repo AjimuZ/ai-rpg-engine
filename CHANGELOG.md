@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Earn experience from fights and quests (P13.6-C), 24 December 2026
+
+- In an adventure that declares progression, settling a fight or ending a quest gives you experience. A challenge that a fight
+  and a quest share pays once, whichever ends first.
+- Reaching a level raises your maximum Health and Focus and gives you points to spend. It does not heal you, and nothing is
+  chosen for you. Spending the points comes in a later step
+  ([details](docs/12-encounters-and-progression.md#9-default-advancement-proposal)).
+- The two sample adventures declare no progression yet, so nothing changes in them.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed and no fight
+  was played.
+
 ## Unreleased — See your keys and call limits in Settings, and test a model (P21.3-E.7), 24 December 2026
 
 - Settings → Models has "Keys and budgets": for each hosted service, whether its key is loaded, how many calls you used today

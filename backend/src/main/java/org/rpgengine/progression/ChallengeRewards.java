@@ -17,8 +17,8 @@ import org.rpgengine.persistence.CanonicalValues;
 
 /**
  * Once-only challenge-source rewards (P13.4-A, docs/12 section 8): which reward settlements a recipient is owed when fights
- * end and quests end, given the source keys already in its {@link RewardSettlement} ledger. Pure and deterministic; nothing
- * calls it yet.
+ * end and quests end, given the source keys already in its {@link RewardSettlement} ledger. Pure and deterministic; the
+ * command resolver plans every settled fight and ended quest with it since P13.6-C.
  *
  * <p>The challenge is the unit of reward, not the fight or the quest. A challenge pays its XP and reward-table items under the
  * single source key {@code challenge:<challengeSourceId>}, whichever claim reaches it first: a fight with an earning outcome,

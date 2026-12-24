@@ -1,6 +1,7 @@
 package org.rpgengine.commands;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.UUID;
@@ -25,6 +26,8 @@ import org.rpgengine.preparation.PreparationJobService;
 import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.PresentationJobService;
 import org.rpgengine.quests.QuestWriter;
+import org.rpgengine.progression.AdvancementChange;
+import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.progression.RewardSettlement;
 import org.rpgengine.world.FactionClocks;
 import org.rpgengine.world.NpcWorld;
@@ -70,6 +73,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the player's move instead of their schedules. Since P15.2-B faction clocks run first in that group
  * ({@link FactionClocks}): the time ticks, quest endings and clock completions due at the committed world time are
  * recorded in order, each with its cause, at most a bounded number per commit.
+ * Since P13.6-C the experience a plan earned is written with the settlements that owe it: pool maxima rise with the resource
+ * changes, and the standing in {@code character_state} is one compare-and-set on the row version the resolver read.
  * This internal service has no controller, network port or callback.
  * Any validation, persistence, timeout or commit failure rolls back all its writes.
  */
@@ -195,17 +200,28 @@ public class CanonicalCommitService {
                 world.elapsedSeconds(), plan.events().size(), world.mode(), world.pendingDecision(), now);
         operation.transitionTo(OperationStatus.COMMITTING, now);
 
+        var maxima = new LinkedHashMap<UUID, AdvancementChange.Maximum>();
+        if (plan.advancement() != null) {
+            plan.advancement().maxima().forEach(raised -> maxima.put(raised.resourceId(), raised));
+        }
         for (var change : plan.resources()) {
-            ActorResource resource = entities.createQuery(
-                    "select r from ActorResource r where r.id = :id and r.campaignId = :campaign",
-                    ActorResource.class).setParameter("id", change.resourceId())
-                    .setParameter("campaign", campaign.getId()).getSingleResult();
-            if (resource.getRowVersion() != change.expectedRowVersion()) {
-                throw new IllegalStateException("stale resource version");
-            }
+            ActorResource resource = resource(campaign.getId(), change.resourceId(), change.expectedRowVersion());
             // @Version also catches a writer racing after this read, including writers
             // outside this service. A failure rolls back previously flushed effects.
             resource.adjust(change.delta(), counters.stateRevision(), now);
+            // A pool that changes and grows takes one version step: the next query flushes this entity, so a second read of
+            // the same pool would find a newer version than the plan names (P13.6-C).
+            var raised = maxima.remove(change.resourceId());
+            if (raised != null) {
+                if (raised.expectedRowVersion() != change.expectedRowVersion()) {
+                    throw new IllegalStateException("stale resource version");
+                }
+                raise(resource, raised, counters.stateRevision(), now);
+            }
+        }
+        for (var raised : maxima.values()) {
+            raise(resource(campaign.getId(), raised.resourceId(), raised.expectedRowVersion()), raised,
+                    counters.stateRevision(), now);
         }
         for (var placement : plan.placements()) {
             // Movement is an explicit typed effect, never a generic field write. The storage version
@@ -292,6 +308,10 @@ public class CanonicalCommitService {
             LearnedRecipes.insertWithin(jdbc, campaign.getId(), content.getId(), counters.stateRevision(),
                     firstSequence + plan.recipe().eventIndex(), counters.worldTimeSeconds(), plan.recipe());
         }
+        if (plan.advancement() != null) {
+            // The row version proves that no other commit changed the standing the award was calculated from (P13.6-C).
+            ProgressionStore.applyWithin(jdbc, campaign.getId(), plan.advancement());
+        }
         if (plan.narrationRequired()) {
             // The owed presentation is durable exactly when the world change is (P07.5): one
             // NARRATION job per operation, checked against this committed revision at COMMIT.
@@ -352,6 +372,22 @@ public class CanonicalCommitService {
         // identical, even though PostgreSQL normalizes whitespace and object key order.
         entities.refresh(operation);
         return receipt(operation);
+    }
+
+    /** Load one pool of the campaign at the version the plan read; another version means the plan is stale. */
+    private ActorResource resource(UUID campaign, UUID id, long expectedRowVersion) {
+        ActorResource resource = entities.createQuery(
+                "select r from ActorResource r where r.id = :id and r.campaignId = :campaign",
+                ActorResource.class).setParameter("id", id).setParameter("campaign", campaign).getSingleResult();
+        if (resource.getRowVersion() != expectedRowVersion) {
+            throw new IllegalStateException("stale resource version");
+        }
+        return resource;
+    }
+
+    /** Raise a pool's maximum as a gained level does; its minimum and current value stay as they are. */
+    private static void raise(ActorResource resource, AdvancementChange.Maximum raised, long revision, Instant now) {
+        resource.changeBounds(resource.getMinimumValue(), raised.maximum(), revision, now);
     }
 
     /**

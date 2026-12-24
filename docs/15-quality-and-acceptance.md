@@ -79,7 +79,7 @@ runtime check on the owner's account (`inferenceVerified: true`, resumed), a pac
 - **Pass at the reduced scope:** QA-01–06, QA-09–14, QA-16–20, QA-23, QA-33, QA-35 and QA-40, each with the limits
   listed in the roadmap entry.
 - **Deterministic half only:** QA-07 and QA-08 (no live narration in play).
-- **Partial or open:** QA-15 (nothing in play applies `Advancement`), QA-24 and QA-28 (the Docker-gated runtime probe
+- **Partial or open:** QA-15 (at that time nothing in play applied `Advancement`; P13.6-C now does, not compiled and not run), QA-24 and QA-28 (the Docker-gated runtime probe
   tests, the lifecycle test and `verify.sh containers` were not run), QA-25, QA-26, QA-29 and QA-30 (human, fresh-clone
   and provenance checks not run; QA-29 has local-preview and scripted-narration live-screen coverage only, with no run on narration from a real signed-in runtime until P17.3-O), and QA-34 (no test found for author-fixed NPCs and facts).
 

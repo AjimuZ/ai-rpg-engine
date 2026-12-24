@@ -30,8 +30,10 @@ import tools.jackson.databind.json.JsonMapper;
  *       remaining action points, the public initiative order and the player's legal options at a decision, and (since
  *       P15.4-B) the {@code draft} block of a draft use: the reserved candidate ID and the action points, Focus and cooldown
  *       the engine derived for the player's own draft, and the {@code recipe} block of a learning: the recipe ID, its new
- *       version, its frozen ability ID, complexity and derived costs. Every participant of an encounter is observable, so none of these
- *       values is another actor's private state.</li>
+ *       version, its frozen ability ID, complexity and derived costs, and (since P13.6-C) the {@code advancement} block of an
+ *       operation that changed the player's own record: the experience gained and its total, the level before and after, the
+ *       points waiting to be spent and the parts of the build that changed. Every participant of an encounter is observable,
+ *       so none of these values is another actor's private state.</li>
  * </ul>
  * Other actors' values, causal participants, request identities and unknown detail fields
  * are never copied, so a new internal field cannot leak by default. Public since P09.5, because
@@ -154,6 +156,28 @@ public final class CommandReceipts {
                 entry.put("focus", recipe.path("focus").asInt());
                 entry.put("cooldownRounds", recipe.path("cooldownRounds").asInt());
                 view.put("recipe", java.util.Collections.unmodifiableMap(entry));
+            }
+            if (details.path("advancement").isObject()) {
+                // Present only when the operation changed the player's own advancement record (P13.6-C).
+                var advancement = details.path("advancement");
+                var entry = new LinkedHashMap<String, Object>();
+                entry.put("gained", advancement.path("gained").asLong());
+                entry.put("experience", advancement.path("experience").asLong());
+                entry.put("fromLevel", advancement.path("fromLevel").asInt());
+                entry.put("level", advancement.path("level").asInt());
+                entry.put("trainingPoints", advancement.path("trainingPoints").asInt());
+                entry.put("attributePoints", advancement.path("attributePoints").asInt());
+                var changes = new ArrayList<Map<String, Object>>();
+                for (JsonNode change : advancement.path("changes")) {
+                    var line = new LinkedHashMap<String, Object>();
+                    line.put("kind", change.path("kind").asString());
+                    line.put("id", change.path("id").asString());
+                    line.put("from", change.path("from").asInt());
+                    line.put("to", change.path("to").asInt());
+                    changes.add(java.util.Collections.unmodifiableMap(line));
+                }
+                entry.put("changes", List.copyOf(changes));
+                view.put("advancement", java.util.Collections.unmodifiableMap(entry));
             }
             if (details.path("quests").isArray() && !details.path("quests").isEmpty()) {
                 // Present only when a public quest transition happened, so earlier receipt shapes stay

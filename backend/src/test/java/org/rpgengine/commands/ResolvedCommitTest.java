@@ -145,6 +145,35 @@ class ResolvedCommitTest {
         }
     }
 
+    /** An award belongs to an exploration plan or to the settlement that pays it, never to another tactical step (P13.6-C). */
+    @Test
+    void advancementNeverChangesAFightInProgress() {
+        var context = new ResolvedCommit.Context(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "a".repeat(64), 0, 2, new MutationLeaseService.Token(UUID.randomUUID(), 1));
+        var event = new ResolvedCommit.Event(null, null, EventVisibility.PUBLIC,
+                new CampaignEvent.Body("EXPERIENCE_GAINED", 1, 1, "{}"));
+        var change = new org.rpgengine.progression.AdvancementChange(UUID.randomUUID(), 0,
+                new org.rpgengine.progression.Advancement.Standing(20, 1, 0, 0), null, null, null, List.of());
+        for (var phase : List.of(org.rpgengine.combat.EncounterPhase.ROUND_END, org.rpgengine.combat.EncounterPhase.NARRATIVE_RESUME)) {
+            boolean settles = phase == org.rpgengine.combat.EncounterPhase.NARRATIVE_RESUME;
+            var progress = new org.rpgengine.combat.TacticalPlan(UUID.randomUUID(), 4,
+                    List.of(new org.rpgengine.combat.TacticalPlan.Step(phase, 1, null, null, 0, List.of(), "NONE")), List.of(),
+                    List.of(new org.rpgengine.combat.TacticalPlan.Note("ROUND_ENDED", java.util.Map.of("round", 1), false)), 8,
+                    java.util.Map.of());
+            var world = new ResolvedCommit.WorldChange(true, 8, settles ? CampaignMode.EXPLORATION : CampaignMode.ENCOUNTER, null);
+            org.junit.jupiter.api.function.ThrowingSupplier<ResolvedCommit> build = () -> new ResolvedCommit(context, world,
+                    List.of(), List.of(event), List.of(), "{}", false, ResolvedCommit.Preparation.NONE, null, List.of(), List.of(),
+                    ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null, progress, null, change);
+            if (settles) {
+                assertEquals(change, assertDoesNotThrow(build).advancement());
+            } else {
+                assertThrows(IllegalArgumentException.class, build::get);
+            }
+        }
+        assertNull(new ResolvedCommit(context, new ResolvedCommit.WorldChange(true, 0, CampaignMode.EXPLORATION, null),
+                List.of(), List.of(event), List.of(), "{}", false).advancement());
+    }
+
     /** Reject unbounded/ambiguous effects before acquiring locks, and isolate a plan from caller list mutation. */
     @Test
     void boundsAndFreezesResolvedEffects() {
