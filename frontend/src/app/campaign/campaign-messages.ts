@@ -140,6 +140,7 @@ export function commandTypeLabel(commandType: string): string {
     case 'ACCEPT_QUEST': return $localize`:@@campaign.command.acceptQuest:Accept a quest`;
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
+    case 'REST': return $localize`:@@campaign.command.rest:Rest`;
     default: return commandType;
   }
 }

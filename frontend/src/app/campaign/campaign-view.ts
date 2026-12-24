@@ -14,7 +14,8 @@
  * {@link StoryInputState}; the draft is never sent automatically. The only writes are the player's own words sent with the Send
  * button to the person who spoke last ({@link CampaignPlaythrough.sendReply}, P17.3-B), a named combat action the player reviewed
  * and confirmed in the combat panel ({@link CampaignPlaythrough.send}, P12.2-A) and the start of an offered fight confirmed in the
- * offers list ({@link CampaignPlaythrough.engage}, P13.2-B), plus a request for a runtime image that the player starts with its button
+ * offers list ({@link CampaignPlaythrough.engage}, P13.2-B) and an exploration action the player reviewed and confirmed in the list of
+ * what can be done here ({@link CampaignPlaythrough.act}, P08.8-C), plus a request for a runtime image that the player starts with its button
  * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
  * EN↔IT reload resumes without duplicating or dropping deliveries.
@@ -23,6 +24,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { PreviewState } from '../preview/preview-state';
 import { StoryInputState } from '../preview/story-input-state';
 import { CampaignProtocolError, CampaignView, CombatView, isPending, JournalEntry, OperationView, PlayPanels, ResumeCard } from './campaign-protocol';
+import { ActionRequest, CampaignActions } from './campaign-actions';
 import { CampaignPanels } from './campaign-panels';
 import { ArtworkIndex } from './campaign-artwork';
 import { CombatPanel } from './combat-panel';
@@ -60,7 +62,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
-  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
+  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignActions, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -184,8 +186,10 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
         @if (recipient(); as to) {
           <p id="campaign-composer-help" class="muted" [attr.data-recipient]="to.actorId" i18n="@@campaign.reply.sendHelp">Your draft stays on this device. It is sent only when you press Send, as words to {{ to.name }}; if the reply is lost, pressing Send again is safe.</p>
         } @else {
-          <p id="campaign-composer-help" class="muted" i18n="@@campaign.view.composerHelp">Your draft stays on this device and is never sent automatically, including after changing language. Sending actions is not connected yet.</p>
+          <p id="campaign-composer-help" class="muted" i18n="@@campaign.view.composerHelp">Your draft stays on this device and is never sent automatically, including after changing language. Send answers the person who spoke last, so it stays off when there is nobody to answer.</p>
         }
+        <app-campaign-actions [scope]="scope()" [revision]="actionsRevision()" [draft]="input.draft().text" [resources]="panels()?.resources ?? []" [locked]="locked()"
+          [sending]="sending()" [problem]="actionProblem()" [answered]="actionsAnswered()" (confirmed)="act($event)" (dismissed)="actionProblem.set(null)" />
       </div>
     </section>
   `,
@@ -229,12 +233,18 @@ export class CampaignPlaythrough {
   readonly problem = signal<string | null>(null);
   /** Stable code of the last refused or lost reply to the story (P17.3-B), or null; kept apart from the combat problem line. */
   readonly speech = signal<string | null>(null);
+  /** Stable code of the last refused or lost exploration action (P08.8-C), or null; shown beside the list of actions. */
+  readonly actionProblem = signal<string | null>(null);
+  /** Exploration actions the server has answered; each answer closes the card it was confirmed in. */
+  readonly actionsAnswered = signal(0);
+  /** True while the command on its way is an exploration action, which its own card reports instead of the composer. */
+  private readonly acting = signal(false);
   /** Quick replies the player dismissed; their identities belong to one narration, so the list never needs resetting. */
   private readonly dismissed = signal<readonly string[]>([]);
   /** Attributed passages of the published narration of this playthrough, oldest first. */
   readonly story = computed(() => storyEntries(this.operations()));
-  /** True while the playthrough is paused or a fight is on: replies are then not offered and nothing is sent from the story composer. */
-  private readonly locked = computed(() => this.resume()?.mutationPaused === true || this.combat()?.encounter != null);
+  /** True while the playthrough is paused or a fight is on: replies and exploration actions are then not offered and nothing is sent from the story composer. */
+  readonly locked = computed(() => this.resume()?.mutationPaused === true || this.combat()?.encounter != null);
   /** Who the player's words go to (the speaker of the newest passage), or null when none is named or the composer is locked. */
   readonly recipient = computed(() => this.locked() ? null : replyRecipient(this.story()));
   /** Current quick replies, never more than three, without those the player dismissed. */
@@ -252,7 +262,7 @@ export class CampaignPlaythrough {
   readonly sceneLabel = computed(() => { const card = this.resume(); return card?.location ? locationMessage(card) : this.sceneId() ?? ''; });
   /** Localized line about the reply in flight, refused or lost; empty when there is nothing to say. */
   readonly sendNote = computed(() => {
-    if (this.sending()) return $localize`:@@campaign.reply.sending:Sending your words…`;
+    if (this.sending() && !this.acting()) return $localize`:@@campaign.reply.sending:Sending your words…`;
     const code = this.speech();
     if (code === null) return '';
     if (code === 'LOST') return $localize`:@@campaign.reply.lost:The reply was lost, so your words may or may not have arrived. Press Send again: the same request is repeated and nothing is counted twice.`;
@@ -274,6 +284,8 @@ export class CampaignPlaythrough {
   readonly packMusic = signal<PackMusic | null>(null);
   /** False from a (re)start until the combat projection of the read revision is known, so a re-read never flickers the mood. */
   private readonly moodKnown = signal(false);
+  /** The revision whose actions may be listed: null during a re-read and until it is known whether a fight is on, so a fight never reads the list. */
+  readonly actionsRevision = computed(() => this.moodKnown() ? this.view()?.stateRevision ?? null : null);
   /**
    * Music mood of the public combat projection only, under the pack's policy or the default one; hidden state cannot reach it.
    * Null while the view is being re-read: the panel then keeps the current track instead of cueing the momentary `quiet` state
@@ -328,6 +340,7 @@ export class CampaignPlaythrough {
       this.attempt = null;
       this.problem.set(null);
       this.speech.set(null);
+      this.actionProblem.set(null);
       // The listing belongs to the scope's pinned pack revision: a refresh of the same scope keeps it, a new scope reads its own.
       this.packMusic.set(null);
     }
@@ -497,6 +510,33 @@ export class CampaignPlaythrough {
       report: (code) => this.speech.set(code),
       answered: (operation) => { if (operation.committedRevision !== null || isPending(operation.status)) this.input.edit(''); },
     });
+  }
+
+  /**
+   * Send one exploration action (P08.8-C). Runs only from the confirm button of the actions list, which built the command from the
+   * server's own list; nothing is sent during a fight, while the playthrough is paused or for a revision that is no longer shown.
+   *
+   * A lost reply keeps the request identity, so confirming the same card again returns the stored operation. Words are the one case
+   * that is repeated at its first revision even after the playthrough moved on, as in {@link sendReply}: the draft is still there,
+   * so the same words mean the lost request. Any other action chosen at a newer revision is a new decision and a new request. The
+   * draft is emptied once the server holds the words, unless the player has changed it meanwhile.
+   */
+  async act(request: ActionRequest): Promise<void> {
+    const view = this.view();
+    if (this.sending() || this.run === undefined || view === null || this.locked()) return;
+    const lost = request.words !== null && this.attempt?.key === request.key ? this.attempt.revision : null;
+    if (lost === null && request.revision !== view.stateRevision) { this.actionProblem.set('COMMAND_STALE_REVISION'); this.refresh(); return; }
+    this.acting.set(true);
+    try {
+      await this.dispatch(request.key, request.command, lost ?? request.revision, {
+        report: (code) => this.actionProblem.set(code),
+        answered: (operation) => {
+          this.actionsAnswered.update((count) => count + 1);
+          const held = operation.committedRevision !== null || isPending(operation.status);
+          if (held && request.words !== null && this.input.draft().text === request.words) this.input.edit('');
+        },
+      });
+    } finally { this.acting.set(false); }
   }
 
   /** Fill an empty draft from a quick reply and move focus to it; a nonempty draft is never replaced and nothing is sent. */

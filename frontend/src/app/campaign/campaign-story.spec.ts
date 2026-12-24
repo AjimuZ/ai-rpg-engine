@@ -206,7 +206,7 @@ describe('Live story of the playthrough', /** Register integrated checks against
     await harness.fixture.whenStable();
     expect((root.querySelector('[data-send]') as HTMLButtonElement).disabled).toBe(true);
     expect(root.querySelector('[data-recipient]')).toBeNull();
-    expect(root.textContent).toContain('Sending actions is not connected yet');
+    expect(root.textContent).toContain('it stays off when there is nobody to answer');
     expect(commands()).toEqual([]);
   });
 });

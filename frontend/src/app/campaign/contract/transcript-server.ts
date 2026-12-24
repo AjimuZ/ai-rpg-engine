@@ -83,6 +83,17 @@ export class TranscriptServer {
       return Promise.resolve(new Response(JSON.stringify({ scope: SCOPE, capability: 'disabled',
         budget: { charged: 0, limit: 12, queued: 0, running: false }, subjects: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
+    if (!answer && method === 'GET' && path === `/api/v1/campaigns/${CAMPAIGN}/actions?adventureId=${ADVENTURE}`) {
+      // The list of possible actions (P08.8) postdates the transcript too. It is answered at the revision of the state recorded for
+      // this phase and offers nothing, so no place, person or name is invented.
+      const state = EXCHANGES.filter(/** The state the page shows now. */ (entry) => entry.client === 'page' && entry.status === 200 &&
+        entry.path === `/api/v1/campaigns/${CAMPAIGN}/state?adventureId=${ADVENTURE}` && PHASES.indexOf(entry.phase) <= this.phase).at(-1);
+      const shown = JSON.parse(state!.body) as { scope: Record<string, unknown> };
+      return Promise.resolve(new Response(JSON.stringify({ scope: { ...SCOPE, contentRevisionId: shown.scope['contentRevisionId'],
+        stateRevision: shown.scope['stateRevision'] }, locale: 'it', available: true, reason: null, interpretation: 'disabled',
+      self: { actorId: '00000000-0000-4000-8000-0000000000e1', name: 'Mara' }, destinations: [], people: [], abilities: [], items: [], quests: [],
+      rests: [], wait: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (!answer) {
       this.unrecorded.push(`${method} ${path}`);
       return Promise.reject(new TypeError('Request was not recorded from the real server'));

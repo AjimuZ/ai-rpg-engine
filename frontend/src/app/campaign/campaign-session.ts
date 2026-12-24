@@ -1,7 +1,7 @@
 /**
- * Campaign transport (reads plus two explicit writes) and durable operation/stream-cursor reconciliation.
+ * Campaign transport (reads plus three explicit writes) and durable operation/stream-cursor reconciliation.
  *
- * {@link CampaignTransport} issues same-origin GETs (campaign state, the resume card, one
+ * {@link CampaignTransport} issues same-origin GETs (campaign state, the resume card, the possible actions, one
  * operation's status, one bounded stream long poll) and validates every reply. {@link CampaignSession} keeps, per
  * adventure+campaign scope, the last delivered stream cursor and the identities, versions and
  * statuses of the operations seen so far. The record is written through to device storage so a
@@ -12,7 +12,7 @@
  * in memory by {@link CueState} (ordered, deduplicated by delivery identity and never persisted, so a
  * reload does not replay them). The narration an operation published is read by identity and kept in memory too
  * ({@link CampaignSession.readNarration}, P17.3-B). There are exactly three writes: {@link CampaignTransport.submit}, called after an explicit
- * confirmation of a previewed tactical action (P12.2-A), {@link CampaignTransport.create}, called only when the player
+ * confirmation of a previewed tactical or exploration action (P12.2-A, P08.8-C) or the Send button (P17.3-B), {@link CampaignTransport.create}, called only when the player
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
  * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Nothing
  * here submits a draft or anything on its own.
@@ -27,6 +27,7 @@ import {
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
+import { ActionListing, parseActionListing } from './campaign-actions-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
 
 /** Adventure and campaign identity; display names never address a record. */
@@ -142,6 +143,15 @@ export class CampaignTransport {
   async music(scope: CampaignScope, signal: AbortSignal): Promise<PackMusic> {
     const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/music?adventureId=${scope.adventureId}`, signal);
     return parseMusicListing(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Read what the player can do now outside a fight (P08.8-C). Reading it starts nothing, and a listed action is an offer: the
+   * command route checks everything again.
+   */
+  async actions(scope: CampaignScope, signal: AbortSignal): Promise<ActionListing> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/actions?adventureId=${scope.adventureId}`, signal);
+    return parseActionListing(body, scope.adventureId, scope.campaignId);
   }
 
   /**

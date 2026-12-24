@@ -1,0 +1,408 @@
+/**
+ * Exploration actions of the playthrough screen (P08.8-C): strict parsing of the server's list, the one command each choice becomes,
+ * and the screen, where choosing only reviews, confirming sends once, and a lost reply is repeated under the same identity. The
+ * server is simulated; no model is involved, because none of these actions needs one.
+ */
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { routes } from '../app.routes';
+import { LIBRARY_FETCH } from '../library/saved-library-client';
+import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
+import { ActionListing, parseActionListing } from './campaign-actions-protocol';
+import { CampaignProtocolError } from './campaign-protocol';
+import { ActionChoice, aimed, requestKey, resolveAction, targetsOf } from './exploration-actions';
+import { durationMessage } from './exploration-messages';
+import {
+  actionListing, ADVENTURE, CAMPAIGN, CampaignServer, CLOAK, encounterBody, json, LAMP, MemoryStore, narratedOperation, NEIGHBOUR, OP1, OP2, operation,
+  OTHER_CAMPAIGN, PLAYER, POTIONS, resumeCard, SPEAKER, state, syncProvider,
+} from './fixtures';
+
+const parsed = (overrides: Record<string, unknown> = {}): ActionListing => parseActionListing(actionListing(overrides), ADVENTURE, CAMPAIGN);
+/** The listing's rows of one list, with the first row changed. */
+const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destinations' | 'people', change: Record<string, unknown>) => {
+  const [first, ...others] = actionListing()[list] as Record<string, unknown>[];
+  return actionListing({ [list]: [{ ...first, ...change }, ...others] });
+};
+const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], abilities: [], items: [], quests: [], rests: [], wait: null };
+
+describe('Action listing replies', /** Everything the server sends is checked before the screen uses it. */ () => {
+  it('reads a complete listing and one that offers nothing', /** Values are carried exactly as sent. */ () => {
+    const listing = parsed();
+    expect(listing).toMatchObject({ stateRevision: 2, available: true, reason: null, maxWaitSeconds: 3_600 });
+    expect(listing.destinations.map((place) => [place.destinationId, place.name?.text ?? null])).toEqual([['grove', 'Quiet Grove'], ['far:pack#dock', null]]);
+    expect(listing.items.map((held) => [held.use?.consumes ?? null, held.wear?.blocked ?? null, held.giveable])).toEqual([[true, null, true], [null, null, false],
+      [null, 'COMMAND_EQUIPMENT_ILLEGAL', true]]);
+    expect(parsed(nothing)).toMatchObject({ available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, maxWaitSeconds: 0 });
+  });
+
+  it.each<[string, unknown]>([
+    ['a foreign scope', { ...actionListing(), scope: { ...actionListing().scope, campaignId: OTHER_CAMPAIGN } }],
+    ['an extra top-level field', actionListing({ hidden: [] })],
+    ['a hidden field of a person', changed('people', { attitude: 'hostile' })],
+    ['an unknown target policy', changed('abilities', { targetPolicy: 'everyone' })],
+    ['a refusal that is not a command code', changed('abilities', { blocked: 'The raider is watching' })],
+    ['a stack of nothing', changed('items', { quantity: 0 })],
+    ['an unknown quest step', changed('quests', { step: 'complete' })],
+    ['a chance above one', changed('rests', { interruptionPercent: 101 })],
+    ['a negative journey', changed('destinations', { travelSeconds: -1 })],
+    ['a wait of nothing', actionListing({ wait: { maxSeconds: 0 } })],
+    ['an available listing with a reason', actionListing({ reason: 'COMMAND_MODE_ILLEGAL' })],
+    ['an available listing without the player', actionListing({ self: null })],
+    ['an unavailable listing with a place', actionListing({ ...nothing, destinations: actionListing().destinations })],
+    ['more people than one place shows', actionListing({ people: Array.from({ length: 65 }, () => ({ actorId: SPEAKER, name: 'Trail keeper' })) })],
+  ])('refuses %s', /** One broken field rejects the whole reply. */ (_name, body) => {
+    expect(() => parseActionListing(body, ADVENTURE, CAMPAIGN)).toThrow(CampaignProtocolError);
+  });
+});
+
+describe('Exploration choices', /** Only what the list offers becomes a command. */ () => {
+  it.each<[ActionChoice, string, Record<string, unknown>]>([
+    [{ kind: 'say', recipientActorId: SPEAKER, text: ' Good evening. ' }, 'SPEAK', { recipientActorId: SPEAKER, text: ' Good evening. ' }],
+    [{ kind: 'travel', destinationId: 'far:pack#dock' }, 'MOVE', { destinationId: 'far:pack#dock' }],
+    [{ kind: 'quest', questId: 'gate', step: 'accept' }, 'ACCEPT_QUEST', { questId: 'gate' }],
+    [{ kind: 'quest', questId: 'survey', step: 'suspend' }, 'SUSPEND_QUEST', { questId: 'survey' }],
+    [{ kind: 'quest', questId: 'oil', step: 'resume' }, 'RESUME_QUEST', { questId: 'oil' }],
+    [{ kind: 'ability', abilityId: 'steady', targetActorIds: [] }, 'USE_ABILITY', { abilityId: 'steady', targetActorIds: [] }],
+    [{ kind: 'ability', abilityId: 'far:pack#mend', targetActorIds: [NEIGHBOUR, PLAYER] }, 'USE_ABILITY', { abilityId: 'far:pack#mend', targetActorIds: [NEIGHBOUR, PLAYER] }],
+    [{ kind: 'use', itemId: POTIONS, targetActorIds: [PLAYER] }, 'USE_ITEM', { itemInstanceId: POTIONS, targetActorIds: [PLAYER] }],
+    [{ kind: 'wear', itemId: CLOAK, on: false }, 'UNEQUIP_ITEM', { itemInstanceId: CLOAK }],
+    [{ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 3 }, 'TRANSFER_ITEM', { itemInstanceId: POTIONS, recipientActorId: SPEAKER, quantity: 3 }],
+    [{ kind: 'rest', restId: 'camp' }, 'REST', { restId: 'camp' }],
+    [{ kind: 'wait', seconds: 3_600 }, 'WAIT', { seconds: 3_600 }],
+  ])('turns %o into %s', /** Payloads hold exactly the members of the command. */ (choice, commandType, payload) => {
+    expect(resolveAction(parsed(), choice)).toEqual({ ok: true, command: { commandType, payload } });
+  });
+
+  it('puts an unworn item on', /** The change is the opposite of the present state. */ () => {
+    const listing = parsed({ items: [{ ...actionListing().items[1], worn: false }] });
+    expect(resolveAction(listing, { kind: 'wear', itemId: CLOAK, on: true })).toEqual({ ok: true, command: { commandType: 'EQUIP_ITEM', payload: { itemInstanceId: CLOAK } } });
+    expect(resolveAction(listing, { kind: 'wear', itemId: CLOAK, on: false })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+  });
+
+  it.each<[string, ActionChoice, string]>([
+    ['a place that is not listed', { kind: 'travel', destinationId: 'vault' }, 'NOT_LISTED'],
+    ['somebody who is not here', { kind: 'say', recipientActorId: OP1, text: 'Hello' }, 'NOT_LISTED'],
+    ['silence', { kind: 'say', recipientActorId: SPEAKER, text: '  ' }, 'EMPTY_TEXT'],
+    ['words no text can hold', { kind: 'say', recipientActorId: SPEAKER, text: '\ud800' }, 'TEXT_INVALID'],
+    ['another step than the quest allows', { kind: 'quest', questId: 'gate', step: 'suspend' }, 'NOT_LISTED'],
+    ['a blocked ability', { kind: 'ability', abilityId: 'surge', targetActorIds: [SPEAKER] }, 'NOT_LISTED'],
+    ['a target for a use on oneself', { kind: 'ability', abilityId: 'steady', targetActorIds: [PLAYER] }, 'NOT_LISTED'],
+    ['nobody for a use on others', { kind: 'ability', abilityId: 'far:pack#mend', targetActorIds: [] }, 'NEEDS_TARGET'],
+    ['more people than the use reaches', { kind: 'ability', abilityId: 'far:pack#mend', targetActorIds: [PLAYER, SPEAKER, NEIGHBOUR] }, 'NEEDS_TARGET'],
+    ['the same person twice', { kind: 'ability', abilityId: 'far:pack#mend', targetActorIds: [PLAYER, PLAYER] }, 'NOT_LISTED'],
+    ['a stranger', { kind: 'use', itemId: POTIONS, targetActorIds: [OP1] }, 'NOT_LISTED'],
+    ['an item without a use', { kind: 'use', itemId: CLOAK, targetActorIds: [] }, 'NOT_LISTED'],
+    ['an item no slot takes now', { kind: 'wear', itemId: LAMP, on: true }, 'NOT_LISTED'],
+    ['a worn item as a gift', { kind: 'give', itemId: CLOAK, recipientActorId: SPEAKER, quantity: 1 }, 'NOT_LISTED'],
+    ['a gift to nobody', { kind: 'give', itemId: POTIONS, recipientActorId: null, quantity: 1 }, 'NEEDS_TARGET'],
+    ['a gift to oneself', { kind: 'give', itemId: POTIONS, recipientActorId: PLAYER, quantity: 1 }, 'NOT_LISTED'],
+    ['more units than held', { kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 4 }, 'NEEDS_QUANTITY'],
+    ['half a unit', { kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 0.5 }, 'NEEDS_QUANTITY'],
+    ['an empty number', { kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: Number.NaN }, 'NEEDS_QUANTITY'],
+    ['a longer wait than allowed', { kind: 'wait', seconds: 3_601 }, 'NOT_LISTED'],
+    ['an unknown rest', { kind: 'rest', restId: 'inn' }, 'NOT_LISTED'],
+  ])('builds no command for %s', /** The server would refuse it, so it is never sent. */ (_name, choice, refusal) => {
+    expect(resolveAction(parsed(), choice)).toEqual({ ok: false, refusal });
+  });
+
+  it('offers nothing without a listing or while the player may not act', /** Fails closed. */ () => {
+    expect(resolveAction(null, { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    expect(resolveAction(parsed(nothing), { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+  });
+
+  it('names the people a choice can be aimed at and keeps one or several of them', /** A use can name the player, a gift cannot. */ () => {
+    const listing = parsed();
+    const mend: ActionChoice = { kind: 'ability', abilityId: 'far:pack#mend', targetActorIds: [] };
+    expect(targetsOf(listing, mend)).toMatchObject({ many: true, maximum: 2 });
+    expect(targetsOf(listing, { kind: 'use', itemId: POTIONS, targetActorIds: [] })!.candidates.map((who) => who.actorId)).toEqual([PLAYER, SPEAKER, NEIGHBOUR]);
+    expect(targetsOf(listing, { kind: 'give', itemId: POTIONS, recipientActorId: null, quantity: 1 })!.candidates.map((who) => who.actorId)).toEqual([SPEAKER, NEIGHBOUR]);
+    expect(targetsOf(listing, { kind: 'ability', abilityId: 'steady', targetActorIds: [] })).toBeNull();
+    const both = aimed(aimed(mend, PLAYER, true, true), SPEAKER, true, true);
+    expect(both).toMatchObject({ targetActorIds: [PLAYER, SPEAKER] });
+    expect(aimed(both, PLAYER, false, true)).toMatchObject({ targetActorIds: [SPEAKER] });
+    expect(aimed(aimed(mend, PLAYER, true, false), SPEAKER, true, false)).toMatchObject({ targetActorIds: [SPEAKER] });
+  });
+
+  it('gives speech the identity of the Send button and every other command its own', /** Equal keys must mean equal commands. */ () => {
+    expect(requestKey({ kind: 'say', recipientActorId: SPEAKER, text: 'Hello' })).toBe(`speak:${SPEAKER}:Hello`);
+    const keys = [requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 1 }), requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 2 }),
+      requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: NEIGHBOUR, quantity: 1 }), requestKey({ kind: 'use', itemId: POTIONS, targetActorIds: [SPEAKER] }),
+      requestKey({ kind: 'wear', itemId: POTIONS, on: true }), requestKey({ kind: 'wear', itemId: POTIONS, on: false })];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('writes lengths of time in words of the locale', /** Zero units are left out. */ () => {
+    expect(durationMessage(5_400, 'en')).toBe('1 hour, 30 minutes');
+    expect(durationMessage(86_401, 'en')).toBe('1 day, 1 second');
+    expect(durationMessage(600, 'it')).toBe('10 minuti');
+  });
+});
+
+describe('What you can do here', /** The player chooses, reviews and confirms; nothing else sends. */ () => {
+  let server: CampaignServer;
+  let harness: RouterTestingHarness;
+  let root: HTMLElement;
+  beforeEach(/** Fresh server, router and storages; the narrator spoke last, so Send has nobody to answer. */ () => {
+    sessionStorage.clear();
+    server = new CampaignServer();
+    server.actionsBody = () => actionListing();
+    server.operations.set(OP1, narratedOperation(OP1, { speech: false, suggestions: false }));
+    const sync = new MemoryStore();
+    sync.setItem(`engine.campaign-sync.v1:["${ADVENTURE}","${CAMPAIGN}"]`, JSON.stringify({ version: 1, cursor: '0:1',
+      operations: [{ operationId: OP1, commandType: 'WAIT', status: 'DELIVERED', operationVersion: 6 }] }));
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: LIBRARY_FETCH, useValue: server.fetch },
+      { provide: STORY_DRAFT_STORAGE, useValue: new MemoryStore() }, syncProvider(sync)] });
+  });
+  afterEach(/** Destroying the fixture aborts the follower and the list read. */ () => TestBed.resetTestingModule());
+
+  /** Wait until the routed screen satisfies a predicate. */
+  async function until(ready: () => boolean): Promise<void> {
+    for (let attempt = 0; attempt < 200 && !ready(); attempt++) {
+      await new Promise((accept) => setTimeout(accept, 2));
+      await harness.fixture.whenStable();
+    }
+    expect(ready()).toBe(true);
+  }
+  async function open(ready: () => boolean = () => root.querySelector('[data-action]') !== null): Promise<void> {
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/saved/${ADVENTURE}?playthrough=${CAMPAIGN}`);
+    root = harness.routeNativeElement as HTMLElement;
+    await until(ready);
+  }
+  const find = <T extends HTMLElement = HTMLElement>(selector: string): T | null => root.querySelector<T>(selector);
+  const action = (key: string) => [...root.querySelectorAll<HTMLButtonElement>('[data-action]')].find((button) => button.dataset['action'] === key) ?? null;
+  const confirm = () => find<HTMLButtonElement>('[data-action-confirm]')!;
+  const listed = () => server.calls.filter((url) => url.includes('/actions?')).length;
+  /** Press "Check for updates" as soon as the page allows it. */
+  async function refresh(): Promise<void> {
+    const button = [...root.querySelectorAll('button')].find((candidate) => candidate.textContent!.includes('Check for updates'))!;
+    await until(() => !button.disabled);
+    button.click();
+  }
+  /** Choose a row and wait for its card. */
+  async function review(key: string): Promise<void> {
+    action(key)!.click();
+    await until(() => find('[data-action-review]') !== null && action(key)!.getAttribute('aria-pressed') === 'true');
+  }
+  /** Type into the composer like a player. */
+  async function write(text: string): Promise<void> {
+    const field = find<HTMLTextAreaElement>('#campaign-input')!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+  }
+  /** Let the world reach another revision and have the page read it. */
+  async function moveOn(revision: number): Promise<void> {
+    const body = state() as { scope: object; campaign: object };
+    server.stateBody = { ...body, scope: { ...body.scope, stateRevision: revision }, campaign: { ...body.campaign, stateRevision: revision } };
+    server.actionsBody = () => actionListing({}, revision);
+    const before = listed();
+    await refresh();
+    await until(() => listed() > before && action('wait:600')?.getAttribute('aria-disabled') === null);
+  }
+
+  it('groups what the server lists, with costs, times and reasons, and sends nothing by itself', /** The list is read once per revision. */ async () => {
+    await open();
+    expect([...root.querySelectorAll('[data-action-group]')].map((group) => group.getAttribute('data-action-group'))).toEqual(['talk', 'travel', 'quests', 'abilities', 'items', 'time']);
+    const text = (key: string) => action(key)!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text('travel:grove')).toBe('Go to Quiet Grove · Takes 1 hour, 30 minutes.');
+    expect(text('travel:far:pack#dock')).toBe('Go to far:pack#dock · Takes no time.');
+    expect(text('ability:steady')).toBe('Use Catch Breath · Costs 2 Vigor.');
+    expect(text(`use:${POTIONS}`)).toBe('Use Potion · Uses one up.');
+    expect(text(`wear:${CLOAK}`)).toBe('Take off Cloak');
+    expect(text('quest:gate')).toBe('Accept: Light the Gate');
+    // Only the waits within the limit are offered.
+    expect([...root.querySelectorAll('[data-action^="wait:"]')].map((button) => button.textContent!.trim())).toEqual(['Wait 10 minutes', 'Wait 30 minutes', 'Wait 1 hour']);
+    // Something the player has but cannot use is named with the reason and has no button.
+    expect(action('ability:surge')).toBeNull();
+    expect(find('[data-blocked="ability:surge"]')!.closest('li')!.textContent).toContain('There are not enough resources for this action.');
+    expect(find(`[data-blocked="wear:${LAMP}"]`)!.closest('li')!.textContent).toContain('Not possible right now.');
+    // Without words there is nothing to say yet.
+    expect(action(`say:${SPEAKER}`)!.disabled).toBe(true);
+    expect(listed()).toBe(1);
+    expect(server.commands).toEqual([]);
+  });
+
+  it('reviews a journey first and sends it only when it is confirmed', /** Choosing is not acting. */ async () => {
+    await open();
+    await review('travel:grove');
+    expect(find('[data-action-sentence]')!.textContent).toBe('Go to Quiet Grove');
+    expect(find('[data-action-fact]')!.textContent).toBe('Takes 1 hour, 30 minutes.');
+    expect(document.activeElement?.id).toBe('action-review-title');
+    expect(server.commands).toEqual([]);
+    find('[data-action-cancel]')!.click();
+    await until(() => find('[data-action-review]') === null);
+    expect(document.activeElement?.getAttribute('data-action')).toBe('travel:grove');
+    expect(server.commands).toEqual([]);
+
+    await review('travel:grove');
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0]).toMatchObject({ csrf: 'token', body: { expectedRevision: 2, commandType: 'MOVE', payload: { destinationId: 'grove' } } });
+  });
+
+  it('lets the player speak first to somebody the narrator never quoted', /** Send needs a speaker to answer; the list does not. */ async () => {
+    await open();
+    await write('Good evening.');
+    expect(find<HTMLButtonElement>('[data-send]')!.disabled).toBe(true);
+    await until(() => !action(`say:${NEIGHBOUR}`)!.disabled);
+    await review(`say:${NEIGHBOUR}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You say to Ines:');
+    expect(find('[data-action-words]')!.textContent).toBe('Good evening.');
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'SPEAK', payload: { recipientActorId: NEIGHBOUR, text: 'Good evening.' } });
+    await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+  });
+
+  it('sends the words that were reviewed and keeps a draft changed meanwhile', /** The card is what the player confirmed. */ async () => {
+    await open();
+    await write('Good evening.');
+    await until(() => !action(`say:${SPEAKER}`)!.disabled);
+    await review(`say:${SPEAKER}`);
+    await write('Good evening, and a question.');
+    expect(find('[data-action-words]')!.textContent).toBe('Good evening.');
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0].body['payload']).toEqual({ recipientActorId: SPEAKER, text: 'Good evening.' });
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Good evening, and a question.');
+  });
+
+  it('asks whom and how many before a use or a gift can be confirmed', /** An incomplete choice cannot be sent. */ async () => {
+    await open();
+    await review('ability:far:pack#mend');
+    const boxes = () => [...root.querySelectorAll<HTMLInputElement>('[data-action-targets] input')];
+    expect(boxes().map((box) => [box.type, box.closest('label')!.textContent!.trim()])).toEqual([['checkbox', 'You'], ['checkbox', 'Trail keeper'], ['checkbox', 'Ines']]);
+    expect(confirm().disabled).toBe(true);
+    expect(find('[data-action-missing]')!.textContent).toBe('Choose who first.');
+    boxes()[2].click();
+    boxes()[0].click();
+    await until(() => !confirm().disabled);
+    expect(find('[data-action-sentence]')!.textContent).toBe('Use far:pack#mend on yourself and Ines');
+    // The third person does not fit, so it cannot be ticked.
+    expect(boxes().map((box) => box.disabled)).toEqual([false, true, false]);
+
+    await review(`give:${POTIONS}`);
+    expect(boxes().map((box) => [box.type, box.checked])).toEqual([['radio', false], ['radio', false]]);
+    boxes()[0].click();
+    const quantity = find<HTMLInputElement>('[data-action-quantity]')!;
+    quantity.value = '4';
+    quantity.dispatchEvent(new Event('input'));
+    await until(() => find('[data-action-missing]')?.textContent === 'How many, from 1 to 3');
+    expect(confirm().disabled).toBe(true);
+    quantity.value = '2';
+    quantity.dispatchEvent(new Event('input'));
+    await until(() => !confirm().disabled);
+    expect(find('[data-action-sentence]')!.textContent).toBe('Give 2 × Potion to Trail keeper');
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'TRANSFER_ITEM', payload: { itemInstanceId: POTIONS, recipientActorId: SPEAKER, quantity: 2 } });
+  });
+
+  it('chooses the only possible target when nobody else is here', /** The player still confirms it. */ async () => {
+    server.actionsBody = () => actionListing({ people: [] });
+    await open();
+    expect(action(`say:${SPEAKER}`)).toBeNull();
+    await review(`use:${POTIONS}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('Use Potion on yourself');
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('states what a rest takes, restores and risks', /** Only listed numbers; no result is predicted. */ async () => {
+    await open();
+    await review('rest:camp');
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['Takes 8 hours.', 'Restores up to 4 Vigor.',
+      'Chance of being interrupted: 25%. An interruption halves the rest.']);
+  });
+
+  it('repeats a lost action with the same identity while the playthrough stands still', /** Idempotent retry. */ async () => {
+    await open();
+    await review('wait:600');
+    server.commandReply = () => { throw new TypeError('network'); };
+    confirm().click();
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('The reply was lost') && !confirm().disabled);
+    server.commandReply = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
+    confirm().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+    await until(() => find('[data-action-review]') === null && find('[data-action-problem]') === null);
+  });
+
+  it('treats a repeated wait as new once the playthrough moved on, but never says lost words twice', /** Only words keep their first identity. */ async () => {
+    await open();
+    await review('wait:600');
+    server.commandReply = () => { throw new TypeError('network'); };
+    confirm().click();
+    await until(() => find('[data-action-problem]') !== null);
+    await moveOn(3);
+    // The card belonged to the earlier revision, and its explanation goes with it.
+    expect(find('[data-action-review]')).toBeNull();
+    expect(find('[data-action-problem]')).toBeNull();
+    await review('wait:600');
+    confirm().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    expect(server.commands[1].body['expectedRevision']).toBe(3);
+
+    await write('Are you there?');
+    await until(() => !action(`say:${SPEAKER}`)!.disabled);
+    await review(`say:${SPEAKER}`);
+    confirm().click();
+    await until(() => server.commands.length === 3);
+    await until(() => find('[data-action-problem]') !== null);
+    await moveOn(4);
+    await until(() => !action(`say:${SPEAKER}`)!.disabled);
+    await review(`say:${SPEAKER}`);
+    confirm().click();
+    await until(() => server.commands.length === 4);
+    expect(server.commands[3].body).toEqual(server.commands[2].body);
+    expect(server.commands[3].body['expectedRevision']).toBe(3);
+  });
+
+  it('explains a refusal in words, keeps the card and asks again under a new identity', /** A refusal stores nothing. */ async () => {
+    await open();
+    await review('travel:grove');
+    server.commandReply = () => json({ code: 'COMMAND_DESTINATION_UNAVAILABLE' }, 409);
+    confirm().click();
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('That destination cannot be reached from here.'));
+    expect(root.textContent).not.toContain('COMMAND_DESTINATION_UNAVAILABLE');
+    await until(() => !confirm().disabled);
+    confirm().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    // Another choice forgets the old problem.
+    await until(() => find('[data-action-problem]') !== null && !action('wait:600')!.disabled);
+    await review('wait:600');
+    expect(find('[data-action-problem]')).toBeNull();
+  });
+
+  it('reads and shows no list during a fight or while the playthrough is paused', /** The combat panel applies then. */ async () => {
+    server.resumeBody = resumeCard({ fight: true });
+    server.encounterBody = encounterBody();
+    await open(() => find('[data-combat]') !== null);
+    expect(find('[data-actions]')).toBeNull();
+    expect(listed()).toBe(0);
+    server.resumeBody = resumeCard({ paused: true });
+    await refresh();
+    await until(() => find('[data-paused]') !== null && find('[data-combat]') === null);
+    expect(find('[data-actions]')).toBeNull();
+    expect(listed()).toBe(0);
+  });
+
+  it('says why nothing is possible, and that a failed list can be tried again', /** Never an empty section. */ async () => {
+    server.actionsBody = () => actionListing(nothing);
+    await open(() => find('[data-actions-unavailable]') !== null);
+    expect(find('[data-actions-unavailable]')!.textContent).toBe('This action is not available in the current situation.');
+    server.actionsBody = null;
+    await refresh();
+    await until(() => find('[data-actions-failed]') !== null);
+    expect(find('[data-action]')).toBeNull();
+    server.actionsBody = () => actionListing({ destinations: [], people: [], abilities: [], items: [], quests: [], rests: [], wait: null });
+    await refresh();
+    await until(() => find('[data-actions-nothing]') !== null);
+    expect(find('[data-actions-failed]')).toBeNull();
+    expect(server.commands).toEqual([]);
+  });
+});

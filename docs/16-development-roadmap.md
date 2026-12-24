@@ -2432,6 +2432,24 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       `all: 0 finding(s)`.
     - Not proven: compilation, every test, and the time of a listing with many items. It asks the rules up to three times per
       stack, and nothing was measured.
+  - P08.8-C, the playthrough page offers these actions, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** Outside a fight the page could only answer the last speaker. A player could not travel, wait, rest, use an item or
+      speak first, and so could not start a conversation until the narrator had quoted somebody.
+    - **Page.** The section "What you can do here" lists the route's answer in six groups. Choosing opens a review card, and only
+      its confirm button sends ([behavior](13-api-and-ui.md#p088-exploration-actions)). No model is needed.
+    - **Words.** The composer's text can be said to anybody listed. It shares its request identity with Send, so a lost request is
+      never spoken twice.
+    - **Texts.** 43 new units (catalog 969) and a reworded `campaign.view.composerHelp`, which said that sending was not
+      connected. The Italian had one author pass and no independent review.
+    - Tests (new, not executed): `campaign-actions.spec.ts` (parser, commands and 12 screen cases). Three specs, the fixtures and
+      the transcript server were adapted.
+    - Verification (24 December 2026): read, and type-checked with TypeScript 6.0.3 against hand-written stand-ins for the
+      Angular types, without errors in the changed files; templates are not covered by that.
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: compilation, every test, extraction parity of the catalog, and the section in a browser, on a small screen or
+      with a screen reader.
+    - Still open in P08.8: typed words are not interpreted, and trades and drafts have no control.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

@@ -1815,8 +1815,8 @@ are provisional. No route or page changed.
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest` and `ActionsHttpTest`, written and not executed yet. Limits: no page reads the route, and typed
-words are not interpreted.
+Tests: `ExplorationOptionsTest` and `ActionsHttpTest`, written and not executed yet. Since P08.8-C the playthrough page reads the
+route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)
 

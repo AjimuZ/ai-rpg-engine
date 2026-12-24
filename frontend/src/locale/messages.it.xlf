@@ -2672,6 +2672,15 @@
       <target>Equipaggiamento di un oggetto</target>
       </segment>
     </unit>
+    <unit id="campaign.command.rest">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:143</note>
+      </notes>
+      <segment>
+        <source>Rest</source>
+      <target>Riposo</target>
+      </segment>
+    </unit>
     <unit id="campaign.command.unequipItem">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:120</note>
@@ -2911,8 +2920,8 @@
         <note category="location">src/app/campaign/campaign-view.ts:86,91</note>
       </notes>
       <segment>
-        <source>Your draft stays on this device and is never sent automatically, including after changing language. Sending actions is not connected yet.</source>
-      <target>La tua bozza resta su questo dispositivo e non viene mai inviata automaticamente, nemmeno dopo aver cambiato lingua. L’invio delle azioni non è ancora collegato.</target>
+        <source>Your draft stays on this device and is never sent automatically, including after changing language. Send answers the person who spoke last, so it stays off when there is nobody to answer.</source>
+      <target>La tua bozza resta su questo dispositivo e non viene mai inviata automaticamente, nemmeno dopo aver cambiato lingua. Invia risponde a chi ha parlato per ultimo, quindi resta disattivato quando non c’è nessuno a cui rispondere.</target>
       </segment>
     </unit>
     <unit id="campaign.view.receiptLabel">
@@ -6403,6 +6412,384 @@
       <segment>
         <source>The request may not have arrived. The list is read again; asking again is safe.</source>
       <target>La richiesta potrebbe non essere arrivata. L'elenco viene letto di nuovo; chiedere ancora è sicuro.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.title">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:31</note>
+      </notes>
+      <segment>
+        <source>What you can do here</source>
+      <target>Cosa puoi fare qui</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.help">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:32</note>
+      </notes>
+      <segment>
+        <source>Choosing an action only shows what it means. Nothing happens until you confirm it.</source>
+      <target>Scegliere un’azione mostra solo che cosa comporta. Non succede nulla finché non la confermi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.nothing">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:33</note>
+      </notes>
+      <segment>
+        <source>Nothing is listed here right now.</source>
+      <target>Al momento qui non è elencato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.listFailed">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:34</note>
+      </notes>
+      <segment>
+        <source>The actions cannot be listed right now. Check for updates to try again.</source>
+      <target>Al momento le azioni non possono essere elencate. Cerca aggiornamenti per riprovare.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.binds">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:39</note>
+      </notes>
+      <segment>
+        <source>Once confirmed, this cannot be taken back. The game decides every result.</source>
+      <target>Una volta confermata, non si può annullare. Il gioco decide ogni risultato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.onWhom">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:40</note>
+      </notes>
+      <segment>
+        <source>On whom?</source>
+      <target>Su chi?</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.toWhom">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:41</note>
+      </notes>
+      <segment>
+        <source>To whom?</source>
+      <target>A chi?</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.you">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:42</note>
+      </notes>
+      <segment>
+        <source>You</source>
+      <target>Tu</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.noTime">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:60</note>
+      </notes>
+      <segment>
+        <source>Takes no time.</source>
+      <target>Non richiede tempo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.takes">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:62</note>
+      </notes>
+      <segment>
+        <source>Takes <ph id="0" equiv="duration" disp="duration"/>.</source>
+      <target>Richiede <ph id="0" equiv="duration" disp="duration"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.costs">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:75</note>
+      </notes>
+      <segment>
+        <source>Costs <ph id="0" equiv="cost" disp="cost"/>.</source>
+      <target>Costa <ph id="0" equiv="cost" disp="cost"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.blocked">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:81</note>
+      </notes>
+      <segment>
+        <source>Not possible right now.</source>
+      <target>Al momento non è possibile.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.use">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:84</note>
+      </notes>
+      <segment>
+        <source>Use <ph id="0" equiv="name" disp="name"/></source>
+      <target>Usa <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.goTo">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:85</note>
+      </notes>
+      <segment>
+        <source>Go to <ph id="0" equiv="place" disp="place"/></source>
+      <target>Vai a: <ph id="0" equiv="place" disp="place"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.rest">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:86</note>
+      </notes>
+      <segment>
+        <source>Rest: <ph id="0" equiv="rest" disp="rest"/></source>
+      <target>Riposa: <ph id="0" equiv="rest" disp="rest"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.give">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:87</note>
+      </notes>
+      <segment>
+        <source>Give <ph id="0" equiv="item" disp="item"/></source>
+      <target>Dai <ph id="0" equiv="item" disp="item"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.putOn">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:89</note>
+      </notes>
+      <segment>
+        <source>Equip <ph id="0" equiv="item" disp="item"/></source>
+      <target>Equipaggia <ph id="0" equiv="item" disp="item"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.takeOff">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:89</note>
+      </notes>
+      <segment>
+        <source>Take off <ph id="0" equiv="item" disp="item"/></source>
+      <target>Togli <ph id="0" equiv="item" disp="item"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.questAccept">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:92</note>
+      </notes>
+      <segment>
+        <source>Accept: <ph id="0" equiv="quest" disp="quest"/></source>
+      <target>Accetta: <ph id="0" equiv="quest" disp="quest"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.questSuspend">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:93</note>
+      </notes>
+      <segment>
+        <source>Set aside: <ph id="0" equiv="quest" disp="quest"/></source>
+      <target>Metti da parte: <ph id="0" equiv="quest" disp="quest"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.questResume">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:93</note>
+      </notes>
+      <segment>
+        <source>Resume: <ph id="0" equiv="quest" disp="quest"/></source>
+      <target>Riprendi: <ph id="0" equiv="quest" disp="quest"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.waitFor">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:97</note>
+      </notes>
+      <segment>
+        <source>Wait <ph id="0" equiv="duration" disp="duration"/></source>
+      <target>Aspetta <ph id="0" equiv="duration" disp="duration"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.consumes">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:117</note>
+      </notes>
+      <segment>
+        <source>Uses one up.</source>
+      <target>Ne consuma una unità.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sayTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:129</note>
+      </notes>
+      <segment>
+        <source>Talk to someone here</source>
+      <target>Parla con qualcuno qui</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sayNeedsDraft">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>Write your words in the box above first, then choose who hears them.</source>
+      <target>Prima scrivi le tue parole nel riquadro qui sopra, poi scegli chi le sente.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.travelTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:132</note>
+      </notes>
+      <segment>
+        <source>Go somewhere</source>
+      <target>Vai da qualche parte</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.questTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:135</note>
+      </notes>
+      <segment>
+        <source>Quests</source>
+      <target>Missioni</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.abilityTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:138</note>
+      </notes>
+      <segment>
+        <source>Abilities</source>
+      <target>Abilità</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.itemTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:141</note>
+      </notes>
+      <segment>
+        <source>Your items</source>
+      <target>I tuoi oggetti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.timeTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:142</note>
+      </notes>
+      <segment>
+        <source>Let time pass</source>
+      <target>Fai passare il tempo</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sayTo">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:150</note>
+      </notes>
+      <segment>
+        <source>Say it to <ph id="0" equiv="name" disp="name"/></source>
+      <target>Dillo a <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.words">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:157</note>
+      </notes>
+      <segment>
+        <source>You say to <ph id="0" equiv="name" disp="name"/>:</source>
+      <target>Dici a <ph id="0" equiv="name" disp="name"/>:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.giveTo">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:169</note>
+      </notes>
+      <segment>
+        <source>Give <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/> to <ph id="2" equiv="name" disp="name"/></source>
+      <target>Dai <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/> a <ph id="2" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.yourself">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:186</note>
+      </notes>
+      <segment>
+        <source>yourself</source>
+      <target>di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.useOn">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:190</note>
+      </notes>
+      <segment>
+        <source>Use <ph id="0" equiv="name" disp="name"/> on <ph id="1" equiv="targets" disp="targets"/></source>
+      <target>Usa <ph id="0" equiv="name" disp="name"/> su <ph id="1" equiv="targets" disp="targets"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.restores">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:210</note>
+      </notes>
+      <segment>
+        <source>Restores up to <ph id="0" equiv="amounts" disp="amounts"/>.</source>
+      <target>Recupera fino a <ph id="0" equiv="amounts" disp="amounts"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.interruption">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:214</note>
+      </notes>
+      <segment>
+        <source>Chance of being interrupted: <ph id="0" equiv="chance" disp="chance"/>. An interruption halves the rest.</source>
+      <target>Probabilità di interruzione: <ph id="0" equiv="chance" disp="chance"/>. Un’interruzione dimezza il riposo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.needsTarget">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:225</note>
+      </notes>
+      <segment>
+        <source>Choose who first.</source>
+      <target>Prima scegli chi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.badWords">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:227</note>
+      </notes>
+      <segment>
+        <source>These words cannot be sent. Edit your draft, then choose again.</source>
+      <target>Queste parole non possono essere inviate. Modifica la bozza, poi scegli di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.quantity">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:234</note>
+      </notes>
+      <segment>
+        <source>How many, from 1 to <ph id="0" equiv="count" disp="count"/></source>
+      <target>Quanti, da 1 a <ph id="0" equiv="count" disp="count"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.targetLimit">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:240</note>
+      </notes>
+      <segment>
+        <source>You can choose up to <ph id="0" equiv="count" disp="count"/>.</source>
+      <target>Puoi sceglierne al massimo <ph id="0" equiv="count" disp="count"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.lost">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:246</note>
+      </notes>
+      <segment>
+        <source>The reply was lost, so the action may or may not have arrived. Confirm it again: the same request is repeated and nothing is counted twice.</source>
+      <target>La risposta si è persa, quindi l’azione potrebbe essere arrivata o no. Confermala di nuovo: viene ripetuta la stessa richiesta e nulla viene contato due volte.</target>
       </segment>
     </unit>
     <unit id="campaign.artwork.budget">

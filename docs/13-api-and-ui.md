@@ -737,7 +737,22 @@ The name of a place, ability, item, quest or rest is `{text, locale, fallback}`,
 and for every definition of a dependency pack. The options come from the admission rules themselves
 (`commands.ExplorationOptions`), so a blocked link, a secret place, a concealed person, an undiscovered quest or a rest that needs
 another place is absent rather than listed as refused. An option is still an offer and not a permission: the command route checks
-everything again. No page reads this route yet.
+everything again.
+
+**On the playthrough page (P08.8-C).** The section "What you can do here" (`campaign-actions.ts`), below the composer, reads this
+route once for each shown revision. It is not read or shown during a fight or while the playthrough is paused.
+
+- The rows are grouped as talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
+  with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered up to `maxSeconds`.
+- A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks
+  whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
+  command route.
+- Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
+  last. The draft is emptied once the server holds the words, unless it was changed meanwhile.
+- The card is discarded when the playthrough reaches another revision. A lost reply keeps the request identity, so confirming the
+  same card again cannot act twice. Words keep that identity also at a later revision, as with Send; any other action chosen there
+  is a new request.
+- A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
 
 ## 4. Stream contract
 

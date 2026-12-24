@@ -185,6 +185,40 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
       statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore } };
 }
 
+/** The player in {@link actionListing}. */
+export const PLAYER = '00000000-0000-4000-8000-0000000000e1';
+/** A second person in {@link actionListing}, beside {@link SPEAKER}. */
+export const NEIGHBOUR = '00000000-0000-4000-8000-0000000000d2';
+/** Held stacks of {@link actionListing}: three potions, a worn cloak and a blocked lamp. */
+export const POTIONS = '00000000-0000-4000-8000-0000000000f1';
+export const CLOAK = '00000000-0000-4000-8000-0000000000f2';
+export const LAMP = '00000000-0000-4000-8000-0000000000f3';
+
+/**
+ * Body of `GET …/actions` (P08.8) as the backend writes it, at the revision of {@link state}: two people, two places, abilities of
+ * each target policy (one from a dependency pack without a public name, one unaffordable), items to use, wear and give, one quest
+ * for each step and a rest. `overrides` replaces top-level members.
+ */
+export function actionListing(overrides: Record<string, unknown> = {}, stateRevision = 2) {
+  const text = (value: string) => ({ text: value, locale: 'en', fallback: false });
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision }, locale: 'en', available: true, reason: null,
+    interpretation: 'disabled', self: { actorId: PLAYER, name: 'Mara' },
+    destinations: [{ destinationId: 'grove', name: text('Quiet Grove'), travelSeconds: 5_400 }, { destinationId: 'far:pack#dock', name: null, travelSeconds: 0 }],
+    people: [{ actorId: SPEAKER, name: 'Trail keeper' }, { actorId: NEIGHBOUR, name: 'Ines' }],
+    abilities: [
+      { abilityId: 'steady', name: text('Catch Breath'), targetPolicy: 'self', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 2 }], blocked: null },
+      { abilityId: 'far:pack#mend', name: null, targetPolicy: 'multiple', maxTargets: 2, costs: [], blocked: null },
+      { abilityId: 'surge', name: text('Surge'), targetPolicy: 'single', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 9 }], blocked: 'COMMAND_RESOURCE_INSUFFICIENT' }],
+    items: [
+      { itemId: POTIONS, definitionId: 'potion', name: text('Potion'), quantity: 3, worn: false, use: { targetPolicy: 'single', maxTargets: 1, consumes: true, blocked: null }, wear: null, giveable: true },
+      { itemId: CLOAK, definitionId: 'cloak', name: text('Cloak'), quantity: 1, worn: true, use: null, wear: { blocked: null }, giveable: false },
+      { itemId: LAMP, definitionId: 'lamp', name: text('Lamp'), quantity: 1, worn: false, use: null, wear: { blocked: 'COMMAND_EQUIPMENT_ILLEGAL' }, giveable: true }],
+    quests: [{ questId: 'survey', name: text('Find the Waystone'), step: 'suspend' }, { questId: 'gate', name: text('Light the Gate'), step: 'accept' },
+      { questId: 'oil', name: text('Bring Oil'), step: 'resume' }],
+    rests: [{ restId: 'camp', name: text('Camp'), seconds: 28_800, interruptionPercent: 25, restores: [{ resourceKey: 'vigor', amount: 4 }] }],
+    wait: { maxSeconds: 3_600 }, ...overrides };
+}
+
 /** Scriptable fake server for the campaign endpoints. */
 export class CampaignServer {
   readonly calls: string[] = [];
@@ -214,6 +248,11 @@ export class CampaignServer {
    * server without the route, which leaves every earlier screen test unchanged.
    */
   imageRequestsBody: (() => unknown) | null = null;
+  /**
+   * List of possible actions (P08.8), called on every read; null answers 404, as for a server without the route, so screen tests
+   * that do not concern it see only the sentence that nothing can be listed.
+   */
+  actionsBody: (() => unknown) | null = null;
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -236,6 +275,9 @@ export class CampaignServer {
     if (this.errorCode) return Promise.resolve(json({ code: this.errorCode }, this.statusCode));
     if (url.includes('/state?')) return (this.stateHold ?? Promise.resolve()).then(() => json(this.stateBody));
     if (url.includes('/resume?')) return Promise.resolve(json(this.resumeBody));
+    if (url.includes('/actions?')) {
+      return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
+    }
     if (url.includes('/encounter?')) return Promise.resolve(json(this.encounterBody));
     if (url.includes('/panels?')) {
       const before = /[?&]before=(\d+)/.exec(url);

@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased — The list of possible actions covers items, quests and rests (P08.8-C), 24 December 2026
+## Unreleased — Choose what to do from the playthrough page (P08.8-C), 24 December 2026
 
-- The server's list of what you can do now also names the items you can use, wear or give away, the quests you can accept,
-  suspend or resume, and the rests you can take where you are. No page shows the list yet.
+- "What you can do here" on the playthrough page lists the people you can talk to, the places you can reach, your quests,
+  abilities and items, and the ways to let time pass. It works without a language model.
+- You can now speak first to anybody present: write your words and choose who hears them.
+- Choosing an action shows what it costs or takes. Nothing is sent until you confirm it, and a lost reply can be repeated without
+  acting twice.
 - An adventure can translate the names of its rests.
-- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and the time of
-  a listing with many items was not measured.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, no browser or
+  screen reader was used, and the time of a list with many items was not measured. The Italian texts had no independent review.
 
 ## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
 
