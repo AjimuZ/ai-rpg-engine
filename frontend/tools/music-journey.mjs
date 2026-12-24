@@ -220,8 +220,7 @@ if (phase === 'play' && args.length >= 5 && ['en', 'it'].includes(args[0]) && UU
     check('no element reported a media error', (await sample(page)).every((s) => s.errors === 0), await sample(page));
     check('over the whole visit no element and no request used the online host', traffic.media.every((url) => !url.includes('wikimedia'))
       && (await sample(page)).every((s) => !s.url.includes('wikimedia')), traffic.media);
-    const real = problems.filter((p) => !/status of 404 \(\)$/.test(p));
-    check('no page error or console error (besides the known favicon 404)', real.length === 0, problems);
+    check('no page error or console error', problems.length === 0, problems);
   }, { viewport: { width: 1280, height: 800 } });
 } else if (phase === 'fail' && args.length === 3 && ['decode', 'source', 'offline'].includes(args[0]) && UUID.test(args[1]) && UUID.test(args[2])) {
   const [kind, adventureId, campaignId] = args;

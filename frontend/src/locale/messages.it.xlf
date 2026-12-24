@@ -2151,8 +2151,8 @@
         <note category="location">src/app/library/saved-library.ts:137,138</note>
       </notes>
       <segment>
-        <source>Select a playthrough to read its current state and action results. Sending actions in the browser is not connected yet.</source>
-      <target>Seleziona una partita per leggerne lo stato attuale e i risultati delle azioni. L’invio delle azioni nel browser non è ancora collegato.</target>
+        <source>Select a playthrough to continue it. Opening one changes nothing until you confirm an action.</source>
+      <target>Seleziona una partita per continuarla. Aprirla non cambia nulla finché non confermi un’azione.</target>
       </segment>
     </unit>
     <unit id="saved.noPlaythroughs">

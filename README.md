@@ -47,9 +47,9 @@ entry.
 | Advanced planning | Deferred, off by default | The playable baseline needs no planner. |
 | Other runtimes, local models, image generation, speech, editor | Planned, not implemented | See the roadmap. |
 
-Known defects: the saved-adventure page still says "Sending actions in the browser is not connected yet." while the
-live view does send actions; `browser.mjs` exits 1 on every page because of a `/favicon.ico` 404. The first-milestone
-exit is **not met** (see the P14.5-A entry in the roadmap).
+The first-milestone exit is **not met** (see the P14.5-A entry in the roadmap). Two defects listed there, the stale
+sentence on the saved-adventure page and the `/favicon.ico` 404 on every page, were corrected on 24 December 2026
+(P14.5-B); the correction was read, not compiled, not run.
 
 P05.6 is in progress: [localization review builds](frontend/src/locale/README.md)
 provide 218 English/Italian messages across all local screens, sample passages,

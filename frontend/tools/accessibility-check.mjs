@@ -140,7 +140,7 @@ for (const profile of PROFILES) {
     for (const path of SCREENS) {
       const tag = `${profile.name} ${path.replace('/adventures/mosslight', '').replace(/\/saved\/.*/, '/saved')}`;
       const errors = await openScreen(page, path);
-      // Chrome's /api and /favicon.ico requests answer 404 on this server: those are the only tolerated console errors.
+      // Every /api request answers 404 on this server: those answers are the only tolerated console errors.
       check(`${tag}: no console or page error besides the stand-in server's 404 answers`, errors.every((text) => text.includes('status of 404')), errors);
       check(`${tag}: one h1, one main landmark, document language set`, await page.evaluate(() => document.querySelectorAll('h1').length === 1
         && document.querySelectorAll('main').length === 1 && document.documentElement.lang === 'en'), {});

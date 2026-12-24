@@ -54,6 +54,16 @@ class PackagedInterfaceTest {
                 assertTrue(index.body().contains("<html lang=\"" + locale + "\""), locale);
                 assertTrue(index.body().contains("<app-root>"));
                 assertEquals("no-store", index.headers().firstValue("cache-control").orElse(""));
+                // Without a linked icon the browser asks for /favicon.ico, which this origin answers with 404
+                // on every page. The relative link must resolve below the locale to a served SVG image.
+                var icon = Pattern.compile("<link[^>]*\\srel=\"icon\"[^>]*\\shref=\"([^\"]+)\"").matcher(index.body());
+                assertTrue(icon.find(), locale);
+                URI iconAddress = origin.resolve(icon.group(1));
+                assertEquals(origin.resolve("favicon.svg"), iconAddress);
+                var iconImage = client.send(HttpRequest.newBuilder(iconAddress).GET().build(),
+                        HttpResponse.BodyHandlers.discarding());
+                assertEquals(200, iconImage.statusCode(), iconAddress.toString());
+                assertTrue(iconImage.headers().firstValue("content-type").orElse("").contains("image/svg+xml"), locale);
                 // Deep links return exactly the same compiled index, never a rebuilt
                 // or translated server template; query values cannot choose resources.
                 for (String route : new String[]{"library", "settings", "interface-kit",
@@ -109,6 +119,7 @@ class PackagedInterfaceTest {
             assertEquals(200, root.statusCode());
             assertTrue(root.body().contains("href=\"/en/\""));
             assertTrue(root.body().contains("href=\"/it/\""));
+            assertTrue(root.body().contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"));
             var script = client.send(HttpRequest.newBuilder(origin.resolve("locale-entry.js")).GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200, script.statusCode());
@@ -136,7 +147,8 @@ class PackagedInterfaceTest {
                 assertEquals(200, response.statusCode());
                 assertTrue(response.body().contains("Package: @angular/core"));
                 assertTrue(response.body().contains("The MIT License"));
-                for (String asset : new String[]{"ui/LICENSE.txt", "ui/README.md", "scenes/woodland.svg", "portraits/keeper.svg"}) {
+                for (String asset : new String[]{"ui/LICENSE.txt", "ui/README.md", "scenes/woodland.svg", "portraits/keeper.svg",
+                        "favicon.svg"}) {
                     var notice = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + prefix + asset))
                             .GET().build(), HttpResponse.BodyHandlers.ofByteArray());
                     assertEquals(200, notice.statusCode(), prefix + asset);

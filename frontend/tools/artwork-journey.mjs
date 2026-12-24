@@ -156,13 +156,7 @@ if (phase === 'create') {
         check(`${label}: only hash URLs were requested`, assetRequests.length > 0 && assetRequests.every((h) => /^[0-9a-f]{64}(\?|$)/.test(h)), assetRequests);
       }
       check(`${label}: no horizontal overflow`, measured.overflow <= 0, measured.overflow);
-      // Chrome reports the favicon's 404 as an unattributed console error that Playwright cannot tie to a URL, as in
-      // earlier browser reviews; the page is asked for it directly so the guess is observed, not assumed.
-      const favicon = await page.evaluate(async () => (await fetch('/favicon.ico')).status);
-      const unattributed = /^console: Failed to load resource: the server responded with a status of 404 \(\)$/;
-      const real = problems.filter((p) => !(favicon === 404 && unattributed.test(p)));
-      console.log(`NOTE ${label}: /favicon.ico answers ${favicon}; ${problems.length - real.length} unattributed console 404 set aside`);
-      check(`${label}: no page error, failed response or other console error`, real.length === 0, real);
+      check(`${label}: no page error, failed response or console error`, problems.length === 0, problems);
       check(`${label}: axe found no violation, color-contrast included`, axe.violations.length === 0 && axe.contrastViolatingNodes === 0, axe.violations);
     }, { viewport: { width, height }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   }

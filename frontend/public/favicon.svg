@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Original site icon in the shared interface palette: static vector shapes, no scripts or external resources. -->
+  <rect width="24" height="24" rx="5" fill="#141522"/>
+  <path d="M12 3l1.8 6.2L20 12l-6.2 2.8L12 21l-1.8-6.2L4 12l6.2-2.8z" fill="none" stroke="#e6c783" stroke-width="1.7" stroke-linejoin="round"/>
+</svg>

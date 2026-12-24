@@ -112,6 +112,7 @@
             <!-- Locale-independent artwork and legal links use stable root URLs. -->
             <directory>${ui.dist.directory}/en</directory>
             <includes>
+              <include>favicon.svg</include>
               <include>portraits/**</include>
               <include>scenes/**</include>
               <include>ui/**</include>
@@ -156,6 +157,7 @@
                       <files>
                         <file>${project.build.outputDirectory}/static/index.html</file>
                         <file>${project.build.outputDirectory}/static/locale-entry.js</file>
+                        <file>${project.build.outputDirectory}/static/favicon.svg</file>
                         <file>${project.build.outputDirectory}/static/en/index.html</file>
                         <file>${project.build.outputDirectory}/static/it/index.html</file>
                         <file>${project.build.outputDirectory}/static/en/ui/LICENSE.txt</file>

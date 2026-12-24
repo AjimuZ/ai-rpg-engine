@@ -13,6 +13,7 @@ or external dependency is required. System fonts use the device installation.
 | Buttons, reply chips, links/tabs, fields, checkbox toggles | `src/styles.scss`, `src/_ui-kit.scss` | Preview screens; native normal/hover/pressed/focus/disabled, selected navigation and pressed toggle, invalid field, busy button |
 | Resource and progress bars | `src/app/preview/ui-kit.ts` (`UiMeter`), `src/_ui-kit.scss` | Sheet uses unavailable bars until canonical values exist; review page shows health/focus/XP examples, determinate/indeterminate progress; invalid numbers show unavailable text |
 | Navigation/action/category/rarity/status icons | `src/app/preview/ui-kit.ts` (`ICONS`, `UiIcon`) | 20 original 24-unit SVG paths, fixed allowlist; navigation and review catalog; decorative beside visible labels; unknown icon uses neutral diamond |
+| Site icon | `public/favicon.svg`, linked by `src/index.html` and the packaged root page | One original 24-unit SVG in the shared palette for the browser tab and bookmarks; no baked text; served below `/`, `/en/` and `/it/` |
 | Dialogue/nameplate/portrait frame | `src/styles.scss` | Story and review page; live attribution, missing portrait initial, text-only reading |
 | Item/inventory frame and independent crystal illustration | `src/app/preview/ui-kit.ts` (`UiItem`), `src/_ui-kit.scss` | Inventory empty slot; review-only sample crystal with explicit sample rarity; no implied owned item |
 | Tooltip/help surface | `src/_ui-kit.scss` (`kit-help`) | Native persistent disclosure, usable on keyboard/touch, no hover-only information |

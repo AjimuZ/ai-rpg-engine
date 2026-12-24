@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — True saved-adventure text and a site icon (P14.5-B), 24 December 2026
+
+- The saved-adventure page no longer claims that actions cannot be sent from the browser. In English and Italian it now
+  says to select a playthrough to continue it, and that opening one changes nothing until you confirm an action.
+- The browser tab gets an icon. The packaged root page and both language variants link one original SVG, so the browser
+  has no reason to ask for `/favicon.ico`, which answered 404 and put an error in the console of every page.
+- For developers: `live-screen-check.mjs`, `artwork-journey.mjs` and `music-journey.mjs` no longer set that 404 aside, so
+  any console error fails them. The packaged build refuses output without the icon, and `PackagedInterfaceTest` checks
+  that the linked icon is served as an SVG image.
+- Checked: read, not compiled, not run. The edited browser checks pass a syntax check, the icon and `pom.xml` parse as
+  XML, and the repository checks pass. Not checked: no build, test, container or browser ran, so the icon and the clean
+  console were not seen. Safari versions without SVG icon support may still ask for `/favicon.ico`. The Italian sentence
+  had no independent review.
+
 ## Unreleased — NoobAI-XL 1.1 is the recommended local image default (P21.5-D), 24 December 2026
 
 - The local image worker loads NoobAI-XL 1.1 when no checkpoint is selected, and the hardware advisor recommends it when

@@ -139,7 +139,7 @@ interface SavedScope {
       </header>
       @if (unknownPlaythrough()) { <p class="notice" role="alert" i18n="@@saved.unknownPlaythrough">That playthrough does not belong to this adventure.</p> }
       <section class="panel"><h1 i18n="@@saved.playthroughs">Playthroughs</h1>
-        <p class="notice" i18n="@@saved.readOnly">Select a playthrough to read its current state and action results. Sending actions in the browser is not connected yet.</p>
+        <p class="notice" i18n="@@saved.readOnly">Select a playthrough to continue it. Opening one changes nothing until you confirm an action.</p>
         @if (current.playthroughs.length === 0) { <p i18n="@@saved.noPlaythroughs">This adventure has no playthroughs yet.</p> }
         <ul class="saved-list">
           @for (playthrough of current.playthroughs; track playthrough.campaignId) {

@@ -47,8 +47,7 @@ for (const [locale, width, height] of [['en', 1280, 800], ['it', 1280, 800], ['e
     check(`${tag}: the connection line is shown`, state.connection.length > 0, state);
     check(`${tag}: no horizontal overflow`, !state.overflow, state);
     check(`${tag}: nothing was written`, writes.length === 0, writes);
-    // Chrome's own /favicon.ico request is answered 404 by the packaged origin (README known defect): the one tolerated console error.
-    check(`${tag}: no console or page error besides the one known favicon 404`, errors.length === 1 && errors[0].includes('status of 404'), errors);
+    check(`${tag}: no console or page error`, errors.length === 0, errors);
     check(`${tag}: axe reports no violation`, (await axeReport(page)).length === 0, await axeReport(page));
     if (shots) await page.screenshot({ path: `${shots}/live-${tag}.png`, fullPage: true });
   }, { viewport: { width, height } });

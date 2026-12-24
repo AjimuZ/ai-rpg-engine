@@ -151,7 +151,7 @@ const server = createServer(async (request, response) => {
     if (!requested.startsWith(root.endsWith(sep) ? root : root + sep)) { response.writeHead(403).end(); return; }
     const file = extname(requested) ? requested : resolve(root, 'index.html');
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-    // Read before writing headers: a missing file (the favicon) must still be answered with a clean 404.
+    // Read before writing headers: a missing file must still be answered with a clean 404.
     const data = readFileSync(file);
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(data);
   } catch { if (!response.headersSent) response.writeHead(404).end(); }

@@ -5950,6 +5950,27 @@ this update. No combat runtime/browser result is claimed.
       (only the redirect and page load were observed; the sample's provisioning comes from P14.3-A); `--login`; Linux,
       macOS, and any host other than Windows 11. Because the run passed, P14.5 is ticked; the P14 exit gaps listed above
       are unchanged.
+  - P14.5-B (24 December 2026; read, not compiled, not run): true text on the saved-adventure page and a site icon. This
+    corrects two points of the "P14 exit, honestly" paragraph above: the stale page text and the `/favicon.ico` 404. The
+    exit stays **not met**, because every other gap of that paragraph is unchanged.
+    - **Text.** `saved.readOnly` now reads "Select a playthrough to continue it. Opening one changes nothing until you
+      confirm an action." with its Italian target. Opening a playthrough only reads: every request of the page on load is a
+      GET, and the artwork listing never queues a job.
+    - **Icon.** `frontend/public/favicon.svg` is original project geometry in the shared palette. The Angular index links it
+      relative to its base address, so each variant loads its own copy, and the packaged root page links `/favicon.svg`.
+      The `packaged-ui` profile copies it to the root and refuses a build without it. There is no `/favicon.ico`: a page
+      that names an icon gives the browser no reason to ask for it.
+    - **Checks changed.** `PackagedInterfaceTest` requires the link in both variants and on the root page, the media type
+      `image/svg+xml` and the same bytes below `/`, `/en/` and `/it/`. `live-screen-check.mjs`, `artwork-journey.mjs` and
+      `music-journey.mjs` no longer set a 404 aside; `accessibility-check.mjs` still accepts the 404 that its stand-in server
+      gives to `/api` requests.
+    - **Checked.** The files were read; `node --check` accepts the five edited `.mjs` files; the icon and `backend/pom.xml`
+      parse as XML; `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** No build, test, container or browser ran on this change. Still to show with the packaged
+      installation: the tab icon in both languages, a console without errors, and `PackagedInterfaceTest`. Safari versions
+      without SVG icon support may still ask for `/favicon.ico`. The Italian sentence had no independent review. The
+      composer help of the playthrough screen (`campaign.view.composerHelp`) still says "Sending actions is not connected
+      yet." when nobody can be addressed; that text belongs to the later step that adds actions without AI.
 
 **Exit:** a fresh installation can play, fight, save, resume, and change adventure files without editing engine source. Critical integrity/security failures block the milestone. **Suggested commit:** `Validate the first playable engine milestone`.
 

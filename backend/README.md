@@ -588,8 +588,8 @@ java -jar target/engine-0.1.0.jar
 
 The opt-in profile copies `frontend/dist/engine-ui-localized/browser/{en,it}/`
 into the jar's `static/{en,it}/` directories, with extracted dependency notices
-at root and under both prefixes. Shared artwork/project notices are also copied
-from compiled English output to stable root URLs. No source tree is served.
+at root and under both prefixes. Shared artwork, the site icon and project notices
+are also copied from compiled English output to stable root URLs. No source tree is served.
 Spring serves the root language selector, locale indexes, hashed bundles and notices at the same
 origin as `/actuator/health`; it needs no separate frontend server or CORS
 exception. Unknown API, source/configuration and asset URLs remain 404. No broad

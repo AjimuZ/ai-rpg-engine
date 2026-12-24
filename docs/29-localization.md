@@ -96,7 +96,7 @@ reviewed `shell.brand` message into its `<title>` (`Motore di avventure` for `it
 page therefore never opens with an English tab title or first screen-reader announcement,
 before the router sets a route title or when scripting is off. The step validates both indexes
 (`lang`, exactly one plain title) before writing either and is idempotent.
-Shared artwork and project notices retain stable root URLs and are also available
+Shared artwork, the site icon and project notices retain stable root URLs and are also available
 under both locale prefixes. Extracted dependency notices ship at all three roots.
 
 Angular documents [compiled variants](https://angular.dev/guide/i18n/merge) and

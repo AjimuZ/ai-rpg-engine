@@ -340,7 +340,7 @@ against that state and has not been updated.
 | saved.noneSelected | No playthrough selected | Nessuna partita selezionata | |
 | saved.unknownPlaythrough | That playthrough does not belong to this adventure. | Questa partita non appartiene a questa avventura. | |
 | saved.playthroughs | Playthroughs | Partite | |
-| saved.readOnly | Select a playthrough to read its current state and action results. Sending actions in the browser is not connected yet. | Seleziona una partita per leggerne lo stato attuale e i risultati delle azioni. L’invio delle azioni nel browser non è ancora collegato. | |
+| saved.readOnly | Select a playthrough to continue it. Opening one changes nothing until you confirm an action. | Seleziona una partita per continuarla. Aprirla non cambia nulla finché non confermi un’azione. | |
 | saved.noPlaythroughs | This adventure has no playthroughs yet. | Questa avventura non ha ancora partite. | |
 | saved.turn | Turn {INTERPOLATION} | Turno {INTERPOLATION} | |
 | saved.pending | Decision pending | Decisione in sospeso | |
@@ -725,7 +725,9 @@ creative 42 / 42, relay story 87 / 88, relay sheet 75 / 75, saved route 22 / 23.
 Console errors seen by the page: on `library` and on the saved route, two each; on every other route, one. One of the two is
 the expected `503` of `/api/v1/session` (owner not configured), which the page turns into the alert text. The other error
 on every route reads "Failed to load resource: ... 404"; its URL was not identified (a request to check the favicon was
-refused in this session), so it is **unexplained**, probably the browser's own icon request.
+refused in this session), so it is **unexplained**, probably the browser's own icon request. A later run on the packaged
+installation confirmed that request (`/favicon.ico`, P14.1-A.2 in the roadmap). Since P14.5-B (24 December 2026) every page
+links an SVG icon, so a new run should not show this error; no such run was made yet.
 
 ### 5.3 Accessibility-tree excerpts
 
