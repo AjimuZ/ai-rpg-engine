@@ -483,11 +483,12 @@ CAMPAIGN_MESSAGES = "frontend/src/app/campaign/campaign-messages.ts"
 # Creation codes belong to the future creation screen and have their own contract (P06.1).
 CAMPAIGN_CODE = re.compile(r'"((?:COMMAND|CAMPAIGN|STREAM|LOCAL)_[A-Z0-9_]+)"')
 
-# The owner model settings API (P21.3-D): its controller and the slot validation that supplies the
+# The owner model settings API (P21.3-D): its controllers and the slot validation that supplies the
 # 422 codes, and the module the Settings → Models panel maps them in.
 MODELS_CONTROLLERS = (
     "backend/src/main/java/org/rpgengine/inference/slots/ModelSettingsController.java",
     "backend/src/main/java/org/rpgengine/inference/slots/SlotSetting.java",
+    "backend/src/main/java/org/rpgengine/inference/slots/ModelAdviceController.java",
 )
 MODELS_MESSAGES = "frontend/src/app/models/models-messages.ts"
 MODELS_CODE = re.compile(r'"((?:MODEL|SLOT|FALLBACK|CLASS|LOCAL)_[A-Z0-9_]+)"')

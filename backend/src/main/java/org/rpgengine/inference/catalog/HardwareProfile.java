@@ -149,6 +149,46 @@ public record HardwareProfile(Instant generatedAt, String platform, Cpu cpu, Mem
         return gpus.isEmpty() ? null : gpus.get(0);
     }
 
+    /**
+     * @return the free memory of the GPU a local model would use, when the profile was written: the container's own view
+     *         when the GPU check saw a CUDA device, otherwise the driver tool's, as free or as total minus used; null
+     *         when neither gave a number
+     */
+    public Long gpuFreeMiB() {
+        if (containerGpu.visible()) {
+            return cudaDevice().memoryFreeMiB();
+        }
+        Gpu gpu = primaryGpu();
+        if (gpu == null) {
+            return null;
+        }
+        if (gpu.memoryFreeMiB() == null && gpu.memoryTotalMiB() != null && gpu.memoryUsedMiB() != null) {
+            return gpu.memoryTotalMiB() - gpu.memoryUsedMiB();
+        }
+        return gpu.memoryFreeMiB();
+    }
+
+    /** @return the total memory of that GPU as the driver tool reports it, else as the container saw it, or null */
+    public Long gpuTotalMiB() {
+        if (primaryGpu() != null) {
+            return primaryGpu().memoryTotalMiB();
+        }
+        return containerGpu.visible() ? cudaDevice().memoryTotalMiB() : null;
+    }
+
+    /** @return the product name of that GPU, or null without one or when the driver tool gave no name */
+    public String gpuName() {
+        if (primaryGpu() != null) {
+            return primaryGpu().name();
+        }
+        return containerGpu.visible() ? cudaDevice().description() : null;
+    }
+
+    /** The first CUDA device; one exists exactly when {@link ContainerGpu#visible} is true. */
+    private Device cudaDevice() {
+        return containerGpu.devices().stream().filter(Device::cuda).findFirst().orElseThrow();
+    }
+
     private static Memory memory(JsonNode node) {
         object(node, "/memory", names("scope", "totalMiB", "availableMiB", "modules", "moduleSlots"));
         List<Module> modules = null;

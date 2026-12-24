@@ -238,6 +238,18 @@ class ModelSettingsHttpTest {
                 .get("probe").get("state").asText()).isEqualTo("not-run");
     }
 
+    @Test
+    void theAdviceNeedsAdmissionAndWorksWithoutAProfile() throws Exception {
+        assertThat(exchange("GET", "/api/v1/models/advice", "", "").status()).isEqualTo(403);
+        var reply = exchange("GET", "/api/v1/models/advice", "", headers());
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode advice = json.readTree(reply.body());
+        assertThat(advice.get("profile").get("state").asText()).isEqualTo("missing");
+        assertThat(advice.get("profile").get("gpu").isNull()).isTrue();
+        assertThat(advice.get("text")).isEmpty();
+        assertThat(advice.get("offers")).as("the test installation has no text backend").isEmpty();
+    }
+
     private String headers() {
         return "Origin: http://127.0.0.1:8080\r\nContent-Type: application/json\r\nCookie: " + cookie
                 + "\r\nX-CSRF-Token: " + csrf + "\r\n";

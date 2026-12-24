@@ -167,6 +167,24 @@ public record CatalogEntry(String id, Kind kind, String displayName, String form
         return files.stream().mapToLong(ModelFile::bytes).sum();
     }
 
+    /** The one file with role {@code weights}. */
+    public ModelFile weights() {
+        return files.stream().filter(file -> file.role().equals("weights")).findFirst().orElseThrow();
+    }
+
+    /**
+     * The name a slot holds for this entry. The local text server lists a file without its {@code .gguf} extension, and
+     * the engine compares names exactly, so a text slot needs that name and not {@link #id}. The image worker accepts
+     * the identifier.
+     */
+    public String slotModel() {
+        if (kind == Kind.IMAGE) {
+            return id;
+        }
+        String name = weights().name();
+        return name.substring(0, name.length() - ".gguf".length());
+    }
+
     /** True when every file's digest was recomputed from downloaded bytes. */
     public boolean verified() {
         return files.stream().allMatch(file -> file.verification().downloaded());

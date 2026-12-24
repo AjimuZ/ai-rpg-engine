@@ -203,6 +203,15 @@ class ModelCatalogTest {
     }
 
     @Test
+    void aSlotNamesATextModelByItsFileAndAnImageModelByItsIdentifier() {
+        assertThat(ModelCatalog.bundled().entries()).extracting(CatalogEntry::slotModel).containsExactly(
+                "gemma-4-26B_q4_0-it", "gemma-4-12b-it-qat-q4_0", "Qwen3.5-9B-Q4_K_M", "gemma-4-E4B_q4_0-it",
+                "gemma-4-E2B_q4_0-it", "wai-illustrious-sdxl-v17", "sdxl-base-1.0", "pony-diffusion-v6-xl", "noobai-xl-1.1");
+        assertThat(ModelCatalog.bundled().entry("pony-diffusion-v6-xl").orElseThrow().weights().name())
+                .as("not its separate decoder").isEqualTo("ponyDiffusionV6XL_v6StartWithThisOne.safetensors");
+    }
+
+    @Test
     void parsedCatalogIsImmutable() {
         ModelCatalog catalog = ModelCatalog.bundled();
         List<CatalogEntry> entries = catalog.entries();

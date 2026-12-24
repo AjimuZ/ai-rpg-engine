@@ -259,15 +259,8 @@ public final class ModelAdvisor {
         if (profile.gpuSource().equals("failed")) {
             hostNotes.add(Note.GPU_TOOL_FAILED);
         }
-        Long freeMiB = null;
-        if (container.visible()) {
-            freeMiB = container.devices().stream().filter(HardwareProfile.Device::cuda).findFirst()
-                    .map(HardwareProfile.Device::memoryFreeMiB).orElse(null);
-        } else if (profile.primaryGpu() != null) {
-            HardwareProfile.Gpu gpu = profile.primaryGpu();
-            freeMiB = gpu.memoryFreeMiB() != null ? gpu.memoryFreeMiB()
-                    : gpu.memoryTotalMiB() != null && gpu.memoryUsedMiB() != null
-                            ? gpu.memoryTotalMiB() - gpu.memoryUsedMiB() : null;
+        Long freeMiB = profile.gpuFreeMiB();
+        if (!container.visible() && profile.primaryGpu() != null) {
             hostNotes.add(container.status().equals("not-visible")
                     ? Note.CONTAINER_GPU_NOT_VISIBLE : Note.CONTAINER_GPU_UNVERIFIED);
         }

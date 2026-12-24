@@ -605,6 +605,27 @@ class LauncherFunctionTest(unittest.TestCase):
         self.assertIn("ENGINE_HTTP_OWNER_ID=" + stored.strip(), result.stdout)
         self.assertEqual(1, result.stdout.count("created owner identity"))
 
+    def test_the_hardware_profile_is_exported_on_one_line(self) -> None:
+        """The engine gets the document without line ends; no file, or one too large to be a profile, gives nothing."""
+        state = self.dir / ".local"
+        state.mkdir()
+        snippet = 'export_hardware_profile; env | grep "^ENGINE_INFERENCE_HARDWARE_PROFILE="'
+        inherited = {"ENGINE_INFERENCE_HARDWARE_PROFILE": "inherited"}
+        missing = self.call(snippet, extra_env=inherited)
+        self.assertEqual("ENGINE_INFERENCE_HARDWARE_PROFILE=\n", missing.stdout, missing.stderr)
+        for end in ("\n", "\r\n"):
+            with self.subTest(end=end):
+                (state / "hardware.json").write_text(f'{{{end}  "name": "a \\\\ b $(touch pwned)"{end}}}{end}',
+                                                     encoding="utf-8", newline="")
+                result = self.call(snippet, extra_env=inherited)
+                self.assertEqual('ENGINE_INFERENCE_HARDWARE_PROFILE={  "name": "a \\\\ b $(touch pwned)"}\n',
+                                 result.stdout, result.stderr)
+        self.assertFalse((self.dir / "pwned").exists())
+        (state / "hardware.json").write_text("x" * 16385, encoding="ascii")
+        oversized = self.call(snippet)
+        self.assertEqual("ENGINE_INFERENCE_HARDWARE_PROFILE=\n", oversized.stdout, oversized.stderr)
+        self.assertIn("--models profile", oversized.stderr)
+
     def test_malformed_owner_identity_is_not_regenerated(self) -> None:
         """A damaged owner file fails loudly; a new owner would not own the saved adventures."""
         (self.dir / ".local").mkdir()

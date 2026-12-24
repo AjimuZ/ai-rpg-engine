@@ -54,6 +54,9 @@ services:
       ENGINE_INFERENCE_SLOTS_DELIBERATE_MODEL: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_MODEL:-}
       ENGINE_INFERENCE_SLOTS_DELIBERATE_EFFORT: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_EFFORT:-}
       ENGINE_INFERENCE_SLOTS_DELIBERATE_ALTERNATIVES: ${ENGINE_INFERENCE_SLOTS_DELIBERATE_ALTERNATIVES:-}
+      # The last hardware profile as one line of JSON, for the model advice (docs/34 section 5). start.sh
+      # fills it from .local/hardware.json; empty means that no profile exists.
+      ENGINE_INFERENCE_HARDWARE_PROFILE: ${ENGINE_INFERENCE_HARDWARE_PROFILE:-}
       # Whether a player may ask for images (docs/23 section 4). Without an image backend the engine
       # reports images as unavailable, so this alone generates nothing; compose.images.yaml sets both.
       ENGINE_PRESENTATION_IMAGES_ENABLED: ${ENGINE_PRESENTATION_IMAGES_ENABLED:-false}

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — The engine rates the models for your computer (P21.3-F.4), 24 December 2026
+
+- `GET /api/v1/models/advice` tells the owner which catalog models fit this computer, which are recommended, which are
+  installed, and what each connected backend offers. It downloads and assigns nothing.
+- `./start.sh` passes the last hardware profile to the engine. Run `./start.sh --models profile` once, then `./start.sh`.
+- No page shows the advice yet; Settings → Models follows
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-f4-advice-route)).
+- Checked: read, not compiled, not run; the repository checks and the launcher's syntax check pass. Not checked: the new
+  tests were not executed.
+
 ## Unreleased — The image slot can use an API key or your own image server (P21.3-E.4), 24 December 2026
 
 - The image slot can now use `openai-images` (the hosted images API with your key) or `a1111-http` (your own Forge or A1111

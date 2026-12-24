@@ -156,7 +156,7 @@ How the text estimates are derived from the GGUF headers (f16 cache): bytes per 
 
 ### P21.1 hardware profile
 
-`./start.sh --models profile` writes `.local/hardware.json` (format `rpg-engine.hardware-profile/1`) and prints a two-line summary. `--gpu-check` adds the container check. It uses only Bash, the ADR 0009 utilities, `docker` and three optional probes: `nvidia-smi` (on `PATH`, or WSL's `/usr/lib/wsl/lib/nvidia-smi`), `powershell.exe` (Windows only) and `df`. A missing or failing probe is recorded and never aborts the command.
+`./start.sh --models profile` writes `.local/hardware.json` (format `rpg-engine.hardware-profile/1`) and prints a short summary. `--gpu-check` adds the container check. It uses only Bash, the ADR 0009 utilities, `docker` and three optional probes: `nvidia-smi` (on `PATH`, or WSL's `/usr/lib/wsl/lib/nvidia-smi`), `powershell.exe` (Windows only) and `df`. A missing or failing probe is recorded and never aborts the command.
 
 | Field | Source |
 | --- | --- |
@@ -195,6 +195,36 @@ Results on the fixtures (all estimates):
 | `gpu-24gb` | 22,616 MiB | Gemma 4 26B-A4B on the GPU | NoobAI-XL 1.1 | |
 
 On the reference host the advisor therefore reproduces the text defaults of ADR 0021 and the image default of ADR 0058. The 8 GB result marks no image checkpoint as fitting. That follows from the rough 2.5 GiB activation allowance, and P21.5 measures it.
+
+### P21.3-F.4 advice route
+
+Implemented on 24 December 2026. Read, not compiled, not run. `GET /api/v1/models/advice` (owner only) shows the advisor's result for this computer. It informs and does nothing else: no download, no assignment, no model start.
+
+- **Profile.** `./start.sh` hands `.local/hardware.json` to the engine as one line in `ENGINE_INFERENCE_HARDWARE_PROFILE` (setting `engine.inference.hardware-profile`), so a new profile counts after the next start. A file above 16,384 characters is not handed over, with a warning. No bind mount is used, because `.local` also holds secrets.
+- **States.** `profile.state` is `ready`, `missing` or `invalid`. Without a usable profile the assessments and presets are empty, and the offers remain.
+- **Name to assign.** `model` is what a slot needs: for text the router ID (weights file without `.gguf`, [section 7](#7-local-text-server-profile)), for images the catalog ID. `id` is the name for `--models fetch`.
+- **`installed`.** `true` or `false` when the local model server or image worker lists its files now, `null` when it gives no answer. It says nothing about the hash.
+- **Presets.** They are written as slot assignments. A local text model gets the effort `none`, because structured output with thinking is unproven ([section 7](#p212-host-measurements)). A slot on the agent runtime takes model and effort from the startup settings, and is `null` when they are unset. The image slot is left out when no local image model fits.
+- **Offers.** Every text backend that is ready lists its models, with efforts when it knows them. Names only.
+- **What is shown.** GPU name, total and free GPU memory, container memory and the time of the profile. The rest of the document is not in the answer.
+
+```json
+{"catalog": {"revision": 2, "reviewed": "2026-10-28"},
+ "profile": {"state": "ready", "generatedAt": "2026-10-28T12:00:00Z", "gpu": "NVIDIA GeForce RTX 4070",
+             "gpuTotalMiB": 12282, "gpuFreeMiB": 11012, "containerMemoryMiB": 7823},
+ "hostNotes": ["container-gpu-unverified", "single-memory-module"],
+ "text": [{"id": "gemma-4-12b-it-qat-q4_0", "name": "...", "backend": "local", "model": "gemma-4-12b-it-qat-q4_0",
+           "fit": "gpu", "requiredMiB": 8413, "context": 32768, "recommended": true, "installed": null,
+           "license": "apache-2.0", "notes": ["container-gpu-unverified", "estimate-only", "italian-unconfirmed"]}],
+ "image": [],
+ "presets": [{"name": "local-only", "available": true,
+              "slots": [{"slot": "image", "backend": "local-image", "model": "noobai-xl-1.1", "effort": null}]}],
+ "offers": [{"backend": "codex", "models": [{"model": "...", "efforts": ["low"], "defaultEffort": "low"}]}]}
+```
+
+The example is shortened. Its values come from the `reference-host` fixture.
+
+Tests, none executed: `AdviceReportTest`, `ModelAdviceControllerTest`, and new cases in `ModelCatalogTest`, `ModelSettingsHttpTest`, `test_launcher.py` and `test_compose.py`.
 
 ### P21.2 model fetch
 

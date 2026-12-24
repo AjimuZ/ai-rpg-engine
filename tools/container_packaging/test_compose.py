@@ -23,6 +23,8 @@ SLOT_SETTINGS = {f"ENGINE_INFERENCE_SLOTS_{slot}_{part}"
                  for slot in TEXT_SLOTS for part in ("MODEL", "EFFORT", "ALTERNATIVES")}
 # Everything compose.yaml passes to the engine for narration (ADR 0059). The owner's .env may set each name.
 NARRATION_SETTINGS = {"ENGINE_INFERENCE_CODEX_TRANSPORT"} | SLOT_SETTINGS
+# The launcher's hardware profile on one line, for the model advice (docs/34 section 5).
+PROFILE_SETTING = "ENGINE_INFERENCE_HARDWARE_PROFILE"
 # What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
 IMAGE_BUDGET = "10969"
 IMAGE_SETTINGS = {
@@ -69,7 +71,8 @@ class ComposeTest(unittest.TestCase):
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
                                        "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
-                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", *NARRATION_SETTINGS, *IMAGE_SETTINGS}}
+                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", PROFILE_SETTING,
+                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS}}
         environment.update(settings or {})
         return subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
@@ -187,7 +190,8 @@ class ComposeTest(unittest.TestCase):
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual({"SPRING_PROFILES_ACTIVE", "SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME",
                           "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", "ENGINE_PROVISIONING_ENABLED",
-                          "ENGINE_PRESENTATION_IMAGES_ENABLED", *NARRATION_SETTINGS}, set(environment))
+                          "ENGINE_PRESENTATION_IMAGES_ENABLED", PROFILE_SETTING, *NARRATION_SETTINGS},
+                         set(environment))
         self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
         self.assertEqual("false", environment["ENGINE_PRESENTATION_IMAGES_ENABLED"])
         text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
@@ -214,6 +218,15 @@ class ComposeTest(unittest.TestCase):
                          {name: environment[name] or "" for name in SLOT_SETTINGS})
         emptied = self.render(settings=dict.fromkeys(SLOT_SETTINGS, ""))["services"]["engine"]["environment"]
         self.assertFalse([name for name in SLOT_SETTINGS if emptied[name]])
+
+    def test_the_engine_receives_the_hardware_profile_unchanged(self) -> None:
+        """The launcher's one-line JSON reaches the engine as the same text; without one the value is empty."""
+        # Compose versions render an empty interpolation as "" or null; the engine reads both as no profile.
+        self.assertFalse(self.config["services"]["engine"]["environment"][PROFILE_SETTING])
+        fixture = ROOT / "backend/src/test/resources/inference/hardware-profiles/reference-host.json"
+        document = "".join(fixture.read_text(encoding="utf-8").splitlines())
+        engine = self.render(settings={PROFILE_SETTING: document})["services"]["engine"]
+        self.assertEqual(document, engine["environment"][PROFILE_SETTING])
 
     def test_the_engine_receives_the_owner_and_origin_that_the_launcher_exports(self) -> None:
         """Without the launcher the owner is empty and the origin is the default port's (ADR 0046)."""

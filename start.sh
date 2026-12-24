@@ -438,6 +438,21 @@ ensure_owner() {
     export ENGINE_HTTP_ORIGIN="http://127.0.0.1:${APP_PORT_VALUE}"
 }
 
+# export_hardware_profile - hand the engine the last hardware profile, on one line, for the advice in
+# Settings > Models. The document holds hardware models, sizes and versions only. Without one, or with
+# one far larger than this script writes, the engine gets an empty value, which means no profile.
+export_hardware_profile() {
+    local document=""
+    if [ -f "$HARDWARE_PROFILE" ]; then
+        document="$(tr -d '\r\n' <"$HARDWARE_PROFILE")" || document=""
+    fi
+    if [ "${#document}" -gt "$MAX_PROFILE_LENGTH" ]; then
+        warn "$HARDWARE_PROFILE is too large to be a hardware profile; run ./start.sh --models profile again."
+        document=""
+    fi
+    export ENGINE_INFERENCE_HARDWARE_PROFILE="$document"
+}
+
 # require_random_source - fail with provisioning guidance when the OS
 # cryptographic random device is unavailable. Passwords are never derived from
 # anything weaker (no $RANDOM, timestamps or fixed values).
@@ -707,6 +722,7 @@ cmd_start() {
     resolve_config
     ensure_secret
     ensure_owner
+    export_hardware_profile
     # Selected before the first Compose call, so every call of this start sees the same project.
     if [ "$with_models" -eq 1 ]; then
         [ -f "$MODELS_OVERLAY" ] || die "$MODELS_OVERLAY is missing; --with-models needs the file from the checkout."
@@ -959,6 +975,8 @@ cmd_login() {
 readonly MODEL_SERVER_IMAGE="ghcr.io/ggml-org/llama.cpp:server-cuda-b11960@sha256:4ccae195bf542f7844301ae06891baa32a7551cb16de8428af6e929403d4292c"
 readonly HARDWARE_PROFILE="$STATE_DIR/hardware.json"
 readonly HARDWARE_SCHEMA="rpg-engine.hardware-profile/1"
+# Longest document handed to the engine as a setting; a real one has about 1,200 characters.
+readonly MAX_PROFILE_LENGTH=16384
 # Bytes per MiB and per KiB-to-MiB step, named so the conversions read clearly.
 readonly MIB=1048576
 readonly KIB_PER_MIB=1024
@@ -1437,6 +1455,7 @@ cmd_models() {
     printf '%s\n' "$PROFILE_DOCUMENT" > "$HARDWARE_PROFILE" || die "could not write $HARDWARE_PROFILE."
     info "hardware profile written to $HARDWARE_PROFILE"
     info "gpu source: $GPU_SOURCE; container gpu: $CONTAINER_GPU_STATUS"
+    info "the next ./start.sh hands it to the engine, which rates the model catalog for this computer."
     if [ "$GPU_SOURCE" != nvidia-smi ]; then
         info "no NVIDIA driver tool answered: local models are advised for CPU only."
     fi

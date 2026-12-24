@@ -2303,13 +2303,18 @@ Tests:
 
 ## Model catalog and hardware advisor (P21.1)
 
-`org.rpgengine.inference.catalog` is a pure package with no Spring wiring yet. It reads the
+`org.rpgengine.inference.catalog` is a pure package that knows nothing of Spring. It reads the
 bundled catalog `src/main/resources/inference/model-catalog.json` (`ModelCatalog.bundled()`) and
 a launcher profile (`HardwareProfile.parse`). Both are closed formats, parsed strictly; a
 violation is a `CatalogException` with a rule code and a JSON Pointer. `ModelAdvisor.advise` ranks
 every entry against the profile, explains it with notes, picks a recommended text and image
 entry and fills the local-only, hybrid and cloud-first presets. Formats, rules and the fixture
 results are in [docs/34 section 5](../docs/34-inference-backends-and-model-selection.md#5-catalog-and-hardware-advisor).
+
+`AdviceReport.of` joins the bundled catalog with the profile that `start.sh` passes in
+`engine.inference.hardware-profile`, and reports a missing or malformed one as a state. `slots.ModelAdviceController`
+shows it at `GET /api/v1/models/advice`, with the installed files and the models each backend offers
+([docs/34, P21.3-F.4](../docs/34-inference-backends-and-model-selection.md#p213-f4-advice-route)).
 
 - `ModelCatalogTest`: the bundled catalog's pins and every rejection rule.
 - `HardwareProfileTest`: the six fixtures under `src/test/resources/inference/hardware-profiles/`,

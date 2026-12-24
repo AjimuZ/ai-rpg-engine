@@ -108,11 +108,9 @@ public class RuntimeBackendProbe implements BackendProbe {
         };
     }
 
-    /** @return the weights file of the image entry with this catalog ID; every entry has exactly one */
+    /** @return the weights file of the image entry with this catalog ID */
     private Optional<String> weights(String id) {
-        return catalog.entry(id).filter(entry -> entry.kind() == CatalogEntry.Kind.IMAGE)
-                .flatMap(entry -> entry.files().stream().filter(file -> file.role().equals("weights")).findFirst())
-                .map(CatalogEntry.ModelFile::name);
+        return catalog.entry(id).filter(entry -> entry.kind() == CatalogEntry.Kind.IMAGE).map(entry -> entry.weights().name());
     }
 
     private Outcome probeText(String backend, EffectiveSettings settings, boolean live) {
