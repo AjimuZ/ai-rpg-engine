@@ -86,7 +86,7 @@ from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.5.0"
+WORKER_VERSION = "0.6.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
@@ -127,6 +127,11 @@ DEFAULT_HEIGHT = 1216
 MIN_SIDE = 512
 MAX_SIDE = 1536
 SIDE_STEP = 8
+# The side of one decode tile in pixels, and how many pixels one latent value covers. SDXL's VAE runs in float32, so
+# decoding a whole image at once is the memory peak of a job. The size is set here because the library takes it from
+# the VAE's configuration, which says 1024: with that value a 1024x1024 image would still be decoded whole.
+DECODE_TILE_SIDE = 512
+LATENT_SCALE = 8
 # Inside the ranges of both NoobAI-XL (25 to 30) and WAI-illustrious (15 to 30).
 DEFAULT_STEPS = 28
 MAX_STEPS = 60
@@ -594,6 +599,9 @@ class SdxlBackend:
             pipeline = StableDiffusionXLPipeline.from_single_file(str(checkpoint), **common, **components)
             pipeline.scheduler = EulerAncestralDiscreteScheduler.from_config(pipeline.scheduler.config)
             pipeline.set_progress_bar_config(disable=True)
+            pipeline.vae.enable_tiling()
+            pipeline.vae.tile_sample_min_size = DECODE_TILE_SIDE
+            pipeline.vae.tile_latent_min_size = DECODE_TILE_SIDE // LATENT_SCALE
             pipeline.to(self._device)
         except torch.cuda.OutOfMemoryError:
             raise WorkerError(507, "gpu-out-of-memory") from None

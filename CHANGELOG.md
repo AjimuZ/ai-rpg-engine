@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — The image worker decodes in tiles (P21.5-E), 24 December 2026
+
+- The local image worker turns the finished latent image into pixels in 512-pixel tiles instead of all at once. This should
+  lower the GPU memory a job needs at its peak. Tone can differ slightly between tiles, and a seed can give a slightly
+  different picture than before.
+- Checked: read, not run; the worker parses and the repository checks pass. Not checked: the new test, the worker's image, the
+  real memory peak and the look of the pictures.
+
 ## Unreleased — A route lists what the player can do now (P08.8-B), 24 December 2026
 
 - `GET /api/v1/campaigns/{id}/actions` lists the places one move reaches, the people to speak to, the learned abilities with

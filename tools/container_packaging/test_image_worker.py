@@ -1398,6 +1398,14 @@ class SdxlBackendCallTest(unittest.TestCase):
         self.scheduler_class.from_config.assert_called_once()
         self.assertIs(self.scheduler_class.from_config.return_value, self.pipeline.scheduler)
 
+    def test_a_loaded_pipeline_decodes_in_tiles(self) -> None:
+        """Every recommended size is cut: the library's own tile side of 1024 would decode 1024x1024 whole."""
+        self.backend.load(Path("/models/w.safetensors"), None)
+        self.assertEqual((512, 64), (self.pipeline.vae.tile_sample_min_size, self.pipeline.vae.tile_latent_min_size))
+        names = [call[0] for call in self.pipeline.method_calls]
+        self.assertEqual(1, names.count("vae.enable_tiling"))
+        self.assertLess(names.index("vae.enable_tiling"), names.index("to"))
+
     def test_separate_vae_is_loaded_the_same_way_and_handed_over(self) -> None:
         """Pony's VAE is one more single file, with its configuration in the same baked directory."""
         self.backend.load(Path("/models/p.safetensors"), Path("/models/v.safetensors"))
