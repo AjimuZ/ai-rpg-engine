@@ -756,7 +756,7 @@ everything again.
 
 **On the playthrough page (P08.8-C).** The section "What you can do here" (`campaign-actions.ts`), below the composer, reads this
 route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
-during a fight or while the playthrough is paused.
+during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
 
 - The rows are grouped as talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
   with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered up to `maxSeconds`.
@@ -764,15 +764,24 @@ during a fight or while the playthrough is paused.
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
-  last. The draft is emptied once the server holds the words, unless it was changed meanwhile.
+  last. The draft is emptied once the server holds the words, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same
   revision keeps it.
-- A lost reply keeps the request identity, so confirming the same card again cannot act twice. Words keep that identity also at a
-  later revision and after other actions, whether Send or a card repeats them. They lose it only when the same words are answered,
-  when the rules refuse them, or with another playthrough. Any other action chosen at a later revision is a new request.
+- A lost reply keeps the request identity, so confirming the same card again cannot act twice. Any other action chosen at a later
+  revision is a new request.
+- Words keep that identity also at a later revision and after other actions, whether Send or a card repeats them. The page stores
+  it beside the draft (`engine.unanswered-words.v1:["<adventureId>","<campaignId>"]`, `unanswered-words.ts`, the last eight), so a
+  reload or a visit to another playthrough does not lose it. It ends only when the same words are answered, or when the command
+  route refuses them after it has looked the identity up: a 409, 422 or 429 with a `COMMAND_*` code other than
+  `COMMAND_CAMPAIGN_BUSY`. When the refusal is `COMMAND_STALE_REVISION`, the words were never stored, so the same press sends them
+  once more at the revision the player chose them at.
+- The note below the composer promises a repeat only while Send would repeat the lost words to the same person. When a repeated
+  request turns out to have been committed before the press, the note says that the words were not said again.
 - The confirm button is never natively disabled: while it cannot be used it carries `aria-disabled` and its reason stands in a live
-  region. Focus therefore stays on it after a refusal or a lost reply. When a card disappears, a focus inside it moves to the row it
-  came from after "Do not send", if that row is still usable, and otherwise to the title of the section.
+  region, also while the page re-reads or another command is on its way. Focus therefore stays on it after a refusal or a lost reply.
+  When a card disappears, a focus inside it moves to the row it came from after "Do not send", if that row is still usable, and
+  otherwise to the title of the section. A fight or a pause removes the whole section: a focus inside it moves to the composer, and
+  the note there explains a review that was open.
 - A name from the pack carries its own language (`lang`) inside each sentence.
 - A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
 

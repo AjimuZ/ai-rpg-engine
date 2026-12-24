@@ -38,6 +38,7 @@ export function actionLabels() {
     confirm: $localize`:@@combat.confirm:Confirm and send`,
     cancel: $localize`:@@combat.cancel:Do not send`,
     sending: $localize`:@@combat.sending:Sending…`,
+    waiting: $localize`:@@campaign.actions.waiting:This cannot be confirmed yet: the page is checking the playthrough or sending something else.`,
     movedOn: $localize`:@@campaign.actions.movedOn:The playthrough moved on, so the open review was closed. Look at the latest result before you choose again.`,
     binds: $localize`:@@campaign.actions.binds:Once confirmed, this cannot be taken back. The game decides every result.`,
     onWhom: $localize`:@@campaign.actions.onWhom:On whom?`,

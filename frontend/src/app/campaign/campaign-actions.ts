@@ -6,7 +6,8 @@
  * A row only opens a review card, where a use or a gift also asks for whom and how many. The single `confirmed` output fires from the
  * card's confirm button and from nothing else, and the page sends it; this component only reads. A card is discarded as soon as the
  * playthrough moves to another revision, because the list it came from no longer describes the world; the player is told, and a focus
- * that was inside the card moves to the section title.
+ * that was inside the card moves to the section title. A fight or a pause removes the whole section, so the page is told whether a review
+ * was open and whether it has to take the focus.
  */
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked, viewChild,
@@ -91,9 +92,10 @@ export interface ActionRequest {
             @for (fact of card.facts; track $index) { <p data-action-fact><app-phrase [runs]="fact" /></p> }
             <p>{{ t.binds }}</p>
             <p id="action-status" role="status">@if (acting()) { <span data-action-sending>{{ t.sending }}</span>
-              } @else if (card.missing !== null) { <span data-action-missing>{{ card.missing }}</span> }</p>
+              } @else if (card.missing !== null) { <span data-action-missing>{{ card.missing }}</span>
+              } @else if (unready()) { <span data-action-waiting>{{ t.waiting }}</span> }</p>
             <p>
-              <button type="button" data-action-confirm [attr.aria-disabled]="unready() ? 'true' : null" [attr.aria-describedby]="card.missing === null ? null : 'action-status'"
+              <button type="button" data-action-confirm [attr.aria-disabled]="unready() ? 'true' : null" [attr.aria-describedby]="unready() ? 'action-status' : null"
                 (click)="confirm()">{{ t.confirm }}</button>
               <button type="button" data-action-cancel [disabled]="sending()" (click)="cancel()">{{ t.cancel }}</button></p>
           </section>
@@ -145,6 +147,8 @@ export class CampaignActions {
   readonly confirmed = output<ActionRequest>();
   /** The player opened, changed or left a card, so the page forgets the last problem. */
   readonly dismissed = output<void>();
+  /** A fight or a pause removes the section while a review was open or the focus was inside. */
+  readonly interrupted = output<{ readonly review: boolean; readonly focus: boolean }>();
   private readonly transport = inject(CampaignTransport);
   private readonly locale = inject(LOCALE_ID);
   private readonly injector = inject(Injector);
@@ -194,7 +198,8 @@ export class CampaignActions {
   });
   /**
    * True while confirming would send nothing: a command is on its way, the page re-reads, or the choice is incomplete. The confirm
-   * button then stays focusable and only says that it is unavailable, because a natively disabled button would drop the focus.
+   * button then stays focusable and only says that it is unavailable, because a natively disabled button would drop the focus. The
+   * status line of the card always names the reason.
    */
   readonly unready = computed(() => { const card = this.review(); return this.sending() || this.current() === null || card === null || card.missing !== null; });
   readonly openKey = computed(() => { const card = this.review(); return card === null ? null : rowKey(card.choice); });
@@ -218,6 +223,8 @@ export class CampaignActions {
       untracked(/** Work starts without subscribing to its own signals. */ () => {
         const key = JSON.stringify([scope.adventureId, scope.campaignId]);
         if (key !== this.scopeKey || locked) {
+          // The section is still on the page here: it goes with the render that follows.
+          if (key === this.scopeKey) this.reportInterruption();
           this.scopeKey = key;
           this.listing.set(null);
           this.failed.set(false);
@@ -307,6 +314,14 @@ export class CampaignActions {
       const origin = [...host.querySelectorAll<HTMLButtonElement>('[data-action]')].find((button) => button.getAttribute('data-action') === row && !button.disabled);
       (origin ?? this.title()?.nativeElement)?.focus();
     }, { injector: this.injector });
+  }
+
+  /** Tell the page what a fight or a pause takes away, when that is anything the player would miss. */
+  private reportInterruption(): void {
+    const host = this.host.nativeElement;
+    const review = this.prepared() !== null;
+    const focus = host.contains(host.ownerDocument.activeElement);
+    if (review || focus) this.interrupted.emit({ review, focus });
   }
 
   /** Read the list once. A failure offers nothing and leaves the rest of the page alone; the page's own refresh tries again. */

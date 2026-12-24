@@ -20,9 +20,10 @@
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
  * EN↔IT reload resumes without duplicating or dropping deliveries.
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, LOCALE_ID, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, input, LOCALE_ID, signal, untracked } from '@angular/core';
 import { PreviewState } from '../preview/preview-state';
 import { StoryInputState } from '../preview/story-input-state';
+import { Attempt, UnansweredWords } from './unanswered-words';
 import { CampaignProtocolError, CampaignView, CombatView, isPending, JournalEntry, OperationView, PlayPanels, ResumeCard } from './campaign-protocol';
 import { ActionRequest, CampaignActions } from './campaign-actions';
 import { CampaignPanels } from './campaign-panels';
@@ -40,6 +41,7 @@ import { CampaignScope, CampaignSession, CampaignTransport } from './campaign-se
 import { choiceKey, envelope, resolveChoice, TacticalChoice, TacticalCommand } from './combat-actions';
 import { CombatDraftStore } from './combat-draft';
 import { EntryChoice, entryKey, resolveEntry } from './combat-entry';
+import { speechKey } from './exploration-actions';
 import { EncounterOffers } from './encounter-offers';
 import { MusicPanel } from '../music/music-panel';
 import { DEFAULT_MOOD_POLICY, moodOf } from '../music/music-mood';
@@ -60,15 +62,13 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Identity of one submission: what was chosen, at which revision, and the request it was first sent as. */
-interface Attempt { readonly key: string; readonly revision: number; readonly requestId: string }
-
 /**
- * Whether a refusal proves that this request was never stored. The server looks its identity up before it judges the command, but a
- * denied session, a busy playthrough or a failing store can stop it before that.
+ * Whether a refusal proves that no earlier try of the same request was stored. Only the command route looks the identity up before it
+ * judges the command. A denied session, a full request limit, an unreadable session reply, a busy playthrough or a failing store can
+ * stop a request before that, so none of them says anything about the earlier try.
  */
 function neverStored(refusal: CampaignProtocolError): boolean {
-  return refusal.status !== 403 && refusal.status < 500 && refusal.code !== 'COMMAND_CAMPAIGN_BUSY';
+  return [409, 422, 429].includes(refusal.status) && refusal.code?.startsWith('COMMAND_') === true && refusal.code !== 'COMMAND_CAMPAIGN_BUSY';
 }
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
@@ -193,14 +193,15 @@ function neverStored(refusal: CampaignProtocolError): boolean {
         <div class="composer-actions"><button type="button" data-send [disabled]="!canSend()" (click)="sendReply()" i18n="@@campaign.view.send">Send</button>
           <button type="button" (click)="clear(field)" [disabled]="input.draft().text === ''" i18n="@@story.clear">Clear draft</button></div>
         <p id="campaign-draft-status" class="muted">{{ draftStatus() }}</p>
-        @if (sendNote(); as note) { <p role="status" data-send-note>{{ note }}</p> }
+        <p role="status" data-send-note>{{ sendNote() }}</p>
         @if (recipient(); as to) {
           <p id="campaign-composer-help" class="muted" [attr.data-recipient]="to.actorId" i18n="@@campaign.reply.sendHelp">Your draft stays on this device. It is sent only when you press Send, as words to {{ to.name }}, or when you confirm an action below. If the reply is lost, sending the same words again is safe.</p>
         } @else {
           <p id="campaign-composer-help" class="muted" i18n="@@campaign.view.composerHelp">Your draft stays on this device and is never sent automatically, including after changing language. Send answers the person who spoke last, so it stays off when there is nobody to answer.</p>
         }
         <app-campaign-actions [scope]="scope()" [revision]="actionsRevision()" [reads]="reads()" [draft]="input.draft().text" [resources]="panels()?.resources ?? []" [locked]="locked()"
-          [sending]="sending()" [acting]="acting()" [problem]="actionProblem()" [answered]="actionsAnswered()" (confirmed)="act($event)" (dismissed)="actionProblem.set(null)" />
+          [sending]="sending()" [acting]="acting()" [problem]="actionProblem()" [answered]="actionsAnswered()" (confirmed)="act($event)" (dismissed)="actionProblem.set(null)"
+          (interrupted)="handOver($event, field)" />
       </div>
     </section>
   `,
@@ -212,7 +213,14 @@ export class CampaignPlaythrough {
   private readonly transport = inject(CampaignTransport);
   private readonly session = inject(CampaignSession);
   private readonly drafts = inject(CombatDraftStore);
+  /**
+   * Words to the story that were sent and never answered. Only an answer or a refusal of the same words forgets them: the expected
+   * revision protects every other command from acting twice, but the same words at a newer revision would simply be said again. So
+   * nothing that happens in between, a reload included, may cost them their identity.
+   */
+  private readonly unanswered = inject(UnansweredWords);
   private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
   readonly receiptLabel = $localize`:@@campaign.view.receiptLabel:Result of the action`;
   readonly view = signal<CampaignView | null>(null);
   /** Resume card of the shown revision; null until read (or for a scope without one). */
@@ -242,14 +250,21 @@ export class CampaignPlaythrough {
   readonly sending = signal(false);
   /** Stable code of the last refused or lost tactical submission, or null. */
   readonly problem = signal<string | null>(null);
-  /** Stable code of the last refused or lost reply to the story (P17.3-B), or null; kept apart from the combat problem line. */
+  /**
+   * Stable code of the last refused or lost reply to the story (P17.3-B), `REPEATED` when the words turned out to have arrived
+   * before, or null; kept apart from the combat problem line.
+   */
   readonly speech = signal<string | null>(null);
+  /** True after a fight or a pause closed the review of an action, until the next command; it is explained only while that lasts. */
+  readonly interrupted = signal(false);
   /** Stable code of the last refused or lost exploration action (P08.8-C), or null; shown beside the list of actions. */
   readonly actionProblem = signal<string | null>(null);
   /** Exploration actions the server has answered; each answer closes the card it was confirmed in. */
   readonly actionsAnswered = signal(0);
   /** True while the command on its way is an exploration action, which its own card reports instead of the composer. */
   readonly acting = signal(false);
+  /** True while the command on its way is the words of the Send button. */
+  readonly speaking = signal(false);
   /** Completed reads of the playthrough on this page; each one has the list of actions read again, also at an unchanged revision. */
   readonly reads = signal(0);
   /** Quick replies the player dismissed; their identities belong to one narration, so the list never needs resetting. */
@@ -273,22 +288,24 @@ export class CampaignPlaythrough {
   readonly sceneUrl = computed(() => { const id = this.sceneId(); return id === null ? null : this.artwork()?.imageUrl('scene', id) ?? null; });
   /** Public name of the place, falling back to the scene reference. */
   readonly sceneLabel = computed(() => { const card = this.resume(); return card?.location ? locationMessage(card) : this.sceneId() ?? ''; });
+  /** True when Send, pressed now, would repeat a request that was never answered: the same words to the same person. */
+  private readonly repeats = computed(() => {
+    const to = this.recipient();
+    return to !== null && this.unanswered.find(this.scope(), speechKey(to.actorId, this.input.draft().text)) !== null;
+  });
   /** Localized line about the reply in flight, refused or lost; empty when there is nothing to say. */
   readonly sendNote = computed(() => {
-    if (this.sending() && !this.acting()) return $localize`:@@campaign.reply.sending:Sending your words…`;
+    if (this.speaking()) return $localize`:@@campaign.reply.sending:Sending your words…`;
+    if (this.interrupted() && this.locked()) return $localize`:@@campaign.actions.interrupted:The open review was closed because a fight is on or the playthrough is paused.`;
     const code = this.speech();
-    if (code === null) return '';
-    if (code === 'LOST') return $localize`:@@campaign.reply.lost:The reply was lost, so your words may or may not have arrived. Press Send again: the same request is repeated and nothing is counted twice.`;
-    return campaignErrorMessage(code);
+    if (code === 'REPEATED') return $localize`:@@campaign.reply.repeated:These words had already arrived, so they were not said again. To say them once more, write and send them again.`;
+    if (code !== null && code !== 'LOST') return campaignErrorMessage(code);
+    // The promise to repeat the request holds only for the words and the person that Send would use now.
+    if (!this.sending() && this.repeats()) return $localize`:@@campaign.reply.lost:The reply was lost, so your words may or may not have arrived. Press Send again: the same request is repeated and nothing is counted twice.`;
+    return code === 'LOST' ? $localize`:@@campaign.reply.lostEarlier:The reply to your last words was lost, so they may or may not have arrived. What you send now is a new message.` : '';
   });
   /** The identity of the submission in flight or lost, kept so repeating the same choice at the same revision is idempotent. */
   private attempt: Attempt | null = null;
-  /**
-   * Words to the story that were sent and never answered, by request key. Only an answer or a refusal of the same words, or another
-   * playthrough, forgets them: the expected revision protects every other command from acting twice, but the same words at a newer
-   * revision would simply be said again. So nothing that happens in between may cost them their identity.
-   */
-  private readonly unanswered = new Map<string, Attempt>();
   readonly failure = signal('');
   readonly notice = signal('');
   readonly busy = signal(false);
@@ -357,7 +374,7 @@ export class CampaignPlaythrough {
     if (this.scopeKey !== JSON.stringify(scope)) {
       this.scopeKey = JSON.stringify(scope);
       this.attempt = null;
-      this.unanswered.clear();
+      this.interrupted.set(false);
       this.problem.set(null);
       this.speech.set(null);
       this.actionProblem.set(null);
@@ -384,6 +401,8 @@ export class CampaignPlaythrough {
       try {
         this.busy.set(true);
         if (!loaded) {
+          // Until the reads below say whether a fight is on, the list of actions may be neither read nor used.
+          this.moodKnown.set(false);
           // State and resume card describe the same scope; both are re-read after any newer revision.
           this.view.set(await this.transport.state(scope, signal));
           const card = await this.transport.resume(scope, signal);
@@ -515,7 +534,7 @@ export class CampaignPlaythrough {
    * during a fight (its own chat applies), while the playthrough is paused, without a named recipient or for an unsendable text.
    * A lost reply keeps the request identity and its revision, so pressing Send again with the same words returns the stored
    * operation instead of speaking twice. The draft is emptied once the server holds the operation (committed or still running),
-   * never for a refusal, a clarification request or a lost reply.
+   * never for a refusal, a clarification request or a lost reply, and never when the player has changed it meanwhile.
    */
   async sendReply(): Promise<void> {
     const view = this.view();
@@ -524,14 +543,25 @@ export class CampaignPlaythrough {
     if (this.sending() || this.run === undefined || view === null || to === null || this.locked()) return;
     const resolved = speakCommand(to.actorId, text);
     if (!resolved.ok) { this.speech.set(resolved.refusal); return; }
-    const key = `speak:${to.actorId}:${text}`;
-    // A lost attempt is repeated at the revision it was first sent at: the server matches the stored request by identity and body.
-    const revision = this.unanswered.get(key)?.revision ?? view.stateRevision;
-    await this.dispatch(key, resolved.command, revision, {
-      words: true,
-      report: (code) => this.speech.set(code),
-      answered: (operation) => { if (operation.committedRevision !== null || isPending(operation.status)) this.input.edit(''); },
-    });
+    this.speaking.set(true);
+    try {
+      await this.dispatch(speechKey(to.actorId, text), resolved.command, view.stateRevision, {
+        words: true,
+        report: (code) => this.speech.set(code),
+        answered: (operation, repeated) => this.said(text, operation, repeated, view.stateRevision),
+      });
+    } finally { this.speaking.set(false); }
+  }
+
+  /**
+   * Empty the draft once the server holds its words, unless the player has changed it meanwhile. When a repeated request had been
+   * committed at or before `shown`, the revision on the page at the press, say so: the player may have meant to say the same words a
+   * second time.
+   */
+  private said(text: string, operation: OperationView, repeated: boolean, shown: number): void {
+    if (operation.committedRevision === null && !isPending(operation.status)) return;
+    if (this.input.draft().text === text) this.input.edit('');
+    if (repeated && operation.committedRevision !== null && operation.committedRevision <= shown) this.speech.set('REPEATED');
   }
 
   /**
@@ -539,29 +569,36 @@ export class CampaignPlaythrough {
    * server's own list; nothing is sent during a fight, while the playthrough is paused or for a revision that is no longer shown.
    *
    * A lost reply keeps the request identity, so confirming the same card again returns the stored operation. Words are the one case
-   * that is repeated at its first revision even after the playthrough moved on, as in {@link sendReply}: the draft is still there,
-   * so the same words mean the lost request, and the composer's note about them gives way to the card's. Any other action chosen at a
-   * newer revision is a new decision and a new request. The draft is emptied once the server holds the words, unless the player has
-   * changed it meanwhile.
+   * that is repeated at its first revision even after the playthrough moved on, as in {@link sendReply}. Any other action chosen at a
+   * newer revision is a new decision and a new request.
    */
   async act(request: ActionRequest): Promise<void> {
     const view = this.view();
     if (this.sending() || this.run === undefined || view === null || this.locked()) return;
-    const lost = request.words === null ? null : this.unanswered.get(request.key)?.revision ?? null;
-    if (lost === null && request.revision !== view.stateRevision) { this.actionProblem.set('COMMAND_STALE_REVISION'); this.refresh(); return; }
+    const words = request.words;
+    const lost = words !== null && this.unanswered.find(this.scope(), request.key) !== null;
+    if (!lost && request.revision !== view.stateRevision) { this.actionProblem.set('COMMAND_STALE_REVISION'); this.refresh(); return; }
     this.acting.set(true);
-    if (request.words !== null) this.speech.set(null);
+    if (words !== null) this.speech.set(null);
     try {
-      await this.dispatch(request.key, request.command, lost ?? request.revision, {
-        words: request.words !== null,
+      await this.dispatch(request.key, request.command, request.revision, {
+        words: words !== null,
         report: (code) => this.actionProblem.set(code),
-        answered: (operation) => {
+        answered: (operation, repeated) => {
           this.actionsAnswered.update((count) => count + 1);
-          const held = operation.committedRevision !== null || isPending(operation.status);
-          if (held && request.words !== null && this.input.draft().text === request.words) this.input.edit('');
+          if (words !== null) this.said(words, operation, repeated, view.stateRevision);
         },
       });
     } finally { this.acting.set(false); }
+  }
+
+  /**
+   * A fight or a pause closed the list of actions. A review that was open is explained beside the composer, and a keyboard position
+   * that was inside the list moves there, because the composer stays on the page.
+   */
+  handOver(closed: { readonly review: boolean; readonly focus: boolean }, field: HTMLTextAreaElement): void {
+    if (closed.review) this.interrupted.set(true);
+    if (closed.focus) afterNextRender(/** The list is gone after this render. */ () => field.focus(), { injector: this.injector });
   }
 
   /** Fill an empty draft from a quick reply and move focus to it; a nonempty draft is never replaced and nothing is sent. */
@@ -595,40 +632,58 @@ export class CampaignPlaythrough {
   }
 
   /**
-   * Submit one validated command under the identity rule: the same key at the same revision reuses the request identity of a lost
-   * attempt; any other key or revision gets a new one. `words` keeps the identity of words to the story apart, so no other command
-   * replaces or forgets it. `accepted` runs once when the server answered with a committed operation (new or replayed), before the
-   * re-read starts; it never runs for a refusal, an uncommitted operation or a lost reply. `answered` runs for any operation the
-   * server returned. `report` receives the stable code of a refusal or `LOST`, and `null` when a new submission starts; it defaults to
-   * the combat problem line.
+   * Submit one validated command that the player chose at `shown`, under the identity rule: the same key at the same revision reuses
+   * the request identity of a lost attempt; any other key or revision gets a new one. `words` are kept apart in
+   * {@link UnansweredWords}, so no other command replaces or forgets them, and are repeated at the revision they were first sent at:
+   * the server matches a stored request by identity and body. `accepted` runs once when the server answered with a committed
+   * operation (new or replayed), before the re-read starts; it never runs for a refusal, an uncommitted operation or a lost reply.
+   * `answered` runs for any operation the server returned and learns whether the request repeated an earlier one. `report` receives
+   * the stable code of a refusal or `LOST`, and `null` when a new submission starts; it defaults to the combat problem line.
    */
-  private async dispatch(key: string, command: TacticalCommand, revision: number,
-    hooks: { words?: boolean; accepted?: () => void; answered?: (operation: OperationView) => void; report?: (code: string | null) => void } = {}): Promise<void> {
+  private async dispatch(key: string, command: TacticalCommand, shown: number,
+    hooks: { words?: boolean; accepted?: () => void; answered?: (operation: OperationView, repeated: boolean) => void; report?: (code: string | null) => void } = {}): Promise<void> {
     const { accepted, answered, words = false } = hooks;
     const report = hooks.report ?? ((code: string | null) => this.problem.set(code));
     const run = this.run;
     if (run === undefined) return;
-    const known = words ? this.unanswered.get(key) : this.attempt;
-    const attempt = known?.key === key && known.revision === revision ? known : { key, revision, requestId: globalThis.crypto.randomUUID() };
-    if (words) this.unanswered.set(key, attempt); else this.attempt = attempt;
-    const forget = () => { if (words) this.unanswered.delete(key); else this.attempt = null; };
     const scope = this.scope();
+    const known = words ? this.unanswered.find(scope, key) : this.attempt?.key === key && this.attempt.revision === shown ? this.attempt : null;
+    const fresh = (): Attempt => ({ key, revision: shown, requestId: globalThis.crypto.randomUUID() });
+    /** Remember one try before it leaves, send it, and forget it as soon as the server returns its operation. */
+    const submit = async (attempt: Attempt): Promise<OperationView> => {
+      if (words) this.unanswered.keep(scope, attempt); else this.attempt = attempt;
+      const operation = await this.transport.submit(scope, envelope(command, attempt.requestId, attempt.revision), run.signal);
+      if (!run.signal.aborted) forget();
+      return operation;
+    };
+    const forget = () => { if (words) this.unanswered.forget(scope, key); else this.attempt = null; };
     this.sending.set(true);
+    this.interrupted.set(false);
+    if (this.speech() === 'REPEATED') this.speech.set(null);
     report(null);
     try {
-      const operation = await this.transport.submit(scope, envelope(command, attempt.requestId, revision), run.signal);
+      let repeated = known !== null;
+      let operation: OperationView;
+      try {
+        operation = await submit(known ?? fresh());
+      } catch (error) {
+        // The world left the revision of these words without storing them, so nothing was said and they go out once more, as chosen now.
+        if (!words || known === null || known.revision === shown || run.signal.aborted ||
+          !(error instanceof CampaignProtocolError) || error.kind !== 'api' || error.code !== 'COMMAND_STALE_REVISION') throw error;
+        repeated = false;
+        operation = await submit(fresh());
+      }
       if (run.signal.aborted) return;
-      forget();
       this.session.applyOperation(scope, operation);
-      answered?.(operation);
+      answered?.(operation, repeated);
       if (operation.committedRevision !== null) accepted?.();
       this.refresh();
     } catch (error) {
       if (run.signal.aborted) return;
       if (error instanceof CampaignProtocolError && error.kind === 'api') {
-        // A refusal is final for this identity: nothing was stored, so the next try is a new request. Words may have been stored by an
-        // earlier try whose reply was lost, so they need a refusal that proves the opposite.
-        if (!words || neverStored(error)) forget();
+        // A refusal is final for this identity: nothing was stored, so the next try is a new request. Words are more careful: a failing
+        // server proves nothing, and an earlier try with a lost reply may have been stored, so a repeat needs a refusal that says no.
+        if (!words || (known === null ? error.status < 500 : neverStored(error))) forget();
         report(error.code ?? 'REFUSED');
         if (error.code === 'COMMAND_STALE_REVISION') this.refresh();
       } else {

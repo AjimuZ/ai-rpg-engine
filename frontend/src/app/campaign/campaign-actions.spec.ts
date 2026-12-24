@@ -16,8 +16,8 @@ import { ActionChoice, aimed, requestKey, resolveAction, targetsOf } from './exp
 import { durationMessage } from './exploration-messages';
 import { plain, within } from './phrase';
 import {
-  actionListing, ADVENTURE, CAMPAIGN, CampaignServer, CLOAK, encounterBody, json, LAMP, MemoryStore, narratedOperation, NEIGHBOUR, OP1, OP2, operation,
-  OTHER_CAMPAIGN, PLAYER, POTIONS, resumeCard, SPEAKER, state, syncProvider,
+  actionListing, ADVENTURE, CAMPAIGN, CampaignServer, CLOAK, encounterBody, frame, json, LAMP, MemoryStore, narratedOperation, NEIGHBOUR, OP1, OP2, operation,
+  OTHER_CAMPAIGN, PLAYER, POTIONS, receipt, resumeCard, SPEAKER, state, syncProvider,
 } from './fixtures';
 
 const parsed = (overrides: Record<string, unknown> = {}): ActionListing => parseActionListing(actionListing(overrides), ADVENTURE, CAMPAIGN);
@@ -159,22 +159,27 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   let server: CampaignServer;
   let harness: RouterTestingHarness;
   let root: HTMLElement;
+  let drafts: MemoryStore;
+  let sync: MemoryStore;
+  /** Start the application over the same server and device storage, as a page load does. */
+  const load = () => TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: LIBRARY_FETCH, useValue: server.fetch },
+    { provide: STORY_DRAFT_STORAGE, useValue: drafts }, syncProvider(sync)] });
   beforeEach(/** Fresh server, router and storages; the narrator spoke last, so Send has nobody to answer. */ () => {
     sessionStorage.clear();
     server = new CampaignServer();
     server.actionsBody = () => actionListing();
     server.operations.set(OP1, narratedOperation(OP1, { speech: false, suggestions: false }));
-    const sync = new MemoryStore();
+    drafts = new MemoryStore();
+    sync = new MemoryStore();
     sync.setItem(`engine.campaign-sync.v1:["${ADVENTURE}","${CAMPAIGN}"]`, JSON.stringify({ version: 1, cursor: '0:1',
       operations: [{ operationId: OP1, commandType: 'WAIT', status: 'DELIVERED', operationVersion: 6 }] }));
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: LIBRARY_FETCH, useValue: server.fetch },
-      { provide: STORY_DRAFT_STORAGE, useValue: new MemoryStore() }, syncProvider(sync)] });
+    load();
   });
   afterEach(/** Destroying the fixture aborts the follower and the list read. */ () => TestBed.resetTestingModule());
 
   /** Wait until the routed screen satisfies a predicate. */
-  async function until(ready: () => boolean): Promise<void> {
-    for (let attempt = 0; attempt < 200 && !ready(); attempt++) {
+  async function until(ready: () => boolean, attempts = 200): Promise<void> {
+    for (let attempt = 0; attempt < attempts && !ready(); attempt++) {
       await new Promise((accept) => setTimeout(accept, 2));
       await harness.fixture.whenStable();
     }
@@ -195,6 +200,17 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   const lost = () => { throw new TypeError('network'); };
   const committed = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
   const listed = () => server.calls.filter((url) => url.includes('/actions?')).length;
+  const send = () => find<HTMLButtonElement>('[data-send]')!;
+  /** Open a story whose last speaker can be answered, and send words whose reply is lost. */
+  async function loseWords(text: string): Promise<void> {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write(text);
+    await until(() => !send().disabled);
+    server.commandReply = lost;
+    send().click();
+    await until(() => note().includes('Press Send again'));
+  }
   /** Press "Check for updates" as soon as the page allows it. */
   async function refresh(): Promise<void> {
     const button = [...root.querySelectorAll('button')].find((candidate) => candidate.textContent!.includes('Check for updates'))!;
@@ -213,11 +229,15 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     field.dispatchEvent(new Event('input'));
     await harness.fixture.whenStable();
   }
-  /** Let the world reach another revision and have the page read it. */
-  async function moveOn(revision: number): Promise<void> {
+  /** Let the world reach another revision; the page does not know it yet. */
+  function advance(revision: number): void {
     const body = state() as { scope: object; campaign: object };
     server.stateBody = { ...body, scope: { ...body.scope, stateRevision: revision }, campaign: { ...body.campaign, stateRevision: revision } };
     server.actionsBody = () => actionListing({}, revision);
+  }
+  /** Let the world reach another revision and have the page read it. */
+  async function moveOn(revision: number): Promise<void> {
+    advance(revision);
     const before = listed();
     await refresh();
     await until(() => listed() > before && action('wait:600')?.getAttribute('aria-disabled') === null);
@@ -388,14 +408,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   });
 
   it.each([['the card'], ['Send']])('repeats lost words from %s after another action, and never says them twice', /** Nothing in between costs them their identity. */ async (from) => {
-    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
-    await open();
-    await write('Are you there?');
-    const send = () => find<HTMLButtonElement>('[data-send]')!;
-    await until(() => !send().disabled);
-    server.commandReply = lost;
-    send().click();
-    await until(() => note().includes('The reply was lost'));
+    await loseWords('Are you there?');
     server.commandReply = committed;
     await review('wait:600');
     confirm().click();
@@ -412,26 +425,99 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 3);
     expect(server.commands[1].body['commandType']).toBe('WAIT');
     expect(server.commands[2].body).toEqual(server.commands[0].body);
-    // The note about the lost words goes with them, and so does the draft.
-    await until(() => note() === '' && find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+    // The draft goes with them, and the player learns that they had been said before, in case they were meant as new.
+    await until(() => note().includes('These words had already arrived') && find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+    await write('Are you there?');
+    await until(() => !send().disabled);
+    send().click();
+    await until(() => server.commands.length === 4);
+    expect(server.commands[3].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    expect(server.commands[3].body['expectedRevision']).toBe(4);
   });
 
-  it('keeps the identity of lost words when a failing server refuses the repeat', /** Only a refusal by the rules proves that nothing was stored. */ async () => {
-    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
-    await open();
-    await write('Are you there?');
-    const send = () => find<HTMLButtonElement>('[data-send]')!;
-    await until(() => !send().disabled);
-    server.commandReply = lost;
-    send().click();
-    await until(() => note().includes('The reply was lost'));
-    server.commandReply = () => json({ code: 'COMMAND_STORAGE_UNAVAILABLE' }, 503);
+  it.each<[string, number]>([['COMMAND_STORAGE_UNAVAILABLE', 503], ['LOCAL_CAPACITY_EXCEEDED', 429], ['COMMAND_CAMPAIGN_BUSY', 409],
+  ])('keeps the identity of lost words when their repeat is stopped by %s', /** Only a refusal by the rules proves that nothing was stored. */ async (code, status) => {
+    await loseWords('Are you there?');
+    server.commandReply = () => json({ code }, status);
     send().click();
     await until(() => server.commands.length === 2 && !note().includes('The reply was lost') && !send().disabled);
     server.commandReply = committed;
     send().click();
     await until(() => server.commands.length === 3);
     expect(server.commands.map((sent) => sent.body)).toEqual([server.commands[0].body, server.commands[0].body, server.commands[0].body]);
+  });
+
+  it.each([['a reload'], ['a visit to the library']])('repeats lost words with the same identity after %s', /** The identity lives as long as the draft. */ async (between) => {
+    await loseWords('Are you there?');
+    if (between === 'a reload') {
+      TestBed.resetTestingModule();
+      load();
+      harness = await RouterTestingHarness.create();
+    } else await harness.navigateByUrl('/library');
+    await harness.navigateByUrl(`/saved/${ADVENTURE}?playthrough=${CAMPAIGN}`);
+    root = harness.routeNativeElement as HTMLElement;
+    await until(() => find('[data-action]') !== null && !send().disabled);
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Are you there?');
+    expect(note()).toContain('Press Send again');
+    server.commandReply = committed;
+    send().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+  });
+
+  it('says words that never arrived once, at the present revision, with one press', /** A stale refusal of a repeat proves that nothing was said. */ async () => {
+    await loseWords('Are you there?');
+    await moveOn(3);
+    server.commandReply = () => server.commands.at(-1)!.body['expectedRevision'] === 3 ? committed() : json({ code: 'COMMAND_STALE_REVISION' }, 409);
+    await until(() => !send().disabled);
+    send().click();
+    await until(() => server.commands.length === 3 && find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+    expect(server.commands.map((sent) => sent.body['expectedRevision'])).toEqual([2, 2, 3]);
+    expect(server.commands[1].body['requestId']).toBe(server.commands[0].body['requestId']);
+    expect(server.commands[2].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    expect(server.commands[2].body['payload']).toEqual(server.commands[0].body['payload']);
+    expect(note()).toBe('');
+  });
+
+  it('sends refused words anew when their first try was refused', /** Without a lost reply there is nothing to repeat. */ async () => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write('Are you there?');
+    await until(() => !send().disabled);
+    server.commandReply = () => json({ code: 'COMMAND_CAMPAIGN_BUSY' }, 409);
+    send().click();
+    await until(() => server.commands.length === 1 && note() !== '' && !note().includes('Sending'));
+    await moveOn(3);
+    server.commandReply = committed;
+    await until(() => !send().disabled);
+    send().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body['expectedRevision']).toBe(3);
+    expect(server.commands[1].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+  });
+
+  it('promises a repeat only for the words that Send would repeat', /** Other words are a new message. */ async () => {
+    await loseWords('Are you there?');
+    await write('Good evening.');
+    await until(() => note().includes('What you send now is a new message'));
+    expect(note()).not.toContain('Press Send again');
+    await write('Are you there?');
+    await until(() => note().includes('Press Send again'));
+  });
+
+  it('keeps what the player types while the words of Send are on their way', /** Only the sent words leave the draft. */ async () => {
+    server.operations.set(OP1, narratedOperation(OP1, { suggestions: false }));
+    await open();
+    await write('Good evening.');
+    await until(() => !send().disabled);
+    let answer: (reply: Response) => void = () => {};
+    server.commandReply = () => new Promise<Response>((done) => { answer = done; });
+    send().click();
+    await until(() => note() === 'Sending your words…');
+    await write('Good evening, and a question.');
+    answer(committed());
+    await until(() => note() === '');
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Good evening, and a question.');
   });
 
   it('does not say that a card is being sent while other words are', /** The status belongs to the confirmed action only. */ async () => {
@@ -445,8 +531,12 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => note() === 'Sending your words…');
     expect(find('[data-action-sending]')).toBeNull();
     expect(unavailable()).toBe(true);
+    // The button says why it cannot be used.
+    expect(find('[data-action-waiting]')!.closest('[role="status"]')!.id).toBe(confirm().getAttribute('aria-describedby'));
     answer(json({ code: 'COMMAND_CAMPAIGN_BUSY' }, 409));
     await until(() => !unavailable());
+    expect(find('[data-action-waiting]')).toBeNull();
+    expect(confirm().getAttribute('aria-describedby')).toBeNull();
     confirm().focus();
     confirm().click();
     await until(() => find('[data-action-sending]') !== null);
@@ -473,6 +563,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     // Until the page knows the revision again, the card stays and cannot be confirmed.
     await until(() => action('wait:600')!.getAttribute('aria-disabled') === 'true');
     expect(unavailable()).toBe(true);
+    expect(find('[data-action-waiting]')).not.toBeNull();
     server.stateHold = null;
     release();
     await until(() => listed() === before + 1 && !unavailable());
@@ -499,6 +590,42 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(document.activeElement?.id).toBe('campaign-input');
     expect(server.commands).toEqual([]);
   });
+
+  it('explains a review that a fight closes and moves the focus to the composer', /** The whole section goes, so its title cannot take the focus. */ async () => {
+    await open();
+    await review(`give:${POTIONS}`);
+    find('[data-action-quantity]')!.focus();
+    server.resumeBody = resumeCard({ fight: true });
+    server.encounterBody = encounterBody();
+    await refresh();
+    await until(() => find('[data-combat]') !== null && document.activeElement?.id === 'campaign-input');
+    expect(find('[data-actions]')).toBeNull();
+    expect(note()).toBe('The open review was closed because a fight is on or the playthrough is paused.');
+    // It explains the present situation only.
+    server.resumeBody = resumeCard();
+    server.encounterBody = encounterBody({ none: true });
+    await refresh();
+    await until(() => find('[data-actions]') !== null);
+    expect(note()).toBe('');
+    expect(server.commands).toEqual([]);
+  });
+
+  it('reads the list once after a change seen in the stream, and not at all when that change is a fight', /** Nothing is read before the page knows. */ async () => {
+    await open();
+    expect(listed()).toBe(1);
+    const seen = (cursor: string, revision: number) => [frame(cursor, 'state.committed', { stateRevision: revision, operationId: OP2, status: 'COMMITTED', operationVersion: 1, commandType: 'WAIT', receipt: receipt(revision) })];
+    advance(3);
+    server.streams.push(seen('0:2', 3));
+    // An empty poll is followed by a real pause of one second.
+    await until(() => listed() > 1 && action('wait:600')?.getAttribute('aria-disabled') === null, 2_000);
+    expect(listed()).toBe(2);
+    advance(4);
+    server.resumeBody = resumeCard({ fight: true });
+    server.encounterBody = encounterBody();
+    server.streams.push(seen('0:3', 4));
+    await until(() => find('[data-combat]') !== null, 2_000);
+    expect(listed()).toBe(2);
+  }, 15_000);
 
   it('moves the focus to the title when the row of a cancelled card cannot take it', /** A disabled button cannot be focused. */ async () => {
     await open();

@@ -56,15 +56,18 @@ export function rowKey(choice: ActionChoice): string {
   }
 }
 
+/** Identity of words to one person, the same for the page's Send button and for the list of actions. */
+export function speechKey(recipientActorId: string, text: string): string { return `speak:${recipientActorId}:${text}`; }
+
 /**
  * Stable identity of the complete choice, under which a lost request is repeated.
  *
- * Equal keys always give the same command. Speech has the key of the page's Send button, so a lost Send and the same words chosen
- * here share one request and cannot be spoken twice; every other key differs from the keys of the combat panel.
+ * Equal keys always give the same command. Speech has the key of the page's Send button ({@link speechKey}), so a lost Send and the
+ * same words chosen here share one request and cannot be spoken twice; every other key differs from the keys of the combat panel.
  */
 export function requestKey(choice: ActionChoice): string {
   switch (choice.kind) {
-    case 'say': return `speak:${choice.recipientActorId}:${choice.text}`;
+    case 'say': return speechKey(choice.recipientActorId, choice.text);
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
     case 'use': return `${rowKey(choice)}:${choice.targetActorIds.join(',')}`;

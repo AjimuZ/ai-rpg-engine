@@ -34,6 +34,9 @@
   playthrough moved on under an open review.
 - Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, no browser or
   screen reader was used, and the time of a list with many items was not measured. The Italian texts had no independent review.
+- Repaired after a second review: words whose reply was lost can no longer be said twice after a reload, a language change or a visit
+  to another playthrough, and the page says when they had already arrived. Text typed while Send is on its way is kept. An action
+  that cannot be confirmed always says why, and a fight that closes an open review explains it.
 
 ## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
 

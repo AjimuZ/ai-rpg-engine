@@ -2474,6 +2474,24 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       there, one in `ExplorationOptionsTest`, and eight in `campaign-actions.spec.ts`.
     - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
+  - P08.8-C, repairs after a second independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **Words said twice, two more ways.** The identity of words whose reply was lost ended with the page, while the draft stayed: a
+      reload, a language change or a visit to another playthrough let the same words be spoken again. A full request limit of the
+      local filter (429) ended it too. It is now stored beside the draft, and only a refusal of the command route itself ends it.
+    - **Words refused needlessly or lost silently.** Words refused as busy, or never stored, are no longer refused once more as
+      stale. When a repeat turns out to be an old request, the page says so. Text typed while Send is on its way stays.
+    - **Status and focus.** The confirm button always names its reason. A fight or a pause that closes an open review is explained,
+      and the focus moves to the composer. "Sending your words" no longer appears for a fight, and the note about lost words
+      promises a repeat only when Send would make one.
+    - **List read twice.** After a change seen in the stream the list was read twice, once before the page knew of a fight. It is
+      now read once, after the page knows.
+    - **Texts.** Four new units (catalog 983). They had no second reader.
+    - Tests (new and changed, not executed): `unanswered-words.spec.ts`; seven cases more and four changed ones in
+      `campaign-actions.spec.ts`; one case more in `combat-entry.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above. The words of a
+      fight's own chat keep the older rule: their identity ends with the page, and the limit of one line per turn protects them.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
