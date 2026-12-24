@@ -1,0 +1,23 @@
+# Overlay merged only by `./start.sh --with-images` (P21.5, ADR 0060, docs/34 section 10), together with
+# `--profile images`. It gives the engine the address of the `image-worker` service of compose.yaml,
+# turns on the shared GPU admission that every local image needs, and lets a player ask for images.
+# A plain start never reads this file.
+# Every size is calculated from the catalog and none was measured. The launcher computes the GPU
+# budget from the installed card; .env may set each of the other values (see .env.example).
+services:
+  engine:
+    environment:
+      ENGINE_INFERENCE_IMAGE_WORKER_URL: http://image-worker:8080
+      ENGINE_INFERENCE_ADMISSION_ENABLED: "true"
+      ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB: ${ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB:?start with ./start.sh --with-images, which computes it}
+      ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB: ${ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB:-7000}
+      # start.sh checks the card against the next three before it starts anything: keep them equal there.
+      ENGINE_INFERENCE_ADMISSION_HEADROOM_MIB: ${ENGINE_INFERENCE_ADMISSION_HEADROOM_MIB:-256}
+      ENGINE_INFERENCE_ADMISSION_UNMEASURED_EXTRA_HEADROOM_MIB: ${ENGINE_INFERENCE_ADMISSION_UNMEASURED_EXTRA_HEADROOM_MIB:-512}
+      ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB: ${ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB:-9344}
+      # Empty means the whole budget, which keeps a local text model without a recorded size from loading.
+      ENGINE_INFERENCE_ADMISSION_TEXT_GPU_DEMAND_MIB: ${ENGINE_INFERENCE_ADMISSION_TEXT_GPU_DEMAND_MIB:-}
+      ENGINE_PRESENTATION_IMAGES_ENABLED: "true"
+      # A text turn holds images back, and a first load is slow: both waits are longer than the engine's own.
+      ENGINE_PRESENTATION_IMAGES_MAX_WAIT_SECONDS: ${ENGINE_PRESENTATION_IMAGES_MAX_WAIT_SECONDS:-300}
+      ENGINE_PRESENTATION_IMAGES_RUNNING_TIMEOUT_SECONDS: ${ENGINE_PRESENTATION_IMAGES_RUNNING_TIMEOUT_SECONDS:-1200}

@@ -11,6 +11,7 @@ and documented in docs/22-container-deployment-and-startup.md, not here: it need
 the loopback port, minutes of build time and a developer's Docker state.
 """
 
+import json
 import os
 from pathlib import Path
 import re
@@ -50,7 +51,7 @@ def run_bash(*args: str, cwd: Path, extra_env: dict | None = None) -> subprocess
     """Run Bash with captured text output; the caller inspects the result."""
     # Keep launcher state out of any inherited installation, its text slots included.
     env = {name: value for name, value in os.environ.items()
-           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME"}
+           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR"}
            and not name.startswith("ENGINE_INFERENCE_")}
     if extra_env:
         env.update(extra_env)
@@ -158,7 +159,7 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         """`--help` exits 0 with every command; unknown or extra arguments exit 2."""
         result = run_bash(str(LAUNCHER), "--help", cwd=Path(tempfile.gettempdir()))
         self.assertEqual(0, result.returncode, result.stderr)
-        for command in ("--check", "--login", "--status", "--logs", "--stop", "--with-models", "--help"):
+        for command in ("--check", "--login", "--status", "--logs", "--stop", "--with-models", "--with-images", "--help"):
             self.assertIn(command, result.stdout)
         self.assertIn("https://learn.chatgpt.com/docs/auth", result.stdout)
         for args in (["--bogus"], ["--stop", "extra"], ["--status", "x"]):
@@ -201,45 +202,63 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         selected = {words[index + 1] for index, word in enumerate(words) if word == "--profile"}
         self.assertEqual(declared - ONE_OFF_PROFILES, selected)
 
-    def start_calls(self, *arguments: str,
-                    env_file: str | None = None) -> tuple[subprocess.CompletedProcess, list[str]]:
+    def start_calls(self, *arguments: str, env_file: str | None = None, checkpoint: bool = False,
+                    card: str = "12282", free: str = "9800",
+                    memory: str = "") -> tuple[subprocess.CompletedProcess, list[str]]:
         """Run a start with a Docker stand-in that logs every Compose call and answers readiness.
 
         Any Docker command other than Compose, such as a pull or a run, makes the launcher fail,
         so a start that stays inside the logged calls neither pulls nor starts anything else.
         `env_file` is the text of an .env that exists before the start; without it the launcher
-        copies the example. Returns the result and the logged Compose calls;
-        `models_directory_created` records whether the start created the model directory in its
-        temporary checkout, and `env_file_after` holds the .env that the start left there, if any.
+        copies the example. `checkpoint` puts an empty stand-in for a checkpoint in the model
+        directory. `card` is the total MiB that a stand-in for the NVIDIA driver tool reports, empty
+        for a host without the tool. `free` is the MiB the image worker reports, empty when it cannot
+        read the card. `memory` is the container memory in bytes, empty when unknown. Returns the
+        result and the logged Compose calls; `models_directory_created` records whether the start
+        created the model directory in its temporary checkout, and `env_file_after` holds the .env
+        that the start left there, if any.
         """
         with tempfile.TemporaryDirectory(prefix="launcher start ") as tmp:
             copy = Path(tmp)
-            for name in ("start.sh", "compose.yaml", "compose.models.yaml", ".env.example"):
+            for name in ("start.sh", "compose.yaml", "compose.models.yaml", "compose.images.yaml", ".env.example"):
                 shutil.copyfile(ROOT / name, copy / name)
             (copy / ".local" / "secrets").mkdir(parents=True)
             (copy / ".local" / "installation-id").write_text("0123456789ab\n", encoding="ascii", newline="\n")
             (copy / ".local" / "secrets" / "postgres-password").write_text("fixture-password", encoding="ascii")
             if env_file is not None:
                 (copy / ".env").write_text(env_file, encoding="utf-8", newline="\n")
+            if checkpoint:
+                (copy / ".local" / "models").mkdir()
+                (copy / ".local" / "models" / "stand-in.safetensors").touch()
             log = copy / "docker.log"
             (copy / "docker-fixture.sh").write_text('''docker() {
     case "$*" in
         'context show') printf 'fixture\\n' ;;
+        'info --format {{.MemTotal}}') printf '%s\\n' "$FIXTURE_MEMORY" ;;
         'info --format '*) printf 'linux 29.0.0\\n' ;;
         'compose version --short') printf '5.0.0\\n' ;;
         'buildx version') return 0 ;;
+        'compose '*' --gpu-memory') printf '%s\\n' "$*" >>"$FIXTURE_LOG"
+            [ -n "$FIXTURE_FREE" ] || return 1
+            printf '%s\\n' "$FIXTURE_FREE" ;;
         'compose '*' exec '*) printf '%s\\n' "$*" >>"$FIXTURE_LOG"; printf '200' ;;
         'compose '*) printf '%s\\n' "$*" >>"$FIXTURE_LOG" ;;
         *) printf 'Unexpected Docker call: %s\\n' "$*" >&2; return 97 ;;
     esac
 }
+if [ -n "$FIXTURE_CARD" ]; then
+    nvidia-smi() { printf '%s\\n' "$FIXTURE_CARD"; }
+else
+    command() { [ "$*" != '-v nvidia-smi' ] && builtin command "$@"; }
+fi
 ''', encoding="utf-8", newline="\n")
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = str(probe.getsockname()[1])
             result = run_bash(str(copy / "start.sh"), *arguments, cwd=copy, extra_env={
                 "APP_PORT": port, "BASH_ENV": (copy / "docker-fixture.sh").as_posix(),
-                "FIXTURE_LOG": log.as_posix()})
+                "FIXTURE_LOG": log.as_posix(), "FIXTURE_CARD": card, "FIXTURE_FREE": free,
+                "FIXTURE_MEMORY": memory})
             calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
             self.models_directory_created = (copy / ".local" / "models").is_dir()
             left = copy / ".env"
@@ -255,6 +274,7 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
             self.assertTrue(call.startswith("compose --file compose.yaml "), call)
             self.assertNotIn("--profile", call)
             self.assertNotIn("compose.models.yaml", call)
+            self.assertNotIn("compose.images.yaml", call)
         up = [call for call in calls if " up " in call]
         self.assertEqual(["compose --file compose.yaml up --detach --no-build --wait --wait-timeout 300"], up)
         self.assertFalse(self.models_directory_created)
@@ -297,10 +317,101 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         self.assertTrue(self.models_directory_created)
         self.assertIn("http://models:8080", result.stdout)
 
-    def test_the_models_option_takes_no_further_argument(self) -> None:
-        """An extra argument is a usage error that changes nothing."""
-        failed = run_bash(str(LAUNCHER), "--with-models", "--stop", cwd=ROOT)
-        self.assertEqual(2, failed.returncode, failed.stderr)
+    def test_a_start_option_takes_no_other_argument_and_no_repetition(self) -> None:
+        """Anything but each start option once is a usage error that reaches no Docker command."""
+        for arguments in (["--with-models", "--stop"], ["--with-images", "--stop"], ["--with-images", "x"],
+                          ["--with-models", "--with-models"], ["--with-images", "--with-models", "--with-images"]):
+            with self.subTest(arguments=arguments):
+                failed, calls = self.start_calls(*arguments)
+                self.assertEqual(2, failed.returncode, failed.stderr)
+                self.assertEqual([], calls)
+
+    def test_the_images_option_selects_the_worker_and_computes_the_budget(self) -> None:
+        """`--with-images` adds the overlay and the profile to every call; the card gives the budget (ADR 0060)."""
+        result, calls = self.start_calls("--with-images", checkpoint=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prefix = "compose --file compose.yaml --file compose.images.yaml --profile images "
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertTrue(call.startswith(prefix), call)
+        up = [call for call in calls if " up " in call]
+        self.assertEqual([prefix + "up --detach --no-build --wait --wait-timeout 300"], up)
+        # 12,282 MiB less the 1,313 of the desktop.
+        self.assertIn("may use 10969 MiB", result.stdout)
+        self.assertIn("image worker: 9800 MiB of GPU memory free now", result.stdout)
+        self.assertNotIn("catalog art", result.stderr)
+
+    def test_both_start_options_give_one_selection_in_either_order(self) -> None:
+        """The order on the command line changes nothing: the models overlay always comes first."""
+        prefix = ("compose --file compose.yaml --file compose.models.yaml --profile models "
+                  "--file compose.images.yaml --profile images ")
+        for arguments in (("--with-models", "--with-images"), ("--with-images", "--with-models")):
+            with self.subTest(arguments=arguments):
+                result, calls = self.start_calls(*arguments, checkpoint=True)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertTrue(calls)
+                for call in calls:
+                    self.assertTrue(call.startswith(prefix), call)
+
+    def test_images_are_refused_where_no_checkpoint_could_ever_load(self) -> None:
+        """A small card, a missing driver tool or a malformed size fails before anything is built or started."""
+        cases = [({"card": "11264"}, "needs 10112 MiB"), ({"card": "[N/A]"}, "did not report the GPU memory"),
+                 ({"env_file": "ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB=10111\n"}, "may use 10111 MiB"),
+                 ({"env_file": "ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB=9 GB\n"},
+                  "ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB must be a whole number")]
+        if not Path("/usr/lib/wsl/lib/nvidia-smi").exists():
+            cases.append(({"card": ""}, "nvidia-smi"))
+        for fixture, reason in cases:
+            with self.subTest(fixture=fixture):
+                result, calls = self.start_calls("--with-images", **fixture)
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual([], calls)
+
+    def test_an_owner_budget_replaces_the_reading_of_the_card(self) -> None:
+        """With a budget in .env the driver tool is not needed, and exactly the needed amount is accepted."""
+        result, _ = self.start_calls("--with-images", card="", checkpoint=True,
+                                     env_file="ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB=10112\n")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("may use 10112 MiB", result.stdout)
+
+    def test_what_keeps_images_on_catalog_art_is_a_warning(self) -> None:
+        """No checkpoint, little container memory or an unreadable card is named, and the game still starts."""
+        result, calls = self.start_calls("--with-images", free="", memory=str(7823 * 1024 * 1024))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(self.models_directory_created)
+        self.assertIn("no image checkpoint is installed", result.stderr)
+        self.assertIn("containers have 7823 MiB of memory", result.stderr)
+        self.assertIn("cannot read the GPU memory", result.stderr)
+        self.assertTrue([call for call in calls if " up " in call])
+
+    def test_the_log_of_an_optional_service_selects_its_profile(self) -> None:
+        """Compose knows an optional service only under its profile; the others need none."""
+        for service, selection in (("models", "--profile models "), ("image-worker", "--profile images "), ("engine", "")):
+            with self.subTest(service=service):
+                result, calls = self.start_calls("--logs", service, "--no-follow")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual([f"compose --file compose.yaml {selection}logs --no-color --tail 200 {service}"], calls)
+
+    def test_image_sizes_agree(self) -> None:
+        """The launcher checks the card against the overlay's own defaults, which cover the catalog's estimate."""
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        overlay = (ROOT / "compose.images.yaml").read_text(encoding="utf-8")
+        sizes = {}
+        for constant, setting in (("IMAGE_DEMAND_MIB", "IMAGE_GPU_DEMAND_MIB"), ("GPU_HEADROOM_MIB", "HEADROOM_MIB"),
+                                  ("UNMEASURED_EXTRA_MIB", "UNMEASURED_EXTRA_HEADROOM_MIB")):
+            name = f"ENGINE_INFERENCE_ADMISSION_{setting}"
+            value = re.search(rf"^readonly {constant}=(\d+)$", launcher, re.M)
+            default = re.search(rf"^      {name}: \$\{{{name}:-(\d+)\}}$", overlay, re.M)
+            self.assertIsNotNone(value, constant)
+            self.assertIsNotNone(default, name)
+            self.assertEqual(value.group(1), default.group(1), name)
+            sizes[constant] = int(value.group(1))
+        catalog = json.loads((ROOT / "backend/src/main/resources/inference/model-catalog.json").read_text(encoding="utf-8"))
+        estimates = {entry["id"]: sum(file["bytes"] for file in entry["files"]) + entry["requirements"]["activationBytes"]
+                     for entry in catalog["entries"] if entry["kind"] == "image"}
+        for entry in ("noobai-xl-1.1", "wai-illustrious-sdxl-v17", "sdxl-base-1.0"):
+            self.assertLessEqual(estimates[entry], sizes["IMAGE_DEMAND_MIB"] * 1024 * 1024, entry)
 
     def test_old_bash_is_rejected_before_parsing(self) -> None:
         """The version guard text sits before the first Bash-4-only construct."""

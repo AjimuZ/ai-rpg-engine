@@ -9,8 +9,9 @@
 #                    | --stop | --models profile [--gpu-check]
 #                    | --models fetch [--accept-license ID[,ID...]] ID... | --help]
 #                    (no argument: validate, build, start)
-#        ./start.sh --with-models
-#                    (the same start, plus the local model server and the engine's address for it)
+#        ./start.sh [--with-models] [--with-images]
+#                    (the same start, plus the local model server, the local image worker, or both,
+#                    and the engine's addresses for them)
 #
 # Exit status: 0 success; 1 failure (prerequisite, configuration, build, start,
 # health timeout, or a command that could not run); 2 usage error; 3 only for
@@ -61,6 +62,18 @@ readonly SERVICES="engine postgres codex"
 # Overlay that gives the engine the model server's address (docs/34 section 7). It is
 # merged only by `--with-models`, never by a plain start or by --check.
 readonly MODELS_OVERLAY="compose.models.yaml"
+# Overlay that gives the engine the image worker's address, the GPU admission settings and
+# the switch for images (docs/34 section 10, ADR 0060). It is merged only by `--with-images`.
+readonly IMAGES_OVERLAY="compose.images.yaml"
+# GPU MiB the desktop held on the reference host before a load: one sample, not a rule.
+readonly DESKTOP_RESERVE_MIB=1313
+# Admission sizes for a local image, calculated and never measured. compose.images.yaml repeats
+# the three as its defaults; test_launcher.py compares them.
+readonly IMAGE_DEMAND_MIB=9344
+readonly GPU_HEADROOM_MIB=256
+readonly UNMEASURED_EXTRA_MIB=512
+# Container memory below which loading a checkpoint of about 6.6 GiB beside the other services is doubtful.
+readonly IMAGE_CONTAINER_MEMORY_MIB=10240
 
 # Resolve the script's own directory so the launcher works from any working
 # directory and when the checkout path contains spaces. All later paths are
@@ -89,8 +102,8 @@ readonly OWNER_FILE="$STATE_DIR/owner-id"
 APP_PORT_VALUE=""
 SECRET_FILE=""
 PROJECT=""
-# Extra Compose arguments chosen by a start option; empty for every command but
-# `--with-models`, so the default selection and configuration are exactly compose.yaml's.
+# Extra Compose arguments chosen by a start option, or by the logs of an optional service;
+# empty otherwise, so the default selection and configuration are exactly compose.yaml's.
 COMPOSE_SELECTION=()
 
 # --- Output helpers ----------------------------------------------------------
@@ -123,12 +136,19 @@ Usage: ./start.sh [COMMAND]
                 directory; install some with --models fetch first, and assign a
                 text slot to the `local` backend with a model ID the server lists
                 (docs/34, section 7). Use --stop to stop it.
+  --with-images The same start, and also the local image worker (the `image-worker`
+                service, built once, several GB) with images turned on in the
+                engine. It needs an NVIDIA GPU that reports at least 11425 MiB, a
+                calculated figure, and refuses a smaller one. Install a checkpoint
+                first with --models fetch noobai-xl-1.1; without one the game keeps
+                its catalog art (docs/34, section 10). --with-models and
+                --with-images can be given together, in any order.
   --check      Inspect prerequisites and configuration; changes nothing.
   --login       Run the supported owner-controlled runtime sign-in (device code).
   --status      Show service health, storage readiness and gameplay readiness.
   --logs [SERVICE] [--no-follow]
                 Show the last 200 redacted log lines, then follow. SERVICE is
-                engine, postgres or codex.
+                engine, postgres, codex, models or image-worker.
   --stop        Stop and remove this installation's containers and networks.
                 Volumes (database, content, assets, runtime account) are kept.
   --models profile [--gpu-check]
@@ -601,16 +621,81 @@ report_text_slots() {
     esac
 }
 
+# whole_mib NAME DEFAULT - an effective setting that must be a whole number of MiB. Fails with
+# the setting's name and never its value. Seven digits are far above any card.
+whole_mib() {
+    local value
+    value="$(config_value "$1" "$2")"
+    case "$value" in '' | *[!0-9]*) die "$1 must be a whole number of MiB; correct it in .env." ;; esac
+    [ "${#value}" -le 7 ] || die "$1 is out of range; correct it in .env."
+    printf '%s' "$((10#$value))"
+}
+
+# resolve_image_budget - export the GPU budget the engine may use: the owner's, else the first
+# card's total less the desktop's share. Fails on a card where the engine's admission rule (free
+# memory covers the demand, the headroom and the extra) could never admit an image, because every
+# image would then wait and fall back without a visible reason.
+resolve_image_budget() {
+    local demand headroom extra needed budget tool total
+    demand="$(whole_mib ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB "$IMAGE_DEMAND_MIB")"
+    headroom="$(whole_mib ENGINE_INFERENCE_ADMISSION_HEADROOM_MIB "$GPU_HEADROOM_MIB")"
+    extra="$(whole_mib ENGINE_INFERENCE_ADMISSION_UNMEASURED_EXTRA_HEADROOM_MIB "$UNMEASURED_EXTRA_MIB")"
+    if [ -n "$(config_value ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB "")" ]; then
+        budget="$(whole_mib ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB "")"
+    else
+        tool="$(gpu_tool)" ||
+            die "--with-images needs an NVIDIA GPU, and its driver tool (nvidia-smi) was not found. A plain ./start.sh plays with catalog art."
+        total="$("$tool" --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sed -n '1p' | tr -d ' \r' || true)"
+        case "$total" in
+            '' | *[!0-9]*) die "the NVIDIA driver tool did not report the GPU memory; set ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB in .env." ;;
+        esac
+        budget=$((total - DESKTOP_RESERVE_MIB))
+    fi
+    needed=$((demand + headroom + extra))
+    [ "$budget" -ge "$needed" ] ||
+        die "a local image needs $needed MiB of free GPU memory by calculation, and this installation may use $budget MiB. A plain ./start.sh plays with catalog art (docs/34, section 10)."
+    export ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB="$budget"
+}
+
+# warn_about_images - name what would make every image fall back to catalog art. Only warns,
+# because the game is playable either way. Requires MODELS_DIR from resolve_models_dir.
+warn_about_images() {
+    local memory
+    if ! compgen -G "$MODELS_DIR/*.safetensors" >/dev/null; then
+        warn "no image checkpoint is installed in $MODELS_DIR, so the game keeps its catalog art. Install one with ./start.sh --models fetch noobai-xl-1.1 (its license forbids commercial use of the model and its images)."
+    fi
+    memory="$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)"
+    case "$memory" in
+        '' | *[!0-9]*) ;;
+        *)
+            memory=$((memory / MIB))
+            if [ "$memory" -lt "$IMAGE_CONTAINER_MEMORY_MIB" ]; then
+                warn "containers have $memory MiB of memory; loading an image checkpoint of about 6.6 GiB may exhaust it. On Windows raise memory= in .wslconfig (docs/34, section 10); this script never changes it."
+            fi
+            ;;
+    esac
+}
+
+# report_image_gpu - say whether the started image worker can read the GPU memory. The engine
+# admits no image without that reading.
+report_image_gpu() {
+    local free
+    free="$(compose exec -T image-worker python -I -B /opt/image-worker/image_worker.py --gpu-memory 2>/dev/null)" || free=""
+    case "$free" in
+        '' | *[!0-9]*) warn "the image worker cannot read the GPU memory, so the game keeps its catalog art. Test the card with ./start.sh --models profile --gpu-check." ;;
+        *) info "image worker: $free MiB of GPU memory free now" ;;
+    esac
+}
+
 # --- Commands --------------------------------------------------------------------
 
-# cmd_start - the default command: validate, initialize, build, start, wait.
+# cmd_start [MODELS] [IMAGES] - the default command: validate, initialize, build, start, wait.
 # Idempotent: every step reuses existing state and a second run only confirms it.
-# With the argument `with-models` the `models` service is selected and the overlay gives
-# the engine its address; without it the Compose selection is compose.yaml's own, so
-# nothing of the model server is pulled, created or started.
+# A 1 for MODELS or IMAGES selects that optional service and the overlay that gives the engine
+# its settings. With neither, the Compose selection is compose.yaml's own, so nothing of the
+# optional services is pulled, built, created or started.
 cmd_start() {
-    local with_models=0
-    [ "${1:-}" != with-models ] || with_models=1
+    local with_models="${1:-0}" with_images="${2:-0}"
     trap on_interrupt INT TERM
     require_utilities
     check_docker
@@ -627,8 +712,16 @@ cmd_start() {
         [ -f "$MODELS_OVERLAY" ] || die "$MODELS_OVERLAY is missing; --with-models needs the file from the checkout."
         # The model directory is mounted read-only and must exist; an empty one starts a server that lists nothing.
         resolve_models_dir
-        COMPOSE_SELECTION=(--file "$MODELS_OVERLAY" --profile models)
+        COMPOSE_SELECTION+=(--file "$MODELS_OVERLAY" --profile models)
         info "local model server selected: the engine will use http://models:8080 (no model is loaded until a task needs one)"
+    fi
+    if [ "$with_images" -eq 1 ]; then
+        [ -f "$IMAGES_OVERLAY" ] || die "$IMAGES_OVERLAY is missing; --with-images needs the file from the checkout."
+        resolve_image_budget
+        resolve_models_dir
+        COMPOSE_SELECTION+=(--file "$IMAGES_OVERLAY" --profile images)
+        info "local image worker selected: the engine may use $ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB MiB of GPU memory (sizes are calculated, not measured). Its first build downloads several GB."
+        warn_about_images
     fi
     check_port
     report_text_slots
@@ -640,6 +733,9 @@ cmd_start() {
         if [ "$with_models" -eq 1 ]; then
             info "the model server needs an NVIDIA GPU visible to containers: ./start.sh --models profile --gpu-check tests it. A plain ./start.sh starts without the model server."
         fi
+        if [ "$with_images" -eq 1 ]; then
+            info "the image worker needs an NVIDIA GPU visible to containers: ./start.sh --models profile --gpu-check tests it, and ./start.sh --logs image-worker shows its own log. A plain ./start.sh starts without it."
+        fi
         die "services did not become healthy. Run ./start.sh --logs for more detail; rerun ./start.sh to retry (data is preserved)."
     fi
     info "waiting for storage readiness (database connection and migrated schema)"
@@ -648,6 +744,7 @@ cmd_start() {
         die "the engine did not report storage readiness within ${READY_TIMEOUT}s. Rerun ./start.sh after checking ./start.sh --logs."
     fi
     info "storage: ready"
+    if [ "$with_images" -eq 1 ]; then report_image_gpu; fi
     local gameplay=0
     report_gameplay || gameplay=1
     info "open http://127.0.0.1:${APP_PORT_VALUE}"
@@ -655,6 +752,21 @@ cmd_start() {
     if [ "$gameplay" -ne 0 ]; then
         info "started with gameplay incomplete (see above); this is not a startup failure."
     fi
+}
+
+# cmd_start_with OPTION... - the start with optional local services. Each option may be given
+# once, in any order; anything else is a usage error that changes nothing.
+cmd_start_with() {
+    local models=0 images=0 option
+    for option in "$@"; do
+        case "$option" in
+            --with-models) models=$((models + 1)) ;;
+            --with-images) images=$((images + 1)) ;;
+            *) usage >&2; exit 2 ;;
+        esac
+    done
+    if [ "$models" -gt 1 ] || [ "$images" -gt 1 ]; then usage >&2; exit 2; fi
+    cmd_start "$models" "$images"
 }
 
 # cmd_check - read-only inspection of prerequisites and configuration. Reports
@@ -735,6 +847,9 @@ cmd_logs() {
         case "$arg" in
             --no-follow) follow=0 ;;
             engine | postgres | codex) service="$arg" ;;
+            # Compose knows an optional service only while its profile is selected.
+            models) service="$arg"; COMPOSE_SELECTION=(--profile models) ;;
+            image-worker) service="$arg"; COMPOSE_SELECTION=(--profile images) ;;
             *) echo "start.sh: unknown logs argument '$arg'" >&2; usage >&2; exit 2 ;;
         esac
     done
@@ -1338,7 +1453,7 @@ main() {
     local command="${1:-}"
     case "$command" in
         '') cmd_start ;;
-        --with-models) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_start with-models ;;
+        --with-models | --with-images) cmd_start_with "$@" ;;
         --check) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_check ;;
         --login) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_login ;;
         --status) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_status ;;

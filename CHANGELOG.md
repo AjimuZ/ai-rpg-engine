@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — `./start.sh --with-images` starts local image generation (P21.5-F), 24 December 2026
+
+- One option starts the local image worker and turns on images in the game. It works alone or with `--with-models`. The
+  launcher reads the size of your NVIDIA card, tells the engine how much it may use, and refuses a card that is too small
+  (below 11,425 MiB) before it builds anything.
+- Install a checkpoint first with `./start.sh --models fetch noobai-xl-1.1`; its license forbids commercial use of the model
+  and its images. Without a checkpoint the game keeps its catalog art, and the launcher says so.
+- `./start.sh --logs` also accepts `models` and `image-worker`. `.env.example` lists the sizes you can change. They are
+  calculated, not measured ([ADR 0060](docs/adr/0060-local-images-are-an-optional-start.md)).
+- Checked: read, not run; the shell syntax and the repository checks pass. Not checked: the new tests, the Compose rendering,
+  the worker's image and any real start with images.
+
 ## Unreleased — The image worker decodes in tiles (P21.5-E), 24 December 2026
 
 - The local image worker turns the finished latent image into pixels in 512-pixel tiles instead of all at once. This should

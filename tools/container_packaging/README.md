@@ -31,7 +31,10 @@ explicitly. A missing setting never passes.
 engine gains only `ENGINE_INFERENCE_LOCAL_URL=http://models:8080`, and the default rendering has
 no such variable. `test_launcher.py` runs the real `start.sh` against a recording Docker
 stand-in: a plain start's Compose calls carry no profile or overlay, and `--with-models` puts
-`compose.models.yaml` and `--profile models` on every call. Neither starts a container.
+`compose.models.yaml` and `--profile models` on every call. `compose.images.yaml` (P21.5-F) is checked the
+same way: the rendering gains exactly the image and admission settings and is refused without a GPU budget, and the
+launcher cases cover the budget computed from the card, the refusals before any Compose call, the warnings, and that the
+launcher's sizes equal the overlay's defaults and cover the catalog's estimates. Neither starts a container.
 `test_model_server.py` (P21.2-A) starts the pinned model server in a uniquely named
 project with an empty temporary `MODELS_DIR`, and removes it afterwards. It belongs to
 the default suite, needs no flag and never pulls: it runs wherever the image is on the
@@ -90,7 +93,7 @@ tokens, the safe-content defaults, the recommended default against the real cata
 every input of the image is pinned by digest, version or hash. `test_image_worker_container.py` starts the service as Compose renders
 it and runs the image's real tokenizers and text encoder classes on the CPU with no weights. It never builds the image, which is about
 3 GB. An absent image skips with a reason, even under `PACKAGING_DOCKER=1`, because `verify.sh containers` must not demand an optional
-build; `PACKAGING_IMAGE_WORKER=1` makes it fail instead. To run it, use `docker compose --profile images build image-worker` first.
+build; `PACKAGING_IMAGE_WORKER=1` makes it fail instead. To run it, use `docker compose --profile images build image-worker` first; `./start.sh --with-images` builds the same image.
 `test_launcher.py` checks the root `start.sh` contract (static rules, redaction,
 refusal paths, read-only `--check` and, with a recording stand-in for Docker, that `--stop` selects every long-running
 profile declared in `compose.yaml`) without starting or stopping services.

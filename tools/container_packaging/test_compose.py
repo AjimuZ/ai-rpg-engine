@@ -23,6 +23,21 @@ SLOT_SETTINGS = {f"ENGINE_INFERENCE_SLOTS_{slot}_{part}"
                  for slot in TEXT_SLOTS for part in ("MODEL", "EFFORT", "ALTERNATIVES")}
 # Everything compose.yaml passes to the engine for narration (ADR 0059). The owner's .env may set each name.
 NARRATION_SETTINGS = {"ENGINE_INFERENCE_CODEX_TRANSPORT"} | SLOT_SETTINGS
+# What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
+IMAGE_BUDGET = "10969"
+IMAGE_SETTINGS = {
+    "ENGINE_INFERENCE_IMAGE_WORKER_URL": "http://image-worker:8080",
+    "ENGINE_INFERENCE_ADMISSION_ENABLED": "true",
+    "ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": IMAGE_BUDGET,
+    "ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB": "7000",
+    "ENGINE_INFERENCE_ADMISSION_HEADROOM_MIB": "256",
+    "ENGINE_INFERENCE_ADMISSION_UNMEASURED_EXTRA_HEADROOM_MIB": "512",
+    "ENGINE_INFERENCE_ADMISSION_IMAGE_GPU_DEMAND_MIB": "9344",
+    "ENGINE_INFERENCE_ADMISSION_TEXT_GPU_DEMAND_MIB": "",
+    "ENGINE_PRESENTATION_IMAGES_ENABLED": "true",
+    "ENGINE_PRESENTATION_IMAGES_MAX_WAIT_SECONDS": "300",
+    "ENGINE_PRESENTATION_IMAGES_RUNNING_TIMEOUT_SECONDS": "1200",
+}
 
 
 def example_settings() -> dict[str, str]:
@@ -35,28 +50,42 @@ def example_settings() -> dict[str, str]:
 class ComposeTest(unittest.TestCase):
     """Validate Compose's resolved configuration; unsafe service boundaries fail."""
 
-    def render(self, *profiles: str, overlay: bool = False, settings: dict[str, str] | None = None) -> dict:
-        """Return the resolved configuration for exactly these profiles; fail if invalid.
+    def configure(self, *profiles: str, overlay: bool = False, images: bool = False,
+                  settings: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        """Run `compose config` for exactly these profiles and return the finished process.
 
         With `overlay`, `compose.models.yaml` is merged after `compose.yaml`, as
-        `./start.sh --with-models` does. Host selections are cleared so that only
-        tracked inputs decide the result, and `settings` then exports the named variables,
-        which Compose prefers to the environment file.
+        `./start.sh --with-models` does; with `images`, `compose.images.yaml` comes last, as with
+        `--with-images`. Host selections are cleared so that only tracked inputs decide the
+        result, and `settings` then exports the named variables, which Compose prefers to the
+        environment file.
         """
         selection = [argument for profile in profiles for argument in ("--profile", profile)]
         files = ["--file", str(ROOT / "compose.yaml")]
         if overlay:
             files += ["--file", str(ROOT / "compose.models.yaml")]
+        if images:
+            files += ["--file", str(ROOT / "compose.images.yaml")]
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
                                        "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
-                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", *NARRATION_SETTINGS}}
+                                       "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", *NARRATION_SETTINGS, *IMAGE_SETTINGS}}
         environment.update(settings or {})
-        result = subprocess.run(
+        return subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
              *files, *selection, "config", "--format", "json"],
             capture_output=True, text=True, timeout=30, check=False, env=environment,
         )
+
+    def render(self, *profiles: str, overlay: bool = False, images: bool = False,
+               settings: dict[str, str] | None = None) -> dict:
+        """Return the resolved configuration of `configure`; fail if Compose refuses it.
+
+        With `images`, the GPU budget that the launcher computes is IMAGE_BUDGET unless `settings` names one.
+        """
+        if images:
+            settings = {"ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": IMAGE_BUDGET, **(settings or {})}
+        result = self.configure(*profiles, overlay=overlay, images=images, settings=settings)
         self.assertEqual(0, result.returncode, result.stderr)
         return json.loads(result.stdout)
 
@@ -154,16 +183,20 @@ class ComposeTest(unittest.TestCase):
         self.assertNotIn("models", self.config["services"]["engine"]["depends_on"])
 
     def test_the_default_engine_has_no_local_backend_address(self) -> None:
-        """A plain start configures the packaged database, owner and narration runtime, and no model server."""
+        """A plain start configures the database, owner and narration runtime: no local server, and images off."""
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual({"SPRING_PROFILES_ACTIVE", "SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME",
                           "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", "ENGINE_PROVISIONING_ENABLED",
-                          *NARRATION_SETTINGS}, set(environment))
+                          "ENGINE_PRESENTATION_IMAGES_ENABLED", *NARRATION_SETTINGS}, set(environment))
         self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
-        self.assertNotIn("ENGINE_INFERENCE_LOCAL_URL", (ROOT / "compose.yaml").read_text(encoding="utf-8"))
-        # The profile alone selects the service and does not give the engine its address.
-        selected = self.render("models")
-        self.assertEqual(environment, selected["services"]["engine"]["environment"])
+        self.assertEqual("false", environment["ENGINE_PRESENTATION_IMAGES_ENABLED"])
+        text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        for name in ("ENGINE_INFERENCE_LOCAL_URL", "ENGINE_INFERENCE_IMAGE_WORKER_URL", "ENGINE_INFERENCE_ADMISSION_"):
+            self.assertNotIn(name, text)
+        # A profile alone selects its service and does not give the engine the address.
+        for profile in ("models", "images"):
+            with self.subTest(profile=profile):
+                self.assertEqual(environment, self.render(profile)["services"]["engine"]["environment"])
 
     def test_an_empty_transport_setting_keeps_the_runtime_enabled(self) -> None:
         """The engine refuses a blank transport, so an empty setting means `unix`; `disabled` passes through."""
@@ -226,6 +259,60 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(baseline["volumes"], selected["volumes"])
         # The overlay alone, with no profile, still adds no service.
         self.assertEqual(set(self.config["services"]), set(self.render(overlay=True)["services"]))
+
+    def assert_only_the_engine_environment_differs(self, baseline: dict, selected: dict) -> None:
+        """Require two renderings equal in everything but the environment of the engine."""
+        def without_engine_environment(config: dict) -> dict:
+            engine = {key: value for key, value in config["services"]["engine"].items() if key != "environment"}
+            return {**config, "services": {**config["services"], "engine": engine}}
+        self.assertEqual(without_engine_environment(baseline), without_engine_environment(selected))
+
+    def test_the_images_overlay_configures_the_engine_and_changes_nothing_else(self) -> None:
+        """The engine gets the worker's address, the admission settings and the switch for images (ADR 0060)."""
+        baseline = self.render("images")
+        selected = self.render("images", images=True)
+        self.assertEqual(set(self.config["services"]) | {"image-worker"}, set(selected["services"]))
+        environment = selected["services"]["engine"]["environment"]
+        # Compose versions render an empty interpolation as "" or null; the engine reads both as unset.
+        self.assertEqual({**baseline["services"]["engine"]["environment"], **IMAGE_SETTINGS},
+                         {name: "" if name in IMAGE_SETTINGS and value is None else value
+                          for name, value in environment.items()})
+        self.assert_only_the_engine_environment_differs(baseline, selected)
+        # The address is the service's own name and port, on a network that both join.
+        self.assertIn("images", selected["services"]["engine"]["networks"])
+        self.assertIn("images", selected["services"]["image-worker"]["networks"])
+        # The overlay alone, with no profile, still adds no service.
+        self.assertEqual(set(self.config["services"]), set(self.render(images=True)["services"]))
+
+    def test_the_images_overlay_needs_the_budget_that_the_launcher_computes(self) -> None:
+        """Without a GPU budget Compose refuses the overlay and names the command that computes one."""
+        for settings in ({}, {"ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": ""}):
+            with self.subTest(settings=settings):
+                refused = self.configure("images", images=True, settings=settings)
+                self.assertNotEqual(0, refused.returncode)
+                self.assertIn("--with-images", refused.stderr)
+
+    def test_the_owner_sizes_replace_the_defaults_of_the_images_overlay(self) -> None:
+        """Every size and wait of the overlay is the owner's to set; the address and the switches are not."""
+        owned = {name: "11" for name in IMAGE_SETTINGS
+                 if name.endswith(("_MIB", "_SECONDS"))}
+        self.assertEqual(8, len(owned))
+        fixed = {name: value for name, value in IMAGE_SETTINGS.items() if name not in owned}
+        environment = self.render("images", images=True,
+                                  settings={**owned, **dict.fromkeys(fixed, "other")})["services"]["engine"]["environment"]
+        self.assertEqual({**fixed, **owned}, {name: environment[name] for name in IMAGE_SETTINGS})
+
+    def test_both_overlays_combine(self) -> None:
+        """`--with-models --with-images` gives the engine the settings of both overlays, and both services."""
+        baseline = self.render("models", "images")
+        selected = self.render("models", "images", overlay=True, images=True)
+        self.assertEqual(set(self.config["services"]) | {"models", "image-worker"}, set(selected["services"]))
+        environment = selected["services"]["engine"]["environment"]
+        self.assertEqual(set(self.config["services"]["engine"]["environment"]) | set(IMAGE_SETTINGS)
+                         | {"ENGINE_INFERENCE_LOCAL_URL"}, set(environment))
+        self.assertEqual("http://models:8080", environment["ENGINE_INFERENCE_LOCAL_URL"])
+        self.assertEqual("http://image-worker:8080", environment["ENGINE_INFERENCE_IMAGE_WORKER_URL"])
+        self.assert_only_the_engine_environment_differs(baseline, selected)
 
     def model_bind_creates_host_path(self, weights: dict, service: str = "models") -> bool:
         """Return whether a bind of `service` may create its host path; fail if it cannot be told.

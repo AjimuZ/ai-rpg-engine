@@ -1908,7 +1908,7 @@ which otherwise loads nothing for it, to load its model. The same
 switch adds an `ImageAdmission` bean, which runs an image job on a lease as a stepped job and ends it with a fixed
 failure code when it cannot run, so the caller shows catalog art. Only the owner-only probe route below calls it, and
 without the bean a caller uses `ImageAdmission.direct()`, which calls the adapter. With the switch on, `engine.inference.image-worker.url` (unset by
-default; `http://image-worker:8080` for the packaged service, which no Compose file sets) adds an image control and an
+default; `compose.images.yaml` sets `http://image-worker:8080` for the packaged service) adds an image control and an
 `ImageGenerationPort` over the packaged worker's routes, and its `ImageServerFacts`, which the executor's free-memory
 reading asks before the host's `nvidia-smi`. Without that address no image control is registered, so a batch
 ends `LOAD_FAILED`; an `a1111-http` server never gets one, because it cannot release its checkpoint. An image batch does not
