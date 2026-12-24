@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — The engine can use a text model through your own API key (P21.3-E.3), 24 December 2026
+
+- A text slot can now use `openai-compatible` (OpenAI, or any server with the same chat API) or `anthropic-api`. The key and
+  your daily and monthly call limits stay in the gateway; the engine never sees the key.
+- Not usable from the launcher yet: no command stores a key or starts the gateway with the game. By hand it needs the
+  gateway's destination and key files and `ENGINE_INFERENCE_GATEWAY_URL` in the engine
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e3-hosted-text-adapters)).
+- A task is sent once and never repeated. If you cancel it or it times out, the provider may still bill that call.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no
+  provider has answered.
+
 ## Unreleased — A model check can send one real request, on request only (P21.3-E.2), 24 December 2026
 
 - `POST /api/v1/models/probe` accepts `"live": true`. A backend that has such a test then sends one short request without game

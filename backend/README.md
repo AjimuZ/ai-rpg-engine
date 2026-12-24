@@ -1895,8 +1895,8 @@ wiring case in `TaskPortSelectionTest`.
 
 `engine.inference.local.url` (unset by default; `http://models:8080` for the packaged service)
 installs `org.rpgengine.inference.local`, and `SlotRoutingTaskPort` then sends each task to the
-adapter of its slot's backend. `engine.inference.gateway.url` brings the same router and, so far, nothing
-else. Without either setting, one task port stays selected. The
+adapter of its slot's backend. `engine.inference.gateway.url` brings the same router and the hosted
+adapters below. Without either setting, one task port stays selected. The
 other settings, the request shape, the result codes and the limits are in
 [docs/34 section 12](../docs/34-inference-backends-and-model-selection.md#p213-b-local-text-adapter-and-per-slot-session-retirement).
 Saving a changed slot assignment retires only that slot's sessions (`ScopedSessions.retireSlot`,
@@ -1904,6 +1904,13 @@ reason `SLOT_CHANGED`). Tests use `ScriptedModelServer`, a scripted HTTP fixture
 `LocalTaskAdapterTest`, `LocalAdapterContractTest` (real contract runner, scheduler and registry),
 `SlotRoutingTaskPortTest`, `SlotSessionRetirementTest` and the wiring cases in
 `TaskPortSelectionTest`.
+
+`engine.inference.gateway.url` (unset by default; `http://gateway:8080` for the packaged service) installs
+`org.rpgengine.inference.hosted` (P21.3-E.3): the `openai-compatible` and `anthropic-api` adapters, which call only the
+gateway and never hold a key. `HostedTaskAdapter` follows `LocalTaskAdapter` in admission, sessions and shutdown, so a fix
+in one is probably needed in both. Settings, codes and limits are in
+[docs/34 section 12](../docs/34-inference-backends-and-model-selection.md#p213-e3-hosted-text-adapters). Tests use
+`ScriptedGateway`, a scripted HTTP fixture and not a provider; none has been executed yet.
 
 `engine.inference.admission.enabled=true` (default `false`; it needs `engine.inference.admission.gpu-budget-mib` and at
 least one of `engine.inference.local.url` and `engine.inference.image-worker.url`) builds the admission coordinator and the

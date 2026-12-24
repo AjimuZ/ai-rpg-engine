@@ -161,7 +161,7 @@ class TaskPortSelectionTest {
     }
 
     @Test
-    void aBlankGatewayUrlSelectsNothingNewAndAnAddressBringsTheRoutingPort() {
+    void aBlankGatewayUrlSelectsNothingNewAndAnAddressBringsBothHostedAdaptersBehindTheRouter() {
         runner.withPropertyValues("engine.inference.gateway.url= ").run(context -> {
             assertThat(context).hasSingleBean(NarrationTaskPort.class);
             assertThat(context.getBean(NarrationTaskPort.class)).isInstanceOf(UnavailableTaskPort.class);
@@ -170,9 +170,17 @@ class TaskPortSelectionTest {
             assertThat(context).hasNotFailed();
             NarrationTaskPort port = context.getBean(NarrationTaskPort.class);
             assertThat(port).isInstanceOf(SlotRoutingTaskPort.class);
+            assertThat(context.getBeansOfType(NarrationTaskPort.class)).hasSize(4);
+            assertThat(port.statusOf("openai-compatible")).isPresent();
+            assertThat(port.statusOf("anthropic-api")).isPresent();
             assertThat(port.statusOf("local")).isEmpty();
             assertThat(port.statusOf("codex")).isEmpty();
+            assertThat(context).hasSingleBean(HostedDestinations.class);
+            assertThat(context.getBean(HostedDestinations.class).read()).as("nobody listens there").isEmpty();
         });
+        runner.withPropertyValues("engine.inference.gateway.url=ftp://private-host").run(context -> assertThat(context)
+                .hasFailed().getFailure().hasStackTraceContaining("engine.inference.gateway.url must be an http or https URL")
+                .satisfies(failure -> assertThat(failure.toString()).doesNotContain("private-host")));
     }
 
     @Test
