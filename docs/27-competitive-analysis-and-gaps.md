@@ -2,6 +2,9 @@
 
 ## 1. Scope, evidence and interpretation
 
+A second study, of sixteen projects and limited to long campaigns, social play and combat balance, was made on 24 December 2026; its
+sources and conclusions are in [long campaigns and social play](37-long-campaigns-and-social-play.md).
+
 Research date: **23 October 2026**. This is a static source review and a design decision record. It does not report executed competitor applications, tests, model inference, security audits, accessibility certification, or comparative narrative benchmarks. No competitor code, media, character content, credentials or campaign saves are imported into the engine.
 
 The five requested repositories and their issue trackers were accessible. Their default-branch heads were shallow-cloned into ignored local research storage for read-only inspection; no installation scripts or third-party code were executed. Commit links below identify the inspected bytes. Issue pages are dated observations and may change independently of those commits. Selected modules, schemas, test definitions and dependencies were inspected rather than every file. An unobserved feature means **not established by this review**, not proved absent from the entire project.

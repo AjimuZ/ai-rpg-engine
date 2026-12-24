@@ -2,7 +2,7 @@
 
 ## 1. Status and planning rules
 
-**Current status: 107 of 133 tasks checked, counted on 24 December 2026,** after three open tasks were added that day (P08.8, P13.6 and P15.7). The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
+**Current status: 107 of 150 tasks checked, counted on 24 December 2026,** after twenty open tasks were added that day (P08.8, P13.6, P15.7 and P22.1–P22.17). The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
 
 The orchestrator follows the first executable task in roadmap order, respecting task/package dependencies. A blocked task stays unchecked; independent eligible packages may advance. An indented `**Requires tasks:** Pnn.n, Pnn.n.` line declares additional exact-task prerequisites, alongside the preceding item in that package and its package dependencies. This permits integration work to wait for later APIs without blocking those APIs behind an entire unfinished UI package. Unknown prerequisites and dependency cycles are invalid. P01.6 and P01.7 are checked against their explicit capability/serialized-inference outcomes; the managed-profile live isolation recheck remains a separate P01 package exit gate. Later package work must still pass its own prerequisites and exit checks.
 
@@ -36,6 +36,12 @@ ephemeral audio are required before enabling a profile. Concrete recognition
 backend/model selection remains open. No implementation, installation, capture,
 performance or gameplay result is delivered. Full voice qualification is optional;
 QA-45's disabled/no-capture/text fallback remains required for release.
+
+**Long-campaign and social-play revision (24 December 2026):** the owner asks to learn from other projects' code how to improve
+long campaigns, memory, consistent characters, an in-game book, party management, social links, dating-sim and visual-novel play,
+and combat balance, with campaigns that need no fight. The [design](37-long-campaigns-and-social-play.md) records the study and
+the measurements. Seventeen new unchecked tasks (P22.1–P22.17, section 27) bring the queue from 133 to 150. This is
+documentation-only work: no rule, pack, prompt or page changes with it, and no balance claim is made.
 
 ## 2. Milestones
 
@@ -8240,7 +8246,7 @@ counts as implementation of the disabled capability or blocks core text play.
 
 ## 22. P18 — Full-engine hardening and balance
 
-**Depends on:** P15–P17, P20 and P21. **Areas:** long-run evaluation, concurrency/security, performance, simulations.
+**Depends on:** P15–P17, P20, P21 and, until the owner decides otherwise, P22.1–P22.9. **Areas:** long-run evaluation, concurrency/security, performance, simulations.
 
 - [ ] P18.1 Run the complete QA register and 500-turn continuity evaluation with recorded evidence.
 - [ ] P18.2 Run adversarial prompt/content/secret tests and Codex supported-platform isolation checks.
@@ -8490,9 +8496,63 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
 | FR-040 | P17.6, P21; QA-44 |
 | FR-041 | Optional P17.8–P17.10, P18; QA-45; command/combat foundations P07/P11–P12 |
 | NFR-001–015 | Cross-cutting gates in P01, P03, P07–P09, P16–P19 |
+| FR-008, FR-010–013, FR-014–019, FR-031 and FR-035, second pass | P22: book, social quests, recall, combat balance, characters, party, calendar, stage |
 
 ## 26. Explicitly later initiatives
 
 Semantic retrieval/pgvector after retrieval evidence; visual authoring editor after core v1; advanced voice design/fine-tuning or true streaming after separate rights/quality/runtime proofs; alternative combat schedulers and grid maps; public multiplayer hosting; online marketplace/hosted sharing infrastructure; generic AI providers (beyond the closed protocol set of ADR 0020 and ADR 0021); a ComfyUI workflow adapter, multi-GPU or remote GPU scheduling, model training or fine-tuning, and automatic model downloads; mobile-native or desktop packaging. Each needs its own scope, design, risks, and roadmap. None is an implicit requirement for the complete initial engine. Bounded runtime image generation is in v1 under ADR 0011; local EN/IT speech is independently optional under ADR 0016. Portable story-file exchange is a v1 P16 requirement and does not require a hosted marketplace.
 
 The owner explicitly requests the integrated text/graphical adventure editor **after core v1**. Its ordered [E01–E06 roadmap](26-adventure-editor-roadmap.md) covers world/history/requirements, mandatory characters, author-fixed versus generatable gaps, fantasy/cyberpunk content, supported combat-profile controls and validate/publish/migrate previews. It is deliberately outside P00–P19 and does not delay the initial engine release. Fixed author constraints and bounded combat customization remain file-contract requirements now; the future editor writes that same contract. QA-34 validates those semantics independently of an editor UI.
+
+## 27. P22 — Long campaigns, social play and balance
+
+**Depends on:** P08–P13 and P15. **Areas:** narration context, `knowledge`, `world`, `quests`, `combat`, `memory`, `panels`, pack
+contract, both samples, campaign pages. Design and evidence: [long campaigns and social play](37-long-campaigns-and-social-play.md).
+
+Scheduling: tasks are in dependency order, and each is split into reviewable changes. A decision listed in section 15 of the design
+gets its ADR before the code that needs it. Every task keeps the engine as the only authority, adds no model call by default, keeps
+old packs working unchanged, and ships in English and Italian.
+
+- [ ] P22.1 Balance the bundled fights with pack content only: Health pools of 12, one combat use for the ability each sample has, a
+  rest at a safe place, and split combat roles in the second sample. Exit: both packs compile, the seeded engine fights repeat the
+  direction of the simulated result, and existing playthroughs keep their version.
+- [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
+  them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
+  secret NPC, goal or hidden fact enters.
+- [ ] P22.3 Recall past scenes by the player's words and the people present, with a text-search index and deterministic probes at
+  100, 300 and 500 turns in both languages. Exit: hit, wrong-audience and size checks recorded before and after.
+- [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
+  viewer-aware name reader. Exit: one leak test per surface that prints a name.
+- [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and
+  released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
+- [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
+  character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
+- [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
+  with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
+- [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
+  valid, a false and a refused case, and a bad reference fails at compile time.
+- [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
+  factions, with search, links, unread marks and private notes. Exit: leak tests with a secret NPC and place, and a bounded page
+  time on a 500-turn campaign.
+- [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock. Exit: a dated event fires once
+  across a long wait, and a missed meeting is explained.
+- [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
+  stable across a retry, never during a fight.
+- [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
+  dice, difficulty shown first, and a compile check for three ways to each required discovery.
+- [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
+  Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
+- [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
+  themselves, with a stance and one order.
+  **Requires tasks:** P22.16.
+- [ ] P22.15 Turn the stage into a reader (one passage at a time, back, auto, skip read text) and show poses, expressions and the
+  time of day. Exit: keyboard, reduced motion and one announcement per passage.
+- [ ] P22.16 Change the combat rules as versioned revisions, after a simulator that drives the real scheduler: spread targets,
+  standing allies, uses for Resolve and Insight, pools and growth by level, tier bands, `threat-heuristic/2`, morale, tactic
+  profiles. Exit: win ranges per band checked by a test, with the bodies and policies used.
+- [ ] P22.17 Ship a social reference adventure in both languages that never requires a fight. Exit: it is completed from the page
+  without combat, and an Italian reader reviews its text.
+
+**Exit:** a campaign can be played to an ending without a fight; after 500 turns the planted promise, person and correction are found
+and no secret is; the book lists only what the player learned; each difficulty band stays inside its accepted range in the
+simulator. **Suggested commit:** `Add characters, bonds and a book that remember a long campaign`.
