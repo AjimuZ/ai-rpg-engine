@@ -158,6 +158,7 @@ the only container that adds files to the model directory, and the only download
 weights; the owner may still add files by hand) run only for `./start.sh --models fetch`, under
 the `model-fetch` profile. `models-check` (model directory read-only) and `models-remove` (writable)
 run for `--models list|verify|remove` under the same profile, both without a network (P21.3-F.6).
+`models-advise` runs the engine image for `--models advise`, without a network or volume (P21.3-F.7).
 None of them joins a project network or holds a secret.
 Named `database`, `content`, `assets`, `runtime_account`, and `runtime_workspace` volumes persist,
 as does `gateway_state` once the gateway has been selected;
@@ -191,6 +192,7 @@ commands remain in the [packaging guide](../tools/container_packaging/README.md)
 ./start.sh --logs    Follow bounded service logs with secret redaction
 ./start.sh --stop    Stop this installation while preserving persistent data
 ./start.sh --models profile [--gpu-check]  Write the hardware profile for the model advisor (P21.1)
+./start.sh --models advise          Print the rating of the model catalog for this computer (P21.3-F.7)
 ./start.sh --models fetch [--accept-license ID[,ID...]] ID...  Confirm licenses, then install hash-verified catalog models (P21.2)
 ./start.sh --models list [ID...]    Show which catalog models are installed and the other model files (P21.3-F.6)
 ./start.sh --models verify [ID...]  Compare the SHA-256 of installed files with the catalog (P21.3-F.6)
@@ -224,6 +226,7 @@ Normal startup must:
 - **Hardware profile (P21.1):** `--models profile` writes `.local/hardware.json` from the NVIDIA driver tool, `/proc`, PowerShell's CIM classes (Windows only), `df` and `docker info`, and never fails because a probe is missing. It needs no Docker daemon and starts nothing. `--gpu-check` also runs the pinned llama.cpp CUDA image with `--list-devices`, all GPUs, no network, a read-only root, no capabilities and user 65534, removed afterwards, and pulls it by digest first if absent (about 2.6 GB). The profile holds hardware models, sizes and versions only. Every start hands the last one to the engine as `ENGINE_INFERENCE_HARDWARE_PROFILE`, for the model advice (P21.3-F.4). Format and advisor: [inference backends section 5](34-inference-backends-and-model-selection.md#5-catalog-and-hardware-advisor). It ran on the reference host on 31 October 2026 (P21.1-A) and saw the device; behavior under load is unverified.
 - **Model fetch (P21.2):** `--models fetch` prints each named model's license from a container with no network, then needs the exact answer `yes` on a terminal or the model's ID in `--accept-license`. Only then does a second one-off container with egress download the files. They are installed in `MODELS_DIR` (default `./.local/models`) only after every requested file matches the catalog's exact size and SHA-256, so any failure installs nothing. An existing different file is never replaced. Exit 2 means a usage error or unknown ID; exit 1 means a refusal or a failure. Both containers run with the host account's numeric IDs, a read-only root and no capabilities. The first fetch pulls the pinned helper image by digest. It has been tested on fixtures only, with no real model download ([inference backends section 5](34-inference-backends-and-model-selection.md#p212-model-fetch)).
 - **Installed models (P21.3-F.6):** `--models list` compares names and sizes, and `--models verify` reads the files and compares SHA-256. `--models remove` needs the exact answer `yes` or the ID in `--confirm-remove`, refuses while a model server of this installation runs, and deletes only plain files with a catalog name and size. All run without a network. Not verified by any run ([inference backends section 5](34-inference-backends-and-model-selection.md#p213-f6-list-verify-and-remove)).
+- **Model advice (P21.3-F.7):** `--models advise` needs a hardware profile. It builds the engine image and runs it once, without a network, volume or secret, to print the rating of the catalog. No service starts. Not verified by any run ([inference backends section 5](34-inference-backends-and-model-selection.md#p213-f7-advise)).
 - **Limits:** NTFS ignores the `chmod` modes on the password file, and native Linux ownership is not verified. Compose file secrets are bind mounts, not encrypted storage. The password file is a host-user-readable secret, not a vault.
 
 **Health contract (P02.5):** status-only Actuator groups, each HTTP 200 when `UP` and 503 otherwise:

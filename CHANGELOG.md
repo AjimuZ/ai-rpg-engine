@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — See the model advice in the terminal (P21.3-F.7), 24 December 2026
+
+- `./start.sh --models advise` prints which catalog models fit this computer, which are recommended, the names to assign and
+  three suggested sets, without starting the game. Run `./start.sh --models profile` first
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-f7-advise)).
+- Checked: read, not compiled, not run; the shell syntax and the repository checks pass. Not checked: the new tests were not
+  executed, and the engine image was not built.
+
 ## Unreleased — List, verify and remove installed models (P21.3-F.6), 24 December 2026
 
 - `./start.sh --models list` shows which catalog models are installed, their size, and your other model files.

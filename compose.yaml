@@ -299,6 +299,27 @@ services:
       - *model-fetch-catalog
       - *model-fetch-directory
 
+  # `./start.sh --models advise` (P21.3-F.7): the engine image prints the rating of the model
+  # catalog for the profile in its one variable and exits before the application starts.
+  models-advise:
+    build:
+      context: .
+      dockerfile: docker/engine/Dockerfile
+    image: rpg-engine/engine:0.1.0
+    profiles: [model-fetch]
+    command: [models-advise]
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ENGINE_INFERENCE_HARDWARE_PROFILE: ${ENGINE_INFERENCE_HARDWARE_PROFILE:-}
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777
+    healthcheck:
+      disable: true
+
   # Optional gateway to hosted APIs and custom endpoints (P21.3, docs/34). Only
   # `--profile gateway` selects it and no other service depends on it. It alone joins
   # `gateway_egress`; the engine reaches it over the internal `gateway` network and never

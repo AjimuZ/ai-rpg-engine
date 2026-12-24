@@ -4,8 +4,8 @@ Every case runs the launcher in a temporary copy whose catalog is a fixture at t
 catalog path, so the launcher has no setting that could point it elsewhere. Every URL is
 under the reserved `.invalid` domain, so no case can download a model.
 
-`LauncherGateTest` and `ModelFilesLauncherTest` replace `docker` with a recording function and need
-no Docker. They prove what is asked and when, and that the container with egress and the one that
+`LauncherGateTest`, `ModelFilesLauncherTest` and `ModelAdviceLauncherTest` replace `docker` with a
+recording function and need no Docker. They prove what is asked and when, and that the container with egress and the one that
 deletes never start without confirmation. A function stands in for the terminal test, because a child process here has
 no terminal; the real prompt in a terminal is a manual check.
 
@@ -68,6 +68,11 @@ DOCKER_STUB = r'''docker() {
         'compose --file compose.yaml --profile models --profile images ps --status running --services')
             printf '%s\n' "${FIXTURE_RUNNING:-}"
             return "${FIXTURE_PS_STATUS:-0}" ;;
+        'compose --file compose.yaml --profile model-fetch build models-advise') return "${FIXTURE_BUILD_STATUS:-0}" ;;
+        'compose --file compose.yaml --profile model-fetch run '*' models-advise')
+            printf 'PROFILE=%s\n' "$ENGINE_INFERENCE_HARDWARE_PROFILE" >>"$FIXTURE_LOG"
+            printf 'Fixture advice\n'
+            return "${FIXTURE_ADVICE_STATUS:-0}" ;;
         'stop --time 15 '* | 'rm --force '*) return 0 ;;
         *) printf 'Unexpected Docker call: %s\n' "$*" >&2; return 97 ;;
     esac
@@ -514,6 +519,52 @@ class ModelFilesLauncherTest(LauncherFixture):
                 self.assertIn("Usage:", result.stderr)
                 self.assertEqual([], self.calls())
                 self.assertFalse((self.checkout / ".local").exists())
+
+
+class ModelAdviceLauncherTest(LauncherFixture):
+    """`advise` on the host (P21.3-F.7): one run of its one-off service, and nothing else."""
+
+    action = "advise"
+
+    def write_profile(self) -> None:
+        """Write a stand-in for the profile; the launcher hands it over without reading it."""
+        (self.checkout / ".local").mkdir()
+        (self.checkout / ".local" / "hardware.json").write_text('{\n  "gpu": "fixture"\n}\n', encoding="utf-8", newline="\n")
+
+    def test_the_image_is_built_and_its_service_runs_once(self) -> None:
+        """The profile travels in the environment, never on the command line, and no secret is created."""
+        self.write_profile()
+        result = self.run_launcher()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Fixture advice", result.stdout)
+        run = next(call for call in self.calls() if ONE_OFF_CALL in call)
+        self.assertRegex(run, r"--name rpg-engine-[0-9a-f]{12}-model-advise-\d+ models-advise$")
+        self.assertNotIn("fixture", run)
+        self.assertIn('PROFILE={  "gpu": "fixture"}', self.calls())
+        build = "compose --file compose.yaml --profile model-fetch build models-advise"
+        self.assertLess(self.calls().index(build), self.calls().index(run))
+        self.assertFalse((self.checkout / ".local" / "secrets").exists())
+
+    def test_without_a_profile_nothing_is_built(self) -> None:
+        """The command names the one that writes a profile."""
+        result = self.run_launcher()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("./start.sh --models profile", result.stderr)
+        self.assertEqual([], self.calls())
+
+    def test_failures_of_the_build_and_of_the_run_are_failures(self) -> None:
+        """Neither is reported as advice."""
+        self.write_profile()
+        result = self.run_launcher(FIXTURE_BUILD_STATUS="1")
+        self.assertEqual(1, result.returncode)
+        self.assertFalse(any(ONE_OFF_CALL in call for call in self.calls()))
+        self.assertEqual(1, self.run_launcher(FIXTURE_ADVICE_STATUS="1").returncode)
+
+    def test_an_argument_is_a_usage_error(self) -> None:
+        """The command always rates the whole catalog."""
+        result = self.run_launcher("fixture")
+        self.assertEqual(2, result.returncode)
+        self.assertEqual([], self.calls())
 
 
 def version_pair(text: str) -> tuple[int, int] | None:

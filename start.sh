@@ -8,7 +8,7 @@
 # Usage: ./start.sh [--check | --login | --status | --logs [SERVICE] [--no-follow]
 #                    | --stop | --models profile [--gpu-check]
 #                    | --models fetch [--accept-license ID[,ID...]] ID...
-#                    | --models list [ID...] | --models verify [ID...]
+#                    | --models advise | --models list [ID...] | --models verify [ID...]
 #                    | --models remove [--confirm-remove ID[,ID...]] ID... | --help]
 #                    (no argument: validate, build, start)
 #        ./start.sh [--with-models] [--with-images]
@@ -158,6 +158,10 @@ Usage: ./start.sh [COMMAND]
                 advisor (GPU memory from the NVIDIA driver tool, RAM, disk,
                 container memory). --gpu-check also runs the pinned model-server
                 image (about 2.6 GB, pulled once) to test container GPU access.
+  --models advise
+                Rate every catalog model for this computer from that profile and
+                print which are recommended, the names to assign and three suggested
+                sets. Builds the engine image if needed; starts no service.
   --models fetch [--accept-license ID[,ID...]] ID...
                 Show the license and source of each named catalog model, ask for
                 confirmation, download the files and install them in the model
@@ -1549,7 +1553,7 @@ cmd_models_profile() {
     printf '%s\n' "$PROFILE_DOCUMENT" > "$HARDWARE_PROFILE" || die "could not write $HARDWARE_PROFILE."
     info "hardware profile written to $HARDWARE_PROFILE"
     info "gpu source: $GPU_SOURCE; container gpu: $CONTAINER_GPU_STATUS"
-    info "the next ./start.sh hands it to the engine, which rates the model catalog for this computer."
+    info "the next ./start.sh hands it to the engine, which rates the model catalog for this computer; ./start.sh --models advise prints that rating now."
     if [ "$GPU_SOURCE" != nvidia-smi ]; then
         info "no NVIDIA driver tool answered: local models are advised for CPU only."
     fi
@@ -1558,12 +1562,33 @@ cmd_models_profile() {
     fi
 }
 
-# cmd_models ACTION ARGS... - dispatch one model-management command. `advise` is planned (P21.3).
+# cmd_models_advise - print the engine's rating of the catalog for this computer (P21.3-F.7). The
+# advisor is part of the engine and the host has no JSON parser (ADR 0009), so the engine image
+# runs once as the one-off service `models-advise`, which has no network, secret or volume.
+cmd_models_advise() {
+    [ "$#" -eq 0 ] || models_usage_error "--models advise takes no argument."
+    require_utilities
+    [ -f "$HARDWARE_PROFILE" ] || die "there is no hardware profile. Run ./start.sh --models profile first."
+    check_docker
+    resolve_config
+    ensure_identity
+    export_hardware_profile
+    info "building the engine image (cached layers are reused; the first build can take several minutes)"
+    compose --profile model-fetch build models-advise || die "the engine image build failed; see the build output above."
+    MODEL_ACTION=advise
+    FETCH_CONTAINER="$PROJECT-model-advise-$$"
+    trap on_fetch_interrupt INT TERM
+    compose --profile model-fetch run --rm --no-deps -T --name "$FETCH_CONTAINER" models-advise ||
+        die "the model advice could not be printed; see the message above."
+}
+
+# cmd_models ACTION ARGS... - dispatch one model-management command.
 cmd_models() {
     local action="${1:-}"
     [ "$#" -eq 0 ] || shift
     case "$action" in
         profile) cmd_models_profile "$@" ;;
+        advise) cmd_models_advise "$@" ;;
         fetch) cmd_models_fetch "$@" ;;
         list | verify | remove) cmd_models_files "$action" "$@" ;;
         *) models_usage_error "unknown --models command '$action'" ;;

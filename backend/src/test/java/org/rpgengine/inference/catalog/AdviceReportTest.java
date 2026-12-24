@@ -1,6 +1,7 @@
 package org.rpgengine.inference.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.rpgengine.inference.catalog.HardwareProfileTest.fixtureBytes;
 
 import java.io.IOException;
@@ -61,6 +62,30 @@ class AdviceReportTest {
         assertThat(none.gpuName()).isNull();
         assertThat(none.gpuTotalMiB()).isNull();
         assertThat(none.gpuFreeMiB()).isNull();
+    }
+
+    @Test
+    void theLinesForATerminalNameEveryModelTheRecommendationsAndTheSets() throws IOException {
+        var lines = AdviceReport.of(catalog, oneLine("reference-host")).lines();
+        assertThat(lines).allMatch(line -> line.matches("[\\x20-\\x7E]+"));
+        assertThat(lines.get(0)).startsWith("Hardware profile of ").endsWith(": NVIDIA GeForce RTX 4070");
+        assertThat(lines).contains("Memory for models, after the reserves: 9988 MiB on the GPU, 4751 MiB for the processor.",
+                "Notes: container-gpu-unverified, single-memory-module",
+                "  * gemma-4-12b-it-qat-q4_0: fits the GPU, needs about 8413 MiB with a context of 32768 tokens",
+                "      notes: container-gpu-unverified, estimate-only, italian-unconfirmed",
+                "  hybrid: text.light=local/gemma-4-12b-it-qat-q4_0, text.standard=local/gemma-4-12b-it-qat-q4_0, "
+                        + "text.deliberate=runtime, image=local-image/noobai-xl-1.1");
+        assertThat(lines).filteredOn(line -> line.startsWith("  * ")).hasSize(2);
+        catalog.entries().forEach(entry -> assertThat(lines).as(entry.id())
+                .anyMatch(line -> line.strip().replace("* ", "").startsWith(entry.id() + ": ")));
+        // The name to assign can differ from the catalog ID.
+        assertThat(lines).anyMatch(line -> line.startsWith("      name to assign: Qwen3.5-9B-Q4_K_M; license: "));
+
+        var none = AdviceReport.of(catalog, oneLine("no-gpu")).lines();
+        assertThat(none.get(0)).endsWith(": no usable NVIDIA GPU");
+        assertThat(none).anyMatch(line -> line.contains("runs on the processor only"));
+        assertThat(none).anyMatch(line -> line.startsWith("  cloud-first: ") && line.endsWith("image=none"));
+        assertThatIllegalStateException().isThrownBy(() -> AdviceReport.of(catalog, null).lines());
     }
 
     @Test

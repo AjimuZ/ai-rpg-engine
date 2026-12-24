@@ -434,15 +434,15 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual("30s", worker["stop_grace_period"])
 
     def test_model_fetch_runs_only_under_its_profile(self) -> None:
-        """Selecting the profile adds its four services and changes no other service."""
+        """Selecting the profile adds its five services and changes no other service."""
         selected = self.render("model-fetch")
-        helpers = {"models-license", "models-fetch", "models-check", "models-remove"}
+        helpers = {"models-license", "models-fetch", "models-check", "models-remove", "models-advise"}
         self.assertFalse(helpers & set(self.config["services"]))
         self.assertEqual(set(self.config["services"]) | helpers, set(selected["services"]))
         self.assertEqual(self.config["services"], {name: service for name, service
                                                    in selected["services"].items() if name not in helpers})
         directory = self.render("models")["services"]["models"]["volumes"][0]["source"]
-        for name in helpers - {"models-license"}:
+        for name in ("models-fetch", "models-check", "models-remove"):
             self.assertEqual(directory, self.helper_mounts(selected, name)["/models"]["source"], name)
 
     def helper_mounts(self, rendered: dict, name: str) -> dict:
@@ -487,6 +487,24 @@ class ComposeTest(unittest.TestCase):
                 if writes is not None:
                     self.assertEqual(writes, not mounts["/models"].get("read_only", False))
                     self.assertIs(False, self.model_bind_creates_host_path(mounts["/models"], name))
+
+    def test_the_advice_service_is_the_engine_image_with_nothing_attached(self) -> None:
+        """It gets the hardware profile and no network, volume, secret or other setting (P21.3-F.7)."""
+        selected = self.render("model-fetch")
+        advice, engine = selected["services"]["models-advise"], selected["services"]["engine"]
+        self.assertEqual(engine["image"], advice["image"])
+        self.assertEqual(engine["build"], advice["build"])
+        self.assertEqual(["models-advise"], advice["command"])
+        self.assertFalse(advice.get("entrypoint"))
+        self.assertEqual("none", advice["network_mode"])
+        self.assertEqual({"ENGINE_INFERENCE_HARDWARE_PROFILE": ""}, advice["environment"])
+        for absent in ("volumes", "secrets", "ports", "networks", "depends_on"):
+            self.assertFalse(advice.get(absent), absent)
+        self.assertEqual(engine["user"], advice["user"])
+        self.assertTrue(advice["read_only"])
+        self.assertEqual(["ALL"], advice["cap_drop"])
+        self.assertIn("no-new-privileges:true", advice["security_opt"])
+        self.assertIs(True, advice["healthcheck"]["disable"])
 
     def test_gateway_runs_only_under_its_profile(self) -> None:
         """Selecting the profile adds one service and changes no other service."""
