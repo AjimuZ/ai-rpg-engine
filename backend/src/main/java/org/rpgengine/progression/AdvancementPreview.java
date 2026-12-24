@@ -15,7 +15,8 @@ import org.rpgengine.progression.Advancement.Standing;
 
 /**
  * Read-only preview and comparison of advancement choices (P13.5-A, docs/12 section 9): what each purchase would cost and
- * change, and how two proposed sequences of purchases end up side by side. Pure and deterministic; nothing calls it yet.
+ * change, and how two proposed sequences of purchases end up side by side. Pure and deterministic. Since P13.6-D
+ * the command resolver reads one option to learn what an accepted purchase changes; no page shows a preview yet.
  *
  * <p>One rule always holds: a preview never changes a player's build. It runs {@link Advancement#purchase} on the inputs and
  * returns hypothetical standings and builds as values; the inputs are immutable, nothing is stored, and only a later

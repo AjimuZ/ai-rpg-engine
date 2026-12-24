@@ -1722,18 +1722,25 @@ Tests: `AdvancementTest` (4).
 
 Since P13.6-C a commit can carry one `AdvancementChange` (`ResolvedCommit.advancement`):
 
-- `CommandRules.requireAttributed` accepts it only for a participant, only for that actor's own pools, and refuses any change
-  of the build.
+- `CommandRules.requireAttributed` accepts it only for a participant and only for that actor's own pools. A change of the build
+  must be the one step an `ADVANCE_CHARACTER` names.
 - `CanonicalCommitService` raises a pool that also changes value on the same loaded entity, so it takes one version step. It
   then applies the standing with `ProgressionStore.applyWithin`, a compare-and-set on the record's version.
 - `CommandReceipts` projects the `advancement` block, and `EventStatements` states `EXPERIENCE_GAINED` and `LEVEL_GAINED` in
   English and Italian.
 
-Tests: `AdvancementCommandsTest` (14, on PostgreSQL), one case in `ResolvedCommitTest` and one in `EventStatementsTest`. They
-were written and not executed.
+Since P13.6-D `TypedCommand.AdvanceCharacter` (`ADVANCE_CHARACTER` {kind, id}) spends the points in exploration:
 
-Limits: no command makes a purchase, so points stay pending and `learned_ability` never changes through advancement. No sample
-pack declares an advancement profile.
+- `CommandRules` decides the choice with `Advancement.purchase` over the stored record and `ProgressionRules.rules`. A missing
+  prerequisite is `PREREQUISITE_UNMET`; any other refusal is `ADVANCEMENT_UNAVAILABLE`.
+- `LocalActionResolver` reads the change from `AdvancementPreview.option` and writes `CHARACTER_ADVANCED`. It runs no quest step,
+  because one commit carries one advancement change.
+- `CanonicalCommitService` learns a bought ability with `CharacterService.learnAbility`, citing the commit's revision.
+
+Tests: `AdvancementCommandsTest` (21, on PostgreSQL), one case in `ResolvedCommitTest`, two in `EventStatementsTest` and one each in
+`TypedCommandTest` and `CampaignCommandHttpTest`. They were written and not executed.
+
+Limits: no read or page shows the points or the choices. No sample pack declares an advancement profile.
 
 ### Advancement preview and comparison (P13.5-A)
 

@@ -178,6 +178,23 @@ class CampaignCommandHttpTest {
         return json.readTree(reply.body());
     }
 
+    /** An advancement choice the pinned content does not offer has its own 422 code and retains no operation (P13.6-D). */
+    @Test
+    void reportsAnUnavailableAdvancementChoice() throws Exception {
+        UUID content = registry.register(adventure, new org.rpgengine.content.PackStaging(org.rpgengine.content.PackStaging.Limits.standard())
+                .archive(new java.io.ByteArrayInputStream(org.rpgengine.characters.ArmoryPack.zip(
+                        org.rpgengine.combat.EncounterPack.tactics())))).revisionId();
+        campaign = creation.create(OWNER, adventure, new org.rpgengine.campaign.CampaignCreationService.Request(UUID.randomUUID(), content,
+                "Campaign", SupportedLocale.EN, new org.rpgengine.campaign.CharacterChoices("Player", "surveyor", java.util.Map.of(), java.util.Map.of(),
+                        null, null))).campaignId();
+        int operations = count();
+        var refused = post(commandsPath(), envelope(UUID.randomUUID().toString(), 0, "{\"kind\":\"attribute\",\"id\":\"might\"}")
+                .replace("\"MOVE\"", "\"ADVANCE_CHARACTER\""));
+        assertEquals(422, refused.status(), refused.body());
+        assertEquals("{\"code\":\"COMMAND_ADVANCEMENT_UNAVAILABLE\"}", refused.body());
+        assertEquals(operations, count());
+    }
+
     /**
      * Changed payloads, stale revisions and a busy campaign return fixed 409 codes. The first
      * command commits and frees the campaign, so a second operation admitted internally holds

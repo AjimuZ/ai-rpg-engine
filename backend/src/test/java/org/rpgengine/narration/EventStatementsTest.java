@@ -45,6 +45,24 @@ class EventStatementsTest {
         }
     }
 
+    /** A bought ability is learned and a bought rank or attribute goes up a step, in both locales; a partial event says nothing. */
+    @Test
+    void statesAnAdvancementChoiceInBothLocales() {
+        String learned = "{\"actorId\":\"" + PLAYER + "\",\"kind\":\"ABILITY\",\"id\":\"riposte\",\"from\":0,\"to\":1}";
+        assertEquals("Mira learns riposte.", state(SupportedLocale.EN, "CHARACTER_ADVANCED", learned));
+        assertEquals("Mira impara riposte.", state(SupportedLocale.IT, "CHARACTER_ADVANCED", learned));
+        for (String kind : java.util.List.of("SKILL", "ATTRIBUTE")) {
+            String raised = "{\"actorId\":\"" + PLAYER + "\",\"kind\":\"" + kind + "\",\"id\":\"might\",\"from\":2,\"to\":3}";
+            assertEquals("Mira improves might from 2 to 3.", state(SupportedLocale.EN, "CHARACTER_ADVANCED", raised));
+            assertEquals("Mira migliora might da 2 a 3.", state(SupportedLocale.IT, "CHARACTER_ADVANCED", raised));
+        }
+        for (var locale : SupportedLocale.values()) {
+            assertEquals(null, state(locale, "CHARACTER_ADVANCED", "{\"kind\":\"SKILL\",\"id\":\"might\",\"from\":2,\"to\":3}"));
+            assertEquals(null, state(locale, "CHARACTER_ADVANCED", "{\"actorId\":\"" + PLAYER + "\",\"id\":\"might\",\"from\":2,\"to\":3}"));
+            assertEquals(null, state(locale, "CHARACTER_ADVANCED", "{\"actorId\":\"" + PLAYER + "\",\"kind\":\"SKILL\",\"id\":\"might\"}"));
+        }
+    }
+
     /** Using, creating, giving, trading and wearing an item are stated in English and Italian. */
     @Test
     void statesItemEventsInBothLocales() {

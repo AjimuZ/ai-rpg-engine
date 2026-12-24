@@ -313,7 +313,7 @@ These hold only explicitly revealed player text and confidence/objective/status;
 secret authored truth and quest graphs stay elsewhere. No legacy knowledge is
 backfilled. Canonical reveal writers remain later command work and
 must persist their evidence and these audience records atomically. Experience has its own
-record in `character_state` (V39), written by the commit that settles it (P13.6-C).
+record in `character_state` (V39), written by the commit that settles it (P13.6-C) or that spends its points (P13.6-D).
 
 ### Character rules and state (P10.1)
 
@@ -345,7 +345,8 @@ they change only through `CharacterService`, which checks the campaign's pinned
 - **Abilities.** `learnAbility` checks the pinned skill ranks and prerequisite abilities against the
   actor's stored skills and learned abilities, then records rank 1 with the acquisition revision.
   Advancement is a separate operation: since P13.6-C a settled fight or an ended quest raises the player's
-  experience and level, but no command raises ranks or attributes yet.
+  experience and level, and since P13.6-D `ADVANCE_CHARACTER` spends the points on one rank, attribute point or
+  ability. The commit learns a bought ability through `learnAbility`, so its prerequisites are checked again.
 - **Rarity.** The catalog carries the declared tier ID of each item and no appearance data, so
   artwork, price and inspection cannot change a tier, slot, hands, tags or bonus.
 

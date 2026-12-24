@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Spend the points of a level (P13.6-D), 24 December 2026
+
+- In an adventure that declares progression, the points of a new level can now buy the next rank of a skill, one more point of an
+  attribute or a new ability. A new ability works at once, and your next fight uses the new values.
+- You choose one thing at a time, outside a fight. A choice you cannot afford, or whose requirements you do not meet, changes
+  nothing ([details](docs/12-encounters-and-progression.md#9-default-advancement-proposal)).
+- The game page does not show the points or the choices yet; that comes in a later step.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — Check a shared adventure completely before importing it (P16.2-C), 24 December 2026
 
 - The import service now compiles every pack of a shared adventure before it writes anything. A pack that the engine refuses no

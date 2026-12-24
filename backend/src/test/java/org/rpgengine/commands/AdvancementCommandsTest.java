@@ -49,7 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Real PostgreSQL acceptance of experience in play (P13.6-C, docs/12 sections 8 and 9, QA-15) on campaigns created from the
  * sealed growth fixture. A settled fight and an ended quest pay each challenge source once through the real commit, whatever
  * the order; a crossed threshold leaves its points pending and raises pool maxima without a refill; a lost response replays
- * its receipt and pays nothing; and content that declares no progression behaves as it did before.
+ * its receipt and pays nothing; and content that declares no progression behaves as it did before. Since P13.6-D the player
+ * spends the pending points on one choice at a time, through the same commit and under the same replay and revision rules.
  */
 @SpringBootTest
 class AdvancementCommandsTest {
@@ -340,6 +341,149 @@ class AdvancementCommandsTest {
         }
     }
 
+    /**
+     * Unlocking an ability spends the training point and nothing else: one event, one row learned at this commit's revision.
+     * The ability can be used at once, and the next fight freezes its reaction.
+     */
+    @Test
+    void anUnlockedAbilityIsLearnedUsedAndFrozen() {
+        force("experience = 110, level = 2, training_points = 1, attribute_points = 1");
+        rejects(OperationAdmissionFailure.Kind.ABILITY_UNAVAILABLE, new TypedCommand.UseAbility("riposte", List.of()));
+        long vigor = maximum("vigor");
+        var learned = execute(new TypedCommand.AdvanceCharacter("ability", "riposte"));
+        assertEquals(bought(110, 2, 0, 1, "ABILITY", "riposte", 0, 1), learned.receipt().get("advancement"));
+        assertEquals(List.of("CHARACTER_ADVANCED"), eventsOf(learned));
+        assertEquals(JSON.readTree("{\"actorId\":\"" + player + "\",\"kind\":\"ABILITY\",\"id\":\"riposte\",\"from\":0,\"to\":1,"
+                + "\"trainingCost\":1,\"attributeCost\":0}"), latest("CHARACTER_ADVANCED"));
+        assertEquals(new Advancement.Standing(110, 2, 0, 1), standing());
+        assertEquals(vigor, maximum("vigor"));
+        assertEquals(List.of(revision), jdbc.queryForList("select acquired_revision from learned_ability where campaign_id = ? "
+                + "and actor_id = ? and definition_id = 'riposte' and rank = 1", Long.class, campaign, player));
+
+        jdbc.update("update actor_resource set current_value = 3, row_version = row_version + 1 where actor_id = ? "
+                + "and resource_key = 'vigor'", player);
+        execute(new TypedCommand.UseAbility("riposte", List.of()));
+        assertEquals(4, current("vigor"));
+        begin("close-rush");
+        assertTrue(EncounterWriter.state(jdbc, campaign).orElseThrow().player().sheet().reactions().stream()
+                .anyMatch(reaction -> reaction.id().equals("riposte")));
+    }
+
+    /** An attribute point raises the stored value by one, and the next fight freezes the roles and Resistance that follow. */
+    @Test
+    void aRaisedAttributeReachesTheNextFight() {
+        force("experience = 110, level = 2, training_points = 1, attribute_points = 1");
+        var before = build();
+        var raised = execute(new TypedCommand.AdvanceCharacter("attribute", "might"));
+        assertEquals(bought(110, 2, 1, 0, "ATTRIBUTE", "might", 2, 3), raised.receipt().get("advancement"));
+        assertEquals(new Advancement.Standing(110, 2, 1, 0), standing());
+        assertEquals(new Advancement.Build(with(before.attributes(), "might", 3), before.skills(), before.abilities()), build());
+        begin("close-rush");
+        var sheet = EncounterWriter.state(jdbc, campaign).orElseThrow().player().sheet();
+        assertEquals(3, sheet.roles().get("force"));
+        assertEquals(13, sheet.resistance(), "ten plus the raised attribute");
+        assertEquals(2, sheet.roles().get("finesse"), "the other attribute keeps its value");
+    }
+
+    /** A rank costs its new value, and holding it opens the ability that needs it. */
+    @Test
+    void aRankCostsItsNewValueAndOpensItsPrerequisite() {
+        force("experience = 110, level = 2, training_points = 1");
+        rejects(OperationAdmissionFailure.Kind.ADVANCEMENT_UNAVAILABLE, new TypedCommand.AdvanceCharacter("skill", "bladework"));
+        rejects(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, new TypedCommand.AdvanceCharacter("ability", "master-riposte"));
+        force("experience = 600, level = 4, training_points = 3");
+        var trained = execute(new TypedCommand.AdvanceCharacter("skill", "bladework"));
+        assertEquals(bought(600, 4, 0, 0, "SKILL", "bladework", 2, 3), trained.receipt().get("advancement"));
+        assertEquals(3, build().skills().get("bladework"));
+        assertEquals(1, build().skills().get("fieldwork"));
+        force("training_points = 1");
+        execute(new TypedCommand.AdvanceCharacter("ability", "master-riposte"));
+        assertTrue(build().abilities().contains("master-riposte"));
+    }
+
+    /** No points, a limit, an unknown or unoffered choice, a second unlock and a pack without progression change nothing. */
+    @Test
+    void aChoiceThatCannotBeBoughtChangesNothing() throws Exception {
+        var unavailable = OperationAdmissionFailure.Kind.ADVANCEMENT_UNAVAILABLE;
+        rejects(unavailable, new TypedCommand.AdvanceCharacter("attribute", "might"));
+        rejects(unavailable, new TypedCommand.AdvanceCharacter("ability", "riposte"));
+        force("experience = 600, level = 4, training_points = 3, attribute_points = 2, "
+                + "attributes = jsonb_set(attributes, '{might}', '4')");
+        for (var choice : List.of(new TypedCommand.AdvanceCharacter("attribute", "might"),
+                new TypedCommand.AdvanceCharacter("attribute", "charm"), new TypedCommand.AdvanceCharacter("skill", "might"),
+                new TypedCommand.AdvanceCharacter("skill", "riposte"), new TypedCommand.AdvanceCharacter("ability", "chain-riposte"),
+                new TypedCommand.AdvanceCharacter("ability", "steady"))) {
+            rejects(unavailable, choice);
+        }
+        execute(new TypedCommand.AdvanceCharacter("ability", "riposte"));
+        rejects(unavailable, new TypedCommand.AdvanceCharacter("ability", "riposte"));
+        begin("close-rush");
+        rejects(OperationAdmissionFailure.Kind.MODE_ILLEGAL, new TypedCommand.AdvanceCharacter("attribute", "awareness"));
+
+        start(EncounterPack.tactics());
+        force("experience = 600, level = 4, training_points = 3, attribute_points = 2");
+        rejects(unavailable, new TypedCommand.AdvanceCharacter("attribute", "might"));
+    }
+
+    /** A lost answer replays and spends once; a second choice sent for the same revision is stale and spends nothing. */
+    @Test
+    void aLostAnswerSpendsOnceAndAStaleChoiceSpendsNothing() {
+        force("experience = 600, level = 4, training_points = 3, attribute_points = 2");
+        var chosen = envelope(new TypedCommand.AdvanceCharacter("attribute", "might"));
+        var late = envelope(new TypedCommand.AdvanceCharacter("attribute", "awareness"));
+        var first = executions.execute(owner, adventure, campaign, chosen);
+        assertEquals(OperationStatus.COMMITTED, first.operation().status());
+        var before = world();
+        var again = executions.execute(owner, adventure, campaign, chosen);
+        assertTrue(again.replayed());
+        assertEquals(first.receipt(), again.receipt());
+        var stale = assertThrows(OperationAdmissionFailure.class, () -> executions.execute(owner, adventure, campaign, late));
+        assertEquals(OperationAdmissionFailure.Kind.STALE_REVISION, stale.kind());
+        assertEquals(before, world());
+        assertEquals(new Advancement.Standing(600, 4, 3, 1), standing());
+    }
+
+    /**
+     * Points wait through other commands. A purchase runs no quest step, so a quest that is already complete ends with the
+     * next command, and each commit carries one advancement change.
+     */
+    @Test
+    void pointsWaitAndAPurchaseLeavesQuestsToTheNextCommand() {
+        execute(new TypedCommand.AcceptQuest("ring-errand"));
+        force("experience = 110, level = 2, training_points = 1, attribute_points = 1");
+        execute(new TypedCommand.Wait(5));
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(new Advancement.Standing(110, 2, 1, 1), standing());
+        give("greatsword", 1, 1);
+        assertEquals(List.of("CHARACTER_ADVANCED"), eventsOf(execute(new TypedCommand.AdvanceCharacter("attribute", "awareness"))));
+        assertTrue(settlements().isEmpty());
+        assertEquals(List.of("TIME_PASSED", "QUEST_OBJECTIVE_SATISFIED", "QUEST_COMPLETED", "EXPERIENCE_GAINED"),
+                eventsOf(execute(new TypedCommand.Wait(5))));
+        assertEquals(new Advancement.Standing(140, 2, 1, 0), standing());
+    }
+
+    /** The commit accepts a purchase only as the one step its command names, and that command earns nothing. */
+    @Test
+    void aPurchaseIsExactlyTheStepItsCommandNames() {
+        force("experience = 110, level = 2, training_points = 1, attribute_points = 1");
+        var build = build();
+        var raise = new TypedCommand.AdvanceCharacter("attribute", "might");
+        var paid = new Advancement.Standing(110, 2, 1, 0);
+        var step = with(build.attributes(), "might", 3);
+        assertDoesNotThrow(() -> attribute(new AdvancementChange(player, 0, paid, step, null, null, List.of()), raise));
+        for (var forged : List.of(
+                new AdvancementChange(player, 0, paid, with(build.attributes(), "might", 4), null, null, List.of()),
+                new AdvancementChange(player, 0, paid, with(step, "awareness", 3), null, null, List.of()),
+                new AdvancementChange(player, 0, paid, null, with(build.skills(), "bladework", 3), null, List.of()),
+                new AdvancementChange(player, 0, paid, null, null, "riposte", List.of()),
+                new AdvancementChange(player, 0, paid, null, null, null, List.of()),
+                new AdvancementChange(player, 0, new Advancement.Standing(110, 2, 1, 2), step, null, null, List.of()),
+                new AdvancementChange(player, 0, new Advancement.Standing(200, 2, 1, 0), step, null, null, List.of()),
+                new AdvancementChange(UUID.randomUUID(), 0, paid, step, null, null, List.of()))) {
+            assertThrows(IllegalStateException.class, () -> attribute(forged, raise), forged.toString());
+        }
+    }
+
     /** The receipt copies only the named advancement members, and only from receipts the local resolver wrote. */
     @Test
     void theReceiptProjectsAnAllowlist() {
@@ -400,15 +544,30 @@ class AdvancementCommandsTest {
         return new OperationAdmissionService.Command(UUID.randomUUID().toString(), revision, command.type(), command.payload());
     }
 
-    /** Run the commit's attribution check on a plan that carries only this change. */
+    /** Submit a command that must be refused with this category and change nothing. */
+    private void rejects(OperationAdmissionFailure.Kind kind, TypedCommand command) {
+        var before = world();
+        var failure = assertThrows(OperationAdmissionFailure.class, () -> executions.execute(owner, adventure, campaign,
+                envelope(command)), command.toString());
+        assertEquals(kind, failure.kind(), command.toString());
+        assertEquals(before, world(), "a refusal writes nothing: " + command);
+    }
+
+    /** Run the commit's attribution check on a plan without a typed command that carries only this change. */
     private void attribute(AdvancementChange change) {
+        attribute(change, null);
+    }
+
+    /** Run the commit's attribution check on a plan that carries only this change for this command, or for none. */
+    private void attribute(AdvancementChange change, TypedCommand command) {
+        var intent = command == null ? null : new CommandIntent(owner, UUID.randomUUID().toString(), 0, command);
         var context = new ResolvedCommit.Context(adventure, campaign, UUID.randomUUID(), UUID.randomUUID(), "a".repeat(64), 0, 2,
                 new MutationLeaseService.Token(UUID.randomUUID(), 1));
         var event = new ResolvedCommit.Event(player, null, EventVisibility.PUBLIC,
                 new CampaignEvent.Body("EXPERIENCE_GAINED", 1, 1, "{}"));
         CommandRules.requireAttributed(jdbc, campaign, Set.of(player), new ResolvedCommit(context,
                 new ResolvedCommit.WorldChange(true, 0, CampaignMode.EXPLORATION, null), List.of(), List.of(event), List.of(),
-                "{}", false, ResolvedCommit.Preparation.NONE, null, List.of(), List.of(), ItemPlan.NONE, QuestChanges.NONE,
+                "{}", false, ResolvedCommit.Preparation.NONE, intent, List.of(), List.of(), ItemPlan.NONE, QuestChanges.NONE,
                 List.of(), null, null, null, change));
     }
 
@@ -419,6 +578,21 @@ class AdvancementCommandsTest {
                 training, "attributePoints", attributes, "changes", List.of());
     }
 
+    /** The receipt block of a purchase: nothing gained, the level unchanged and one part of the build a step higher. */
+    private static Map<String, Object> bought(long experience, int level, int training, int attributes, String kind, String id,
+            int from, int to) {
+        var block = new LinkedHashMap<>(advancement(0, experience, level, level, training, attributes));
+        block.put("changes", List.of(Map.of("kind", kind, "id", id, "from", from, "to", to)));
+        return block;
+    }
+
+    /** The same values with one of them replaced. */
+    private static Map<String, Integer> with(Map<String, Integer> values, String key, int value) {
+        var changed = new LinkedHashMap<>(values);
+        changed.put(key, value);
+        return changed;
+    }
+
     /** The identity of the offer a receipt lists as waiting for an answer. */
     private static String offerOf(CommandExecutionService.Execution execution) {
         var combat = (Map<?, ?>) execution.receipt().get("combat");
@@ -427,6 +601,10 @@ class AdvancementCommandsTest {
 
     private Advancement.Standing standing() {
         return ProgressionStore.read(jdbc, campaign, player).orElseThrow().standing();
+    }
+
+    private Advancement.Build build() {
+        return ProgressionStore.read(jdbc, campaign, player).orElseThrow().build();
     }
 
     /** Set columns of the advancement record directly, with the version step its trigger requires. */

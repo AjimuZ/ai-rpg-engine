@@ -28,6 +28,7 @@ import org.rpgengine.inventory.InventoryWriter;
 import org.rpgengine.inventory.ItemPlan;
 import org.rpgengine.progression.Advancement;
 import org.rpgengine.progression.AdvancementChange;
+import org.rpgengine.progression.AdvancementPreview;
 import org.rpgengine.progression.ChallengeRewards;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.progression.ProgressionStore;
@@ -131,6 +132,10 @@ import tools.jackson.databind.node.ObjectNode;
  * one event states the experience and one more the level reached. Points stay pending until the player spends them. A pack
  * without progression, a save without a character record and a settlement without pinned content earn nothing.
  *
+ * <p>Advancement (P13.6-D): {@code ADVANCE_CHARACTER} spends those points on one choice, decided again by the pure purchase
+ * rules over the stored record. It takes no time, draws nothing, changes no pool and runs no quest step: a purchase changes
+ * no fact a quest reads, and one commit carries one advancement change, so the next command evaluates the quests.
+ *
  * <p>Rest (P10.4): the pinned policy restores its resources up to each pool's maximum and, when not
  * interrupted, ends the listed conditions the player has. An interruption is one recorded percentile
  * draw; it halves the time and the restoration and removes no condition ({@link RestRules}).
@@ -178,14 +183,14 @@ final class LocalActionResolver {
     }
 
     /**
-     * What an award needs to know about the player (P13.6-C).
+     * What an award or a purchase needs to know about the player (P13.6-C).
      *
      * @param stored the player's advancement record, or null for a save without one
      * @param settled source keys of the challenges and quest endings already paid to the player
      * @param encounterTemplate canonical template of the fight a settlement ends, or null for any other intention
      */
     record Growth(ProgressionStore.Stored stored, Set<String> settled, String encounterTemplate) {
-        /** Nothing to award: the content declares no progression, or the intention can end neither a fight nor a quest. */
+        /** Nothing to award or buy: the content declares no progression, or a tactical step settles nothing. */
         static final Growth NONE = new Growth(null, Set.of(), null);
 
         /** Freeze the settled keys. */
@@ -214,7 +219,7 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
-     * @param growth the advancement facts an award needs (P13.6-C)
+     * @param growth the advancement facts an award or a purchase needs (P13.6-C)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -340,7 +345,8 @@ final class LocalActionResolver {
      * @param encounter the encounter an {@code ENGAGE} starts, or null (P11.1)
      * @param progress the tactical plan of a tactical intention, or null (P11.2)
      * @param recipe the recipe version a {@code LEARN_DRAFT} stores, or null (P15.4-B)
-     * @param advancement the experience the player earned and what it raised, or null for none (P13.6-C)
+     * @param advancement the experience the player earned and what it raised (P13.6-C), the one choice the player spent
+     *        points on (P13.6-D), or null for neither
      */
     record Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
             List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
@@ -443,7 +449,7 @@ final class LocalActionResolver {
         private TacticalPlan progress;
         /** The recipe version a {@code LEARN_DRAFT} stores (P15.4-B); null otherwise. */
         private LearnedRecipes.Learning recipe;
-        /** The experience this resolution awards (P13.6-C); null while it awards none. */
+        /** The experience this resolution awards (P13.6-C) or the choice it buys (P13.6-D); null while it does neither. */
         private AdvancementChange advancement;
         /** Settlements the endings of this resolution owe, by source key (P13.6-C). */
         private final Map<String, ChallengeRewards.Settlement> owed = new LinkedHashMap<>();
@@ -523,9 +529,11 @@ final class LocalActionResolver {
                 case TypedCommand.SuspendQuest suspend -> details.put("questId", suspend.questId());
                 case TypedCommand.ResumeQuest resume -> details.put("questId", resume.questId());
                 case TypedCommand.LearnDraft learn -> learn(learn, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.AdvanceCharacter advance -> advance(advance, Objects.requireNonNull(catalog, "catalog"));
             }
-            // A fight changes quest facts only through items, and the next exploration command evaluates them.
-            if (!(command instanceof TypedCommand.Tactical)) {
+            // A fight changes quest facts only through items, and a purchase changes none and may not share its commit with an
+            // award. In both cases the next exploration command evaluates the quests.
+            if (!(command instanceof TypedCommand.Tactical || command instanceof TypedCommand.AdvanceCharacter)) {
                 quests(command, catalog);
             }
             // Defence in depth: the rule gate bounded the step; the clock itself is bounded again at commit.
@@ -699,6 +707,39 @@ final class LocalActionResolver {
                         .put("trainingPoints", gain.trainingPoints()).put("attributePoints", gain.attributePoints()));
                 event("LEVEL_GAINED", EventVisibility.PUBLIC, reached);
             }
+            // An award changes no part of the build, so its list of changes stays empty.
+            summary(gained, before, after);
+        }
+
+        /**
+         * Spend points on one choice (P13.6-D), decided again by the same rules over the record read under the same lock. The
+         * change carries the whole map with one value a step higher, or the one ability learned, and never a pool.
+         */
+        private void advance(TypedCommand.AdvanceCharacter advance, CommandRuleCatalog catalog) {
+            var stored = snapshot.growth().stored();
+            var rules = catalog.progression().rules(snapshot.vocabularies().get(snapshot.player()), catalog.characters());
+            var option = stored == null || rules == null ? null
+                    : AdvancementPreview.option(rules, stored.standing(), stored.build(), advance.purchase());
+            if (option == null || !option.available()) {
+                throw new IllegalStateException("validated advancement choice can no longer be bought");
+            }
+            var outcome = option.outcome();
+            var build = outcome.build();
+            // A purchase raises one value by one step, so the preview lists exactly one difference.
+            var change = option.changes().getFirst();
+            advancement = new AdvancementChange(snapshot.player(), stored.rowVersion(), outcome.standing(),
+                    change.kind() == AdvancementPreview.Kind.ATTRIBUTE ? build.attributes() : null,
+                    change.kind() == AdvancementPreview.Kind.SKILL ? build.skills() : null,
+                    change.kind() == AdvancementPreview.Kind.ABILITY ? change.key() : null, List.of());
+            event("CHARACTER_ADVANCED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                    .put("kind", change.kind().name()).put("id", change.key()).put("from", change.from()).put("to", change.to())
+                    .put("trainingCost", outcome.trainingCost()).put("attributeCost", outcome.attributeCost()));
+            summary(0, stored.standing(), outcome.standing()).addObject().put("kind", change.kind().name())
+                    .put("id", change.key()).put("from", change.from()).put("to", change.to());
+        }
+
+        /** Write the receipt's advancement block; the returned list takes the parts of the build a purchase changes. */
+        private ArrayNode summary(long gained, Advancement.Standing before, Advancement.Standing after) {
             var line = details.putObject("advancement");
             line.put("gained", gained);
             line.put("experience", after.xp());
@@ -706,8 +747,7 @@ final class LocalActionResolver {
             line.put("level", after.level());
             line.put("trainingPoints", after.trainingPoints());
             line.put("attributePoints", after.attributePoints());
-            // The parts of the build a purchase changes; an award changes none.
-            line.putArray("changes");
+            return line.putArray("changes");
         }
 
         /** Only the maximum matters to an award, so it reads each pool as empty; an actor without the pool has none to raise. */

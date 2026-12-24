@@ -16,7 +16,7 @@ Since P13.3-A the decided encounter is frozen once and admitted only when feasib
 
 Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)). Settled fights and ended quests pay their experience since P13.6-C; no command claims loot yet. See section 8.
 
-Since P13.4-B settled XP turns into levels whose entitlements are recorded once and spent only by validated purchases ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)). Since P13.6-C a settlement applies the award; no command makes a purchase yet. See section 9.
+Since P13.4-B settled XP turns into levels whose entitlements are recorded once and spent only by validated purchases ([ADR 0045](adr/0045-level-entitlements-recorded-once-and-spent-only-by-purchase.md)). Since P13.6-C a settlement applies the award, and since P13.6-D the player spends the points one choice at a time. See section 9.
 
 ## 2. Encounter input snapshot
 
@@ -186,13 +186,17 @@ If an award crosses multiple thresholds, record every gained level and entitleme
   - the receipt's `advancement` {gained, experience, fromLevel, level, trainingPoints, attributePoints, changes}, where `changes` is empty for an award;
   - raised Health and Focus maxima with unchanged current values. A quest can end with the command that enters a fight, and that fight then uses the raised maxima from its first round;
   - a total at 1,000,000,000 XP absorbs the excess, so a full record never blocks a settlement.
-- **Not implemented.** No command spends points, so no skill, attribute or ability changes yet. No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) and the safe-boundary rule are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
+- **Spent in play since P13.6-D** (written, not compiled and not run). The exploration command `ADVANCE_CHARACTER` {kind, id} buys one rank, one attribute point or one listed ability through `Advancement.purchase` ([turn protocol](07-turn-protocol.md#p136-d-advancement-choices)):
+  - the commit accepts only the one step the command names, writes the public `CHARACTER_ADVANCED` and lists the change in the receipt's `advancement`;
+  - a learned ability can be used at once. A fight cannot be interrupted to spend points, and the next `ENGAGE` freezes the new values, ranks and abilities;
+  - a missing prerequisite is `PREREQUISITE_UNMET`; an unknown, unlisted, capped, repeated or unaffordable choice is `ADVANCEMENT_UNAVAILABLE`, and both spend nothing.
+- **Not implemented.** No page or read shows the points or the choices. No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
 
-**Implemented (P13.5-A), pure and not yet called.** `AdvancementPreview` shows the effect of advancement choices without committing them:
+**Implemented (P13.5-A), pure.** `AdvancementPreview` shows the effect of advancement choices without committing them:
 
 - `options(rules, standing, build)` lists every attribute, skill and ability choice with its cost and the exact build changes (attribute value, skill rank, ability learned), or its refusal reason. Each option is a single choice from the same start, so committing one changes what the others would cost.
 - `path(...)` applies a proposed sequence in order to a hypothetical copy and stops at the first refusal, reporting the applied count, the refusal, the end standing and build and the points spent. `compare(...)` previews two sequences from the same start and returns both paths, the differences between their end builds and the points each leaves pending.
-- A preview calls `Advancement.purchase` on immutable inputs and stores nothing, so the player's build and pending points never change automatically; only a separate validated purchase commits a choice.
+- A preview calls `Advancement.purchase` on immutable inputs and stores nothing, so the player's build and pending points never change automatically; only a separate validated purchase commits a choice. Since P13.6-D `ADVANCE_CHARACTER` reads one option to learn what the accepted purchase changes.
 - **Not previewed.** Effects of pack formulas (for example a pool maximum that follows an attribute) are absent because no level-aware formula is read yet. No screen shows a preview.
 
 ## 10. Milestones and alternative profiles

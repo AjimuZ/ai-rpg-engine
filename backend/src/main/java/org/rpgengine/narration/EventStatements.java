@@ -137,6 +137,20 @@ public final class EventStatements {
                         : it ? actor + " raggiunge il livello " + level + "."
                         : actor + " reaches level " + level + ".";
             }
+            case "CHARACTER_ADVANCED" -> {
+                // P13.6-D: the one choice the player spent points on; an ability is learned, anything else goes up a step.
+                String actor = name(payload, "actorId", names);
+                String choice = token(payload, "id");
+                String kind = token(payload, "kind");
+                Long from = number(payload, "from");
+                Long to = number(payload, "to");
+                if (actor == null || choice == null || kind == null || from == null || to == null) {
+                    yield null;
+                }
+                yield kind.equals("ABILITY") ? it ? actor + " impara " + choice + "." : actor + " learns " + choice + "."
+                        : it ? actor + " migliora " + choice + " da " + from + " a " + to + "."
+                        : actor + " improves " + choice + " from " + from + " to " + to + ".";
+            }
             case "RESOURCE_SPENT" -> {
                 String actor = name(payload, "actorId", names);
                 String resource = token(payload, "resourceKey");

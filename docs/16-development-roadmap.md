@@ -5499,6 +5499,21 @@ this update. No combat runtime/browser result is claimed.
       `EventStatementsTest`.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** Compilation, every test and a played fight.
+  - P13.6-D, spending the points, 24 December 2026 (written, not compiled and not run).
+    - **Command.** The exploration intention `ADVANCE_CHARACTER` {kind, id} buys the next rank of a skill, one attribute point or
+      one ability the growth profile lists. The payload names the choice alone, never a cost or a value.
+    - **Rules.** `Advancement.purchase` decides it at admission, at resolution and again under the commit's lock. A missing
+      prerequisite is `PREREQUISITE_UNMET`; everything else that cannot be bought is the new `ADVANCEMENT_UNAVAILABLE` (422).
+    - **Commit.** Only the one step the command names is attributable, and that command earns nothing. A bought ability is learned
+      with `CharacterService.learnAbility`. `CHARACTER_ADVANCED` has English and Italian statements.
+    - **Quests.** A purchase runs no quest step, because one commit carries one advancement change; the next command does.
+    - **Unchanged.** No migration, route, page or pack changed. The web client only learned the new error sentence (one message,
+      926 in the Italian catalog). Nothing shows the points or the choices yet.
+    - **Tests (not executed).** Seven cases in `AdvancementCommandsTest` (now 21), and one each in `TypedCommandTest`,
+      `CampaignCommandHttpTest` and `EventStatementsTest`.
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings and a syntax-only parse of the changed
+      TypeScript files.
+    - **Not checked.** Compilation, every test and a played purchase.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

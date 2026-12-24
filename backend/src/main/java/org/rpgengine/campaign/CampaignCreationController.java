@@ -305,6 +305,7 @@ public class CampaignCreationController {
             case REACTION_UNAVAILABLE -> error(422, "COMMAND_REACTION_UNAVAILABLE");
             case ACTION_PREVENTED -> error(422, "COMMAND_ACTION_PREVENTED");
             case OFFER_UNAVAILABLE -> error(422, "COMMAND_OFFER_UNAVAILABLE");
+            case ADVANCEMENT_UNAVAILABLE -> error(422, "COMMAND_ADVANCEMENT_UNAVAILABLE");
         };
     }
 

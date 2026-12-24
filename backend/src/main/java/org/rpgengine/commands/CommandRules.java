@@ -1,7 +1,9 @@
 package org.rpgengine.commands;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -16,6 +18,9 @@ import org.rpgengine.combat.TacticalRules;
 import org.rpgengine.inventory.ItemChange;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.progression.Advancement;
+import org.rpgengine.progression.AdvancementChange;
+import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CombatProfile;
@@ -83,6 +88,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       command {@code LEARN_DRAFT} previews its draft against the profile of the player's vocabulary pack with the same
  *       three categories, and refuses a ninth recipe or a hundredth version as {@code ABILITY_UNAVAILABLE}
  *       ({@link LearnedRecipes}).</li>
+ *   <li><b>Advancement (P13.6-D)</b> — {@code ADVANCE_CHARACTER} is decided by {@link Advancement#purchase} over the player's
+ *       stored record and the growth profile of the player's vocabulary pack. A missing prerequisite is
+ *       {@code PREREQUISITE_UNMET}; no profile or record, an unknown or unoffered choice, a limit, an ability already learned
+ *       and too few points share {@code ADVANCEMENT_UNAVAILABLE}.</li>
  *   <li><b>Causal attribution</b> — at commit, resolved effects may only touch the participants
  *       this intention lawfully involves ({@link #requireAttributed}).</li>
  * </ul>
@@ -163,6 +172,7 @@ final class CommandRules {
             case TypedCommand.SuspendQuest suspend -> check.quest(suspend.questId(), QuestStatus.ACTIVE);
             case TypedCommand.ResumeQuest resume -> check.quest(resume.questId(), QuestStatus.SUSPENDED);
             case TypedCommand.LearnDraft learn -> check.learnDraft(learn);
+            case TypedCommand.AdvanceCharacter advance -> check.advance(advance);
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
@@ -179,9 +189,10 @@ final class CommandRules {
      * Reject resolved effects that the admitted intention cannot have caused: every adjusted
      * resource, placed actor, item mutation, created item and equipment change must belong to a
      * participant, every settled reward addressed to an actor must name one as its recipient, every recorded visit must be a
-     * participant's, and every event actor must be absent or a participant. An advancement change must belong to a participant,
-     * raise only that actor's own pools and leave the build alone (P13.6-C). A resolver bug or a forged plan therefore cannot
-     * charge or credit an uninvolved actor. Runs under the commit's campaign lock before any entity changes.
+     * participant's, and every event actor must be absent or a participant. An advancement change must belong to a participant
+     * and raise only that actor's own pools (P13.6-C); it changes the build only as the one step an {@code ADVANCE_CHARACTER}
+     * names (P13.6-D). A resolver bug or a forged plan therefore cannot charge or credit an uninvolved actor. Runs under the
+     * commit's campaign lock before any entity changes.
      *
      * @throws IllegalStateException for an unattributable or out-of-scope effect
      */
@@ -256,10 +267,13 @@ final class CommandRules {
             throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
         }
         // Advancement belongs to a participant and raises only that actor's pools. An award never changes the build: skills,
-        // attributes and abilities are the player's own choice, which no command makes yet (P13.6-C).
+        // attributes and abilities are the player's own choice, made one step at a time by a command that earns nothing.
         if (plan.advancement() != null) {
             var change = plan.advancement();
-            if (!participants.contains(change.actorId()) || change.purchase() || !change.maxima().stream()
+            var purchase = plan.intent() != null && plan.intent().command() instanceof TypedCommand.AdvanceCharacter advance
+                    ? advance.purchase() : null;
+            if (!participants.contains(change.actorId()) || change.purchase() != (purchase != null)
+                    || purchase != null && !bought(jdbc, campaign, change, purchase) || !change.maxima().stream()
                     .allMatch(raised -> owner(jdbc, campaign, raised.resourceId()).contains(change.actorId()))) {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
             }
@@ -276,6 +290,34 @@ final class CommandRules {
                 throw new IllegalStateException("resolved effect is not attributable to the admitted intention");
             }
         }
+    }
+
+    /**
+     * Whether a change is exactly the step a purchase names, on the record as stored now (P13.6-D): one more rank or point of
+     * that skill or attribute with every other value as it was, or that one ability, and a standing that earns nothing.
+     */
+    private static boolean bought(JdbcTemplate jdbc, UUID campaign, AdvancementChange change, Advancement.Purchase purchase) {
+        var stored = ProgressionStore.read(jdbc, campaign, change.actorId()).orElse(null);
+        if (stored == null) {
+            return false;
+        }
+        var before = stored.standing();
+        var after = change.after();
+        boolean paid = after.xp() == before.xp() && after.level() == before.level()
+                && after.trainingPoints() <= before.trainingPoints() && after.attributePoints() <= before.attributePoints();
+        return paid && switch (purchase) {
+            case Advancement.SkillRank rank -> stepped(stored.build().skills(), rank.skillId()).equals(change.skills());
+            case Advancement.AttributeIncrease increase -> stepped(stored.build().attributes(), increase.attribute())
+                    .equals(change.attributes());
+            case Advancement.Unlock unlock -> unlock.abilityId().equals(change.unlocked());
+        };
+    }
+
+    /** The same values with one of them a step higher; an absent one counts as zero. */
+    private static Map<String, Integer> stepped(Map<String, Integer> values, String key) {
+        var next = new HashMap<>(values);
+        next.merge(key, 1, Integer::sum);
+        return next;
     }
 
     /** The actor that owns a resource pool of this campaign, or an empty list for an unknown pool. */
@@ -658,6 +700,24 @@ final class CommandRules {
             LearnedRecipes.learnable(pack == null ? null : catalog().creative().get(pack), learn.draft(),
                     catalog().combat().library().effects(), learned());
             LearnedRecipes.nextVersion(LearnedRecipes.latest(jdbc, campaign, player), learn.recipeId());
+        }
+
+        /**
+         * One advancement choice (P13.6-D): the pure purchase rules over the player's stored record, with only the skills and
+         * abilities the growth profile of the player's vocabulary pack offers. The mode gate already limits it to exploration.
+         */
+        void advance(TypedCommand.AdvanceCharacter advance) {
+            var rules = catalog().progression().rules(vocabulary(), catalog().characters());
+            var stored = rules == null ? null : ProgressionStore.read(jdbc, campaign, player).orElse(null);
+            if (stored == null) {
+                throw fail(OperationAdmissionFailure.Kind.ADVANCEMENT_UNAVAILABLE);
+            }
+            var refusal = Advancement.purchase(rules, stored.standing(), stored.build(), advance.purchase()).refusal();
+            if (refusal != null) {
+                throw fail(refusal == Advancement.Refusal.PREREQUISITE_MISSING
+                        ? OperationAdmissionFailure.Kind.PREREQUISITE_UNMET
+                        : OperationAdmissionFailure.Kind.ADVANCEMENT_UNAVAILABLE);
+            }
         }
 
         /** @return the canonical abilities the player has learned, read under the caller's lock */

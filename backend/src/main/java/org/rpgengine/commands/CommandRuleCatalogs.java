@@ -49,6 +49,8 @@ public class CommandRuleCatalogs {
             "COMBAT_USE_ITEM", "READY_ITEM", "COMBAT_USE_DRAFT",
             // Learning a draft previews it against the pinned creative profile of the player's vocabulary (P15.4-B).
             "LEARN_DRAFT",
+            // Spending points reads the pinned growth profile, ranges, rank limits and prerequisites (P13.6-D).
+            "ADVANCE_CHARACTER",
             // A settlement pays the pinned challenge when content is available and never fails for lack of it (P13.6-C;
             // see Content#optional), so a legacy save can always leave a fight.
             "SETTLE_ENCOUNTER",

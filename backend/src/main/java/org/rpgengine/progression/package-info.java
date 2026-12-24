@@ -9,6 +9,7 @@
  * {@link org.rpgengine.progression.ProgressionRules} projects them from the pinned content. Since
  * P13.6-B {@link org.rpgengine.progression.ProgressionStore} keeps an actor's standing in {@code character_state} (V39) and
  * applies an {@link org.rpgengine.progression.AdvancementChange} as one compare-and-set. Since P13.6-C the commit of a
- * settled fight or an ended quest pays its rewards once and carries the award; no command spends points yet.
+ * settled fight or an ended quest pays its rewards once and carries the award, and since P13.6-D the player spends the points
+ * one choice at a time with {@code ADVANCE_CHARACTER}.
  */
 package org.rpgengine.progression;

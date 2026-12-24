@@ -13,6 +13,7 @@ import org.rpgengine.combat.TacticalIntent;
 import org.rpgengine.content.PackTextParser;
 import org.rpgengine.creative.AbilityDraft;
 import org.rpgengine.creative.DraftPreview;
+import org.rpgengine.progression.Advancement;
 
 /**
  * Closed vocabulary of player intentions, never effects or generic field writes.
@@ -28,7 +29,8 @@ import org.rpgengine.creative.DraftPreview;
  * ability and changing a predeclared reaction policy; since P11.5 also answering the offer on the table, readying or
  * stowing one held item, assessing one participant, withdrawing toward an escape zone and settling a decided fight, which
  * returns the campaign to exploration; since P15.4-B also using a creative draft, the one explicit operation that executes
- * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Unknown types fail closed.
+ * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Since P13.6-D the player can spend
+ * points on one advancement choice in exploration ({@link AdvanceCharacter}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -42,7 +44,8 @@ public sealed interface TypedCommand
         TypedCommand.EndActivation, TypedCommand.CombatSpeak, TypedCommand.Interact, TypedCommand.Strike,
         TypedCommand.Guard, TypedCommand.CombatUseItem, TypedCommand.CombatUseAbility, TypedCommand.SetReactionPolicy,
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
-        TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft {
+        TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
+        TypedCommand.AdvanceCharacter {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -246,6 +249,10 @@ public sealed interface TypedCommand
                     fields(payload, "recipeId", "draft");
                     yield new LearnDraft(text(payload.get("recipeId"), 32), draft(payload.get("draft")));
                 }
+                case "ADVANCE_CHARACTER" -> {
+                    fields(payload, "kind", "id");
+                    yield new AdvanceCharacter(text(payload.get("kind"), 16), text(payload.get("id"), 256));
+                }
                 default -> throw invalid();
             };
         } catch (IllegalArgumentException | ArithmeticException failure) {
@@ -260,7 +267,7 @@ public sealed interface TypedCommand
                 "TRANSFER_ITEM", "TRADE_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST", "ENGAGE",
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
-                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT").contains(type);
+                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER").contains(type);
     }
 
     /**
@@ -1067,6 +1074,38 @@ public sealed interface TypedCommand
         /** @return the recipe ID and the draft in its wire form */
         public Map<String, Object> payload() {
             return Map.of("recipeId", recipeId, "draft", LearnedRecipes.wire(draft));
+        }
+    }
+
+    /**
+     * Spend points on one advancement choice (P13.6-D, docs/12 section 9): the next rank of a skill, one more point of an
+     * attribute, or one unlockable ability. The intention names the choice alone; its cost, the value it reaches and the
+     * points that remain are the engine's, so no payload can state them. It is legal in exploration only, because a fight
+     * keeps the values it froze at its entry.
+     *
+     * @param kind {@code skill}, {@code attribute} or {@code ability}
+     * @param id canonical skill or ability ID, or the attribute's key
+     */
+    record AdvanceCharacter(String kind, String id) implements TypedCommand {
+        /** Require a known kind and bounded text; whether the choice exists is a rule, not a shape. */
+        public AdvanceCharacter {
+            kind = text(kind, 16);
+            id = text(id, 256);
+            if (!Set.of("skill", "attribute", "ability").contains(kind)) {
+                throw invalid();
+            }
+        }
+        /** @return the fixed advancement identifier */
+        public String type() { return "ADVANCE_CHARACTER"; }
+        /** @return the kind and ID of the choice */
+        public Map<String, Object> payload() { return Map.of("kind", kind, "id", id); }
+        /** @return the same choice for the pure advancement rules */
+        public Advancement.Purchase purchase() {
+            return switch (kind) {
+                case "skill" -> new Advancement.SkillRank(id);
+                case "attribute" -> new Advancement.AttributeIncrease(id);
+                default -> new Advancement.Unlock(id);
+            };
         }
     }
 }

@@ -310,7 +310,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTOR_UNAVAILABLE` | Missing creation player; or a recipient/target that is missing, foreign, the speaker itself, not co-present or concealed |
 | 422 | `COMMAND_DESTINATION_UNAVAILABLE` | Destination unknown, concealed, current, unlinked or blocked, or the player has no current location |
 | 422 | `COMMAND_ABILITY_UNAVAILABLE` | Ability not pinned or not learned by the acting player |
-| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing |
+| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing; since P13.6-D also one of the ability a player wants to unlock |
 | 422 | `COMMAND_TARGET_ILLEGAL` | Target count violates the ability's policy, or the policy needs encounter zones; since P11.2 also an encounter participant who cannot be addressed (missing, the player, of a side the declared action does not admit, not standing or beyond speaking range); since P11.3 also an attack target the attack cannot reach (not a standing opponent, out of range, no line of sight, full cover) and an item target who is not the player or a standing ally in the player's zone; since P11.4 also an ability's targets when they are not of its side, not standing, out of its range or sight, too many, or named by a self ability |
 | 422 | `COMMAND_RESOURCE_INSUFFICIENT` | A declared cost exceeds the player's current resource above its minimum, or belongs to another pack's vocabulary |
 | 422 | `COMMAND_CONTENT_UNAVAILABLE` | The pinned content closure cannot be loaded by this engine build for a rule that needs it |
@@ -334,6 +334,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_REACTION_UNAVAILABLE` | P11.4: the player's frozen profile has no such reaction |
 | 422 | `COMMAND_ACTION_PREVENTED` | P11.4: an active effect prevents this action, its movement or its Focus cost |
 | 422 | `COMMAND_OFFER_UNAVAILABLE` | P11.5: no offer with this identity is on the table: it was never made, was answered or has lapsed |
+| 422 | `COMMAND_ADVANCEMENT_UNAVAILABLE` | P13.6-D: the advancement choice cannot be bought: the content declares no progression, the choice is unknown or not offered, is at its limit or already made, or costs more points than are waiting |
 | 429 | `COMMAND_ADMISSION_LIMIT` | Two live mutation permits already belong to this owner |
 | 503 | `COMMAND_STORAGE_UNAVAILABLE` | Required transaction/storage unavailable |
 

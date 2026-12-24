@@ -311,6 +311,11 @@ public class CanonicalCommitService {
         if (plan.advancement() != null) {
             // The row version proves that no other commit changed the standing the award was calculated from (P13.6-C).
             ProgressionStore.applyWithin(jdbc, campaign.getId(), plan.advancement());
+            if (plan.advancement().unlocked() != null) {
+                // A bought ability is learned like any other: its prerequisites are checked again on these rows (P13.6-D).
+                new CharacterService(jdbc).learnAbility(campaign.getId(), plan.advancement().actorId(),
+                        plan.advancement().unlocked(), rules.catalog().characters(), counters.stateRevision());
+            }
         }
         if (plan.narrationRequired()) {
             // The owed presentation is durable exactly when the world change is (P07.5): one

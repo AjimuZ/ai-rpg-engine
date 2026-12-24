@@ -3122,6 +3122,15 @@
       <target>Quell’offerta non è più sul tavolo. Non è stato modificato nulla.</target>
       </segment>
     </unit>
+    <unit id="campaign.error.advancementUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:60</note>
+      </notes>
+      <segment>
+        <source>That growth choice is not available now. Nothing was changed.</source>
+      <target>Questa scelta di crescita ora non è disponibile. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
     <unit id="campaign.error.dependenciesMissing">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:39</note>

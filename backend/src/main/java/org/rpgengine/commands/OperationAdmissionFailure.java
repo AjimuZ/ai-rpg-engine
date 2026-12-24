@@ -67,7 +67,8 @@ public final class OperationAdmissionFailure extends RuntimeException {
         ABILITY_UNAVAILABLE,
         /**
          * A required skill rank or prerequisite ability of the selected ability is missing; since P15.4-B also a prerequisite
-         * of the creative profile a draft is used under (HTTP 422).
+         * of the creative profile a draft is used under, and since P13.6-D one of the ability a player wants to unlock
+         * (HTTP 422).
          */
         PREREQUISITE_UNMET,
         /**
@@ -171,7 +172,12 @@ public final class OperationAdmissionFailure extends RuntimeException {
         /** An active effect prevents this action, its movement or its Focus cost (HTTP 422, P11.4). */
         ACTION_PREVENTED,
         /** No offer with this identity is on the table: it was never made, was answered or has lapsed (HTTP 422, P11.5). */
-        OFFER_UNAVAILABLE;
+        OFFER_UNAVAILABLE,
+        /**
+         * The advancement choice cannot be bought now: the content declares no progression, the choice is unknown or not
+         * offered, is at its limit or already made, or costs more points than are waiting (HTTP 422, P13.6-D).
+         */
+        ADVANCEMENT_UNAVAILABLE;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

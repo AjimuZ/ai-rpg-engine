@@ -587,6 +587,16 @@ One exploration intention saves a draft as a learned recipe. It executes and spe
 
 Admission and the canonical commit each preview the draft again under the campaign lock; Focus does not block a learning. The commit writes the public `RECIPE_LEARNED` {actorId, recipeId, version, abilityId, actionPoints, focus, cooldownRounds}, without the label, and one immutable `learned_recipe` row (V35) that cites it. The receipt gains `recipe` {recipeId, version, abilityId, complexity, actionPoints, focus, cooldownRounds}. From the next `ENGAGE` on, the latest version of each recipe that still fits the fight pack's profile, and whose prerequisites are learned, is a frozen ability `#recipe:<recipeId>`: `COMBAT_USE_ABILITY` uses it and `combat.options.abilities` lists it.
 
+### P13.6-D advancement choices
+
+One exploration intention spends the points a level granted. It names the choice alone; the cost, the value reached and the points left are the engine's.
+
+| Intention | Payload | Legal when | Refusal |
+| --- | --- | --- | --- |
+| `ADVANCE_CHARACTER` | `kind` (`skill`, `attribute` or `ability`) and `id` (1..256: a canonical skill or ability ID, or an attribute's key). No cost, amount or point field exists | Exploration mode; the pack that declares the player's creation profile declares `progression`; the choice is one of that pack's skills, one of the player's attributes or an ability the profile lists; it is under its limit and not already learned; an ability's prerequisites are held; enough points are waiting | `MODE_ILLEGAL`, `ADVANCEMENT_UNAVAILABLE`, `PREREQUISITE_UNMET` |
+
+Admission and the canonical commit each decide the choice again over the stored record under the campaign lock ([encounters section 9](12-encounters-and-progression.md#9-default-advancement-proposal)). The commit writes the public `CHARACTER_ADVANCED` {actorId, kind (`SKILL`, `ATTRIBUTE` or `ABILITY`), id, from, to, trainingCost, attributeCost}, the record with one value a step higher and the points spent, and for an ability one `learned_ability` row at rank 1. It takes no world time, draws nothing and changes no pool. It runs no quest step: a purchase changes no fact a quest reads, and one commit carries one advancement change, so a quest that is already complete ends with the next command. The receipt's `advancement` has `gained` 0, an unchanged level and one entry in `changes` {kind, id, from, to}. A lost response replays the receipt; a second choice sent for the same revision is stale.
+
 ### P10.3 quest intentions
 
 Three more exploration intentions name one quest by its stable identity and nothing else. Status,

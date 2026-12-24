@@ -51,7 +51,8 @@ import org.rpgengine.rules.WorldClock;
  * it never accompanies an encounter entry or tactical progress. P13.6-C adds an optional {@link AdvancementChange}
  * ({@code advancement}): the experience a settled fight or an ended quest earned, with the points and pool maxima of the levels
  * it reached. It never changes a fight in progress, but it may accompany an encounter entry, because the quests an entry
- * evaluates can end there and the new fight reads its maxima from the pools. Preparation intents
+ * evaluates can end there and the new fight reads its maxima from the pools. Since P13.6-D it can instead be the one skill,
+ * attribute or ability an {@code ADVANCE_CHARACTER} buys. Preparation intents
  * (query-scope epoch bumps, critical preparation jobs and cited plan branches) are data
  * too; they commit or roll back with the world change that caused them.
  */

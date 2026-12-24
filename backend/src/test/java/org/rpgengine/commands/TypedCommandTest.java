@@ -406,6 +406,35 @@ class TypedCommandTest {
     }
 
     /**
+     * An advancement choice (P13.6-D) names its kind and ID alone: a cost, a value or points in the payload are refused, the
+     * kinds are exact, and it is an exploration intention.
+     */
+    @Test
+    void decodesAnAdvancementChoiceExactly() {
+        assertTrue(TypedCommand.registered("ADVANCE_CHARACTER"));
+        TypedCommand unlock = new TypedCommand.AdvanceCharacter("ability", "riposte");
+        assertEquals(unlock, decode("ADVANCE_CHARACTER", Map.of("kind", "ability", "id", "riposte")));
+        assertEquals(Map.of("kind", "ability", "id", "riposte"), unlock.payload());
+        assertFalse(unlock instanceof TypedCommand.Tactical, "legal only outside a fight");
+        assertEquals(new org.rpgengine.progression.Advancement.Unlock("riposte"),
+                new TypedCommand.AdvanceCharacter("ability", "riposte").purchase());
+        assertEquals(new org.rpgengine.progression.Advancement.SkillRank("other:pack#bladework"),
+                new TypedCommand.AdvanceCharacter("skill", "other:pack#bladework").purchase());
+        assertEquals(new org.rpgengine.progression.Advancement.AttributeIncrease("might"),
+                new TypedCommand.AdvanceCharacter("attribute", "might").purchase());
+        assertInvalid("ADVANCE_CHARACTER", Map.of());
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "ability"));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("id", "riposte"));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "level", "id", "riposte"));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "SKILL", "id", "bladework"));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "skill", "id", ""));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "skill", "id", "x".repeat(257)));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "attribute", "id", 3));
+        assertInvalid("ADVANCE_CHARACTER", Map.of("kind", "attribute", "id", "might", "amount", 2));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.AdvanceCharacter(null, "might"));
+    }
+
+    /**
      * A draft use (P15.4-B) carries the draft as written and its targets, never a cost, cooldown or limit: the exact draft and
      * step field sets decode, an absent attribute or effect is omitted rather than null, the wire spellings are exact, and the
      * structural bounds (steps, numbers, label, targets) fail as an invalid command before any rule runs.
