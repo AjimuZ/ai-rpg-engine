@@ -3605,7 +3605,12 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Decided while building: call limits stay with an address, not with a backend, so a high limit for the owner's own server never reaches a paid service; `localhost` is refused, because in the gateway's container it can never reach the owner's server.
     - Tests (not executed): new `test_gateway_key_launcher.py` (16), which reads the written files with the gateway's own parser; two new cases and seven extended ones in `test_launcher.py`; three new cases in `test_compose.py`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; `bash -n start.sh`; the changed Python files parse, and so does `compose.gateway.yaml` with a YAML parser; the Bash rules the parser depends on, in a snippet outside the project. Not checked: every test, the hidden prompt in a real terminal, Compose rendering, a container and any provider.
-    - Still open after this step: the keys and budgets in Settings → Models.
+    - Still open after this step: the keys and budgets in Settings → Models (P21.3-E.7 below).
+  - P21.3-E.7 (24 December 2026; read, not compiled, not run): Settings → Models shows the key and the call limits of every hosted service and can test a slot with one real request. Behavior in `docs/34` section 12 "P21.3-E.7".
+    - Built: `models-keys.ts`; `ModelsClient.backends` and the `live` option of `probe`; the live-test button and the effort hint of the slot card; sentences for the reasons of the hosted checks and of failed pictures; 55 messages in English and Italian.
+    - Decided while building: without an answer of the gateway a service reads "not known" instead of "not set up", because a stored key can exist that this start does not use.
+    - Tests (not executed): three new cases in `models-client.spec.ts`, eight in `models-panel.spec.ts`, one in `runtime-artwork.spec.ts`, and an extended case in `italian-variant.spec.ts`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; the changed TypeScript files parse; a script compared every new message ID and placeholder with the Italian catalog. Not checked: compilation, `check:i18n`, every test, a browser and any provider.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so

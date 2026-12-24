@@ -1,8 +1,8 @@
 /**
  * Same-origin browser client for the owner's model slots (P21.3-D, docs/13, docs/34 section 12).
  *
- * It reads `GET /api/v1/models/status` and `GET /api/v1/models/advice`, and sends `PUT /api/v1/settings/models` and
- * `POST /api/v1/models/probe` with the local session cookie and the CSRF proof the session
+ * It reads `GET /api/v1/models/status`, `GET /api/v1/models/advice` and `GET /api/v1/models/backends`, and sends
+ * `PUT /api/v1/settings/models` and `POST /api/v1/models/probe` with the local session cookie and the CSRF proof the session
  * bootstrap returns. Responses are validated field by field, so a malformed or foreign payload
  * becomes a typed {@link ModelsError} instead of partly rendered state. The API publishes identifiers
  * only; the client never asks for, stores or sends a key or an endpoint.
@@ -25,6 +25,11 @@ export const TEXT_BACKENDS = ['codex', 'claude', 'local', 'openai-compatible', '
 export const IMAGE_BACKENDS = ['local-image', 'a1111-http', 'openai-images'] as const;
 /** The one backend whose class the owner declares. */
 export const DECLARED_CLASS_BACKEND = 'openai-compatible';
+/** Backends behind the owner's gateway, which holds their keys and counts their calls; text before images. */
+export const HOSTED_BACKENDS = ['openai-compatible', 'anthropic-api', 'openai-images', 'a1111-http'] as const;
+export type HostedBackend = typeof HOSTED_BACKENDS[number];
+/** Text backends whose probe can send one real request, which may be billed. */
+export const LIVE_TEST_BACKENDS: readonly string[] = ['openai-compatible', 'anthropic-api'];
 /** Fallbacks the server accepts per slot. */
 export const MAX_FALLBACKS = 4;
 
@@ -169,6 +174,48 @@ export interface ModelAdvice {
   readonly image: readonly AdvisedModel[];
   readonly presets: readonly Preset[];
   readonly offers: readonly BackendOffers[];
+}
+
+/** Whether this start has the gateway to hosted services, and whether it answered. */
+export const GATEWAY_STATES = ['not-configured', 'unreachable', 'ready'] as const;
+export type GatewayState = typeof GATEWAY_STATES[number];
+
+/** What the engine knows of a backend; `installed` is an image backend that only a check of its slot can judge. */
+export const BACKEND_STATES = ['ready', 'starting', 'unavailable', 'installed', 'not-installed'] as const;
+export type BackendState = typeof BACKEND_STATES[number];
+
+/** Whether the gateway holds the key of a service; `none` is a service that needs no key. */
+export const KEY_STATES = ['ready', 'missing', 'none'] as const;
+export type KeyState = typeof KEY_STATES[number];
+
+/** Calls of one period; `used` is null when the gateway cannot read its count, and it then refuses the calls. */
+export interface CallUsage {
+  readonly cap: number;
+  readonly used: number | null;
+}
+
+/** Calls allowed and used in the current UTC day and month. */
+export interface BackendBudget {
+  readonly daily: CallUsage;
+  readonly monthly: CallUsage;
+}
+
+/** One backend as the backends route publishes it: never a key, an address or a model. */
+export interface BackendInfo {
+  readonly backend: string;
+  readonly state: BackendState;
+  /** Fixed reason of `unavailable` or `starting`, when one is known. */
+  readonly code: string | null;
+  /** Null when the gateway has no service for this backend, or gave no answer. */
+  readonly key: KeyState | null;
+  /** Null without a call limit. */
+  readonly budget: BackendBudget | null;
+}
+
+/** State of the gateway and of every backend, in the order the panel offers them. */
+export interface BackendsReport {
+  readonly gateway: GatewayState;
+  readonly backends: readonly BackendInfo[];
 }
 
 /** Failure categories a panel can explain without exposing server detail. */
@@ -379,6 +426,39 @@ export function parseAdvice(value: unknown): ModelAdvice {
   };
 }
 
+/** Validate the calls of one period. */
+function parseUsage(value: unknown, field: string): CallUsage {
+  const source = record(value, field);
+  return { cap: count(source['cap'], `${field}.cap`), used: source['used'] === null ? null : count(source['used'], `${field}.used`) };
+}
+
+/** Validate one backend; a reason, a key state or a budget where none can exist is foreign. */
+function parseBackend(value: unknown): BackendInfo {
+  const source = record(value, 'backend');
+  const state = oneOf(source['state'], BACKEND_STATES, 'backend.state');
+  const code = source['code'] === null ? null : note(source['code']);
+  if (code !== null && state !== 'unavailable' && state !== 'starting') invalid('backend.code');
+  const key = source['key'] === null ? null : oneOf(source['key'], KEY_STATES, 'backend.key');
+  const budget = source['budget'] === null ? null : (() => {
+    const item = record(source['budget'], 'budget');
+    return { daily: parseUsage(item['daily'], 'budget.daily'), monthly: parseUsage(item['monthly'], 'budget.monthly') };
+  })();
+  if (budget !== null && key === null) invalid('backend.budget');
+  return { backend: oneOf<string>(source['backend'], [...TEXT_BACKENDS, ...IMAGE_BACKENDS], 'backend.backend'), state, code, key, budget };
+}
+
+/** Validate a backends body: every known backend, once each, returned in canonical order. */
+export function parseBackends(value: unknown): BackendsReport {
+  const source = record(value, 'backends');
+  const gateway = oneOf(source['gateway'], GATEWAY_STATES, 'gateway');
+  const backends = list(source['backends'], 'backends', parseBackend);
+  const names: readonly string[] = [...TEXT_BACKENDS, ...IMAGE_BACKENDS];
+  if (backends.length !== names.length || names.some((name) => !backends.some((entry) => entry.backend === name))) invalid('backends');
+  // Keys and counts come from the gateway, so without its answer there can be none.
+  if (gateway !== 'ready' && backends.some((entry) => entry.key !== null)) invalid('backend.key');
+  return { gateway, backends: names.map((name) => backends.find((entry) => entry.backend === name)!) };
+}
+
 /** Owner access to the model slots, shared by every screen that shows them. */
 @Injectable({ providedIn: 'root' })
 export class ModelsClient {
@@ -410,6 +490,17 @@ export class ModelsClient {
   }
 
   /**
+   * Read the state, key and call budget of every backend. The server contacts no provider for it.
+   *
+   * @throws ModelsError as {@link status}
+   */
+  async backends(signal: AbortSignal): Promise<BackendsReport> {
+    const reply = await this.send('GET', '/api/v1/models/backends', null, signal);
+    if (reply.status !== 200) throw this.failure(reply);
+    return parseBackends(reply.body);
+  }
+
+  /**
    * Save one slot. A class change that was not acknowledged comes back as `acknowledge` and stores
    * nothing; nothing is stored on any other non-`saved` outcome either.
    */
@@ -425,9 +516,12 @@ export class ModelsClient {
     throw this.failure(reply);
   }
 
-  /** Probe the stored assignment of one slot and return the slot with its new result. */
-  async probe(slot: SlotId, signal: AbortSignal): Promise<ProbeOutcome> {
-    const reply = await this.send('POST', '/api/v1/models/probe', JSON.stringify({ slot }), signal);
+  /**
+   * Probe the stored assignment of one slot and return the slot with its new result. With `live` the engine sends one
+   * short request to a backend of {@link LIVE_TEST_BACKENDS}, which counts against its budget and may be billed.
+   */
+  async probe(slot: SlotId, signal: AbortSignal, live = false): Promise<ProbeOutcome> {
+    const reply = await this.send('POST', '/api/v1/models/probe', JSON.stringify(live ? { slot, live } : { slot }), signal);
     if (reply.status === 200) return { kind: 'probed', slot: parseSlot(record(reply.body, 'reply')['slot']) };
     if ([400, 404, 413].includes(reply.status)) return { kind: 'refused', code: refusalCode(reply.body) };
     throw this.failure(reply);

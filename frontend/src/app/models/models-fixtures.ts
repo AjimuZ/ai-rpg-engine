@@ -1,11 +1,11 @@
 /**
  * Simulated owner model settings server for the Models specs (P21.3-D).
  *
- * It answers the owner routes with the shapes `ModelSettingsController` and `ModelAdviceController` produce and applies
- * the same acknowledgement rule: an assignment whose class differs from the slot's current class
+ * It answers the owner routes with the shapes `ModelSettingsController`, `ModelAdviceController` and
+ * `ModelBackendsController` produce and applies the same acknowledgement rule: an assignment whose class differs from the slot's current class
  * (an unassigned slot counts as `local`) is refused with 409 until `acknowledgeClass` names the new
  * class. It is a test double, not the backend; the backend's own behavior is covered by
- * `ModelSettingsHttpTest` and `ModelAdviceControllerTest`.
+ * `ModelSettingsHttpTest`, `ModelAdviceControllerTest` and `ModelBackendsControllerTest`.
  */
 
 /** CSRF proof the simulated session hands out; long enough to satisfy the client's format check. */
@@ -81,6 +81,26 @@ export function initialAdvice(): Record<string, unknown> {
   };
 }
 
+/** One wire-format backend without a gateway destination; `over` replaces fields. */
+export function wireBackend(backend: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { backend, state: 'not-installed', code: null, key: null, budget: null, ...over };
+}
+
+/**
+ * A gateway with a text service that has its key and counts calls, one whose key is missing, an owner-run image server
+ * without a key or a limit, and no hosted images service.
+ */
+export function initialBackends(): Record<string, unknown> {
+  const budget = (daily: number | null, monthly: number | null) => ({ daily: { cap: 200, used: daily }, monthly: { cap: 2000, used: monthly } });
+  return { gateway: 'ready', backends: [
+    wireBackend('codex', { state: 'ready' }), wireBackend('claude'), wireBackend('local', { state: 'starting', code: 'model-server-starting' }),
+    wireBackend('openai-compatible', { state: 'ready', key: 'ready', budget: budget(3, 1041) }),
+    wireBackend('anthropic-api', { state: 'unavailable', code: 'key-missing', key: 'missing', budget: budget(0, 0) }),
+    wireBackend('local-image', { state: 'installed' }), wireBackend('a1111-http', { state: 'installed', key: 'none' }),
+    wireBackend('openai-images', { state: 'unavailable', code: 'destination-not-configured' }),
+  ] };
+}
+
 /** A request the server received. */
 export interface Call {
   readonly method: string;
@@ -100,12 +120,16 @@ export class ModelsServer {
   slots = initialSlots();
   /** Body of the advice route; null makes the route answer 404. */
   advice: Record<string, unknown> | null = initialAdvice();
+  /** Body of the backends route; null makes the route answer 404. */
+  backends: Record<string, unknown> | null = initialBackends();
   /** Number of upcoming non-session requests answered 403 before the server recovers. */
   denyNext = 0;
   /** When set, every non-session request is answered with this status and a storage-unavailable body. */
   outage: number | null = null;
   /** Reason code of the next probe answers; the backend sends one of a fixed set. */
   probeCode = 'adapter-not-installed';
+  /** Reason code of the next live tests; null when the model answers as asked. */
+  liveCode: string | null = null;
   /** When set, a save is answered only after this promise settles, so a test can observe the in-flight state. */
   gate: Promise<void> | null = null;
 
@@ -121,11 +145,15 @@ export class ModelsServer {
     if (method !== 'GET' && csrf !== PROOF) return Promise.resolve(json({ code: 'LOCAL_ADMISSION_DENIED' }, 403));
     if (method === 'GET' && path === '/api/v1/models/status') return Promise.resolve(json({ slots: this.slots }));
     if (method === 'GET' && path === '/api/v1/models/advice' && this.advice !== null) return Promise.resolve(json(this.advice));
+    if (method === 'GET' && path === '/api/v1/models/backends' && this.backends !== null) return Promise.resolve(json(this.backends));
     if (method === 'PUT' && path === '/api/v1/settings/models') {
       const request = JSON.parse(String(init?.body));
       return (this.gate ?? Promise.resolve()).then(() => this.save(request));
     }
-    if (method === 'POST' && path === '/api/v1/models/probe') return Promise.resolve(this.probe(JSON.parse(String(init?.body)).slot));
+    if (method === 'POST' && path === '/api/v1/models/probe') {
+      const request = JSON.parse(String(init?.body));
+      return Promise.resolve(this.probe(request.slot, request.live === true));
+    }
     return Promise.resolve(json({ code: 'NOT_FOUND' }, 404));
   };
 
@@ -160,10 +188,20 @@ export class ModelsServer {
     return json({ slot });
   }
 
-  private probe(id: string): Response {
+  private probe(id: string, live: boolean): Response {
     const slot = this.find(id);
+    if (live && id === 'image') return json({ code: 'MODEL_SETTINGS_MALFORMED' }, 400);
     if (slot['backend'] === null) return json({ code: 'MODEL_SLOT_NOT_ASSIGNED' }, 404);
-    slot['probe'] = { state: 'unreachable', code: this.probeCode, at: AT, elapsedMillis: 3 };
+    slot['probe'] = !live ? { state: 'unreachable', code: this.probeCode, at: AT, elapsedMillis: 3 }
+      : { state: this.liveCode === null ? 'ready' : 'failed', code: this.liveCode, at: AT, elapsedMillis: 900 };
+    if (live) this.charge(slot['backend'] as string);
     return json({ slot });
+  }
+
+  /** Count one call of a backend, as the gateway does. */
+  private charge(backend: string): void {
+    const listed = this.backends?.['backends'] as Record<string, unknown>[] | undefined;
+    const budget = listed?.find((entry) => entry['backend'] === backend)?.['budget'] as Record<string, { used: number }> | null | undefined;
+    for (const usage of Object.values(budget ?? {})) usage.used++;
   }
 }

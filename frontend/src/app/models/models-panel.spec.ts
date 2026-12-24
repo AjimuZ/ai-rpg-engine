@@ -1,7 +1,8 @@
 /**
  * Settings → Models panel checks (P21.3-D): slot rendering, class badges, probe results, fallback
  * editing, the held class change and its acknowledgement, failure sentences, keyboard-reachable
- * native controls, and the advice section with its suggested sets (P21.3-F.5). A simulated owner server replaces `fetch`.
+ * native controls, the advice section with its suggested sets (P21.3-F.5), and the keys, call budgets and live test of
+ * hosted services (P21.3-E.7). A simulated owner server replaces `fetch`.
  *
  * What this does not establish: it is jsdom, so focus order, focus rings and real key handling are
  * not exercised; the browser journey recorded in the roadmap covers those.
@@ -10,7 +11,8 @@ import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
-import { AT, initialAdvice, LOCAL_TEXT, ModelsServer } from './models-fixtures';
+import { CLASS_BADGES } from './models-client';
+import { AT, initialAdvice, initialBackends, LOCAL_TEXT, ModelsServer, wireBackend, wireSlot } from './models-fixtures';
 import { ModelsPanel } from './models-panel';
 
 const WHEN = normalize(formatDate(AT, 'medium', 'en-US'));
@@ -254,6 +256,18 @@ describe('Models panel', /** Register panel checks. */ () => {
       'unsupported-auth': 'The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.',
       'runtime-unreachable': 'The runtime or the model server does not answer.',
       'model-server-starting': 'The model server is still starting.',
+      'destination-not-configured': 'This backend is not set up. See Keys and budgets on this page.',
+      'destination-protocol-mismatch': 'The gateway settings for this backend are wrong.',
+      'key-missing': 'The key for this backend is missing or unreadable.',
+      'key-rejected': 'The provider refused the key.',
+      'gateway-unreachable': 'The gateway for hosted models does not answer.',
+      'provider-unreachable': 'The service behind this backend does not answer.',
+      'provider-error': 'The service behind this backend answered with an error.',
+      'provider-rate-limited': 'The provider is limiting requests, or your credit or spending limit is used up.',
+      'catalog-malformed': 'The model list of this service could not be read.',
+      'model-lacks-structured-output': 'This model cannot give the structured answers the engine needs.',
+      'effort-not-supported': 'This model does not accept this effort.',
+      'image-server-busy': 'The image server is busy with other work.',
     };
     for (const [code, sentence] of Object.entries(reasons)) {
       server.probeCode = code;
@@ -436,6 +450,152 @@ describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () =>
     type(field('text.light', 'model'), 'gemma-4-large');
     press('[data-slot="text.light"] [data-save]');
     await until(fixture, () => text('[data-slot="text.light"] [data-notice]') === 'The assignment was saved.', 'saved');
+  });
+});
+
+describe('Models panel keys and budgets', /** Register checks of hosted services (P21.3-E.7). */ () => {
+  let server: ModelsServer;
+  let fixture: ComponentFixture<ModelsPanel>;
+  let root: HTMLElement;
+
+  afterEach(/** Destroying the fixture aborts requests still in flight. */ () => TestBed.resetTestingModule());
+
+  /** Mount the panel against a server the test can change first, and wait for the outcome of the keys section. */
+  async function mount(change: (server: ModelsServer) => void = () => undefined): Promise<void> {
+    server = new ModelsServer();
+    change(server);
+    TestBed.configureTestingModule({ providers: [{ provide: LIBRARY_FETCH, useValue: server.fetch }] });
+    fixture = TestBed.createComponent(ModelsPanel);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await until(fixture, () => !['', 'Reading keys and budgets…'].includes(text('[data-keys-state]')), 'keys and budgets');
+  }
+
+  const text = (selector: string): string => normalize(root.querySelector(selector)?.textContent);
+  const lines = (selector: string): string[] => Array.from(root.querySelectorAll(selector), (item) => normalize(item.textContent));
+  const facts = (service: string): string[] => lines(`[data-service="${service}"] [data-facts] li`);
+  const press = (selector: string): void => { (root.querySelector(selector) as HTMLButtonElement).click(); fixture.detectChanges(); };
+  /** The initial report with fields of one backend replaced. */
+  const report = (backend: string, over: Record<string, unknown>): Record<string, unknown> => ({ gateway: 'ready',
+    backends: (initialBackends()['backends'] as Record<string, unknown>[]).map((entry) => entry['backend'] === backend ? { ...entry, ...over } : entry) });
+  /** Store an assignment of a hosted text backend in the light slot. */
+  const hosted = (fake: ModelsServer): void => {
+    fake.slots[0] = wireSlot('text.light', { source: 'settings', backend: 'openai-compatible', model: 'model-six', effort: 'default', class: CLASS_BADGES.metered, updatedAt: AT });
+  };
+
+  it('shows the key, the calls and the commands of every hosted service', /** Only the four behind the gateway. */ async () => {
+    await mount();
+    expect(text('[data-keys-state]')).toBe('The gateway for hosted models is running.');
+    expect(Array.from(root.querySelectorAll('[data-service]'), (item) => item.getAttribute('data-service')))
+      .toEqual(['openai-compatible', 'anthropic-api', 'openai-images', 'a1111-http']);
+    expect(facts('openai-compatible')).toEqual(['Key loaded', 'Today: 3 of 200 calls', 'This month: 1,041 of 2,000 calls']);
+    expect(facts('anthropic-api')).toEqual(['Key missing or unreadable', 'Today: 0 of 200 calls', 'This month: 0 of 2,000 calls']);
+    expect(facts('openai-images')).toEqual(['Not set up']);
+    expect(facts('a1111-http')).toEqual(['No key needed', 'No call limit is set.']);
+    expect(lines('[data-service="openai-compatible"] [data-commands] code')).toEqual(['./start.sh --models key set openai', './start.sh --models key set compatible --url URL']);
+    expect(lines('[data-service="anthropic-api"] [data-commands] code')).toEqual(['./start.sh --models key set anthropic']);
+    expect(lines('[data-service="openai-images"] [data-commands] code')).toEqual(['./start.sh --models key set openai', './start.sh --models key set images-compatible --url URL']);
+    expect(lines('[data-service="a1111-http"] [data-commands] code')).toEqual(['./start.sh --models key set a1111 --url URL']);
+    expect(lines('[data-keys] > ul:not([data-services]) code')).toEqual(['./start.sh --with-api', './start.sh --models budget BACKEND --daily N --monthly N']);
+    // It reports and asks for nothing.
+    expect(root.querySelector('[data-keys]')!.querySelector('a, button, input, select, textarea')).toBeNull();
+    expect(server.of('GET', '/api/v1/models/backends')).toHaveLength(1);
+  });
+
+  it('does not call a service missing while the gateway gives no answer', /** Only the gateway knows. */ async () => {
+    const silent = ['codex', 'claude', 'local', 'openai-compatible', 'anthropic-api', 'local-image', 'a1111-http', 'openai-images']
+      .map((backend) => wireBackend(backend, backend === 'openai-compatible' ? { state: 'unavailable', code: 'gateway-unreachable' } : {}));
+    const states: [string, string][] = [['not-configured', 'The gateway for hosted models is not part of this start.'], ['unreachable', 'The gateway for hosted models does not answer.']];
+    for (const [gateway, sentence] of states) {
+      await mount((fake) => { fake.backends = { gateway, backends: silent }; });
+      expect(text('[data-keys-state]')).toBe(sentence);
+      for (const service of ['openai-compatible', 'anthropic-api', 'openai-images', 'a1111-http']) expect(facts(service), service).toEqual(['Not known without the gateway']);
+      expect(lines('[data-keys] code')).toContain('./start.sh --with-api');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('names a refused key, wrong gateway settings and a count that cannot be read', /** Known problems beside the key state. */ async () => {
+    const budget = { daily: { cap: 200, used: null }, monthly: { cap: 2000, used: null } };
+    await mount((fake) => { fake.backends = report('openai-compatible', { state: 'unavailable', code: 'key-rejected', budget }); });
+    expect(facts('openai-compatible')).toEqual(['Key loaded', 'The provider refused the key.', 'The number of calls used cannot be read, so calls to this service are refused.']);
+    TestBed.resetTestingModule();
+    await mount((fake) => { fake.backends = report('anthropic-api', { state: 'unavailable', code: 'destination-protocol-mismatch', key: null, budget: null }); });
+    expect(facts('anthropic-api')).toEqual(['Not set up', 'The gateway settings for this backend are wrong.']);
+  });
+
+  it('leaves the slots and the advice working when the state cannot be read', /** The section is optional. */ async () => {
+    await mount((fake) => { fake.backends = null; });
+    expect(text('[data-keys-state]')).toBe('The state of keys and budgets could not be read. The slots below still work.');
+    expect(root.querySelector('[data-service]')).toBeNull();
+    await until(fixture, () => root.querySelector('[data-model]') !== null, 'advice');
+    press('[data-slot="text.light"] [data-save]');
+    await until(fixture, () => text('[data-slot="text.light"] [data-notice]') === 'The assignment was saved.', 'saved');
+  });
+
+  it('offers the live test only for a stored hosted text backend and says what it costs', /** Never for images, a runtime or a local model. */ async () => {
+    await mount((fake) => {
+      hosted(fake);
+      fake.slots[3] = wireSlot('image', { source: 'settings', backend: 'openai-images', model: 'picture-one', effort: 'none', class: CLASS_BADGES.metered, updatedAt: AT });
+    });
+    expect(Array.from(root.querySelectorAll('[data-live-probe-button]'), (button) => button.closest('[data-slot]')!.getAttribute('data-slot'))).toEqual(['text.light']);
+    const button = root.querySelector('[data-live-probe-button]') as HTMLButtonElement;
+    expect(normalize(button.textContent)).toBe('Test with one request');
+    expect(text(`#${button.getAttribute('aria-describedby')}`)).toBe('Sends one short request with no game content. It counts against your call limit and may be billed.');
+    // Choosing a hosted backend in the form is not enough: the test uses the stored assignment.
+    choose(root.querySelector('#model-text-standard-backend'), 'anthropic-api');
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-live-probe-button]')).toHaveLength(1);
+  });
+
+  it('sends one live request, shows its result and counts the calls again', /** The one paid action of the panel. */ async () => {
+    await mount(hosted);
+    press('[data-live-probe-button]');
+    await until(fixture, () => text('[data-slot="text.light"] [data-notice]') === 'The model answered the test request.', 'live test');
+    expect(server.of('POST', '/api/v1/models/probe').map((call) => JSON.parse(call.body!))).toEqual([{ slot: 'text.light', live: true }]);
+    expect(text('[data-slot="text.light"] [data-probe]')).toBe(`Ready · Checked ${WHEN} in 900 ms.`);
+    await until(fixture, () => facts('openai-compatible')[1] === 'Today: 4 of 200 calls', 'new count');
+    expect(facts('openai-compatible')[2]).toBe('This month: 1,042 of 2,000 calls');
+
+    // The ordinary check stays free and does not read the counts again.
+    const reads = server.of('GET', '/api/v1/models/backends').length;
+    press('[data-probe-button]');
+    await until(fixture, () => text('[data-slot="text.light"] [data-notice]') === 'The check finished.', 'free check');
+    expect(JSON.parse(server.of('POST', '/api/v1/models/probe')[1].body!)).toEqual({ slot: 'text.light' });
+    expect(server.of('GET', '/api/v1/models/backends')).toHaveLength(reads);
+  });
+
+  it('explains every way a live test can fail', /** No known code may fall back to the generic text. */ async () => {
+    const form = 'The model answered, but not in the required form.';
+    const silence = 'No answer arrived, so the result is not known. The request may still be billed.';
+    const reasons: Readonly<Record<string, string>> = {
+      'model-unknown': 'The provider does not know this model.', 'turn-rejected': 'The provider rejected the request. Check the model and the effort.',
+      'provider-refused': 'The model refused the test request.', 'response-refused': 'The gateway refused the answer of the provider.',
+      'gateway-busy': 'The gateway is busy. Try again shortly.', 'budget-exhausted-daily': 'The call limit of today is used up.',
+      'budget-exhausted-monthly': 'The call limit of this month is used up.', 'budget-unavailable': 'The call counts cannot be read, so calls with a limit are refused.',
+      'live-reply-invalid': form, 'malformed-completion': form, 'output-truncated': form, 'empty-output': form, 'unexpected-finish': form, 'tool-call-refused': form,
+      'connection-lost': silence, timeout: silence,
+    };
+    await mount(hosted);
+    for (const [code, sentence] of Object.entries(reasons)) {
+      server.liveCode = code;
+      press('[data-live-probe-button]');
+      // Two codes can share a sentence, so wait for the request as well.
+      const sent = server.of('POST', '/api/v1/models/probe').length;
+      await until(fixture, () => server.of('POST', '/api/v1/models/probe').length >= sent && text('[data-slot="text.light"] [data-notice]') === 'The check finished.', code);
+      expect(text('[data-slot="text.light"] [data-probe]'), code).toBe(`Not ready · ${sentence} Checked ${WHEN} in 900 ms.`);
+    }
+    expect(server.of('POST', '/api/v1/models/probe')).toHaveLength(Object.keys(reasons).length);
+  });
+
+  it('explains the effort of a hosted backend beside its field', /** The word `default` is not guessable. */ async () => {
+    await mount();
+    const hint = (): string => (root.querySelector('#model-text-light-effort') as HTMLElement).getAttribute('aria-describedby')!
+      .split(' ').map((id) => text(`#${id}`)).join(' ');
+    expect(hint()).toBe('Lowercase letters only, as the backend names it.');
+    choose(root.querySelector('#model-text-light-backend'), 'anthropic-api');
+    fixture.detectChanges();
+    expect(hint()).toBe('Lowercase letters only, as the backend names it. Write default to let the provider choose.');
   });
 });
 

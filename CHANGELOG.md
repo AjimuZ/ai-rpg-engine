@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — See your keys and call limits in Settings, and test a model (P21.3-E.7), 24 December 2026
+
+- Settings → Models has "Keys and budgets": for each hosted service, whether its key is loaded, how many calls you used today
+  and this month, and the command that sets it up. Keys are still never typed in the browser.
+- "Test with one request" sends one short request to the assigned hosted text model, so you know that your key, model and
+  effort work before you play. It counts against your call limit and may be billed.
+- A slot that is not ready, and a picture that could not be made, now say why: for example a refused key, a used-up limit or
+  a model the provider does not know
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e7-keys-limits-and-the-live-test-in-settings)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, the page was
+  not opened in a browser and no provider has answered.
+
 ## Unreleased — Use your own API key for text and images (P21.3-E.6), 24 December 2026
 
 - `./start.sh --models key set openai` (or `anthropic`, `compatible`, `images-compatible`, `a1111`) asks for a key at a hidden

@@ -249,8 +249,24 @@ function failedText(label: string): string { return $localize`:@@campaign.artwor
 /** Why a job ended without an image; codes outside the known ones get one general sentence. */
 function failureText(code: string | null): string {
   switch (code) {
-    case 'image-job-timeout': return $localize`:@@campaign.artwork.failedTimeout:Could not be made: it took too long.`;
+    case 'image-job-timeout':
+    case 'image-timeout': return $localize`:@@campaign.artwork.failedTimeout:Could not be made: it took too long.`;
     case 'image-job-stale': return $localize`:@@campaign.artwork.failedStale:Could not be made: it arrived after things changed, so it was not used.`;
+    case 'image-slot-changed': return $localize`:@@campaign.artwork.failedSlotChanged:Could not be made: the image model was changed meanwhile.`;
+    case 'image-budget-exhausted': return $localize`:@@campaign.artwork.failedBudget:Could not be made: the call limit for images is used up.`;
+    case 'image-provider-limited': return $localize`:@@campaign.artwork.failedLimited:Could not be made: the provider is limiting requests, or your credit is used up.`;
+    case 'image-request-refused':
+    case 'image-prompt-refused': return $localize`:@@campaign.artwork.failedRefused:Could not be made: the image service refused the request.`;
+    case 'image-queue-full':
+    case 'image-server-busy': return $localize`:@@campaign.artwork.failedBusy:Could not be made: the image service is busy. Try again shortly.`;
+    case 'image-unreachable': return $localize`:@@campaign.artwork.failedUnreachable:Could not be made: the image service does not answer.`;
+    case 'image-out-of-memory': return $localize`:@@campaign.artwork.failedMemory:Could not be made: there was not enough GPU memory.`;
+    case 'image-key-missing':
+    case 'image-key-rejected':
+    case 'image-destination-not-allowed':
+    case 'image-budget-unavailable':
+    case 'image-model-required':
+    case 'image-model-unknown': return $localize`:@@campaign.artwork.failedSetup:Could not be made: the image service is not set up correctly. Look at Settings → Models.`;
     default: return $localize`:@@campaign.artwork.failed:Could not be made.`;
   }
 }

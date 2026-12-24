@@ -152,6 +152,25 @@ describe('Runtime artwork on the playthrough screen', /** The player asks; the s
     expect(subject(root, 'item:coin')!.querySelector('[data-image-note]')!.textContent).toContain('The image limit for this period is used up.');
   });
 
+  it('says why a picture failed when the owner can do something about it', /** The remaining codes share one general sentence. */ async () => {
+    const setup = 'Could not be made: the image service is not set up correctly. Look at Settings → Models.';
+    const reasons: Readonly<Record<string, string>> = {
+      'image-timeout': 'Could not be made: it took too long.', 'image-slot-changed': 'Could not be made: the image model was changed meanwhile.',
+      'image-budget-exhausted': 'Could not be made: the call limit for images is used up.',
+      'image-provider-limited': 'Could not be made: the provider is limiting requests, or your credit is used up.',
+      'image-request-refused': 'Could not be made: the image service refused the request.', 'image-prompt-refused': 'Could not be made: the image service refused the request.',
+      'image-server-busy': 'Could not be made: the image service is busy. Try again shortly.', 'image-queue-full': 'Could not be made: the image service is busy. Try again shortly.',
+      'image-unreachable': 'Could not be made: the image service does not answer.', 'image-out-of-memory': 'Could not be made: there was not enough GPU memory.',
+      'image-key-missing': setup, 'image-key-rejected': setup, 'image-destination-not-allowed': setup, 'image-budget-unavailable': setup,
+      'image-model-required': setup, 'image-model-unknown': setup, 'image-bad-png': 'Could not be made.',
+    };
+    const codes = Object.keys(reasons);
+    server.imageRequestsBody = () => listing(codes.map((code) => item('item', code, `Item ${code}`, 'failed', code)));
+    const root = await open((page) => subject(page, `item:${codes.at(-1)}`) !== null);
+    // The label repeats the code here, so compare the state text and not the whole row.
+    for (const code of codes) expect(subject(root, `item:${code}`)!.querySelector('[data-image-state]')?.textContent?.trim(), code).toBe(reasons[code]);
+  });
+
   it('offers no request when generation is off and keeps the fallbacks', /** Disabled capability. */ async () => {
     server.imageRequestsBody = () => listing([item('scene', 'trailhead', 'Lantern Shelter'), item('item', 'coin', 'Coin')], 'disabled');
     const root = await open((page) => subject(page, 'scene:trailhead') !== null);

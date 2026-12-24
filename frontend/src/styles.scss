@@ -156,10 +156,10 @@ summary { cursor: pointer; color: var(--focus); padding: .4rem 0; }
 .model-form legend { font-weight: 650; padding: 0; }
 .model-fallback { border-top: 1px solid var(--line); padding-top: .5rem; }
 .model-slot button { margin: .75rem .6rem 0 0; }
-.model-advice { border: 1px solid var(--line); border-radius: .4rem; padding: 1rem; margin: 1rem 0; }
-.model-advice h3 { margin: 0 0 .25rem; }
+.model-advice, .model-keys { border: 1px solid var(--line); border-radius: .4rem; padding: 1rem; margin: 1rem 0; }
+.model-advice h3, .model-keys h3 { margin: 0 0 .25rem; }
 .model-advice h4 { margin: 1rem 0 .25rem; }
-.model-advice ul { margin: .25rem 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.model-advice ul, .model-keys ul { margin: .25rem 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .model-advice-list > li { margin: .75rem 0; }
 .model-advice button { margin: .25rem 0; white-space: normal; text-align: left; }
 .model-acknowledge { border: 2px solid var(--accent); border-radius: .4rem; padding: 1rem; margin: 1rem 0; }

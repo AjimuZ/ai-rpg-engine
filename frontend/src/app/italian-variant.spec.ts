@@ -322,10 +322,18 @@ const MODELS_ADVICE = JSON.stringify({
   presets: [{ name: 'local-only', available: false, slots: [] },
     { name: 'cloud-first', available: true, slots: [{ slot: 'text.light', backend: 'codex', model: null, effort: null }] }],
 });
+/** Backends body shaped like the real `GET /api/v1/models/backends` reply: a key with counts, a missing key, no key and no service. */
+const MODELS_BACKENDS = JSON.stringify({ gateway: 'ready', backends: [
+  ...['codex', 'claude', 'local', 'local-image'].map((backend) => ({ backend, state: 'not-installed', code: null, key: null, budget: null })),
+  { backend: 'openai-compatible', state: 'unavailable', code: 'key-rejected', key: 'ready', budget: { daily: { cap: 200, used: 3 }, monthly: { cap: 2000, used: 1041 } } },
+  { backend: 'anthropic-api', state: 'unavailable', code: 'key-missing', key: 'missing', budget: { daily: { cap: 200, used: null }, monthly: { cap: 2000, used: null } } },
+  { backend: 'a1111-http', state: 'installed', code: null, key: 'none', budget: null },
+  { backend: 'openai-images', state: 'unavailable', code: 'destination-not-configured', key: null, budget: null },
+] });
 
 /**
  * Configure the Italian variant with the replaying origin. The library list is answered with the
- * recorded adventure so the library cards render, the model status and advice with the fixtures above, and
+ * recorded adventure so the library cards render, the model status, advice and backends with the fixtures above, and
  * every other request goes to the strict replay.
  */
 function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void {
@@ -334,6 +342,7 @@ function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void 
     ? json(`{"adventures":[${RECORDED_ADVENTURE}],"nextAfter":null}`)
     : String(input) === '/api/v1/models/status' ? json(MODELS_STATUS)
     : String(input) === '/api/v1/models/advice' ? json(MODELS_ADVICE)
+    : String(input) === '/api/v1/models/backends' ? json(MODELS_BACKENDS)
     // Any save is answered like the real server answers a class change that was not acknowledged.
     : String(input) === '/api/v1/settings/models' && init?.method === 'PUT'
       ? Promise.resolve(new Response('{"code":"CLASS_ACKNOWLEDGEMENT_REQUIRED","from":"local","to":"metered"}', { status: 409, headers: { 'Content-Type': 'application/json' } }))
@@ -376,7 +385,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(870);
+    expect(CATALOG.size).toBe(925);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -472,6 +481,19 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(text('[data-preset="local-only"]')).toBe(`${message('models.advice.preset.localOnly')}: ${message('models.advice.preset.unavailable')}`);
     expect(text('[data-preset="cloud-first"] button')).toBe(message('models.advice.preset.apply', { name: message('models.advice.preset.cloudFirst') }));
     expect(root.textContent).not.toContain('unheard-of-note');
+
+    // Keys and budgets (P21.3-E.7): states and counts are Italian, commands stay as they are typed.
+    await until(fixture, () => root.querySelector('[data-service]') !== null, 'keys and budgets');
+    const facts = (service: string) => Array.from(root.querySelectorAll(`[data-service="${service}"] [data-facts] li`), (item) => normalize(item.textContent!));
+    expect(text('[data-keys-state]')).toBe(message('models.keys.gatewayReady'));
+    expect(facts('openai-compatible')).toEqual([message('models.keys.ready'), message('models.probe.code.keyRejected'),
+      message('models.budget.daily', { used: number(3), cap: number(200) }), message('models.budget.monthly', { used: number(1041), cap: number(2000) })]);
+    expect(facts('anthropic-api')).toEqual([message('models.keys.missing'), message('models.budget.unknown')]);
+    expect(facts('a1111-http')).toEqual([message('models.keys.none'), message('models.budget.none')]);
+    expect(facts('openai-images')).toEqual([message('models.keys.notConfigured')]);
+    expect(Array.from(root.querySelectorAll('[data-live-probe-button]'), (button) => normalize(button.textContent!))).toEqual([message('models.live.button')]);
+    expect(text('#model-text-deliberate-live-note')).toBe(message('models.live.note'));
+    expect(text('#model-text-deliberate-effort-hosted')).toBe(message('models.field.effortHosted'));
 
     // A save that changes the class is held, with the Italian explanation of both classes.
     (root.querySelector('[data-slot="text.light"] [data-save]') as HTMLButtonElement).click();

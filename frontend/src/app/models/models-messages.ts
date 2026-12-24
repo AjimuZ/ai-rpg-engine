@@ -1,12 +1,14 @@
 /**
- * Localized wording of the Models panel: slot, class, billing, privacy, probe, advice and refusal text.
+ * Localized wording of the Models panel: slot, class, billing, privacy, probe, key, advice and refusal text.
  *
  * Every stable code the model settings controllers can answer is a key of {@link ERRORS}; the
  * repository `localization` check fails when a controller code has no entry, so a new backend code
  * cannot reach the owner as a raw identifier. Unknown codes use one generic sentence. Backend and
  * model names are identifiers and are never translated here.
  */
-import type { BillingCode, ClassId, FitId, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource } from './models-client';
+import type {
+  BillingCode, ClassId, FitId, GatewayState, KeyState, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource,
+} from './models-client';
 
 /** Refusal sentences keyed by the exact public code; keys are scanned by the repository check. */
 const ERRORS: Readonly<Record<string, () => string>> = {
@@ -99,6 +101,11 @@ export function probeStateLabel(state: ProbeState): string {
   }
 }
 
+/** The model replied, but the engine cannot use the reply; several codes say why. */
+const outputInvalid = (): string => $localize`:@@models.probe.code.outputInvalid:The model answered, but not in the required form.`;
+/** A live test ended without a reply, so nobody knows whether the provider did the work. */
+const noAnswer = (): string => $localize`:@@models.probe.code.noAnswer:No answer arrived, so the result is not known. The request may still be billed.`;
+
 /** Probe reason sentences keyed by the fixed code the backend stores. */
 const PROBE_CODES: Readonly<Record<string, () => string>> = {
   'adapter-not-installed': () => $localize`:@@models.probe.code.adapterNotInstalled:No adapter for this backend is installed in this engine.`,
@@ -111,6 +118,34 @@ const PROBE_CODES: Readonly<Record<string, () => string>> = {
   'unsupported-auth': () => $localize`:@@models.probe.code.unsupportedAuth:The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.`,
   'runtime-unreachable': () => $localize`:@@models.probe.code.runtimeUnreachable:The runtime or the model server does not answer.`,
   'model-server-starting': () => $localize`:@@models.probe.code.modelServerStarting:The model server is still starting.`,
+  'model-unknown': () => $localize`:@@models.probe.code.modelUnknown:The provider does not know this model.`,
+  'model-lacks-structured-output': () => $localize`:@@models.probe.code.structuredOutput:This model cannot give the structured answers the engine needs.`,
+  'effort-not-supported': () => $localize`:@@models.probe.code.effort:This model does not accept this effort.`,
+  'destination-not-configured': () => $localize`:@@models.probe.code.destinationNotConfigured:This backend is not set up. See Keys and budgets on this page.`,
+  'destination-protocol-mismatch': () => $localize`:@@models.probe.code.destinationMismatch:The gateway settings for this backend are wrong.`,
+  'key-missing': () => $localize`:@@models.probe.code.keyMissing:The key for this backend is missing or unreadable.`,
+  'key-rejected': () => $localize`:@@models.probe.code.keyRejected:The provider refused the key.`,
+  'gateway-unreachable': () => $localize`:@@models.probe.code.gatewayUnreachable:The gateway for hosted models does not answer.`,
+  'gateway-busy': () => $localize`:@@models.probe.code.gatewayBusy:The gateway is busy. Try again shortly.`,
+  'provider-unreachable': () => $localize`:@@models.probe.code.providerUnreachable:The service behind this backend does not answer.`,
+  'provider-error': () => $localize`:@@models.probe.code.providerError:The service behind this backend answered with an error.`,
+  'provider-rate-limited': () => $localize`:@@models.probe.code.providerLimited:The provider is limiting requests, or your credit or spending limit is used up.`,
+  'provider-refused': () => $localize`:@@models.probe.code.providerRefused:The model refused the test request.`,
+  'catalog-malformed': () => $localize`:@@models.probe.code.catalogMalformed:The model list of this service could not be read.`,
+  'response-refused': () => $localize`:@@models.probe.code.responseRefused:The gateway refused the answer of the provider.`,
+  'turn-rejected': () => $localize`:@@models.probe.code.requestRejected:The provider rejected the request. Check the model and the effort.`,
+  'budget-exhausted-daily': () => $localize`:@@models.probe.code.budgetDaily:The call limit of today is used up.`,
+  'budget-exhausted-monthly': () => $localize`:@@models.probe.code.budgetMonthly:The call limit of this month is used up.`,
+  'budget-unavailable': () => $localize`:@@models.probe.code.budgetUnavailable:The call counts cannot be read, so calls with a limit are refused.`,
+  'image-server-busy': () => $localize`:@@models.probe.code.imageServerBusy:The image server is busy with other work.`,
+  'live-reply-invalid': outputInvalid,
+  'malformed-completion': outputInvalid,
+  'output-truncated': outputInvalid,
+  'empty-output': outputInvalid,
+  'unexpected-finish': outputInvalid,
+  'tool-call-refused': outputInvalid,
+  'connection-lost': noAnswer,
+  timeout: noAnswer,
   'probe-error': () => $localize`:@@models.probe.code.probeError:The check could not finish.`,
 };
 
@@ -118,6 +153,25 @@ const PROBE_CODES: Readonly<Record<string, () => string>> = {
 export function probeCodeMessage(code: string): string {
   const known = Object.hasOwn(PROBE_CODES, code) ? PROBE_CODES[code] : undefined;
   return known ? known() : $localize`:@@models.probe.code.unknown:The check failed for a reason this page does not know.`;
+}
+
+/** @returns whether the hosted services can be used in this start */
+export function gatewayText(state: GatewayState): string {
+  switch (state) {
+    case 'ready': return $localize`:@@models.keys.gatewayReady:The gateway for hosted models is running.`;
+    case 'unreachable': return $localize`:@@models.keys.gatewayDown:The gateway for hosted models does not answer.`;
+    default: return $localize`:@@models.keys.gatewayOff:The gateway for hosted models is not part of this start.`;
+  }
+}
+
+/** @returns the key state of a service the gateway answered for; null means the gateway has no such service */
+export function keyLabel(key: KeyState | null): string {
+  switch (key) {
+    case 'ready': return $localize`:@@models.keys.ready:Key loaded`;
+    case 'missing': return $localize`:@@models.keys.missing:Key missing or unreadable`;
+    case 'none': return $localize`:@@models.keys.none:No key needed`;
+    default: return $localize`:@@models.keys.notConfigured:Not set up`;
+  }
 }
 
 /** @returns where a catalog model runs on this computer */

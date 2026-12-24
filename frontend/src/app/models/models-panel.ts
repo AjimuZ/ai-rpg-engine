@@ -6,7 +6,8 @@
  * handles a key or an endpoint: the API publishes and accepts identifiers only. A save that would
  * change a slot's billing or privacy class is held until the owner acknowledges the class the server
  * named; any later edit withdraws that pending acknowledgement. The advice for this computer
- * ({@link ModelAdvicePanel}) can fill the forms and suggest names; it never saves.
+ * ({@link ModelAdvicePanel}) can fill the forms and suggest names; it never saves. {@link ModelKeysPanel} reports the
+ * keys and call budgets of hosted services.
  */
 import { formatDate } from '@angular/common';
 import {
@@ -15,9 +16,10 @@ import {
 } from '@angular/core';
 import { ModelAdvicePanel } from './models-advice';
 import {
-  BackendOffers, CLASS_BADGES, ClassId, DECLARED_CLASS_BACKEND, Fallback, IMAGE_BACKENDS, MAX_FALLBACKS, ModelsClient, ModelsError, ModelsFailure,
-  PresetSlot, SLOT_IDS, SlotRequest, SlotStatus, TEXT_BACKENDS,
+  BackendOffers, CLASS_BADGES, ClassId, DECLARED_CLASS_BACKEND, Fallback, IMAGE_BACKENDS, LIVE_TEST_BACKENDS, MAX_FALLBACKS, ModelsClient,
+  ModelsError, ModelsFailure, PresetSlot, SLOT_IDS, SlotRequest, SlotStatus, TEXT_BACKENDS,
 } from './models-client';
+import { ModelKeysPanel } from './models-keys';
 import {
   billingLabel, classLabel, modelsErrorMessage, modelsFailureMessage, privacyLabel, probeCodeMessage, probeStateLabel, slotLabel,
   sourceLabel,
@@ -98,6 +100,11 @@ function draftFrom(slot: SlotStatus): Draft {
       <p data-probe [attr.data-probe-state]="status().probe.state"><strong>{{ probeState() }}</strong>@if (probeDetail(); as detail) { · {{ detail }} }</p>
       <p class="muted" i18n="@@models.probe.note">Ready means the backend lists this model. It does not show that the model answers well.</p>
       <button type="button" data-probe-button [attr.aria-disabled]="busy() === null ? null : 'true'" (click)="probe()" i18n="@@models.probe.button">Check readiness</button>
+      @if (liveTest()) {
+        <button type="button" data-live-probe-button [attr.aria-disabled]="busy() === null ? null : 'true'" [attr.aria-describedby]="prefix() + '-live-note'"
+          (click)="probe(true)" i18n="@@models.live.button">Test with one request</button>
+        <p class="muted" [id]="prefix() + '-live-note'" i18n="@@models.live.note">Sends one short request with no game content. It counts against your call limit and may be billed.</p>
+      }
     }
     <form (submit)="save($event)" novalidate>
       <fieldset class="model-form">
@@ -115,10 +122,11 @@ function draftFrom(slot: SlotStatus): Draft {
         @if (!image()) {
           <label [for]="prefix() + '-effort'" i18n="@@models.field.effort">Effort</label>
           <input [id]="prefix() + '-effort'" type="text" maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="off"
-            [value]="draft().effort" (input)="setEffort($event)" [attr.aria-describedby]="prefix() + '-effort-help'"
+            [value]="draft().effort" (input)="setEffort($event)" [attr.aria-describedby]="prefix() + '-effort-help' + (hosted() ? ' ' + prefix() + '-effort-hosted' : '')"
             [attr.list]="effortOffers().length > 0 ? prefix() + '-efforts' : null">
           <datalist [id]="prefix() + '-efforts'">@for (effort of effortOffers(); track effort) { <option [value]="effort"></option> }</datalist>
           <p class="muted" [id]="prefix() + '-effort-help'" i18n="@@models.field.effortHelp">Lowercase letters only, as the backend names it.</p>
+          @if (hosted()) { <p class="muted" [id]="prefix() + '-effort-hosted'" i18n="@@models.field.effortHosted">Write default to let the provider choose.</p> }
         }
         @if (draft().backend === declaredBackend) {
           <label [for]="prefix() + '-declared'" i18n="@@models.field.declared">Class of this endpoint</label>
@@ -171,6 +179,8 @@ export class ModelSlotCard {
   readonly offers = input<readonly BackendOffers[]>([]);
   /** Emits the slot the server returned after a save or a probe. */
   readonly changed = output<SlotStatus>();
+  /** Emits after a live test, which used one call of the backend's budget. */
+  readonly tested = output<void>();
 
   readonly declaredBackend = DECLARED_CLASS_BACKEND;
   readonly maxFallbacks = MAX_FALLBACKS;
@@ -185,11 +195,15 @@ export class ModelSlotCard {
   readonly billing = computed(() => this.status().badge ? billingLabel(this.status().badge!.billing) : '');
   readonly privacy = computed(() => this.status().badge ? privacyLabel(this.status().badge!.privacy) : '');
   readonly probeState = computed(() => probeStateLabel(this.status().probe.state));
+  /** Whether the assigned backend can be tested with a real request. */
+  readonly liveTest = computed(() => LIVE_TEST_BACKENDS.includes(this.status().backend ?? ''));
   /** Reset the draft only when the stored assignment changes, so a probe never discards unsaved edits. */
   readonly draft = linkedSignal<string, Draft>({
     source: () => JSON.stringify([this.status().slot, this.status().backend, this.status().model, this.status().effort, this.status().badge?.class, this.status().fallbacks]),
     computation: () => draftFrom(this.status()),
   });
+  /** Whether the draft names a hosted text backend, which accepts the effort `default`. */
+  readonly hosted = computed(() => LIVE_TEST_BACKENDS.includes(this.draft().backend));
   /** Models the draft's backend offers. */
   readonly modelOffers = computed(() => this.offers().find((entry) => entry.backend === this.draft().backend)?.models ?? []);
   /** Efforts of the typed model, when its backend names them. */
@@ -347,16 +361,18 @@ export class ModelSlotCard {
     this.saveButton()?.nativeElement.focus();
   }
 
-  /** Probe the stored assignment and show the stored result. */
-  async probe(): Promise<void> {
+  /** Probe the stored assignment and show the stored result; `live` sends one real request, only when the owner asks for it. */
+  async probe(live = false): Promise<void> {
     if (this.busy() !== null) return;
     this.busy.set('probe');
-    this.notice.set({ error: false, text: $localize`:@@models.probe.running:Checking readiness…` });
+    this.notice.set({ error: false, text: live ? $localize`:@@models.live.running:Testing the model…` : $localize`:@@models.probe.running:Checking readiness…` });
     try {
-      const outcome = await this.client.probe(this.status().slot, this.abort.signal);
+      const outcome = await this.client.probe(this.status().slot, this.abort.signal, live);
       if (outcome.kind === 'probed') {
         this.changed.emit(outcome.slot);
-        this.notice.set({ error: false, text: $localize`:@@models.probe.finished:The check finished.` });
+        if (live) this.tested.emit();
+        this.notice.set({ error: false, text: live && outcome.slot.probe.state === 'ready' ? $localize`:@@models.live.answered:The model answered the test request.`
+          : $localize`:@@models.probe.finished:The check finished.` });
       } else {
         this.notice.set({ error: true, text: modelsErrorMessage(outcome.code) });
       }
@@ -414,9 +430,9 @@ export class ModelSlotCard {
   }
 }
 
-/** The Models section of Settings: loads the four slots, then the advice, and lists one card per slot. */
+/** The Models section of Settings: loads the four slots, then the advice and the keys, and lists one card per slot. */
 @Component({
-  selector: 'app-models-panel', imports: [ModelAdvicePanel, ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-models-panel', imports: [ModelAdvicePanel, ModelKeysPanel, ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<h2 id="models-title" i18n="@@models.title">Models</h2>
     <section aria-labelledby="models-title" class="models" data-models>
       <p i18n="@@models.intro">Choose which model serves each task slot. This panel stores names only: it never shows or asks for a key or an address. Changing the class of a slot, which sets who receives your prompts and who bills you, needs your acknowledgement.</p>
@@ -425,8 +441,8 @@ export class ModelSlotCard {
         @else if (phase() === 'failed') { {{ failureText() }} }
       </p>
       @if (phase() === 'failed') { <button type="button" data-retry (click)="load()" i18n="@@models.retry">Try again</button> }
-      @if (phase() === 'ready') { <app-model-advice (offers)="offers.set($event)" (preset)="fill($event)" /> }
-      @for (slot of slots(); track slot.slot) { <app-model-slot [status]="slot" [offers]="offers()" (changed)="replace($event)" /> }
+      @if (phase() === 'ready') { <app-model-advice (offers)="offers.set($event)" (preset)="fill($event)" /> <app-model-keys /> }
+      @for (slot of slots(); track slot.slot) { <app-model-slot [status]="slot" [offers]="offers()" (changed)="replace($event)" (tested)="recount()" /> }
     </section>`,
 })
 export class ModelsPanel {
@@ -438,6 +454,7 @@ export class ModelsPanel {
   readonly offers = signal<readonly BackendOffers[]>([]);
 
   private readonly cards = viewChildren(ModelSlotCard);
+  private readonly keys = viewChild(ModelKeysPanel);
   private readonly client = inject(ModelsClient);
   private readonly abort = new AbortController();
 
@@ -466,6 +483,11 @@ export class ModelsPanel {
       const suggested = slots.find((slot) => slot.slot === card.status().slot);
       if (suggested) card.suggest(suggested);
     }
+  }
+
+  /** Read the call counts again, because a live test used one call. */
+  recount(): void {
+    void this.keys()?.load();
   }
 
   /** Replace one slot with the state the server returned after a save or a probe. */

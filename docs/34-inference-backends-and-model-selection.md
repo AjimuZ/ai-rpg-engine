@@ -901,6 +901,18 @@ Then, in Settings → Models, choose the backend and the model of each slot and 
 
 Tests, none executed: `test_gateway_key_launcher.py`, and new cases in `test_launcher.py` and `test_compose.py`.
 
+### P21.3-E.7 keys, limits and the live test in Settings
+
+Implemented in `frontend/src/app/models/` on 24 December 2026. Read, not compiled, not run, and not opened in a browser.
+
+- **Keys and budgets.** `models-keys.ts` shows the [backends route](#p213-e5-backends-route) between the advice and the slots, for the four backends behind the gateway: key state, a known problem, calls used and allowed today and this month, and the launcher commands that set the service up. It has no field, button or link, so a key is still never typed in the browser.
+- **When it cannot know.** Without the gateway, or while the gateway is silent, every service reads "Not known without the gateway", because a stored key can exist that this start does not use. If the route fails, one sentence says so and the slots work as before.
+- **Test with one request.** A text slot assigned to `openai-compatible` or `anthropic-api` has a second button. It sends `"live": true` ([P21.3-E.2](#p213-e2-live-check-and-neutral-types-for-hosted-backends)), which counts against the call limit and may be billed; the page says so beside the button. The section then reads the counts again. "Check readiness" stays free.
+- **Effort.** For those two backends the form says that `default` leaves the choice to the provider.
+- **Wording.** Every reason that the hosted text and image checks can return has its own sentence. On the playthrough screen a failed picture now says whether the model was changed, the limit is used up, the service is busy, silent or refused the request, or its settings are wrong.
+
+Tests, none executed: new cases in `models-client.spec.ts`, `models-panel.spec.ts`, `runtime-artwork.spec.ts` and `italian-variant.spec.ts`.
+
 ### P21.3-D models panel in Settings
 
 Implemented in `frontend/src/app/models/` and shown inside the Settings screen. It uses the owner routes of P21.3-A unchanged and is tested against a simulated server and a stand-in for the routes, not against the packaged stack.
@@ -917,7 +929,7 @@ Implemented in `frontend/src/app/models/` and shown inside the Settings screen. 
 - **Suggested sets.** A button fills the forms and saves nothing, so a class change still needs its acknowledgement. When a set names only the backend, the typed model and effort stay if the slot already uses that backend, and are emptied otherwise. Fallbacks follow the same rule.
 - **Suggestions.** The model and effort fields list what the chosen backend offers, as native lists. Any other name can still be typed. Fallback rows have no list.
 
-Not built: budget display (the counts are at the [backends route](#p213-e5-backends-route)), editing a gateway allowlist or key, and any adapter beyond those of earlier tasks. The initial interface bundle is 515 kB, above its 500 kB warning limit.
+Keys, call limits and the live test came later ([P21.3-E.7](#p213-e7-keys-limits-and-the-live-test-in-settings)). Not built: editing a gateway allowlist or key in the browser, which stays with the launcher. The initial interface bundle is 515 kB, above its 500 kB warning limit.
 
 ## 13. Delivery and verification
 

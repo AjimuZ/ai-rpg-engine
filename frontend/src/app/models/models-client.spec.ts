@@ -5,8 +5,8 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
-import { AT, initialAdvice, initialSlots, json, LOCAL_TEXT, ModelsServer, PROOF, wireSlot } from './models-fixtures';
-import { ModelsClient, ModelsError, parseAdvice, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
+import { AT, initialAdvice, initialBackends, initialSlots, json, LOCAL_TEXT, ModelsServer, PROOF, wireBackend, wireSlot } from './models-fixtures';
+import { ModelsClient, ModelsError, parseAdvice, parseBackends, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
 
 const SIGNAL = new AbortController().signal;
 const LIGHT: SlotRequest = { slot: 'text.light', backend: 'local', model: 'gemma-4', effort: 'low', declaredClass: null, fallbacks: [], acknowledgeClass: null };
@@ -113,6 +113,54 @@ describe('Model settings client', /** Register owner-route client checks. */ () 
     expect(server.of('GET', '/api/v1/models/advice')[0].headers['X-CSRF-Token']).toBeUndefined();
     server.outage = 503;
     expect(await failureOf(client.advice(SIGNAL))).toBe('unavailable');
+  });
+
+  it('validates the backends payload and fails closed on foreign shapes', /** P21.3-E.7. */ () => {
+    const wire = initialBackends()['backends'] as Record<string, unknown>[];
+    const report = parseBackends({ gateway: 'ready', backends: [...wire].reverse() });
+    expect(report.gateway).toBe('ready');
+    expect(report.backends.map((entry) => entry.backend)).toEqual(
+      ['codex', 'claude', 'local', 'openai-compatible', 'anthropic-api', 'local-image', 'a1111-http', 'openai-images']);
+    expect(report.backends[3]).toEqual({ backend: 'openai-compatible', state: 'ready', code: null, key: 'ready',
+      budget: { daily: { cap: 200, used: 3 }, monthly: { cap: 2000, used: 1041 } } });
+    expect(report.backends[6]).toEqual({ backend: 'a1111-http', state: 'installed', code: null, key: 'none', budget: null });
+
+    /** The same report with fields of the hosted text backend replaced. */
+    const changed = (over: Record<string, unknown>) => ({ gateway: 'ready', backends: wire.map((entry) => entry['backend'] === 'openai-compatible' ? { ...entry, ...over } : entry) });
+    // A count the gateway cannot read is null, and one above a lowered limit is possible.
+    const counts = parseBackends(changed({ budget: { daily: { cap: 5, used: 9 }, monthly: { cap: 0, used: null } } }));
+    expect(counts.backends[3].budget).toEqual({ daily: { cap: 5, used: 9 }, monthly: { cap: 0, used: null } });
+
+    const usage = { cap: 200, used: 3 };
+    const broken: unknown[] = [
+      [], { gateway: 'ready' }, { gateway: 'maybe', backends: wire },
+      { gateway: 'ready', backends: wire.slice(1) }, { gateway: 'ready', backends: [...wire, wire[0]] },
+      { gateway: 'ready', backends: [...wire.slice(1), wireBackend('elsewhere')] },
+      // Without an answer of the gateway nobody knows a key.
+      { gateway: 'unreachable', backends: wire }, { gateway: 'not-configured', backends: wire },
+      changed({ state: 'busy' }), changed({ code: 'key-rejected' }), changed({ state: 'unavailable', code: 'Not A Code' }),
+      changed({ key: 'expired' }), changed({ key: null }), changed({ key: undefined }),
+      changed({ budget: usage }), changed({ budget: { daily: usage } }), changed({ budget: { daily: usage, monthly: null } }),
+      changed({ budget: { daily: usage, monthly: { cap: null, used: 3 } } }), changed({ budget: { daily: usage, monthly: { cap: 200, used: -1 } } }),
+      changed({ budget: { daily: usage, monthly: { cap: 200, used: 1.5 } } }), changed({ budget: { daily: usage, monthly: { cap: 200 } } }),
+    ];
+    for (const value of broken) expect(() => parseBackends(value), JSON.stringify(value).slice(0, 80)).toThrow(ModelsError);
+  });
+
+  it('reads the backends with a plain GET and reports an outage as a typed failure', /** Reads carry no CSRF proof. */ async () => {
+    expect((await client.backends(SIGNAL)).backends).toHaveLength(8);
+    expect(server.of('GET', '/api/v1/models/backends')[0].headers['X-CSRF-Token']).toBeUndefined();
+    server.outage = 503;
+    expect(await failureOf(client.backends(SIGNAL))).toBe('unavailable');
+  });
+
+  it('asks for a live test only when told to', /** A live test may be billed. */ async () => {
+    server.slots[0] = wireSlot('text.light', { source: 'environment', backend: 'openai-compatible', model: 'm', effort: 'default' });
+    await client.probe('text.light', SIGNAL);
+    const tested = await client.probe('text.light', SIGNAL, true);
+    expect(server.of('POST', '/api/v1/models/probe').map((call) => JSON.parse(call.body!))).toEqual([{ slot: 'text.light' }, { slot: 'text.light', live: true }]);
+    if (tested.kind === 'probed') expect(tested.slot.probe.state).toBe('ready');
+    expect(await client.probe('image', SIGNAL, true)).toEqual({ kind: 'refused', code: 'MODEL_SETTINGS_MALFORMED' });
   });
 
   it('reads the status with a plain same-origin GET and no write headers', /** Reads carry no CSRF proof. */ async () => {

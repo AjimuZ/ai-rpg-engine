@@ -7002,5 +7002,500 @@
       <target>Il consulente ha aggiunto una nota che questa pagina non conosce.</target>
       </segment>
     </unit>
+    <unit id="models.keys.title">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:34</note>
+      </notes>
+      <segment>
+        <source>Keys and budgets</source>
+      <target>Chiavi e budget</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.intro">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:35</note>
+      </notes>
+      <segment>
+        <source>Hosted models use your own key or server. Keys and addresses are set on your computer with ./start.sh, never on this page.</source>
+      <target>I modelli esterni usano una tua chiave o un tuo server. Chiavi e indirizzi si impostano sul tuo computer con ./start.sh, mai in questa pagina.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.loading">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:37</note>
+      </notes>
+      <segment>
+        <source>Reading keys and budgets…</source>
+      <target>Lettura di chiavi e budget…</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.failed">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:38</note>
+      </notes>
+      <segment>
+        <source>The state of keys and budgets could not be read. The slots below still work.</source>
+      <target>Non è stato possibile leggere lo stato di chiavi e budget. Gli slot qui sotto funzionano comunque.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.command">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:47</note>
+      </notes>
+      <segment>
+        <source>To set it up or change it, run:</source>
+      <target>Per configurarlo o cambiarlo, esegui:</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.start">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:52</note>
+      </notes>
+      <segment>
+        <source>Hosted models are used only when you start with:</source>
+      <target>I modelli esterni si usano solo se avvii con:</target>
+      </segment>
+    </unit>
+    <unit id="models.budget.command">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:54</note>
+      </notes>
+      <segment>
+        <source>To change a call limit, run:</source>
+      <target>Per cambiare un limite di chiamate, esegui:</target>
+      </segment>
+    </unit>
+    <unit id="models.budget.note">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:56</note>
+      </notes>
+      <segment>
+        <source>Limits count calls, not money, and follow UTC days. Also set a spending limit with your provider.</source>
+      <target>I limiti contano le chiamate, non il denaro, e seguono i giorni UTC. Imposta anche un limite di spesa presso il fornitore.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.unknown">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:95</note>
+      </notes>
+      <segment>
+        <source>Not known without the gateway</source>
+      <target>Non noto senza il gateway</target>
+      </segment>
+    </unit>
+    <unit id="models.budget.none">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:103</note>
+      </notes>
+      <segment>
+        <source>No call limit is set.</source>
+      <target>Nessun limite di chiamate impostato.</target>
+      </segment>
+    </unit>
+    <unit id="models.budget.unknown">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:106</note>
+      </notes>
+      <segment>
+        <source>The number of calls used cannot be read, so calls to this service are refused.</source>
+      <target>Non è possibile leggere il numero di chiamate usate, quindi le chiamate a questo servizio vengono rifiutate.</target>
+      </segment>
+    </unit>
+    <unit id="models.budget.daily">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:110</note>
+      </notes>
+      <segment>
+        <source>Today: <ph id="0" equiv="used" disp="today"/> of <ph id="1" equiv="cap" disp="todayCap"/> calls</source>
+      <target>Oggi: <ph id="0" equiv="used" disp="today"/> chiamate su <ph id="1" equiv="cap" disp="todayCap"/></target>
+      </segment>
+    </unit>
+    <unit id="models.budget.monthly">
+      <notes>
+        <note category="location">src/app/models/models-keys.ts:111</note>
+      </notes>
+      <segment>
+        <source>This month: <ph id="0" equiv="used" disp="month"/> of <ph id="1" equiv="cap" disp="monthCap"/> calls</source>
+      <target>Questo mese: <ph id="0" equiv="used" disp="month"/> chiamate su <ph id="1" equiv="cap" disp="monthCap"/></target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.outputInvalid">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:105</note>
+      </notes>
+      <segment>
+        <source>The model answered, but not in the required form.</source>
+      <target>Il modello ha risposto, ma non nella forma richiesta.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.noAnswer">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:107</note>
+      </notes>
+      <segment>
+        <source>No answer arrived, so the result is not known. The request may still be billed.</source>
+      <target>Non è arrivata alcuna risposta, quindi l’esito non è noto. La richiesta può comunque essere addebitata.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.modelUnknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:121</note>
+      </notes>
+      <segment>
+        <source>The provider does not know this model.</source>
+      <target>Il fornitore non conosce questo modello.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.structuredOutput">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:122</note>
+      </notes>
+      <segment>
+        <source>This model cannot give the structured answers the engine needs.</source>
+      <target>Questo modello non può dare le risposte strutturate che servono al motore.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.effort">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:123</note>
+      </notes>
+      <segment>
+        <source>This model does not accept this effort.</source>
+      <target>Questo modello non accetta questo livello di impegno.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.destinationNotConfigured">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:124</note>
+      </notes>
+      <segment>
+        <source>This backend is not set up. See Keys and budgets on this page.</source>
+      <target>Questo backend non è configurato. Vedi Chiavi e budget in questa pagina.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.destinationMismatch">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:125</note>
+      </notes>
+      <segment>
+        <source>The gateway settings for this backend are wrong.</source>
+      <target>Le impostazioni del gateway per questo backend sono errate.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.keyMissing">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:126</note>
+      </notes>
+      <segment>
+        <source>The key for this backend is missing or unreadable.</source>
+      <target>La chiave di questo backend manca o non è leggibile.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.keyRejected">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:127</note>
+      </notes>
+      <segment>
+        <source>The provider refused the key.</source>
+      <target>Il fornitore ha rifiutato la chiave.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.gatewayUnreachable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:128</note>
+      </notes>
+      <segment>
+        <source>The gateway for hosted models does not answer.</source>
+      <target>Il gateway per i modelli esterni non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.gatewayBusy">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:129</note>
+      </notes>
+      <segment>
+        <source>The gateway is busy. Try again shortly.</source>
+      <target>Il gateway è occupato. Riprova tra poco.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.providerUnreachable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>The service behind this backend does not answer.</source>
+      <target>Il servizio dietro questo backend non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.providerError">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:131</note>
+      </notes>
+      <segment>
+        <source>The service behind this backend answered with an error.</source>
+      <target>Il servizio dietro questo backend ha risposto con un errore.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.providerLimited">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:132</note>
+      </notes>
+      <segment>
+        <source>The provider is limiting requests, or your credit or spending limit is used up.</source>
+      <target>Il fornitore sta limitando le richieste, oppure il credito o il limite di spesa è esaurito.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.providerRefused">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:133</note>
+      </notes>
+      <segment>
+        <source>The model refused the test request.</source>
+      <target>Il modello ha rifiutato la richiesta di prova.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.catalogMalformed">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:134</note>
+      </notes>
+      <segment>
+        <source>The model list of this service could not be read.</source>
+      <target>Non è stato possibile leggere l’elenco dei modelli di questo servizio.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.responseRefused">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:135</note>
+      </notes>
+      <segment>
+        <source>The gateway refused the answer of the provider.</source>
+      <target>Il gateway ha rifiutato la risposta del fornitore.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.requestRejected">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:136</note>
+      </notes>
+      <segment>
+        <source>The provider rejected the request. Check the model and the effort.</source>
+      <target>Il fornitore ha respinto la richiesta. Controlla il modello e il livello di impegno.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.budgetDaily">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:137</note>
+      </notes>
+      <segment>
+        <source>The call limit of today is used up.</source>
+      <target>Il limite di chiamate di oggi è esaurito.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.budgetMonthly">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:138</note>
+      </notes>
+      <segment>
+        <source>The call limit of this month is used up.</source>
+      <target>Il limite di chiamate di questo mese è esaurito.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.budgetUnavailable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:139</note>
+      </notes>
+      <segment>
+        <source>The call counts cannot be read, so calls with a limit are refused.</source>
+      <target>I conteggi delle chiamate non sono leggibili, quindi le chiamate con un limite vengono rifiutate.</target>
+      </segment>
+    </unit>
+    <unit id="models.probe.code.imageServerBusy">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:140</note>
+      </notes>
+      <segment>
+        <source>The image server is busy with other work.</source>
+      <target>Il server di immagini è occupato con altro lavoro.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.gatewayReady">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>The gateway for hosted models is running.</source>
+      <target>Il gateway per i modelli esterni è in esecuzione.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.gatewayDown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:162</note>
+      </notes>
+      <segment>
+        <source>The gateway for hosted models does not answer.</source>
+      <target>Il gateway per i modelli esterni non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.gatewayOff">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:163</note>
+      </notes>
+      <segment>
+        <source>The gateway for hosted models is not part of this start.</source>
+      <target>Il gateway per i modelli esterni non fa parte di questo avvio.</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.ready">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:170</note>
+      </notes>
+      <segment>
+        <source>Key loaded</source>
+      <target>Chiave caricata</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.missing">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:171</note>
+      </notes>
+      <segment>
+        <source>Key missing or unreadable</source>
+      <target>Chiave mancante o illeggibile</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.none">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:172</note>
+      </notes>
+      <segment>
+        <source>No key needed</source>
+      <target>Nessuna chiave necessaria</target>
+      </segment>
+    </unit>
+    <unit id="models.keys.notConfigured">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:173</note>
+      </notes>
+      <segment>
+        <source>Not set up</source>
+      <target>Non configurato</target>
+      </segment>
+    </unit>
+    <unit id="models.live.button">
+      <notes>
+        <note category="location">src/app/models/models-panel.ts:105</note>
+      </notes>
+      <segment>
+        <source>Test with one request</source>
+      <target>Prova con una richiesta</target>
+      </segment>
+    </unit>
+    <unit id="models.live.note">
+      <notes>
+        <note category="location">src/app/models/models-panel.ts:106</note>
+      </notes>
+      <segment>
+        <source>Sends one short request with no game content. It counts against your call limit and may be billed.</source>
+      <target>Invia una breve richiesta senza contenuti di gioco. Conta nel limite di chiamate e può essere addebitata.</target>
+      </segment>
+    </unit>
+    <unit id="models.field.effortHosted">
+      <notes>
+        <note category="location">src/app/models/models-panel.ts:129</note>
+      </notes>
+      <segment>
+        <source>Write default to let the provider choose.</source>
+      <target>Scrivi default per lasciare la scelta al fornitore.</target>
+      </segment>
+    </unit>
+    <unit id="models.live.running">
+      <notes>
+        <note category="location">src/app/models/models-panel.ts:368</note>
+      </notes>
+      <segment>
+        <source>Testing the model…</source>
+      <target>Prova del modello in corso…</target>
+      </segment>
+    </unit>
+    <unit id="models.live.answered">
+      <notes>
+        <note category="location">src/app/models/models-panel.ts:374</note>
+      </notes>
+      <segment>
+        <source>The model answered the test request.</source>
+      <target>Il modello ha risposto alla richiesta di prova.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedSlotChanged">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:255</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the image model was changed meanwhile.</source>
+      <target>Non è stato possibile crearla: nel frattempo il modello di immagini è cambiato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedBudget">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:256</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the call limit for images is used up.</source>
+      <target>Non è stato possibile crearla: il limite di chiamate per le immagini è esaurito.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedLimited">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:257</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the provider is limiting requests, or your credit is used up.</source>
+      <target>Non è stato possibile crearla: il fornitore sta limitando le richieste, oppure il credito è esaurito.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedRefused">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:259</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the image service refused the request.</source>
+      <target>Non è stato possibile crearla: il servizio di immagini ha rifiutato la richiesta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedBusy">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:261</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the image service is busy. Try again shortly.</source>
+      <target>Non è stato possibile crearla: il servizio di immagini è occupato. Riprova tra poco.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedUnreachable">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:262</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the image service does not answer.</source>
+      <target>Non è stato possibile crearla: il servizio di immagini non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedMemory">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:263</note>
+      </notes>
+      <segment>
+        <source>Could not be made: there was not enough GPU memory.</source>
+      <target>Non è stato possibile crearla: la memoria della GPU non bastava.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.artwork.failedSetup">
+      <notes>
+        <note category="location">src/app/campaign/runtime-artwork.ts:269</note>
+      </notes>
+      <segment>
+        <source>Could not be made: the image service is not set up correctly. Look at Settings → Models.</source>
+      <target>Non è stato possibile crearla: il servizio di immagini non è configurato correttamente. Controlla Impostazioni → Modelli.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>
