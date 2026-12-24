@@ -29,6 +29,7 @@ import org.rpgengine.content.PackPaths;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.content.PackTextParser;
+import org.rpgengine.content.PackWarning;
 import org.rpgengine.content.ParsedPack;
 import org.rpgengine.content.SourceLocation;
 import org.rpgengine.presentation.SupportedLocale;
@@ -55,13 +56,18 @@ import tools.jackson.databind.json.JsonMapper;
  * journals, generated memories and plans, jobs, the owner's identity or profile, local adventure and revision UUIDs,
  * admission times and host paths never enter a bundle. The same revision exported twice gives identical bytes.
  *
+ * <p><b>Plain packs.</b> An author's own ZIP of one pack, with {@code adventure.json} or {@code adventure.yaml} at its root
+ * and no {@code bundle.json}, is accepted too (docs/09 section 11). It carries no integrity manifest and no dependency:
+ * what it pins must already be sealed in the destination.
+ *
  * <p><b>Import.</b> Bytes cross {@link PackStaging#archive} first, so every hostile-archive protection of a pack import
  * applies whoever sent the bundle. Every pack is then parsed, its file list and hashes checked against
- * {@code bundle.json}, and its dependencies required inside the bundle, all before anything is written. Packs are
- * registered through {@link PackRegistry#register}, which seals them as new immutable revisions with local UUIDs.
- * Without a destination the import creates a new adventure workspace; with one, the destination must be owned and an
- * existing pack ID and version with other bytes is a conflict that stops the import before any write. Nothing is ever
- * overwritten, merged by title or added to a campaign, and identical packs already in the destination are reused.
+ * {@code bundle.json}, its dependencies required inside the bundle, and the whole closure compiled in a rehearsal
+ * ({@link PackRegistry#previewAll}), all before anything is written. Packs are registered through
+ * {@link PackRegistry#register}, which seals them as new immutable revisions with local UUIDs. Without a destination the
+ * import creates a new adventure workspace; with one, the destination must be owned and an existing pack ID and version
+ * with other bytes is a conflict that stops the import before any write. Nothing is ever overwritten, merged by title or
+ * added to a campaign, and identical packs already in the destination are reused.
  */
 @Service
 public class AdventureBundles {
@@ -170,12 +176,49 @@ public class AdventureBundles {
     }
 
     /**
-     * Install a received bundle as new immutable revisions.
+     * Prove that an import would be accepted, without writing anything: {@link #preview}, then the destination conflict
+     * check, then a compilation of every pack as registration performs it.
      *
-     * <p>Every check of {@link #preview} runs first, and a conflict in the destination stops the import before any
-     * write. Packs are then sealed one by one in dependency order. A pack the recipient's engine refuses after earlier
-     * packs were sealed leaves those earlier, valid and immutable revisions in place (in the new workspace when no
-     * destination was named); repeating the import into that workspace reuses them.
+     * <p>An archive that cannot be read has nothing to show, so its diagnostic is thrown. Once the packs are readable,
+     * a problem is returned beside the preview instead, so that the owner sees what was refused and why. Diagnostics
+     * and warnings of a bundle name the pack folder in their file, for example {@code pack-2/creation.json}.
+     *
+     * @param owner locally admitted owner
+     * @param destination owned adventure the import would use, or null for a new adventure
+     * @param archive received bytes, untrusted
+     * @return the description, the compiler warnings and the first blocking diagnostic, if any
+     * @throws PackException for a hostile, malformed or inconsistent archive, as {@link #preview}
+     * @throws AdventureLibraryService.ScopeUnavailable for an unknown owner or a missing or foreign destination
+     */
+    public Checked check(UUID owner, UUID destination, byte[] archive) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(archive, "archive");
+        independent();
+        Read read = read(archive);
+        List<Standing> standings = standings(owner, destination, read);
+        Preview preview = new Preview(sha256(archive), describe(read, standings));
+        PackException conflict = conflict(read, standings);
+        if (conflict != null) {
+            return new Checked(read.kind(), preview, List.of(), conflict);
+        }
+        var rehearsal = rehearse(destination, read);
+        List<PackWarning> warnings = new ArrayList<>();
+        for (int index = 0; index < rehearsal.passed().size(); index++) {
+            String prefix = read.prefix(index);
+            rehearsal.passed().get(index).warnings().forEach(warning -> warnings.add(new PackWarning(warning.code(),
+                    within(prefix, warning.location()), warning.message())));
+        }
+        return new Checked(read.kind(), preview, warnings, refusal(read, rehearsal));
+    }
+
+    /**
+     * Install a received bundle or plain pack as new immutable revisions.
+     *
+     * <p>Every check of {@link #check} runs first, so a conflict in the destination or a pack that the recipient's
+     * engine refuses stops the import before any write, a new workspace included. Packs are then sealed one by one in
+     * dependency order. Only a storage failure or another registration in between can still leave a part of them: those
+     * earlier, valid and immutable revisions stay in place (in the new workspace when no destination was named), and
+     * repeating the import into that workspace reuses them.
      *
      * @param owner locally admitted owner
      * @param destination owned adventure to add the packs to, or null to create a new adventure workspace
@@ -191,11 +234,12 @@ public class AdventureBundles {
         independent();
         Read read = read(archive);
         List<Standing> standings = standings(owner, destination, read);
-        for (int index = 0; index < standings.size(); index++) {
-            if (standings.get(index) == Standing.CONFLICT) {
-                throw error("HASH_CONFLICT", MANIFEST, "/packs/" + index,
-                        "The destination already holds this pack version with other bytes");
-            }
+        PackException refused = conflict(read, standings);
+        if (refused == null) {
+            refused = refusal(read, rehearse(destination, read));
+        }
+        if (refused != null) {
+            throw refused;
         }
         UUID target = destination;
         boolean created = false;
@@ -209,6 +253,28 @@ public class AdventureBundles {
             installed.add(new Installed(member.coordinates(), registration.revisionId(), registration.created()));
         }
         return new Imported(target, created, installed);
+    }
+
+    /** @return the diagnostic of the first pack the destination holds with other bytes, or null */
+    private static PackException conflict(Read read, List<Standing> standings) {
+        int index = standings.indexOf(Standing.CONFLICT);
+        if (index < 0) {
+            return null;
+        }
+        String message = "The destination already holds this pack version with other bytes";
+        return read.kind() == Kind.BUNDLE ? error("HASH_CONFLICT", MANIFEST, "/packs/" + index, message)
+                : error("HASH_CONFLICT", root(read.members().get(index).parsed()), "/version", message);
+    }
+
+    /** Compile every pack in order against the destination, writing nothing. */
+    private PackRegistry.Rehearsal rehearse(UUID destination, Read read) {
+        return registry.previewAll(destination, read.members().stream().map(Member::staged).toList());
+    }
+
+    /** @return the rehearsal's blocking diagnostic, located inside the archive, or null when every pack passed */
+    private static PackException refusal(Read read, PackRegistry.Rehearsal rehearsal) {
+        return rehearsal.blocking() == null ? null
+                : within(read.prefix(rehearsal.passed().size()), rehearsal.blocking());
     }
 
     /** Visit a revision's dependencies first, then the revision; bounds match the campaign closure. */
@@ -257,7 +323,8 @@ public class AdventureBundles {
     }
 
     /**
-     * Stage and check a bundle without touching storage.
+     * Stage and check a bundle, or an archive that is one plain pack, without touching storage. {@code bundle.json}
+     * decides which of the two it is.
      *
      * @throws PackException for any hostile, malformed or inconsistent input
      */
@@ -267,7 +334,14 @@ public class AdventureBundles {
         Map<String, byte[]> all = staged.files();
         byte[] manifest = all.get(MANIFEST);
         if (manifest == null) {
-            throw error("BUNDLE", MANIFEST, "", "The archive has no bundle manifest");
+            if (!all.containsKey("adventure.json") && !all.containsKey("adventure.yaml")) {
+                throw error("BUNDLE", MANIFEST, "",
+                        "The archive has neither a bundle manifest nor an adventure manifest at its root");
+            }
+            // No sender sealed a plain pack, so the ruleset it meets is this build's own.
+            var contract = EngineContract.current();
+            return new Read(Kind.PACK, List.of(new Member(FOLDER + 1, staged, parse("", all), all, ordered("id",
+                    contract.rulesetId(), "version", contract.rulesetVersion(), "hash", contract.rulesetHash()))));
         }
         if (!(new PackTextParser().parse(MANIFEST, manifest).value() instanceof Map<?, ?> declared)
                 || !FORMAT.equals(declared.get("format"))
@@ -298,13 +372,7 @@ public class AdventureBundles {
             }
             PackStaging.StagedPack pack = staging.subtree(staged, folder);
             Map<String, byte[]> files = pack.files();
-            ParsedPack parsed = new PackParser().parse(files);
-            try {
-                SupportedLocale.fromTag((String) parsed.manifest().values().get("contentLocale"));
-            } catch (IllegalArgumentException unsupported) {
-                throw error("UNSUPPORTED_LOCALE", folder + "/" + root(parsed), "/contentLocale",
-                        "Content locale must be one of en, it");
-            }
+            ParsedPack parsed = parse(folder + "/", files);
             if (byPack.containsKey(parsed.manifest().id())) {
                 throw error("BUNDLE", MANIFEST, pointer, "A pack appears twice");
             }
@@ -327,7 +395,35 @@ public class AdventureBundles {
         if (!Arrays.equals(document(members), manifest)) {
             throw error("INTEGRITY", MANIFEST, "", "The bundle manifest does not match its packs");
         }
-        return new Read(List.copyOf(members));
+        return new Read(Kind.BUNDLE, List.copyOf(members));
+    }
+
+    /** Parse one pack and require a supported source language; diagnostics name their file below {@code prefix}. */
+    private static ParsedPack parse(String prefix, Map<String, byte[]> files) {
+        ParsedPack parsed;
+        try {
+            parsed = new PackParser().parse(files);
+        } catch (PackException failure) {
+            throw within(prefix, failure);
+        }
+        try {
+            SupportedLocale.fromTag((String) parsed.manifest().values().get("contentLocale"));
+        } catch (IllegalArgumentException unsupported) {
+            throw error("UNSUPPORTED_LOCALE", prefix + root(parsed), "/contentLocale",
+                    "Content locale must be one of en, it");
+        }
+        return parsed;
+    }
+
+    /** The same diagnostic with its file named below an archive folder; unchanged for an empty prefix. */
+    private static PackException within(String prefix, PackException failure) {
+        return prefix.isEmpty() ? failure
+                : new PackException(failure.code(), within(prefix, failure.location()), failure.explanation());
+    }
+
+    /** The same place with its file named below an archive folder. */
+    private static SourceLocation within(String prefix, SourceLocation location) {
+        return new SourceLocation(prefix + location.file(), location.line(), location.column(), location.pointer());
     }
 
     /** Canonical bundle manifest of an ordered closure; export writes it and import requires identical bytes. */
@@ -576,8 +672,20 @@ public class AdventureBundles {
         }
     }
 
-    /** A checked bundle: its packs in dependency order, the root last. */
-    private record Read(List<Member> members) {
+    /** A readable archive: its packs in dependency order, the root last. */
+    private record Read(Kind kind, List<Member> members) {
+        /** @return where a pack's files lie in the archive: its folder with a slash, or empty for a plain pack */
+        String prefix(int index) {
+            return kind == Kind.BUNDLE ? members.get(index).folder() + "/" : "";
+        }
+    }
+
+    /** What a received archive is. */
+    public enum Kind {
+        /** A shared closure with a canonical {@code bundle.json}. */
+        BUNDLE,
+        /** One pack as an author writes it, with its manifest at the archive root. */
+        PACK
     }
 
     /**
@@ -626,11 +734,12 @@ public class AdventureBundles {
      * @param pack exact coordinates
      * @param sourceLocale the pack's source language
      * @param overlays locales with an authored overlay, sorted
-     * @param dependencies the pack's pins, each carried earlier in the bundle
+     * @param dependencies the pack's pins, each carried earlier in the bundle; a plain pack needs them sealed in the
+     *     destination
      * @param fileCount files including the manifest
      * @param bytes total file bytes
      * @param rulesetMatches the sender sealed it with this build's ruleset; when false the recipient's engine may
-     *     still accept it, which registration decides
+     *     still accept it, which registration decides. Always true for a plain pack, which nobody sealed
      * @param standing what an import into the chosen destination does with it
      */
     public record PackSummary(Coordinates pack, String title, String summary, String sourceLocale,
@@ -663,6 +772,21 @@ public class AdventureBundles {
         /** @return true when an import into the chosen destination would be refused */
         public boolean conflicted() {
             return packs.stream().anyMatch(pack -> pack.standing() == Standing.CONFLICT);
+        }
+    }
+
+    /**
+     * Outcome of {@link AdventureBundles#check}.
+     *
+     * @param kind what the archive is
+     * @param preview description of every pack, also when the import is blocked
+     * @param warnings compiler warnings of the packs that passed, in pack order; they never block
+     * @param blocking the first problem that an import would be refused for, or null when it would be accepted
+     */
+    public record Checked(Kind kind, Preview preview, List<PackWarning> warnings, PackException blocking) {
+        /** Detach the list. */
+        public Checked {
+            warnings = List.copyOf(warnings);
         }
     }
 

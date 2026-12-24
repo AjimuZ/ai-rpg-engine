@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,9 +34,11 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.content.ClosureDiagnosis;
 import org.rpgengine.content.PackException;
+import org.rpgengine.content.PackParser;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.exports.AdventureBundles.Coordinates;
+import org.rpgengine.exports.AdventureBundles.Kind;
 import org.rpgengine.exports.AdventureBundles.PackSummary;
 import org.rpgengine.exports.AdventureBundles.Standing;
 import org.rpgengine.presentation.SupportedLocale;
@@ -139,7 +142,13 @@ class AdventureBundlesTest {
         }
         assertEquals("Neon Alley", preview.root().title());
         assertFalse(preview.conflicted());
+        var checked = bundles.check(RECIPIENT, null, bundle.archive());
+        assertEquals(Kind.BUNDLE, checked.kind());
+        assertEquals(preview, checked.preview());
+        assertNull(checked.blocking());
+        assertTrue(checked.warnings().stream().allMatch(warning -> warning.location().file().startsWith("pack-")));
         assertEquals(0, count("adventure_workspace"));
+        assertEquals(0, count("content_revision"));
 
         var imported = bundles.importBundle(RECIPIENT, null, bundle.archive());
         assertTrue(imported.adventureCreated());
@@ -189,6 +198,8 @@ class AdventureBundlesTest {
             var preview = assertThrows(PackException.class,
                     () -> bundles.preview(RECIPIENT, null, hostile.getValue()), hostile.getKey());
             assertEquals(code, preview.code(), hostile.getKey());
+            assertEquals(code, assertThrows(PackException.class,
+                    () -> bundles.check(RECIPIENT, null, hostile.getValue()), hostile.getKey()).code(), hostile.getKey());
             var refused = assertThrows(PackException.class,
                     () -> bundles.importBundle(RECIPIENT, null, hostile.getValue()), hostile.getKey());
             assertEquals(code, refused.code(), hostile.getKey());
@@ -225,6 +236,10 @@ class AdventureBundlesTest {
         assertTrue(preview.conflicted());
         assertEquals(List.of(Standing.CONFLICT, Standing.NEW), preview.packs().stream().map(PackSummary::standing)
                 .toList());
+        var checked = bundles.check(RECIPIENT, destination, archive);
+        assertEquals(preview, checked.preview());
+        assertEquals("HASH_CONFLICT", checked.blocking().code());
+        assertEquals("/packs/0", checked.blocking().location().pointer());
         int revisions = count("content_revision");
         var conflict = assertThrows(PackException.class, () -> bundles.importBundle(RECIPIENT, destination, archive));
         assertEquals("HASH_CONFLICT", conflict.code());
@@ -257,6 +272,98 @@ class AdventureBundlesTest {
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
                 () -> bundles.export(SENDER, adventure, UUID.randomUUID()));
         assertEquals(afterFirst, count("content_revision"));
+    }
+
+    /**
+     * An author's own ZIP of one pack, at the archive root or inside one folder, is checked without a write and imported
+     * into a new or an owned adventure with the hash and bytes that any other import of those files gives.
+     */
+    @Test
+    void plainPackArchiveImportsIntoANewOrAnOwnedAdventure() throws Exception {
+        var files = fixture("fantasy-exploration");
+        byte[] plain = zip(files);
+        owner(RECIPIENT, "Recipient");
+        int workspaces = count("adventure_workspace");
+        int revisions = count("content_revision");
+        var checked = bundles.check(RECIPIENT, null, plain);
+        assertEquals(Kind.PACK, checked.kind());
+        assertNull(checked.blocking());
+        assertEquals(sha256(plain), checked.preview().sha256());
+        assertEquals(List.of(coordinates(leaf)), checked.preview().packs().stream().map(PackSummary::pack).toList());
+        assertEquals(Standing.NEW, checked.preview().root().standing());
+        assertTrue(checked.preview().root().rulesetMatches());
+        assertEquals(workspaces, count("adventure_workspace"));
+        assertEquals(revisions, count("content_revision"));
+
+        var created = bundles.importBundle(RECIPIENT, null, plain);
+        assertTrue(created.adventureCreated());
+        assertEquals(coordinates(leaf), created.packs().getFirst().pack());
+        assertEquals(encoded(files), encoded(registry.files(created.packs().getFirst().revisionId()).orElseThrow()));
+
+        UUID owned = workspace(RECIPIENT);
+        Map<String, byte[]> wrapped = new LinkedHashMap<>();
+        files.forEach((path, bytes) -> wrapped.put("my-adventure/" + path, bytes));
+        var added = bundles.importBundle(RECIPIENT, owned, zip(wrapped));
+        assertFalse(added.adventureCreated());
+        assertEquals(owned, added.adventureId());
+        assertEquals(coordinates(leaf), added.packs().getFirst().pack());
+        assertFalse(bundles.importBundle(RECIPIENT, owned, plain).packs().getFirst().created());
+
+        var manifest = document(files.get("adventure.json"));
+        manifest.put("summary", "Other bytes under the same version.");
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        var conflict = bundles.check(RECIPIENT, owned, zip(files)).blocking();
+        assertEquals("HASH_CONFLICT", conflict.code());
+        assertEquals("adventure.json", conflict.location().file());
+        assertEquals("/version", conflict.location().pointer());
+    }
+
+    /** A plain pack brings no dependency: it is blocked, still described, until the destination holds what it pins. */
+    @Test
+    void plainPackNeedsItsDependencySealedInTheDestination() throws Exception {
+        byte[] plain = zip(registry.files(root.revisionId()).orElseThrow());
+        owner(RECIPIENT, "Recipient");
+        int workspaces = count("adventure_workspace");
+        var checked = bundles.check(RECIPIENT, null, plain);
+        assertEquals("DEPENDENCY", checked.blocking().code());
+        assertEquals("adventure.json", checked.blocking().location().file());
+        assertEquals("/dependencies/0", checked.blocking().location().pointer());
+        assertEquals("Neon Alley", checked.preview().root().title());
+        assertEquals(List.of(coordinates(leaf)), checked.preview().root().dependencies());
+        assertEquals("DEPENDENCY", assertThrows(PackException.class,
+                () -> bundles.importBundle(RECIPIENT, null, plain)).code());
+        assertEquals(workspaces, count("adventure_workspace"));
+
+        UUID owned = workspace(RECIPIENT);
+        bundles.importBundle(RECIPIENT, owned, zip(fixture("fantasy-exploration")));
+        assertNull(bundles.check(RECIPIENT, owned, plain).blocking());
+        var imported = bundles.importBundle(RECIPIENT, owned, plain);
+        assertEquals(ClosureDiagnosis.Status.AVAILABLE,
+                registry.diagnose(owned, imported.packs().getFirst().revisionId()).status());
+    }
+
+    /**
+     * A bundle whose second pack names an unknown item is consistent and readable, so only compilation can refuse it.
+     * The check names the pack folder, and the import leaves neither a workspace nor the valid first pack behind.
+     */
+    @Test
+    void refusedSecondPackLeavesNoWorkspaceAndNoFirstPack() throws Exception {
+        var entries = unzip(bundles.export(SENDER, adventure, root.revisionId()).archive());
+        byte[] archive = zip(resealed(edited(entries, "pack-2/creation.json",
+                text -> text.replace("{\"item\":\"pistol\"", "{\"item\":\"missing-item\""))));
+        owner(RECIPIENT, "Recipient");
+        int workspaces = count("adventure_workspace");
+        int revisions = count("content_revision");
+        var checked = bundles.check(RECIPIENT, null, archive);
+        assertEquals(Kind.BUNDLE, checked.kind());
+        assertEquals(2, checked.preview().packs().size());
+        assertEquals("REFERENCE_UNKNOWN", checked.blocking().code());
+        assertEquals("pack-2/creation.json", checked.blocking().location().file());
+        var refused = assertThrows(PackException.class, () -> bundles.importBundle(RECIPIENT, null, archive));
+        assertEquals("REFERENCE_UNKNOWN", refused.code());
+        assertEquals(checked.blocking().location(), refused.location());
+        assertEquals(workspaces, count("adventure_workspace"));
+        assertEquals(revisions, count("content_revision"));
     }
 
     /** Every row of an adventure, its revisions and its campaign tables, as one comparable text. */
@@ -375,6 +482,28 @@ class AdventureBundlesTest {
         var copy = new LinkedHashMap<>(entries);
         copy.put(name, edit.apply(new String(entries.get(name), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
         return copy;
+    }
+
+    /** The same archive with the root pack's hashes and sizes in {@code bundle.json} recomputed after an edit. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> resealed(Map<String, byte[]> entries) {
+        Map<String, byte[]> files = new TreeMap<>();
+        entries.forEach((name, bytes) -> {
+            if (name.startsWith("pack-2/")) {
+                files.put(name.substring("pack-2/".length()), bytes);
+            }
+        });
+        var parsed = new PackParser().parse(files);
+        var manifest = document(entries.get(AdventureBundles.MANIFEST));
+        ((Map<String, Object>) manifest.get("root")).put("contentHash", parsed.contentHash());
+        var pack = (Map<String, Object>) ((List<Object>) manifest.get("packs")).getLast();
+        pack.put("contentHash", parsed.contentHash());
+        for (Object listed : (List<Object>) pack.get("files")) {
+            var file = (Map<String, Object>) listed;
+            file.put("bytes", files.get((String) file.get("path")).length);
+            file.put("sha256", parsed.fileHashes().get((String) file.get("path")));
+        }
+        return with(entries, AdventureBundles.MANIFEST, JSON.writeValueAsBytes(manifest));
     }
 
     /** The root pack alone, moved to the first folder, with a manifest that lists only it: its dependency is gone. */

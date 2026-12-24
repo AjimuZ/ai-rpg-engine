@@ -1710,7 +1710,9 @@ available, and the recipient's re-export is byte-identical to the sender's bundl
 archives write nothing: traversal, a decompression bomb, a non-ZIP, a missing manifest, a wrong format, a tampered
 pack file, an edited manifest, a file outside the packs, an unlisted file and a missing dependency. A recipient's
 campaign and conflicting revision of the same pack version stay unchanged through a refused conflict import, a
-new-adventure import and an idempotent repeat. Not covered:
+new-adventure import and an idempotent repeat. P16.2-C adds three cases that were not executed: a plain pack ZIP into a new
+and an owned adventure, a plain pack whose dependency is missing and then sealed, and a consistent bundle whose second pack
+does not compile and leaves no workspace. Not covered:
 - a second installation in a separate process or container (the clean recipient is a truncated database);
 - unshareable-asset handling, which the pack contract cannot express;
 - a planted private playthrough on the sender side (bundles read only pack files, so absence is by source);

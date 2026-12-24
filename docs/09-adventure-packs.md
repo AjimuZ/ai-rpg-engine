@@ -615,6 +615,11 @@ P16.1-A provides the backend half of the "run validation, inspect diagnostics" s
 
 The campaign preview and the playtest steps still have no tool.
 
+Since P16.2-C an author can hand over the pack as one ZIP: `adventure.json` or `adventure.yaml` at the archive root, or inside
+one folder as "compress folder" tools produce it, with no `bundle.json`. The import service checks and compiles it like a
+[bundle](#14-portable-stories-and-person-to-person-sharing). The ZIP brings no dependency, so every pack that it pins must
+already be sealed in the destination adventure. No route or page takes the file yet.
+
 ### 11.1 Manual file authoring guide
 
 An author needs only a text editor. The complete neutral example is the directory
@@ -745,8 +750,14 @@ route or page yet.
 - **Import.** Without a destination, import creates a new workspace. Into an owned destination, it reuses identical
   revisions and refuses a conflict before any write. Each pack is then sealed through the normal registration path,
   with local UUIDs.
+- **Check (P16.2-C, 24 December 2026).** `check` is the preview plus a rehearsal: every pack is compiled as registration would
+  do it, against the packs before it and the sealed packs of the destination, and nothing is written. It returns the
+  description, the compiler warnings and the first problem that would stop the import, with the pack folder in the file name
+  (`pack-2/creation.json`). Import runs the same rehearsal first, so a refused pack no longer leaves an empty adventure or
+  some of its packs behind. Only a storage failure or another registration in between can; repeating the import repairs it.
+- **Plain packs (P16.2-C).** A ZIP of one pack without `bundle.json` takes the same path ([section 11](#11-author-workflow)).
 - **Not implemented.**
-  - Dependencies already installed at the recipient are not used in place of bundled ones.
+  - Dependencies already installed at the recipient are not used in place of bundled ones. A plain pack does use them.
   - The pack contract has no per-asset rights records, so a nonredistributable asset cannot be omitted with a
     fallback.
   - A deliberate fork with new identity is not offered.

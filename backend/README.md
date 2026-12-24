@@ -272,6 +272,10 @@ sealed report in one transaction. Dependencies are adventure-local. Identical
 imports return the existing revision; differing bytes at the same ID/version
 fail. `report(revisionId)` reads the report and `files(revisionId)` checks the
 stored inventory against its normalized hash. No controller or media route exists.
+`previewAll(adventureId, ordered)` (P16.2-C) rehearses several registrations without
+writing: each pack compiles against the earlier ones and the adventure's sealed packs
+(none when `adventureId` is null). It returns a `Rehearsal` with the accepted
+inspections and the first blocking `PackException`, which belongs to the next pack.
 
 P16.1-A adds the injected `content.PackDiagnostics`, a read-only author service with no route. `validate(adventureId,
 staging)` runs the caller's staging step, the parser and `PackRegistry.preview`. It returns a `ValidationReport` instead
@@ -337,6 +341,12 @@ write yet, it refuses a `CONFLICT` with `HASH_CONFLICT`. Only after that does it
 `destination` is null) and seal each pack through `PackRegistry.register`. Bundle-specific codes are `BUNDLE`,
 `INTEGRITY` and `DEPENDENCY_MISSING`. `AdventureBundlesTest` (PostgreSQL, 3 cases) covers the clean-recipient round
 trip, ten hostile or inconsistent archives, and a recipient save beside a conflicting revision.
+
+P16.2-C adds `check(owner, destination, archive)`. It returns a `Checked`: the `Kind` (`BUNDLE`, or `PACK` for a ZIP of one
+pack without `bundle.json`), the `Preview`, the compiler warnings and the first `PackException` that would block the import,
+or null. An unreadable archive still throws. `importBundle` runs the same rehearsal before it creates a workspace.
+Diagnostics of a bundle name the pack folder in their file. A plain pack resolves its dependencies against the destination.
+Three more cases in `AdventureBundlesTest` and one in `PackRegistryPersistenceTest` cover this; they were not executed.
 
 P16.3-A adds the injected `corrections.CanonCorrections`, also without a route, for owner corrections of one current
 knowledge claim. A `Request` gives a request ID, the expected revision, the claim, its corrected truth, an optional

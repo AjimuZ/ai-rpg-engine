@@ -6970,6 +6970,21 @@ this update. No combat runtime/browser result is claimed.
         files only.
       - No deliberate weakening was run.
       - `verify.sh full` and `verify.sh containers` were not run.
+  - P16.2-C, an import proved before it writes, 24 December 2026 (written, not compiled and not run).
+    - **Rehearsal.** `PackRegistry.previewAll` compiles an ordered list of packs as registration would, each against the
+      earlier ones and the sealed packs of the destination, in one read-only transaction. It returns the accepted
+      inspections and the first blocking diagnostic.
+    - **Check.** `AdventureBundles.check` returns the preview, the compiler warnings and that diagnostic, with the pack folder
+      in the file name. `importBundle` runs the same rehearsal before the first write, so a refused pack leaves no
+      workspace and no earlier revision. This closes the open point of P16.2-B for refused content; a storage failure can
+      still leave a part, which a repeated import completes.
+    - **Plain packs.** A ZIP with `adventure.json` or `adventure.yaml` at its root (or inside one folder) and no `bundle.json`
+      is accepted as one pack. Its dependencies must already be sealed in the destination.
+    - **Unchanged.** No migration, route, page, setting or bundle format changed. The upload route and the page come next.
+    - **Tests (not executed).** Three cases in `AdventureBundlesTest`, one in `PackRegistryPersistenceTest`, and added
+      assertions in the three existing bundle cases and in the legacy-revision case.
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** Compilation, every test, and the time and memory that a bundle near the limits needs.
 - [x] P16.3 Add migration/correction previews, dependency impact, backup, audit, and stale-memory invalidation.
   - P16.3-A (21 November 2026). Canon corrections of knowledge claims, as a backend service, with migration V36. No
     route, page, setting or command changed. Content-revision migration previews are not started.

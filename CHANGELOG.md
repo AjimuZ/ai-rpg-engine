@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Check a shared adventure completely before importing it (P16.2-C), 24 December 2026
+
+- The import service now compiles every pack of a shared adventure before it writes anything. A pack that the engine refuses no
+  longer leaves an empty adventure or half of the packs behind, and the error names the file and the pack it is in.
+- A ZIP of a single hand-written pack can be imported too, without a bundle manifest. The packs it depends on must already be
+  in the destination adventure ([details](docs/09-adventure-packs.md#14-portable-stories-and-person-to-person-sharing)).
+- There is still no page or route for importing; they are the next steps.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — Earn experience from fights and quests (P13.6-C), 24 December 2026
 
 - In an adventure that declares progression, settling a fight or ending a quest gives you experience. A challenge that a fight

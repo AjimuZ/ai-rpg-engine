@@ -103,7 +103,49 @@ public class PackRegistry {
         return reads.execute(status -> {
             boundWaits();
             requireAdventure(adventureId, false);
-            return inspect(adventureId, prepared, staged.source());
+            return inspect(new Catalog(adventureId), prepared, staged.source());
+        });
+    }
+
+    /**
+     * Rehearse the registration of several packs in order, without writing anything (docs/09 section 14).
+     *
+     * <p>Each pack compiles against the packs before it in the list, as if they were already sealed, and against the
+     * sealed packs of the adventure. A pack whose identical bytes are already sealed there is compiled again: a build
+     * that no longer accepts it could not play it either. The rehearsal stops at the first pack that a registration
+     * would refuse. It proves the content only; a storage failure or another registration in between can still stop
+     * the real one.
+     *
+     * @param adventureId adventure the packs would be registered in, or null for a new, empty adventure
+     * @param ordered protected inventories, dependencies before the packs that need them
+     * @return the inspections of the accepted packs and the first blocking diagnostic, if any
+     * @throws IllegalArgumentException when the adventure does not exist
+     * @throws IllegalStateException inside an ambient transaction
+     */
+    public Rehearsal previewAll(UUID adventureId, List<PackStaging.StagedPack> ordered) {
+        List<PackStaging.StagedPack> packs = List.copyOf(ordered);
+        requireNoTransaction();
+        return reads.execute(status -> {
+            boundWaits();
+            if (adventureId != null) {
+                requireAdventure(adventureId, false);
+            }
+            List<Inspection> passed = new ArrayList<>();
+            var catalog = new Rehearsed(adventureId == null ? DependencyCatalog.none() : new Catalog(adventureId), passed);
+            for (PackStaging.StagedPack staged : packs) {
+                try {
+                    // Parsed one at a time, so at most one pack's bytes are copied again. Only reads run here, so
+                    // the open transaction holds no lock that a registration would wait for.
+                    Prepared prepared = prepare(staged);
+                    if (adventureId != null) {
+                        identical(adventureId, prepared.parsed());
+                    }
+                    passed.add(inspect(catalog, prepared, staged.source()));
+                } catch (PackException refused) {
+                    return new Rehearsal(passed, refused);
+                }
+            }
+            return new Rehearsal(passed, null);
         });
     }
 
@@ -132,21 +174,12 @@ public class PackRegistry {
             boundWaits();
             requireAdventure(adventureId, true);
             var parsed = prepared.parsed();
-            var existing = jdbc.query("select id, content_hash from content_revision "
-                    + "where adventure_id = ? and pack_id = ? and pack_version = ?",
-                    (row, index) -> Map.entry(row.getObject(1, UUID.class), row.getString(2)),
-                    adventureId, parsed.manifest().id(), version(parsed));
-            if (!existing.isEmpty() && existing.getFirst().getValue().equals(parsed.contentHash())) {
-                // Legacy metadata alone never proves that these bytes passed the admission boundary.
-                if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from content_revision_report "
-                        + "where content_revision_id = ?)", Boolean.class, existing.getFirst().getKey()))) {
-                    throw new PackException("UNSEALED_REVISION", parsed.documents().get(root(parsed)).location("/version"),
-                            "Existing revision has no sealed file inventory; import under a new pack version");
-                }
-                return new Registration(existing.getFirst().getKey(), false, coordinates(parsed));
+            Optional<UUID> existing = identical(adventureId, parsed);
+            if (existing.isPresent()) {
+                return new Registration(existing.get(), false, coordinates(parsed));
             }
             // A differing hash reaches the compiler, which reports HASH_CONFLICT with both digests.
-            Inspection inspection = inspect(adventureId, prepared, staged.source());
+            Inspection inspection = inspect(new Catalog(adventureId), prepared, staged.source());
             UUID id = UUID.randomUUID();
             var pack = inspection.pack();
             var ruleset = inspection.ruleset();
@@ -521,9 +554,38 @@ public class PackRegistry {
         return new Prepared(parsed, List.copyOf(files), total);
     }
 
-    /** Compile against this adventure's registered packs and build the deterministic report. */
-    private Inspection inspect(UUID adventureId, Prepared prepared, PackStaging.Source source) {
-        CompiledPack compiled = new PackCompiler(new Catalog(adventureId), contract).compile(prepared.parsed());
+    /**
+     * Find the sealed revision that already holds exactly these bytes.
+     *
+     * @return the revision, or empty when this pack ID and version is absent or holds other bytes
+     * @throws PackException {@code UNSEALED_REVISION} for a legacy row with the same hash but no stored files
+     */
+    private Optional<UUID> identical(UUID adventureId, ParsedPack parsed) {
+        var existing = jdbc.query("select id, content_hash from content_revision "
+                + "where adventure_id = ? and pack_id = ? and pack_version = ?",
+                (row, index) -> Map.entry(row.getObject(1, UUID.class), row.getString(2)),
+                adventureId, parsed.manifest().id(), version(parsed));
+        if (existing.isEmpty() || !existing.getFirst().getValue().equals(parsed.contentHash())) {
+            return Optional.empty();
+        }
+        // Legacy metadata alone never proves that these bytes passed the admission boundary.
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from content_revision_report "
+                + "where content_revision_id = ?)", Boolean.class, existing.getFirst().getKey()))) {
+            throw new PackException("UNSEALED_REVISION", parsed.documents().get(root(parsed)).location("/version"),
+                    "Existing revision has no sealed file inventory; import under a new pack version");
+        }
+        return Optional.of(existing.getFirst().getKey());
+    }
+
+    /** Definition ID to kind map from its stored JSON form. */
+    @SuppressWarnings("unchecked")
+    private Map<String, String> exported(String text) {
+        return Map.copyOf((Map<String, String>) json.readValue(text, Map.class));
+    }
+
+    /** Compile against the packs a catalog offers and build the deterministic report. */
+    private Inspection inspect(DependencyCatalog dependencies, Prepared prepared, PackStaging.Source source) {
+        CompiledPack compiled = new PackCompiler(dependencies, contract).compile(prepared.parsed());
         var pack = coordinates(prepared.parsed());
         var ruleset = new ContentRevision.RulesetCoordinates(contract.rulesetId(), contract.rulesetVersion(),
                 contract.rulesetHash());
@@ -652,13 +714,11 @@ public class PackRegistry {
 
         /** {@inheritDoc} */
         @Override
-        @SuppressWarnings("unchecked")
         public Optional<Map<String, String>> exports(String packId, String version, String hash) {
             return jdbc.query("select r.exports::text from content_revision c join content_revision_report r "
                     + "on r.content_revision_id = c.id where c.adventure_id = ? and c.pack_id = ? "
                     + "and c.pack_version = ? and c.content_hash = ?", (row, index) -> row.getString(1),
-                    adventureId, packId, version, hash).stream().findFirst()
-                    .map(text -> Map.copyOf((Map<String, String>) json.readValue(text, Map.class)));
+                    adventureId, packId, version, hash).stream().findFirst().map(PackRegistry.this::exported);
         }
 
         /** {@inheritDoc} */
@@ -670,7 +730,47 @@ public class PackRegistry {
         }
     }
 
-    /** Parsed pack plus its sorted file rows; built before any transaction starts. */
+    /**
+     * Dependency lookup of a rehearsal: the packs that already passed, then the adventure's sealed ones. The list is
+     * the caller's own, so each accepted pack becomes visible to the next one.
+     */
+    private final class Rehearsed implements DependencyCatalog {
+        private final DependencyCatalog sealed;
+        private final List<Inspection> passed;
+
+        /**
+         * @param sealed catalog of the destination
+         * @param passed accepted packs, growing during the rehearsal
+         */
+        Rehearsed(DependencyCatalog sealed, List<Inspection> passed) {
+            this.sealed = sealed;
+            this.passed = passed;
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public Optional<Map<String, String>> exports(String packId, String version, String hash) {
+            var accepted = earlier(packId, version).filter(found -> found.pack().contentHash().equals(hash));
+            return accepted.isPresent() ? accepted.map(found -> exported(found.exports()))
+                    : sealed.exports(packId, version, hash);
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public Optional<String> installedHash(String packId, String version) {
+            var accepted = earlier(packId, version);
+            return accepted.isPresent() ? accepted.map(found -> found.pack().contentHash())
+                    : sealed.installedHash(packId, version);
+        }
+
+        /** @return the accepted pack with this ID and version; the compiler refuses a second one with other bytes */
+        private Optional<Inspection> earlier(String packId, String version) {
+            return passed.stream().filter(found -> found.pack().packId().equals(packId)
+                    && found.pack().packVersion().equals(version)).findFirst();
+        }
+    }
+
+    /** Parsed pack plus its sorted file rows; a registration builds it before its transaction starts. */
     private record Prepared(ParsedPack parsed, List<FileRow> files, long totalBytes) {
     }
 
@@ -697,6 +797,19 @@ public class PackRegistry {
         /** Copy the warning list. */
         public Inspection {
             warnings = List.copyOf(warnings);
+        }
+    }
+
+    /**
+     * Outcome of {@link #previewAll}.
+     *
+     * @param passed inspections of the leading packs that a registration would accept, in the given order
+     * @param blocking diagnostic of the pack at index {@code passed.size()}, or null when every pack passed
+     */
+    public record Rehearsal(List<Inspection> passed, PackException blocking) {
+        /** Copy the inspection list. */
+        public Rehearsal {
+            passed = List.copyOf(passed);
         }
     }
 

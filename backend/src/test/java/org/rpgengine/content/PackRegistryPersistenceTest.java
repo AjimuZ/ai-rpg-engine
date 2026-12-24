@@ -136,6 +136,48 @@ class PackRegistryPersistenceTest {
         assertEquals(JSON.readTree(preview.report()), JSON.readTree(registry.report(registration.revisionId()).orElseThrow()));
     }
 
+    /**
+     * A rehearsal compiles packs in order as registration would: one pack gives exactly its preview, a later pack sees an
+     * earlier one of the same list or a sealed one, and the first refused pack is found by its index. Nothing is written.
+     */
+    @Test
+    void rehearsesPacksInOrderWithoutWriting() {
+        var harbor = staged(harbor());
+        var single = registry.previewAll(adventure, List.of(harbor));
+        assertNull(single.blocking());
+        assertEquals(List.of(registry.preview(adventure, harbor)), single.passed());
+        var quay = staged(quay(single.passed().getFirst().pack().contentHash()));
+        for (UUID destination : new UUID[] {adventure, null}) {
+            var both = registry.previewAll(destination, List.of(harbor, quay));
+            assertNull(both.blocking());
+            assertEquals(List.of("example:harbor", "example:quay"),
+                    both.passed().stream().map(passed -> passed.pack().packId()).toList());
+            var reversed = registry.previewAll(destination, List.of(quay, harbor));
+            assertEquals("DEPENDENCY", reversed.blocking().code());
+            assertEquals(0, reversed.passed().size());
+            var mismatched = registry.previewAll(destination, List.of(harbor, staged(quay("b".repeat(64)))));
+            assertEquals("HASH_CONFLICT", mismatched.blocking().code());
+            assertEquals(1, mismatched.passed().size());
+        }
+        var changed = harbor();
+        changed.put("world.json", text(changed.get("world.json")).replace("Docks.", "Quays.").getBytes(StandardCharsets.UTF_8));
+        assertEquals("HASH_CONFLICT", registry.previewAll(null, List.of(harbor, staged(changed))).blocking().code());
+        assertEquals(0, count("content_revision"));
+
+        registry.register(adventure, harbor);
+        assertNull(registry.previewAll(adventure, List.of(harbor, quay)).blocking());
+        var onSealed = registry.previewAll(adventure, List.of(quay));
+        assertNull(onSealed.blocking());
+        assertEquals("DEPENDENCY", registry.previewAll(null, List.of(quay)).blocking().code());
+        assertEquals(1, count("content_revision"));
+        var registered = registry.register(adventure, quay);
+        assertEquals(JSON.readTree(onSealed.passed().getFirst().report()),
+                JSON.readTree(registry.report(registered.revisionId()).orElseThrow()));
+        assertThrows(IllegalArgumentException.class, () -> registry.previewAll(UUID.randomUUID(), List.of(harbor)));
+        new TransactionTemplate(manager).executeWithoutResult(status ->
+                assertThrows(IllegalStateException.class, () -> registry.previewAll(adventure, List.of(harbor))));
+    }
+
     /** One pack ID and version must keep one hash; blocked registrations leave no partial rows. */
     @Test
     void rejectsChangedBytesUnderOneVersion() {
@@ -339,6 +381,7 @@ class PackRegistryPersistenceTest {
                 rules.rulesetVersion(), rules.rulesetHash(), pack.sourceLocale().tag());
         assertEquals("UNSEALED_REVISION", assertThrows(PackException.class,
                 () -> registry.register(adventure, input)).code());
+        assertEquals("UNSEALED_REVISION", registry.previewAll(adventure, List.of(input)).blocking().code());
         assertEquals(0, count("content_revision_report"));
         assertEquals(0, count("content_revision_file"));
     }

@@ -393,6 +393,9 @@ P16.2-B (`exports.AdventureBundles`, no route yet) applies this as follows.
 - Import then requires the canonical `bundle.json` to match the received packs byte for byte, and refuses files
   outside the pack folders, unlisted files and dependencies the bundle does not carry.
 - An existing pack version with other bytes in a chosen destination stops the import before any write.
+- Since P16.2-C every pack is also compiled in a read-only rehearsal before the first write. A pack that the engine refuses
+  therefore leaves no workspace and no revision. A ZIP of one plain pack passes the same boundary but has no `bundle.json`,
+  so nothing shows that its bytes are the author's; the SHA-256 of the archive identifies only what was received.
 - `AdventureBundlesTest` checks that none of ten hostile or inconsistent archives writes a row. It also checks that a
   recipient's save and conflicting revision are unchanged afterwards.
 - Media are still checked by header only, and the pack contract has no per-asset rights records. Sharing rights
