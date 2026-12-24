@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class WorkerClient {
     static final String MODELS_PATH = "/v1/models";
+    static final String GPU_PATH = "/v1/gpu";
     static final String LOAD_PATH = "/v1/load";
     static final String UNLOAD_PATH = "/v1/unload";
     static final String GENERATE_PATH = "/v1/generate";
@@ -79,7 +80,18 @@ final class WorkerClient {
      * @throws Unanswered when no whole answer came within the control bound
      */
     Answer get(String path, int limit) throws Unanswered {
-        return exchange(HttpRequest.newBuilder(settings.uri(path)).GET(), limit, settings.controlTimeout());
+        return get(path, limit, settings.controlTimeout());
+    }
+
+    /**
+     * @param path a read route
+     * @param limit largest accepted body of a 2xx answer, in bytes
+     * @param deadline bound of the whole call, connecting included
+     * @return the answer, whatever its status
+     * @throws Unanswered when no whole answer came within the deadline
+     */
+    Answer get(String path, int limit, Duration deadline) throws Unanswered {
+        return exchange(HttpRequest.newBuilder(settings.uri(path)).GET(), limit, deadline);
     }
 
     /**

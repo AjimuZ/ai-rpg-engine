@@ -67,6 +67,8 @@ public final class ScriptedImageWorker implements AutoCloseable {
     private volatile CountDownLatch generateGate;
     private volatile CountDownLatch cancelGate;
     private volatile CountDownLatch jobStartGate;
+    private volatile CountDownLatch gpuGate;
+    private volatile String freeMiB = "10969";
 
     public ScriptedImageWorker() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -126,12 +128,23 @@ public final class ScriptedImageWorker implements AutoCloseable {
         open(jobStartGate);
     }
 
+    /** Set the JSON value of the next GPU readings, which is a number or {@code null} in the real worker. */
+    public void freeMiB(String value) {
+        freeMiB = value;
+    }
+
+    /** Keep GPU readings back until {@link #release}. */
+    public void holdGpuReadings() {
+        gpuGate = new CountDownLatch(1);
+    }
+
     /** Open every gate. */
     public void release() {
         open(loadGate);
         open(generateGate);
         open(cancelGate);
         open(jobStartGate);
+        open(gpuGate);
     }
 
     private static void open(CountDownLatch gate) {
@@ -146,9 +159,9 @@ public final class ScriptedImageWorker implements AutoCloseable {
         }
     }
 
-    /** @return method and path of every request but the model list, oldest first */
+    /** @return method and path of every request but the two reads, oldest first */
     public List<String> jobCalls() {
-        return seen().stream().filter(call -> !call.path().equals("/v1/models"))
+        return seen().stream().filter(call -> !Set.of("/v1/models", "/v1/gpu").contains(call.path()))
                 .map(call -> call.method() + " " + call.path()).toList();
     }
 
@@ -195,6 +208,7 @@ public final class ScriptedImageWorker implements AutoCloseable {
             JsonNode body = raw.length == 0 ? JSON.createObjectNode() : JSON.readTree(raw);
             reply = switch (exchange.getRequestMethod() + " " + path) {
                 case "GET /v1/models" -> new Reply(200, models());
+                case "GET /v1/gpu" -> gpu();
                 case "POST /v1/load" -> load(body);
                 case "POST /v1/unload" -> unload(body);
                 case "POST /v1/generate" -> generate(body);
@@ -207,6 +221,11 @@ public final class ScriptedImageWorker implements AutoCloseable {
 
     private static Reply refusal(int status, String code) {
         return new Reply(status, "{\"error\": \"" + code + "\"}");
+    }
+
+    private Reply gpu() {
+        await(gpuGate);
+        return new Reply(200, "{\"freeMiB\": " + freeMiB + "}");
     }
 
     private String models() {

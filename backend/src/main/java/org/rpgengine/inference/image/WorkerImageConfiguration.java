@@ -2,6 +2,7 @@ package org.rpgengine.inference.image;
 
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageModelControl;
+import org.rpgengine.inference.ImageServerFacts;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
@@ -11,8 +12,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Exposes the packaged image worker as the neutral {@link ImageModelControl} and {@link ImageGenerationPort} when both
- * {@code engine.inference.image-worker.url} and {@code engine.inference.admission.enabled} are set. Without both nothing
+ * Exposes the packaged image worker as the neutral {@link ImageModelControl}, {@link ImageGenerationPort} and
+ * {@link ImageServerFacts} when both {@code engine.inference.image-worker.url} and {@code engine.inference.admission.enabled} are set. Without both nothing
  * here exists. This package may not import the admission package, so the switch is read here by its name and the admission
  * configuration finds the control by its neutral type.
  *
@@ -56,5 +57,14 @@ class WorkerImageConfiguration {
     @Bean
     WorkerImageAdapter workerImageAdapter(Environment environment) {
         return new WorkerImageAdapter(WorkerSettings.from(environment));
+    }
+
+    /**
+     * @param environment source of the worker's address
+     * @return what the worker says about its GPU and its files; building it contacts nothing
+     */
+    @Bean
+    ImageServerFacts imageServerFacts(Environment environment) {
+        return new WorkerServerFacts(WorkerSettings.from(environment));
     }
 }

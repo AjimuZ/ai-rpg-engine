@@ -6,11 +6,12 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageModelControl;
+import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelServerControl;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
- * The worker's control and port exist only with both the worker's address and the admission switch, and building them
+ * The worker's control, port and facts exist only with both the worker's address and the admission switch, and building them
  * contacts nothing. An {@code a1111-http} adapter never provides a control.
  */
 class WorkerImageConfigurationTest {
@@ -26,6 +27,8 @@ class WorkerImageConfigurationTest {
                         assertThat(context).hasSingleBean(ImageModelControl.class).hasSingleBean(ImageGenerationPort.class);
                         assertThat(context.getBean(ImageModelControl.class).control()).isInstanceOf(WorkerModelControl.class);
                         assertThat(context.getBean(ImageGenerationPort.class).backend()).isEqualTo("local-image");
+                        assertThat(context).hasSingleBean(ImageServerFacts.class);
+                        assertThat(context.getBean(ImageServerFacts.class).backend()).isEqualTo("local-image");
                         // The text lookup is by this neutral type, so the worker must not answer it.
                         assertThat(context).doesNotHaveBean(ModelServerControl.class);
                         assertThat(worker.seen()).isEmpty();
@@ -37,11 +40,13 @@ class WorkerImageConfigurationTest {
     void theAddressAloneOrTheSwitchAloneBuildsNothing() {
         runner.withPropertyValues("engine.inference.image-worker.url=http://127.0.0.1:9").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(ImageModelControl.class).doesNotHaveBean(ImageGenerationPort.class);
+            assertThat(context).doesNotHaveBean(ImageModelControl.class).doesNotHaveBean(ImageGenerationPort.class)
+                    .doesNotHaveBean(ImageServerFacts.class);
         });
         runner.withPropertyValues("engine.inference.admission.enabled=true").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(ImageModelControl.class).doesNotHaveBean(ImageGenerationPort.class);
+            assertThat(context).doesNotHaveBean(ImageModelControl.class).doesNotHaveBean(ImageGenerationPort.class)
+                    .doesNotHaveBean(ImageServerFacts.class);
         });
         runner.run(context -> {
             assertThat(context).hasNotFailed();

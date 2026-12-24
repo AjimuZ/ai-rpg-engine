@@ -5,6 +5,7 @@ section 8). The engine is its only peer, over an internal network:
 
     GET  /healthz       the process serves; never a loaded or usable model
     GET  /v1/models     the recommended and selected checkpoints, the alternatives and the installed files
+    GET  /v1/gpu        {"freeMiB": free memory of the first GPU in MiB, or null when it is unknown}
     POST /v1/load       {"checkpoint": catalog ID or file name; omitted means the selected one}
     POST /v1/unload     {}
     POST /v1/generate   {"prompt", "negativePrompt", "width", "height", "steps", "guidanceScale",
@@ -28,7 +29,9 @@ Guarantees:
   ID or file name in the owner's `IMAGE_CHECKPOINT`. A selected file that is missing is refused;
   no other checkpoint takes its place;
 - one job runs at a time. Load, unload and generate answer 409 `busy` during another job, while
-  `/healthz` and `/v1/models` keep answering;
+  `/healthz`, `/v1/models` and `/v1/gpu` keep answering;
+- the GPU reading comes from the driver's own tool in a separate process, so it creates no CUDA
+  context here. A tool that is missing, slow, failing or unclear gives null, never an error;
 - a generate job can be cancelled. `POST /v1/cancel` is served by its own thread without the job
   slot, and the backend checks the request before the first step and after every step. A
   cancelled job answers 409 `cancelled`, frees the slot and the job's cached memory, and its
@@ -48,8 +51,10 @@ merely disconnects does not cancel its job. `validate_png` checks structure, che
 compressed stream, not that the picture shows anything. A hash proves which file bytes were read at
 load time, and a prompt hash does not hide a guessable prompt.
 
-Exit status: 0 stopped by SIGTERM or a passing `--health`; 1 a failing `--health`; 78 a refused
-configuration.
+`--gpu-memory` prints the same reading as `/v1/gpu` as one bare number and exits, without a server.
+
+Exit status: 0 stopped by SIGTERM, a passing `--health` or a printed `--gpu-memory`; 1 a failing
+`--health` or an unknown `--gpu-memory`, which prints nothing; 78 a refused configuration.
 
 Only the standard library is imported here at startup. `SdxlBackend` imports the heavy libraries
 when it first loads a model, so the health check stays fast and the rules below can be tested
@@ -74,13 +79,14 @@ import re
 import secrets
 import signal
 import struct
+import subprocess
 import sys
 import threading
 from typing import NoReturn, Protocol, TextIO
 import zlib
 
 
-WORKER_VERSION = "0.4.0"
+WORKER_VERSION = "0.5.0"
 # The hash lock that the Dockerfile installs from; its digest identifies the library pins.
 PIN_FILE = "/opt/image-worker/requirements.lock"
 PINNED_LIBRARIES = ("torch", "diffusers", "transformers", "peft", "safetensors", "pillow")
@@ -101,6 +107,11 @@ MAX_PROMPT_CHARACTERS = 8192
 READ_SECONDS = 30
 HEALTH_SECONDS = 2
 HEALTH_FAILED_STATUS = 1
+# The driver tool reaches the container with the `utility` driver capability, which a GPU request grants by default.
+GPU_QUERY = ("nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits")
+# Below the engine's five-second bound, so that an unknown reading still arrives as an answer.
+GPU_QUERY_SECONDS = 4
+MIB_RULE = re.compile(r"[0-9]{1,8}")
 CONFIG_STATUS = 78
 
 # A CLIP encoder takes 77 tokens: a start token, 75 of content and an end token.
@@ -1051,12 +1062,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise WorkerError(400, "invalid-request") from None
 
     def do_GET(self) -> None:
-        """Serve the health and model routes; neither needs the job slot."""
+        """Serve the health, model and GPU routes; none needs the job slot."""
         worker = self.server.worker
         if self.path == "/healthz":
             self.answer(200, {"status": "serving"})
         elif self.path == "/v1/models":
             self.run(worker.describe)
+        elif self.path == "/v1/gpu":
+            self.run(lambda: {"freeMiB": gpu_free_mib()})
         else:
             self.answer(404, {"error": "unknown-route"})
 
@@ -1108,6 +1121,22 @@ def selected_checkpoint(environ: Mapping[str, str]) -> str:
     return requested
 
 
+def gpu_free_mib() -> int | None:
+    """Return the first GPU's free memory in MiB, or None when the driver tool gives no clean answer.
+
+    One line that is not a whole number makes the whole reading unknown, because then the first
+    line may not be the first GPU either.
+    """
+    try:
+        result = subprocess.run(GPU_QUERY, capture_output=True, text=True, timeout=GPU_QUERY_SECONDS, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if result.returncode != 0 or not lines or not all(MIB_RULE.fullmatch(line) for line in lines):
+        return None
+    return int(lines[0])
+
+
 def health(port: int) -> int:
     """Return 0 when the local listener answers its health path, whatever a model's state."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HEALTH_SECONDS)
@@ -1131,9 +1160,16 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--models-dir", default=MODELS_DIRECTORY)
     parser.add_argument("--port", type=int, default=LISTEN_PORT)
     parser.add_argument("--health", action="store_true")
+    parser.add_argument("--gpu-memory", action="store_true")
     options = parser.parse_args(arguments)
     if options.health:
         return health(options.port)
+    if options.gpu_memory:
+        free = gpu_free_mib()
+        if free is None:
+            return HEALTH_FAILED_STATUS
+        print(free)
+        return 0
     models = Path(options.models_dir)
     try:
         policy = content_policy(os.environ)

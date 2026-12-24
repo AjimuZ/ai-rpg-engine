@@ -136,6 +136,24 @@ class WorkerImageAdmissionTest {
     }
 
     @Test
+    void aBatchRunsWithoutALocalTextServer() throws Exception {
+        // Text on another backend: the executor has only the worker's control, as the wiring builds it then.
+        driver.stop();
+        images.close();
+        executor = new LeaseExecutor(coordinator, Map.of(Modality.IMAGE, beans.getBean(ImageModelControl.class).control()),
+                () -> OptionalLong.of(100), () -> false, SETTINGS, clock, clock::advance);
+        imagesTakingUp(LARGE);
+        ImageHandle handle = submit(ScriptedImageWorker.BASE_ID);
+
+        driver.tickNow();
+
+        assertThat(resultOf(handle).status()).isEqualTo(ImageResult.Status.COMPLETED);
+        awaitNoLease();
+        assertThat(worker.jobCalls()).containsExactly("POST /v1/load", "POST /v1/generate", "POST /v1/unload");
+        assertThat(executor.metrics()).containsEntry("leases_reconciling", 0L);
+    }
+
+    @Test
     void aRequestWithoutACheckpointRunsOnTheWorkersRecommendedOne() throws Exception {
         ImageHandle handle = submit(null);
         driver.tickNow();

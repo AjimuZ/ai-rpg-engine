@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — The image worker reports free GPU memory (P21.4-G), 24 December 2026
+
+- The local image worker tells the engine how much GPU memory is free (`GET /v1/gpu`). The packaged engine could not read
+  the card, and without a reading it never loads an image checkpoint.
+- Local images no longer need a local text server: `engine.inference.image-worker.url` alone is enough for the shared GPU
+  admission. No launcher option sets it yet.
+- With both local servers on, the text model's load is now checked against the real free memory, so a busy desktop can delay
+  a turn.
+- Checked: read, not compiled, not run; the worker parses and the repository checks pass. Not checked: the new tests, the
+  worker's image, and a real GPU or `nvidia-smi`.
+
 ## Unreleased — The engine says why narration is not ready (P21.3-F.2), 24 December 2026
 
 - `./start.sh --status` reports gameplay as ready only when every text slot has a model and the backend of each one is ready.

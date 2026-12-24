@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.OptionalLong;
 import org.rpgengine.inference.ImageModelControl;
+import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelServerControl;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -70,30 +72,50 @@ class AdmissionConfiguration {
     /**
      * @param text the text model server's control, present when {@code engine.inference.local.url} is set
      * @param image the packaged image worker's control, present when {@code engine.inference.image-worker.url} is set
-     * @return the text modality's control, and the image modality's when the worker is configured. Without it an image
-     *         batch ends {@code LOAD_FAILED}, as for an {@code a1111-http} server: a control that reported a checkpoint
-     *         gone while its server still held it would let a text model load beside it. Speech has none until its worker
-     *         exists.
-     * @throws IllegalStateException when no text control exists, so the owner learns at startup that the switch
-     *         has nothing to drive
+     * @return the controls that exist. Without the worker an image batch ends {@code LOAD_FAILED}, as for an
+     *         {@code a1111-http} server: a control that reported a checkpoint gone while its server still held it would
+     *         let a text model load beside it. Without a local text server only images are leased, because text on any
+     *         other backend uses no local memory. Speech has none until its worker exists.
+     * @throws IllegalStateException when neither control exists, so the owner learns at startup that the switch has
+     *         nothing to drive, or when there are several text controls and none can be preferred
      */
     @Bean
     AdmissionControls admissionControls(ObjectProvider<ModelServerControl> text, ObjectProvider<ImageModelControl> image) {
         ModelServerControl control = text.getIfUnique();
-        if (control == null) {
-            throw new IllegalStateException(AdmissionOptions.ENABLED + " needs exactly one model server control, "
-                    + "which engine.inference.local.url provides");
+        ImageModelControl worker = image.getIfAvailable();
+        boolean ambiguous = control == null && text.stream().findAny().isPresent();
+        if (ambiguous || control == null && worker == null) {
+            throw new IllegalStateException(AdmissionOptions.ENABLED + " needs exactly one model server control, or an "
+                    + "image worker alone: engine.inference.local.url or engine.inference.image-worker.url provides one");
         }
         Map<Modality, ModelServerControl> controls = new EnumMap<>(Modality.class);
-        controls.put(Modality.TEXT, control);
-        image.ifAvailable(worker -> controls.put(Modality.IMAGE, worker.control()));
+        if (control != null) {
+            controls.put(Modality.TEXT, control);
+        }
+        if (worker != null) {
+            controls.put(Modality.IMAGE, worker.control());
+        }
         return new AdmissionControls(controls);
     }
 
-    /** @return the free GPU memory read from the host's {@code nvidia-smi}; unknown when it cannot be read */
+    /**
+     * @param servers the image server's facts, present when the packaged worker is configured
+     * @return the free GPU memory as the image server sees it, because the packaged engine has no GPU and no driver tool;
+     *         without that server, or when it does not know, this host's own {@code nvidia-smi}. Unknown when neither answers
+     */
     @Bean
-    GpuMemoryReading gpuMemoryReading() {
-        return new HostGpuMemoryReading();
+    GpuMemoryReading gpuMemoryReading(ObjectProvider<ImageServerFacts> servers) {
+        HostGpuMemoryReading host = new HostGpuMemoryReading();
+        ImageServerFacts server = servers.getIfUnique();
+        return server == null ? host : serverFirst(server, host);
+    }
+
+    /** @return a reading that asks {@code host} only when {@code server} does not know */
+    static GpuMemoryReading serverFirst(ImageServerFacts server, GpuMemoryReading host) {
+        return () -> {
+            OptionalLong free = server.freeGpuBytes();
+            return free.isPresent() ? free : host.freeBytes();
+        };
     }
 
     /**

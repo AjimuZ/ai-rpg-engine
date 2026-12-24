@@ -5,8 +5,8 @@ import java.util.OptionalLong;
 /**
  * The GPU memory free right now, whoever else is using the card. Other applications can take memory at
  * any moment, so this reading and not the coordinator's budget tells whether a model would fit.
- * {@link HostGpuMemoryReading} reads the host's GPU tool; the application uses it only behind
- * {@code engine.inference.admission.enabled}.
+ * The application asks the packaged image worker first ({@link org.rpgengine.inference.ImageServerFacts}) and then the
+ * engine's own host ({@link HostGpuMemoryReading}), only behind {@code engine.inference.admission.enabled}.
  */
 @FunctionalInterface
 public interface GpuMemoryReading {

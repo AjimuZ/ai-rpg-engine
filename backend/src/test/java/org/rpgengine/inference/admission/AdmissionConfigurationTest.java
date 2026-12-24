@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.ImageModelControl;
+import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelServerControl;
 import org.rpgengine.inference.scheduling.WorkClass;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -172,14 +175,67 @@ class AdmissionConfigurationTest {
         }
     }
 
-    @Test
-    void theSwitchWithoutAModelServerControlFailsStartup() {
-        new ApplicationContextRunner().withUserConfiguration(AdmissionConfiguration.class)
+    /** The switch and a budget, with no control of any kind. */
+    private static ApplicationContextRunner withoutControls() {
+        return new ApplicationContextRunner().withUserConfiguration(AdmissionConfiguration.class)
                 .withBean(LeaseStore.class, MemoryLeaseStore::new)
                 .withPropertyValues("engine.inference.admission.enabled=true",
-                        "engine.inference.admission.gpu-budget-mib=10240")
+                        "engine.inference.admission.gpu-budget-mib=10240");
+    }
+
+    @Test
+    void theSwitchWithoutAModelServerControlFailsStartup() {
+        withoutControls().run(context -> assertThat(context).hasFailed().getFailure()
+                .hasStackTraceContaining("engine.inference.admission.enabled needs exactly one model server control")
+                .hasStackTraceContaining("engine.inference.image-worker.url"));
+    }
+
+    @Test
+    void anImageWorkerAloneIsEnough() {
+        ModelServerControl image = mock(ModelServerControl.class);
+        withoutControls().withBean(ImageModelControl.class, () -> new ImageModelControl(image)).run(context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(LeaseExecutor.class);
+            assertThat(context.getBean(AdmissionControls.class).byModality())
+                    .containsOnlyKeys(Modality.IMAGE).containsEntry(Modality.IMAGE, image);
+            verifyNoInteractions(image);
+        });
+    }
+
+    @Test
+    void twoTextControlsStillFailStartupEvenWithAnImageWorker() {
+        withoutControls().withBean("first", ModelServerControl.class, () -> text)
+                .withBean("second", ModelServerControl.class, () -> mock(ModelServerControl.class))
+                .withBean(ImageModelControl.class, () -> new ImageModelControl(mock(ModelServerControl.class)))
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasStackTraceContaining("engine.inference.admission.enabled needs exactly one model server control"));
+    }
+
+    @Test
+    void theImageServersReadingComesFirst() {
+        ImageServerFacts facts = mock(ImageServerFacts.class);
+        when(facts.freeGpuBytes()).thenReturn(OptionalLong.of(4096 * MIB));
+        on().withBean(ImageServerFacts.class, () -> facts).run(context -> {
+            assertThat(context).hasNotFailed();
+            verifyNoInteractions(facts);
+            GpuMemoryReading reading = context.getBean(GpuMemoryReading.class);
+            assertThat(reading).isNotInstanceOf(HostGpuMemoryReading.class);
+            assertThat(reading.freeBytes()).hasValue(4096 * MIB);
+        });
+    }
+
+    @Test
+    void theHostIsAskedOnlyWhenTheImageServerDoesNotKnow() {
+        ImageServerFacts facts = mock(ImageServerFacts.class);
+        GpuMemoryReading host = mock(GpuMemoryReading.class);
+        GpuMemoryReading reading = AdmissionConfiguration.serverFirst(facts, host);
+        when(facts.freeGpuBytes()).thenReturn(OptionalLong.of(0));
+        assertThat(reading.freeBytes()).as("a full card is an answer").hasValue(0);
+        verifyNoInteractions(host);
+        when(facts.freeGpuBytes()).thenReturn(OptionalLong.empty());
+        when(host.freeBytes()).thenReturn(OptionalLong.of(7));
+        assertThat(reading.freeBytes()).hasValue(7);
+        when(host.freeBytes()).thenReturn(OptionalLong.empty());
+        assertThat(reading.freeBytes()).as("neither knows").isEmpty();
     }
 
     @Test

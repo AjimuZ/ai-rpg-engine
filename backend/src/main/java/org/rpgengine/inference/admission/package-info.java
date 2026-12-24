@@ -18,8 +18,9 @@
  * {@link org.rpgengine.inference.admission.SteppedJob}, contention from processes the engine does not
  * own through a {@link org.rpgengine.inference.admission.GpuMemoryReading}, and metrics.
  *
- * <p>{@link org.rpgengine.inference.admission.HostGpuMemoryReading} reads free memory from
- * {@code nvidia-smi}, and {@code AdmissionConfiguration} builds the
+ * <p>Free memory is read from the packaged image worker through the neutral
+ * {@link org.rpgengine.inference.ImageServerFacts}, or by {@link org.rpgengine.inference.admission.HostGpuMemoryReading}
+ * from this host's {@code nvidia-smi}, and {@code AdmissionConfiguration} builds the
  * coordinator and the executor only when {@code engine.inference.admission.enabled} is {@code true}.
  * Behind the same switch {@link org.rpgengine.inference.admission.TextResidencyDriver} runs the executor
  * on its own thread and serves the scheduler's text permit through the neutral

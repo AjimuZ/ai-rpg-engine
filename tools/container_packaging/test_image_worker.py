@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -871,6 +872,8 @@ class GenerateTest(WorkerFixture):
         self.assertTrue(self.backend.started.wait(30))
         self.assertEqual((200, {"status": "serving"}), self.call("GET", "/healthz"))
         self.assertEqual(worker.RECOMMENDED.file_name, self.call("GET", "/v1/models")[1]["loaded"])
+        with mock.patch.object(worker, "gpu_free_mib", return_value=512):
+            self.assertEqual((200, {"freeMiB": 512}), self.call("GET", "/v1/gpu"))
         self.assert_refused(409, "busy", "POST", "/v1/generate", {"prompt": "other"})
         self.assert_refused(409, "busy", "POST", "/v1/load", {})
         self.assert_refused(409, "busy", "POST", "/v1/unload", {})
@@ -1251,6 +1254,44 @@ class HealthTest(WorkerFixture):
     def test_a_missing_model_directory_stops_startup(self) -> None:
         with tempfile.TemporaryDirectory() as directory, mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(worker.CONFIG_STATUS, worker.main(["--models-dir", directory + "/absent", "--port", "0"]))
+
+
+class GpuReadingTest(WorkerFixture):
+    """The free-memory reading is a clean number of the first GPU or unknown; no GPU or driver tool takes part."""
+
+    def test_the_route_reports_the_reading_or_null(self) -> None:
+        for reading in (10969, 0, None):
+            with self.subTest(reading=reading), mock.patch.object(worker, "gpu_free_mib", return_value=reading):
+                self.assertEqual((200, {"freeMiB": reading}), self.call("GET", "/v1/gpu"))
+
+    def test_only_a_clean_answer_of_the_driver_tool_counts(self) -> None:
+        """A partial or odd answer is unknown: a wrong number would let a model load into a full card."""
+        def answer(status: int, output: str) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(worker.GPU_QUERY, status, output, "")
+        cases = (("one card", answer(0, "10969\n"), 10969), ("the first of two cards", answer(0, "100\n200\n"), 100),
+                 ("a full card", answer(0, "0\n"), 0), ("a failing tool", answer(9, "10969\n"), None),
+                 ("a card without the figure", answer(0, "[N/A]\n"), None), ("nothing", answer(0, ""), None),
+                 ("one odd line of two", answer(0, "100\n[N/A]\n"), None), ("a fraction", answer(0, "10.5\n"), None),
+                 ("a negative number", answer(0, "-1\n"), None))
+        for name, result, expected in cases:
+            with self.subTest(name), mock.patch.object(worker.subprocess, "run", return_value=result) as run:
+                self.assertEqual(expected, worker.gpu_free_mib())
+                self.assertEqual(worker.GPU_QUERY, run.call_args.args[0])
+                self.assertEqual(worker.GPU_QUERY_SECONDS, run.call_args.kwargs["timeout"])
+
+    def test_a_missing_or_slow_driver_tool_is_unknown(self) -> None:
+        for failure in (FileNotFoundError("nvidia-smi"), PermissionError("nvidia-smi"),
+                        subprocess.TimeoutExpired(worker.GPU_QUERY, worker.GPU_QUERY_SECONDS)):
+            with self.subTest(type(failure).__name__), mock.patch.object(worker.subprocess, "run", side_effect=failure):
+                self.assertIsNone(worker.gpu_free_mib())
+
+    def test_the_command_prints_the_number_or_nothing(self) -> None:
+        """The launcher reads this output, so an unknown reading must not look like a number."""
+        for reading, status, printed in ((10969, 0, "10969\n"), (None, worker.HEALTH_FAILED_STATUS, "")):
+            with self.subTest(reading=reading), mock.patch.object(worker, "gpu_free_mib", return_value=reading), \
+                    mock.patch("sys.stdout", io.StringIO()) as output:
+                self.assertEqual(status, worker.main(["--gpu-memory"]))
+                self.assertEqual(printed, output.getvalue())
 
 
 class FakeTensor:

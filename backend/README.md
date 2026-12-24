@@ -1888,9 +1888,9 @@ reason `SLOT_CHANGED`). Tests use `ScriptedModelServer`, a scripted HTTP fixture
 `SlotRoutingTaskPortTest`, `SlotSessionRetirementTest` and the wiring cases in
 `TaskPortSelectionTest`.
 
-`engine.inference.admission.enabled=true` (default `false`; it needs `engine.inference.local.url` and
-`engine.inference.admission.gpu-budget-mib`) builds the admission coordinator and the lease executor over the local
-server's control and runs them: a task on a local slot that holds the scheduler's permit loads its model through the
+`engine.inference.admission.enabled=true` (default `false`; it needs `engine.inference.admission.gpu-budget-mib` and at
+least one of `engine.inference.local.url` and `engine.inference.image-worker.url`) builds the admission coordinator and the
+lease executor over the controls of the configured servers and runs them: a task on a local slot that holds the scheduler's permit loads its model through the
 executor before its turn and releases it afterwards, and a chat request asks the server not to load anything (a refusal
 ends `model-not-loaded`). With the switch off the scheduler behaves as before, and a chat request asks the packaged server,
 which otherwise loads nothing for it, to load its model. The same
@@ -1898,7 +1898,8 @@ switch adds an `ImageAdmission` bean, which runs an image job on a lease as a st
 failure code when it cannot run, so the caller shows catalog art. Only the owner-only probe route below calls it, and
 without the bean a caller uses `ImageAdmission.direct()`, which calls the adapter. With the switch on, `engine.inference.image-worker.url` (unset by
 default; `http://image-worker:8080` for the packaged service, which no Compose file sets) adds an image control and an
-`ImageGenerationPort` over the packaged worker's routes. Without that address no image control is registered, so a batch
+`ImageGenerationPort` over the packaged worker's routes, and its `ImageServerFacts`, which the executor's free-memory
+reading asks before the host's `nvidia-smi`. Without that address no image control is registered, so a batch
 ends `LOAD_FAILED`; an `a1111-http` server never gets one, because it cannot release its checkpoint. An image batch does not
 start within `engine.inference.admission.reading-window` (default one minute, 0 turns it off) after a player's text turn on a
 local model ends. With the switch on, the owner can also send `POST /api/v1/models/admission-probe` (the same admission
@@ -1915,12 +1916,14 @@ worker or GPU. The settings and limits are in
 [the scheduler link](../docs/34-inference-backends-and-model-selection.md#p214-c1221-link-from-the-schedulers-text-permit-to-the-lease-executor),
 [the image path](../docs/34-inference-backends-and-model-selection.md#p214-c1222-image-requests-through-the-lease-executor),
 [the packaged worker](../docs/34-inference-backends-and-model-selection.md#p214-d-packaged-image-worker-behind-the-lease-executor),
-[the reading window](../docs/34-inference-backends-and-model-selection.md#p214-e2-reading-window-as-expected-text-demand)
+[the reading window](../docs/34-inference-backends-and-model-selection.md#p214-e2-reading-window-as-expected-text-demand),
+[the GPU reading](../docs/34-inference-backends-and-model-selection.md#p214-g-gpu-reading-from-the-image-worker)
 and [the probe route](../docs/34-inference-backends-and-model-selection.md#p214-f1-owner-only-probe-of-the-text-and-image-paths);
 tests are `AdmissionConfigurationTest`, `AdmissionProbeControllerTest`, `JdbcProbeCampaignsTest` (the campaign lookup
 against inserted rows on PostgreSQL),
 `LocalControlConfigurationTest`, `SchedulerResidencyTest`,
 `TextResidencyDriverTest`, `ReadingWindowTest`, `ImageAdmissionTest`, `WorkerModelControlTest`, `WorkerImageAdapterTest`,
+`WorkerServerFactsTest`,
 `WorkerImageConfigurationTest`, `WorkerImageAdmissionTest` and the wiring cases in `TaskPortSelectionTest`.
 
 ## Grounded narration publication, receipt fallback and retry (P08.5)
