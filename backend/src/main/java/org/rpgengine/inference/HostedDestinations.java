@@ -75,7 +75,17 @@ public interface HostedDestinations {
      *         {@code key-missing}, or empty when nothing stands in the way of a call
      */
     default Optional<String> problem(String backend) {
-        Optional<List<Destination>> configured = read();
+        return problem(read(), backend);
+    }
+
+    /**
+     * The same verdict over a status that was already read, for a caller that judges several backends at once.
+     *
+     * @param configured what {@link #read} returned
+     * @param backend protocol adapter name
+     * @return as {@link #problem(String)}
+     */
+    static Optional<String> problem(Optional<List<Destination>> configured, String backend) {
         if (configured.isEmpty()) {
             return Optional.of("gateway-unreachable");
         }

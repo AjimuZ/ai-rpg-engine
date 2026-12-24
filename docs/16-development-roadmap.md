@@ -3595,6 +3595,11 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Tests (not executed): `OpenAiImageAdapterTest` against a scripted server; new cases in seven existing test classes, listed in `docs/34`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation, every test, any provider and any real image server.
     - Still open: the launcher's key command, and the keys and budgets in Settings → Models.
+  - P21.3-E.5 (24 December 2026; read, not compiled, not run): the owner can read the state, key and call budget of every backend at `GET /api/v1/models/backends`. Fields in `docs/34` section 12 "P21.3-E.5".
+    - Built: `ModelBackendsController`; image backends in the offers of the advice route; one ordered list of backends in `SlotBackends`; the controller in the repository's error-code check.
+    - Tests (not executed): new `ModelBackendsControllerTest` (5); one new case in `ModelAdviceControllerTest` and one in `ModelSettingsHttpTest`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings. Not checked: compilation, every test and a real gateway.
+    - Still open: the launcher's key command, and the keys and budgets in Settings → Models.
   - P21.3-F.1 (24 December 2026; read, not compiled, not run): the packaged start enables the narration runtime and passes a model
     per text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)).
     - **Defect corrected.** The transport stayed `disabled` and every text slot stayed unassigned in the packaged engine, so
@@ -3626,7 +3631,7 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Built: `AdviceReport` and `CatalogEntry.slotModel` (catalog package, pure), `ModelAdviceController`, the launcher's `export_hardware_profile`, one more engine variable in `compose.yaml`, and the controller in the repository's error-code check.
     - Tests (not executed): new `AdviceReportTest` (4) and `ModelAdviceControllerTest` (7); one new case each in `ModelCatalogTest`, `ModelSettingsHttpTest`, `test_launcher.py` and `test_compose.py`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; `bash -n start.sh`; the six fixture profiles pass unchanged from Git Bash to a Windows program through the environment. Not checked: compilation, every test and a real start.
-    - Still open: the panel in Settings → Models, `--models advise`, and offers of the image backends.
+    - Still open: the panel in Settings → Models and `--models advise`.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

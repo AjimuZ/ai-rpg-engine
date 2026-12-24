@@ -250,6 +250,20 @@ class ModelSettingsHttpTest {
         assertThat(advice.get("offers")).as("the test installation has no text backend").isEmpty();
     }
 
+    @Test
+    void theBackendsNeedAdmissionAndListEveryNameOfAPlainInstallation() throws Exception {
+        assertThat(exchange("GET", "/api/v1/models/backends", "", "").status()).isEqualTo(403);
+        var reply = exchange("GET", "/api/v1/models/backends", "", headers());
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode body = json.readTree(reply.body());
+        assertThat(body.get("gateway").asText()).isEqualTo("not-configured");
+        assertThat(body.get("backends")).hasSize(8);
+        for (JsonNode backend : body.get("backends")) {
+            assertThat(backend.get("state").asText()).isEqualTo("not-installed");
+            assertThat(backend.get("budget").isNull()).isTrue();
+        }
+    }
+
     private String headers() {
         return "Origin: http://127.0.0.1:8080\r\nContent-Type: application/json\r\nCookie: " + cookie
                 + "\r\nX-CSRF-Token: " + csrf + "\r\n";

@@ -489,6 +489,7 @@ MODELS_CONTROLLERS = (
     "backend/src/main/java/org/rpgengine/inference/slots/ModelSettingsController.java",
     "backend/src/main/java/org/rpgengine/inference/slots/SlotSetting.java",
     "backend/src/main/java/org/rpgengine/inference/slots/ModelAdviceController.java",
+    "backend/src/main/java/org/rpgengine/inference/slots/ModelBackendsController.java",
 )
 MODELS_MESSAGES = "frontend/src/app/models/models-messages.ts"
 MODELS_CODE = re.compile(r'"((?:MODEL|SLOT|FALLBACK|CLASS|LOCAL)_[A-Z0-9_]+)"')

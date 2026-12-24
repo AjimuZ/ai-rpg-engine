@@ -1,5 +1,6 @@
 package org.rpgengine.inference.slots;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.rpgengine.inference.SlotAssignment;
@@ -10,8 +11,14 @@ import org.rpgengine.inference.SlotAssignment;
  * that ADR 0021 decision 1 names the protocol. Stateless.
  */
 public final class SlotBackends {
+    /** Every backend of {@link SlotAssignment#TEXT_BACKENDS}, in the order the settings panel lists them. */
+    static final List<String> TEXT_IN_ORDER = List.of("codex", "claude", "local", "openai-compatible", "anthropic-api");
+    /** Every image backend, in the same order as the panel. */
+    static final List<String> IMAGE_IN_ORDER = List.of("local-image", "a1111-http", "openai-images");
+    /** Backends that work only through a gateway destination of their own name. */
+    static final Set<String> HOSTED = Set.of("openai-compatible", "anthropic-api", "a1111-http", "openai-images");
     /** Image protocol adapters of ADR 0021 decision 1. */
-    public static final Set<String> IMAGE_BACKENDS = Set.of("local-image", "a1111-http", "openai-images");
+    public static final Set<String> IMAGE_BACKENDS = Set.copyOf(IMAGE_IN_ORDER);
     /** The one backend whose class the owner declares: an owner-run or hosted compatible endpoint. */
     public static final String DECLARED_CLASS_BACKEND = "openai-compatible";
 

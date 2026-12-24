@@ -205,7 +205,7 @@ Implemented on 24 December 2026. Read, not compiled, not run. `GET /api/v1/model
 - **Name to assign.** `model` is what a slot needs: for text the router ID (weights file without `.gguf`, [section 7](#7-local-text-server-profile)), for images the catalog ID. `id` is the name for `--models fetch`.
 - **`installed`.** `true` or `false` when the local model server or image worker lists its files now, `null` when it gives no answer. It says nothing about the hash.
 - **Presets.** They are written as slot assignments. A local text model gets the effort `none`, because structured output with thinking is unproven ([section 7](#p212-host-measurements)). A slot on the agent runtime takes model and effort from the startup settings, and is `null` when they are unset. The image slot is left out when no local image model fits.
-- **Offers.** Every text backend that is ready lists its models, with efforts when it knows them. Names only.
+- **Offers.** Every backend that is ready lists its models: text backends with efforts when they know them, image backends without (P21.3-E.5). Names only.
 - **What is shown.** GPU name, total and free GPU memory, container memory and the time of the profile. The rest of the document is not in the answer.
 
 ```json
@@ -819,6 +819,25 @@ Implemented in `org.rpgengine.inference.image` on 24 December 2026. Read, not co
 
 Tests, none executed: `OpenAiImageAdapterTest`, and new cases in `A1111ImageAdapterTest`, `ImageAdmissionTest`, `AdmissionProbeControllerTest`, `RuntimeImageJobsTest`, `WorkerImageAdapterTest`, `ImageContractTest` and `TaskPortSelectionTest`.
 
+### P21.3-E.5 backends route
+
+Implemented on 24 December 2026. Read, not compiled, not run. `GET /api/v1/models/backends` (owner only) shows the state of all eight backends, text before images. It is free: it reads what the adapters know and the gateway's own status, and it contacts no provider. It is separate from `GET /api/v1/models/status`, so a silent gateway cannot slow the slot list down.
+
+- **`gateway`.** `not-configured` (this start has none), `unreachable` or `ready`.
+- **`state`.** `ready`, `starting`, `unavailable` (with a fixed `code`) or `not-installed`. An image backend is `installed` when nothing known stands in its way; only the check of the image slot says more.
+- **`key`.** `ready`, `missing`, `none` (the destination needs no key), or `null` without a gateway destination of the backend's own name and protocol.
+- **`budget`.** Calls used and allowed per UTC day and month. `used` is `null` when the gateway cannot read its count, and paid calls are then refused. `budget` is `null` without a limit.
+
+```json
+{"gateway": "ready",
+ "backends": [{"backend": "openai-compatible", "state": "ready", "code": null, "key": "ready",
+               "budget": {"daily": {"cap": 200, "used": 3}, "monthly": {"cap": 2000, "used": 41}}}]}
+```
+
+The answer never holds a key, an address or a model name. Model names come from `offers` of the [advice route](#p213-f4-advice-route), which now includes the image backends.
+
+Tests, none executed: `ModelBackendsControllerTest`, and new cases in `ModelAdviceControllerTest` and `ModelSettingsHttpTest`.
+
 ### P21.3-D models panel in Settings
 
 Implemented in `frontend/src/app/models/` and shown inside the Settings screen. It uses the owner routes of P21.3-A unchanged and is tested against a simulated server and a stand-in for the routes, not against the packaged stack.
@@ -831,7 +850,7 @@ Implemented in `frontend/src/app/models/` and shown inside the Settings screen. 
 - **Wording.** Every refusal code of the controller and of `SlotSetting` is a key of the table in `models-messages.ts`, which the repository `localization` check enforces. Unknown codes and probe reasons use one generic sentence and the raw code is never shown. The 82 strings are in English and Italian (catalog 515 units).
 - **Keyboard.** Controls are native fields and buttons. A busy button keeps focus and is marked `aria-disabled`. A headless-browser journey with the keyboard alone passed against a stand-in server; no screen reader was used.
 
-Not built: advisor presets, budget display (the gateway's counts are not exposed to the engine), editing a gateway allowlist or key, and any adapter beyond those of earlier tasks. The initial interface bundle is 515 kB, above its 500 kB warning limit.
+Not built: advisor presets, budget display (the counts are at the [backends route](#p213-e5-backends-route)), editing a gateway allowlist or key, and any adapter beyond those of earlier tasks. The initial interface bundle is 515 kB, above its 500 kB warning limit.
 
 ## 13. Delivery and verification
 

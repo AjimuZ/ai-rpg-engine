@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.identity.LocalHttpAdmission;
 import org.rpgengine.inference.ConfiguredSlotAssignments;
+import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
@@ -40,6 +42,7 @@ class ModelAdviceControllerTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final MockEnvironment environment = new MockEnvironment();
     private final NarrationTaskPort port = mock(NarrationTaskPort.class);
+    private final List<ImageGenerationPort> pictures = new ArrayList<>();
     private Optional<Set<String>> checkpoints = Optional.empty();
 
     @BeforeEach
@@ -52,6 +55,7 @@ class ModelAdviceControllerTest {
     private ModelAdviceController controller(String... servers) {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("port", port);
+        pictures.forEach(one -> beans.registerSingleton("pictures of " + one.backend(), one));
         for (String server : servers) {
             beans.registerSingleton(server, new ImageServerFacts() {
                 @Override
@@ -71,7 +75,8 @@ class ModelAdviceControllerTest {
             });
         }
         return new ModelAdviceController(environment, beans.getBeanProvider(NarrationTaskPort.class),
-                beans.getBeanProvider(ImageServerFacts.class), new ConfiguredSlotAssignments(environment));
+                beans.getBeanProvider(ImageServerFacts.class), beans.getBeanProvider(ImageGenerationPort.class),
+                new ConfiguredSlotAssignments(environment));
     }
 
     private void profile(String fixture) throws IOException {
@@ -214,7 +219,32 @@ class ModelAdviceControllerTest {
                 [{"backend":"local","models":[]},
                  {"backend":"openai-compatible","models":[{"model":"a","efforts":[],"defaultEffort":null}]},
                  {"backend":"anthropic-api","models":[{"model":"b","efforts":["high"],"defaultEffort":null}]}]"""));
-        assertThat(ModelAdviceController.TEXT_BACKENDS).containsExactlyInAnyOrderElementsOf(SlotAssignment.TEXT_BACKENDS);
+        assertThat(SlotBackends.TEXT_IN_ORDER).containsExactlyInAnyOrderElementsOf(SlotAssignment.TEXT_BACKENDS);
         verify(port, never()).check(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void imageBackendsOfferTheirNamesWithoutEffortsAfterTheTextBackends() {
+        when(port.availableModels("local")).thenReturn(Optional.of(List.of()));
+        offering("openai-images", Optional.of(List.of("image-a", "image-b")));
+        offering("a1111-http", Optional.empty());
+        offering("local-image", Optional.of(List.of("one.safetensors")));
+        JsonNode offers = advice().get("offers");
+        assertThat(offers).hasSize(3);
+        assertThat(offers.get(1)).isEqualTo(json.readTree("""
+                {"backend":"local-image","models":[{"model":"one.safetensors","efforts":[],"defaultEffort":null}]}"""));
+        assertThat(offers.get(2).get("backend").stringValue()).isEqualTo("openai-images");
+        assertThat(offers.get(2).get("models")).hasSize(2);
+        pictures.forEach(one -> {
+            verify(one, never()).submit(any());
+            verify(one, never()).check(any());
+        });
+    }
+
+    private void offering(String backend, Optional<List<String>> models) {
+        ImageGenerationPort one = mock(ImageGenerationPort.class);
+        when(one.backend()).thenReturn(backend);
+        when(one.models()).thenReturn(models);
+        pictures.add(one);
     }
 }

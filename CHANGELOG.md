@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — The engine reports keys and call budgets (P21.3-E.5), 24 December 2026
+
+- `GET /api/v1/models/backends` tells the owner the state of every model backend, whether its key is loaded, and how many
+  calls of the daily and monthly limit are used. Reading it is free, and it never shows a key or an address.
+- The model advice now also lists the models of the image backends.
+- No page shows this yet; Settings → Models follows
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-e5-backends-route)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — The engine rates the models for your computer (P21.3-F.4), 24 December 2026
 
 - `GET /api/v1/models/advice` tells the owner which catalog models fit this computer, which are recommended, which are

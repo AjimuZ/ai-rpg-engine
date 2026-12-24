@@ -14,6 +14,7 @@ import org.rpgengine.identity.LocalHttpAdmission;
 import org.rpgengine.inference.ConfiguredSlotAssignments;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.ImageAssignments;
+import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
@@ -43,8 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ModelAdviceController {
     static final String PROFILE = "engine.inference.hardware-profile";
-    /** Every backend of {@link SlotAssignment#TEXT_BACKENDS}, in the order the settings panel lists them. */
-    static final List<String> TEXT_BACKENDS = List.of("codex", "claude", "local", "openai-compatible", "anthropic-api");
     private static final String LOCAL_TEXT = "local";
     private static final String LOCAL_IMAGE = ImageAssignments.DEFAULT_BACKEND;
     /** The backend a preset means by the agent runtime. */
@@ -55,26 +54,30 @@ public class ModelAdviceController {
     private final AdviceReport report;
     private final ObjectProvider<NarrationTaskPort> port;
     private final ObjectProvider<ImageServerFacts> images;
+    private final ObjectProvider<ImageGenerationPort> pictures;
     private final ConfiguredSlotAssignments startup;
 
     /**
      * @param environment source of the hardware profile
      * @param port provider of the installation's task port
      * @param images provider of the facts of the local image servers, possibly none
+     * @param pictures provider of the installed image backends, possibly none
      * @param startup the text slots as configured at startup, which name the runtime's models
      */
     public ModelAdviceController(Environment environment, ObjectProvider<NarrationTaskPort> port,
-            ObjectProvider<ImageServerFacts> images, ConfiguredSlotAssignments startup) {
+            ObjectProvider<ImageServerFacts> images, ObjectProvider<ImageGenerationPort> pictures,
+            ConfiguredSlotAssignments startup) {
         report = AdviceReport.of(ModelCatalog.bundled(), environment.getProperty(PROFILE));
         this.port = Objects.requireNonNull(port, "port");
         this.images = Objects.requireNonNull(images, "images");
+        this.pictures = Objects.requireNonNull(pictures, "pictures");
         this.startup = Objects.requireNonNull(startup, "startup");
     }
 
     /**
      * @param request admitted HTTP request
      * @return 200 with the catalog's revision, a summary of the profile, every entry's assessment, the presets and the
-     *         models each text backend offers. Without a usable profile the assessments and presets are empty
+     *         models each backend offers. Without a usable profile the assessments and presets are empty
      */
     @GetMapping("/api/v1/models/advice")
     public ResponseEntity<?> advice(HttpServletRequest request) {
@@ -199,11 +202,19 @@ public class ModelAdviceController {
         return assignment;
     }
 
-    /** @return the models of every text backend that says now which it has; a backend that does not say is left out */
-    private static List<Object> offers(NarrationTaskPort tasks) {
+    /**
+     * @return the models of every backend that says now which it has, text before images; one that does not say is left
+     *         out. An image model has no effort
+     */
+    private List<Object> offers(NarrationTaskPort tasks) {
         List<Object> offers = new ArrayList<>();
-        for (String backend : TEXT_BACKENDS) {
+        for (String backend : SlotBackends.TEXT_IN_ORDER) {
             tasks.availableModels(backend).ifPresent(models -> offers.add(offer(backend, models)));
+        }
+        for (String backend : SlotBackends.IMAGE_IN_ORDER) {
+            pictures.stream().filter(one -> one.backend().equals(backend)).findFirst().flatMap(ImageGenerationPort::models)
+                    .ifPresent(names -> offers.add(offer(backend,
+                            names.stream().map(name -> new ModelOffer(name, List.of(), null)).toList())));
         }
         return offers;
     }
