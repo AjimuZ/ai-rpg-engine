@@ -95,6 +95,75 @@ class PreparationPersistenceTest {
         assertEquals(0, count("canonical_outbox"));
     }
 
+    /**
+     * Consumers of different kinds share the queue: a claim by kind passes over more urgent work of
+     * another kind, in the same campaign and in another one, and leaves it untouched.
+     */
+    @Test
+    void kindClaimsLeaveWorkOfOtherConsumersQueued() {
+        var other = fixture();
+        UUID quest = jobs.enqueue(campaign.getAdventureId(), campaign.getId(), request("initial")).jobId();
+        UUID near = jobs.enqueue(campaign.getAdventureId(), campaign.getId(), encounterRequest(800)).jobId();
+        UUID far = jobs.enqueue(other.getAdventureId(), other.getId(), encounterRequest(900)).jobId();
+        assertEquals(quest, jobs.claim(UUID.randomUUID(), LEASE, "QUEST_PLAN").orElseThrow().jobId());
+        assertTrue(jobs.claim(UUID.randomUUID(), LEASE, "QUEST_PLAN").isEmpty());
+        assertEquals(2L, number("select count(*) from ai_job where kind = 'ENCOUNTER_PLAN' and status = 'QUEUED' "
+                + "and attempt_count = 0"));
+        assertEquals(far, jobs.claim(UUID.randomUUID(), LEASE, "ENCOUNTER_PLAN").orElseThrow().jobId());
+        assertEquals(near, jobs.claim(UUID.randomUUID(), LEASE).orElseThrow().jobId());
+        assertThrows(IllegalArgumentException.class, () -> jobs.claim(UUID.randomUUID(), LEASE, "encounter plan"));
+    }
+
+    /** A job of another kind ends together with its artifact and its accepted attempt, once. */
+    @Test
+    void completesAnotherKindWithItsArtifactOnce() {
+        var lease = encounterResult();
+        jobs.complete(lease, db -> {
+            assertEquals("VALIDATING", db.queryForObject("select status from ai_job", String.class));
+            artifact(db);
+        });
+        assertEquals("COMPLETED|" + HASH, text("select status || '|' || result_digest from ai_job"));
+        assertNull(text("select lease_holder::text from ai_job"));
+        assertEquals("ACCEPTED", text("select outcome from ai_job_attempt"));
+        assertEquals(1L, artifacts());
+        assertThrows(IllegalStateException.class, () -> jobs.complete(lease, this::artifact));
+        assertEquals(1L, artifacts());
+    }
+
+    /** A failed artifact rolls back with the job, which keeps its recorded result for another call. */
+    @Test
+    void aFailedArtifactLeavesTheRecordedResult() {
+        var lease = encounterResult();
+        assertThrows(UnsupportedOperationException.class, () -> jobs.complete(lease, db -> {
+            artifact(db);
+            throw new UnsupportedOperationException("artifact failure");
+        }));
+        assertEquals("RESULT_RECEIVED", text("select status from ai_job"));
+        assertNull(text("select outcome from ai_job_attempt"));
+        assertEquals(0L, artifacts());
+        jobs.complete(lease, this::artifact);
+        assertEquals("COMPLETED", text("select status from ai_job"));
+        assertEquals(1L, artifacts());
+    }
+
+    /** Completion is no way around the plan gate, a missing result or a cancellation request. */
+    @Test
+    void completionRefusesQuestPlansMissingResultsAndCancelledWork() {
+        var plan = result("initial", List.of());
+        assertThrows(IllegalArgumentException.class, () -> jobs.complete(plan, this::artifact));
+        assertEquals("RESULT_RECEIVED", text("select status from ai_job"));
+        jobs.enqueue(campaign.getAdventureId(), campaign.getId(), encounterRequest(900));
+        var lease = jobs.claim(UUID.randomUUID(), LEASE, "ENCOUNTER_PLAN").orElseThrow();
+        jobs.bindSnapshot(lease, snapshot(List.of()).id());
+        jobs.start(lease, LEASE, 0, "thread", "turn");
+        assertThrows(IllegalStateException.class, () -> jobs.complete(lease, this::artifact));
+        jobs.recordResult(lease, HASH, 2);
+        assertEquals(JobStatus.CANCEL_REQUESTED, jobs.requestCancel(campaign.getId(), lease.jobId()));
+        assertThrows(IllegalStateException.class, () -> jobs.complete(lease, this::artifact));
+        jobs.confirmCancelled(lease);
+        assertEquals(0L, artifacts());
+    }
+
     /** Captured bytes have reproducible digests, immutable storage and checked assembler tokens. */
     @Test
     void snapshotsAreImmutableAndRejectStaleOrForeignInputs() {
@@ -418,6 +487,12 @@ class PreparationPersistenceTest {
                 10, false, Duration.ZERO, Duration.ofHours(1), 3, 10, 10);
     }
 
+    /** Return a job of a second kind; one logical request per campaign. */
+    private JobRequest encounterRequest(int priority) {
+        return new JobRequest("ENCOUNTER_PLAN", "revision:0", "ask-1", "encounter-plan-v1", HASH, HASH, HASH, HASH,
+                priority, false, Duration.ZERO, Duration.ofHours(1), 3, 10, 10);
+    }
+
     /** Snapshot fixture input asserts initial world/presentation tokens and retains every read dependency. */
     private PlanningSnapshotService.SnapshotRequest input(List<PlanAdmissionService.Dependency> dependencies) {
         return new PlanningSnapshotService.SnapshotRequest(Audience.PLANNER_PRIVATE, "{}", "[]", dependencies,
@@ -445,6 +520,26 @@ class PreparationPersistenceTest {
         jobs.recordResult(lease, HASH, 2);
         assertEquals(2L, jdbc.queryForObject("select observed_usage from ai_job where id = ?", Long.class, lease.jobId()));
         return lease;
+    }
+
+    /** The same transitions for a job of the second kind, claimed by that kind. */
+    private PreparationJobService.Lease encounterResult() {
+        jobs.enqueue(campaign.getAdventureId(), campaign.getId(), encounterRequest(900));
+        var lease = jobs.claim(UUID.randomUUID(), LEASE, "ENCOUNTER_PLAN").orElseThrow();
+        jobs.bindSnapshot(lease, snapshot(List.of()).id());
+        jobs.start(lease, LEASE, 0, "thread", "turn");
+        jobs.recordResult(lease, HASH, 2);
+        return lease;
+    }
+
+    /** Stand-in artifact of the second kind: one row counting its writes, refused outside a transaction. */
+    private void artifact(JdbcTemplate db) {
+        QueryEpochs.bump(db, campaign.getId(), "encounter:prepared");
+    }
+
+    /** Committed writes of {@link #artifact}. */
+    private long artifacts() {
+        return QueryEpochs.current(jdbc, campaign.getId(), "encounter:prepared");
     }
 
     /** Build one trusted proposal with the recorded digest and explicit version lineage. */

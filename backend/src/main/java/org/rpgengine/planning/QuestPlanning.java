@@ -45,8 +45,9 @@ import tools.jackson.databind.json.JsonMapper;
  * plays from its authored or procedural baseline whether planning is disabled, queued, running,
  * failed, rejected or invalidated; {@link #standing} only reports which of those holds.
  *
- * <p><b>Run</b> ({@link #processNext}): claim one preparation job, assemble and capture the
- * privileged snapshot ({@link QuestPlanAssembler}), run the {@code quest-plan} contract (or
+ * <p><b>Run</b> ({@link #processNext}): claim one quest-plan job (work of other kinds in the
+ * same queue is left to its own consumer), assemble and capture the privileged snapshot
+ * ({@link QuestPlanAssembler}), run the {@code quest-plan} contract (or
  * {@code quest-plan-refine} for a later version) through the fair scheduler as
  * {@link org.rpgengine.inference.scheduling.WorkClass#PREPARATION} background work with one
  * bounded repair, then convert the validated plan into an admission proposal and pass it through
@@ -71,7 +72,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class QuestPlanning {
-    /** The only preparation-job kind this class runs. */
+    /** The only preparation-job kind this class claims and runs. */
     static final String KIND = "QUEST_PLAN";
     /** Opaque job-level usage estimate; the scheduler reserves its own per-task estimate. */
     static final long JOB_USAGE_ESTIMATE = 20_000;
@@ -149,7 +150,7 @@ public class QuestPlanning {
     }
 
     /**
-     * Claim and run one preparation job to its admission, rejection or bounded failure. Blocks
+     * Claim and run one quest-plan job to its admission, rejection or bounded failure. Blocks
      * the calling worker for at most the contract budget plus {@link PlanningSettings#WAIT_MARGIN};
      * call it outside any transaction, from the planning worker.
      *
@@ -161,16 +162,17 @@ public class QuestPlanning {
         if (!settings.enabled()) {
             return Optional.empty();
         }
-        var claimed = jobs.claim(holder, settings.lease());
+        var claimed = jobs.claim(holder, settings.lease(), KIND);
         if (claimed.isEmpty()) {
             return Optional.empty();
         }
         PreparationJobService.Lease lease = claimed.get();
-        var job = jdbc.queryForMap("select adventure_id, kind, target, contract_version from ai_job where id = ?",
+        var job = jdbc.queryForMap("select adventure_id, target, contract_version from ai_job where id = ?",
                 lease.jobId());
         String target = (String) job.get("target");
-        // The planner is the only consumer of ai_job; a kind or contract it cannot run fails closed.
-        if (!KIND.equals(job.get("kind")) || !QuestPlanContract.JOB_CONTRACT.equals(job.get("contract_version"))
+        // No other consumer claims this kind, so a contract version or a target that this class
+        // cannot run would never be served: it fails closed here.
+        if (!QuestPlanContract.JOB_CONTRACT.equals(job.get("contract_version"))
                 || !QuestPlanAssembler.supports(target)) {
             return Optional.of(failed(lease, Processed.Outcome.FAILED, "UNSUPPORTED_JOB", false));
         }

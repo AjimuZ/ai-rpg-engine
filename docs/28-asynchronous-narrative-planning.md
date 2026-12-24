@@ -431,6 +431,12 @@ On account errors (`usageLimitExceeded`, rate limit, authentication failure or u
 
 On application restart, stop admissions until job leases, runtime permits, operations and terminal states are reconciled. Expired workers are fenced out; uncertain upstream work is inspected/interrupted before resubmission. Never replay a canonical action to recover a plan. Requeue only an uncommitted eligible task with remaining budget and a fresh validated snapshot. Retire affected contexts and follow the existing renewable-session policy; a new thread does not reset logical job budgets or attempt counts.
 
+Since P13.2-C.1 the job queue serves more than one kind of preparation. A consumer claims by its own kind, so more urgent work
+of another kind neither blocks it nor is taken from its own consumer. Quest plans still end only through plan admission; a job
+of any other kind ends through `PreparationJobService.complete`, which writes its artifact, accepts the attempt and completes
+the job in one transaction. If the artifact fails, the job keeps its recorded result and the holder may try again while its
+lease lives. Read, not run: no test of this rule has been executed.
+
 ### Operating profiles
 
 P01.7's [retained qualification](../tools/runtime_probe/CONCURRENCY.md) now

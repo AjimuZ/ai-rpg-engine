@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — The preparation queue serves more than one kind of work (P13.2-C.1), 24 December 2026
+
+- Nothing changes for players. For developers: `PreparationJobService.claim` can lease the most urgent job of one kind, and
+  the quest planner now claims only its own. `PreparationJobService.complete` ends a job of any other kind together with the
+  artifact it wrote, in one transaction. This prepares for prepared fights, which will share the queue.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new PostgreSQL tests were not executed.
+
 ## Unreleased — Signing in is enough for narration in the packaged installation (P21.3-F.1), 24 December 2026
 
 - After `./start.sh --login` the packaged engine can narrate. Until now the sign-in had no effect, because the engine kept

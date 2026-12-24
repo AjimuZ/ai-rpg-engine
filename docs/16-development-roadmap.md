@@ -5122,6 +5122,14 @@ this update. No combat runtime/browser result is claimed.
     - The request identity lives in the page only and does not survive a reload.
     - No browser, keyboard, 320 px, axe or screen-reader check, and no second-person review of the Italian sentences.
     - Not run by this session: `verify.sh full`, `verify.sh containers`, other backend classes and deliberate weakenings.
+  - P13.2-C.1 (24 December 2026; read, not compiled, not run): the preparation queue serves more than one kind of work, the first
+    step to connect prepared fights to play.
+    - **Delivered.** `PreparationJobService.claim(holder, duration, kind)`, used by `QuestPlanning`, and
+      `PreparationJobService.complete(lease, artifact)` for every kind except quest plans. Rules in `docs/28` section 9.
+    - **Checked.** The changed statements were compared by reading with `PlanAdmissionService` and with the V6 triggers;
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was compiled, and the five new cases in `PreparationPersistenceTest` and `QuestPlanningTest` were
+      not executed. Nothing in play prepares a fight yet.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).

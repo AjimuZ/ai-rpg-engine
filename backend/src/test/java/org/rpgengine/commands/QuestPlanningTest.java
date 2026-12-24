@@ -37,6 +37,7 @@ import org.rpgengine.planning.QuestPlanAssembler;
 import org.rpgengine.planning.QuestPlanning;
 import org.rpgengine.planning.QuestPlanning.Processed;
 import org.rpgengine.planning.QuestPlanning.Standing;
+import org.rpgengine.preparation.JobRequest;
 import org.rpgengine.preparation.PlanAdmissionService;
 import org.rpgengine.preparation.PreparationJobService;
 import org.rpgengine.presentation.SupportedLocale;
@@ -361,6 +362,39 @@ class QuestPlanningTest {
         assertEquals("CANCELLED", jdbc.queryForObject("select status from ai_job where id = ?", String.class,
                 again.jobId()));
         assertEquals(artifacts, count("quest_plan_artifact"));
+    }
+
+    /**
+     * The planner shares the queue: a more urgent job of another kind is neither run nor failed and
+     * does not delay a plan, while a quest-plan job of an unknown contract version fails closed
+     * before anything reaches the planner.
+     */
+    @Test
+    void workOfAnotherKindStaysQueuedAndAnUnknownContractFailsClosed() {
+        var planning = planning(enabled());
+        UUID foreign = jobs.enqueue(adventure, campaign, job("ENCOUNTER_PLAN", "revision:" + revision(),
+                "encounter-plan-v1")).jobId();
+        assertTrue(planning.processNext(worker).isEmpty(), "the planner claims only its own kind");
+        var requested = planning.request(adventure, campaign, target);
+        port.then(PlannerTaskPort::planned);
+        Processed processed = planning.processNext(worker).orElseThrow();
+        assertEquals(Processed.Outcome.ADMITTED, processed.outcome(), String.valueOf(processed.code()));
+        assertEquals(requested.jobId(), processed.jobId());
+
+        UUID unknown = jobs.enqueue(adventure, campaign, job("QUEST_PLAN", target, "quest-plan-v0")).jobId();
+        var refused = planning.processNext(worker).orElseThrow();
+        assertEquals("FAILED|UNSUPPORTED_JOB", refused.outcome() + "|" + refused.code());
+        assertEquals(unknown, refused.jobId());
+        assertEquals(1, port.seen.size());
+        assertEquals("QUEUED|0", jdbc.queryForObject("select status || '|' || attempt_count from ai_job where id = ?",
+                String.class, foreign));
+    }
+
+    /** One claimable job the planning service did not request itself, more urgent than its own. */
+    private static JobRequest job(String kind, String target, String contract) {
+        String hash = "a".repeat(64);
+        return new JobRequest(kind, target, "initial", contract, hash, hash, hash, hash, 900, false, Duration.ZERO,
+                Duration.ofHours(1), 2, 10, 10);
     }
 
     /** Give the player another known quest; returns its target. */

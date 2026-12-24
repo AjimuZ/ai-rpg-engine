@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.rpgengine.persistence.CanonicalValues;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,8 +19,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * snapshot binding, results, cancellation, retries and explicit stop confirmation.
  * Every lease-bound call re-checks holder, fence, attempt, expiry and campaign
  * generation under the job row lock, so an expired or superseded worker can never
- * write. This class stores coordination state only: it starts no runtime, spends no
- * usage and never touches canonical world state. Runtime dispatch arrives at P08.6.
+ * write. Consumers of different kinds share the queue: each claims by its own kind and
+ * ends its jobs itself, quest plans through {@link PlanAdmissionService} and every other
+ * kind through {@link #complete}. This class stores coordination state only: it starts no
+ * runtime, spends no usage and never touches canonical world state. Runtime dispatch
+ * arrives at P08.6.
  */
 @Service
 public class PreparationJobService {
@@ -124,16 +128,34 @@ public class PreparationJobService {
     }
 
     /**
-     * Lease the highest-priority due job of a current campaign generation, skipping
-     * rows other claimers hold, and open its attempt record. The fence and attempt
-     * count advance by exactly one in the same statement (V6 {@code ai_job_fence}).
+     * Lease the most urgent job whatever its kind, under the rules of
+     * {@link #claim(UUID, Duration, String)}. For suites only: a consumer that claims this
+     * way takes work it cannot run away from the consumer that can.
+     */
+    public Optional<Lease> claim(UUID holder, Duration duration) {
+        return claimKind(holder, duration, null);
+    }
+
+    /**
+     * Lease the highest-priority due job of one kind and a current campaign generation,
+     * skipping rows other claimers hold, and open its attempt record. The fence and attempt
+     * count advance by exactly one in the same statement (V6 {@code ai_job_fence}). Jobs of
+     * other kinds are neither changed nor waited for, however urgent they are.
      *
      * @param holder opaque worker identity owning the lease
      * @param duration whole-second lease length, 1..300
-     * @return the lease, or empty when nothing is claimable
+     * @param kind upper-case job kind the caller runs
+     * @return the lease, or empty when nothing of this kind is claimable
+     * @throws IllegalArgumentException for a malformed kind
      * @throws IllegalStateException before startup reconciliation completed
      */
-    public Optional<Lease> claim(UUID holder, Duration duration) {
+    public Optional<Lease> claim(UUID holder, Duration duration, String kind) {
+        PreparationSupport.require(PreparationSupport.CODE, kind, "kind");
+        return claimKind(holder, duration, kind);
+    }
+
+    /** Claim one job; a null kind matches every kind. */
+    private Optional<Lease> claimKind(UUID holder, Duration duration, String kind) {
         Objects.requireNonNull(holder, "holder");
         long seconds = PreparationSupport.leaseSeconds(duration);
         PreparationSupport.requireNoTransaction();
@@ -145,11 +167,14 @@ public class PreparationJobService {
             PreparationSupport.boundWaits(jdbc);
             // Select a campaign first, then share-lock it before locking any job. This
             // preserves the global lock order and makes restore wait until claim commits.
-            // A competing claimer may consume the candidate; an empty poll is safe.
+            // A competing claimer may consume the candidate; an empty poll is safe. Both
+            // statements need the kind: a campaign chosen for another kind's urgent job
+            // would hide this kind's work in every other campaign.
             var candidates = jdbc.queryForList("select j.campaign_id from ai_job j join campaign c "
                     + "on c.id = j.campaign_id where j.status = 'QUEUED' and j.due_at <= clock_timestamp() "
                     + "and j.expires_at > clock_timestamp() and j.campaign_generation = c.recovery_generation "
-                    + "and j.attempt_count < j.max_attempts order by j.priority desc, j.due_at, j.id limit 1", UUID.class);
+                    + "and j.attempt_count < j.max_attempts and (cast(? as text) is null or j.kind = cast(? as text)) "
+                    + "order by j.priority desc, j.due_at, j.id limit 1", UUID.class, kind, kind);
             if (candidates.isEmpty()) {
                 return null;
             }
@@ -161,8 +186,9 @@ public class PreparationJobService {
             var leases = jdbc.query("with candidate as (select j.id from ai_job j join campaign c "
                             + "on c.id = j.campaign_id where j.campaign_id = ? and j.status = 'QUEUED' and j.due_at <= clock_timestamp() "
                             + "and j.expires_at > clock_timestamp() and j.campaign_generation = c.recovery_generation "
-                            + "and j.attempt_count < j.max_attempts order by j.priority desc, j.due_at, j.id limit 1 "
-                            + "for update of j skip locked) "
+                            + "and j.attempt_count < j.max_attempts "
+                            + "and (cast(? as text) is null or j.kind = cast(? as text)) "
+                            + "order by j.priority desc, j.due_at, j.id limit 1 for update of j skip locked) "
                             + "update ai_job j set status = 'LEASED', fence = j.fence + 1, "
                             + "attempt_count = j.attempt_count + 1, lease_holder = ?, "
                             + "lease_expires_at = clock_timestamp() + make_interval(secs => ?), "
@@ -170,7 +196,7 @@ public class PreparationJobService {
                             + "from candidate where j.id = candidate.id "
                             + "returning j.id, j.campaign_id, j.fence, j.attempt_count",
                     (row, index) -> new Lease(row.getObject(1, UUID.class), row.getObject(2, UUID.class), holder,
-                            row.getLong(3), row.getInt(4)), campaign, holder, (double) seconds);
+                            row.getLong(3), row.getInt(4)), campaign, kind, kind, holder, (double) seconds);
             if (leases.isEmpty()) {
                 return null;
             }
@@ -289,6 +315,38 @@ public class PreparationJobService {
             jdbc.update("update ai_job set status = 'RESULT_RECEIVED', observed_usage = observed_usage + ?, "
                     + "row_version = row_version + 1, updated_at = clock_timestamp() where id = ?", observedUsage,
                     lease.jobId());
+        });
+    }
+
+    /**
+     * Finish a job whose artifact is not a quest plan: in one transaction require the lease
+     * with its recorded result, write the artifact, accept the attempt and complete the job.
+     * The artifact runs under the campaign share lock and the job row lock with the bounded
+     * waits of every preparation transaction, so it may only write through the supplied
+     * template: no runtime call and no independent transaction. If it fails, nothing is
+     * written, the job keeps its recorded result and the holder may call again while the
+     * lease lives.
+     *
+     * @throws IllegalArgumentException for a quest-plan job, which only {@link PlanAdmissionService} may finish
+     * @throws IllegalStateException when the lease is stale, cancellation was requested or no result is recorded
+     */
+    public void complete(Lease lease, Consumer<JdbcTemplate> artifact) {
+        Objects.requireNonNull(lease, "lease");
+        Objects.requireNonNull(artifact, "artifact");
+        inTransaction(() -> {
+            JobRow row = JobRow.requireLease(jdbc, lease, Set.of("RESULT_RECEIVED"));
+            if (PlanAdmissionService.QUEST_PLAN.equals(row.kind())) {
+                throw new IllegalArgumentException("quest plans finish through plan admission");
+            }
+            // The V6 lifecycle has no direct step from a received result to completion.
+            jdbc.update("update ai_job set status = 'VALIDATING', row_version = row_version + 1, "
+                    + "updated_at = clock_timestamp() where id = ?", lease.jobId());
+            artifact.accept(jdbc);
+            String digest = jdbc.queryForObject("select result_digest from ai_job_attempt where job_id = ? "
+                    + "and attempt_number = ?", String.class, lease.jobId(), lease.attempt());
+            finishAttempt(lease, "ACCEPTED", null);
+            jdbc.update("update ai_job set status = 'COMPLETED', result_digest = ?, " + JobRow.RELEASE + " where id = ?",
+                    digest, lease.jobId());
         });
     }
 
