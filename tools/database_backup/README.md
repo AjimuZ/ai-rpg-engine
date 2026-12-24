@@ -303,6 +303,11 @@ recovery-generation bump makes the next engine start end every open row of the o
 (queued rows get their charge back, sent rows keep it). `verify.sh repo` ran `test_backup.py` after the update and passed;
 no live V38 dump/restore rehearsal has been run.
 
+V39 scope (P13.6-B) adds four columns to `character_state`: cumulative experience, level and the unspent training and
+attribute points. There is no new table and no text, and the row was already dumped whole, so a restore needs no
+retirement step. The tool was updated for schema 39; `test_backup.py` was not run in the session that added it, and no live
+V39 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

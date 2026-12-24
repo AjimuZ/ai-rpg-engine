@@ -5389,6 +5389,16 @@ this update. No combat runtime/browser result is claimed.
   - Verification (24 December 2026): the code was read against the parser, the field reader and the fixtures;
     `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
   - Not proven: compilation, every test, and any award or loot in play, because no command calls these rules yet.
+  - P13.6-B, the stored record, 24 December 2026 (written, not compiled and not run).
+    - **Migration.** V39 adds `experience`, `level`, `training_points` and `attribute_points` to `character_state`, with checks
+      that refuse a level below its threshold or more points than the levels granted, and a trigger that keeps experience and
+      level from falling. No new table.
+    - **Code.** `progression/ProgressionStore` (`read`, `settled`, `applyWithin`) and the typed `progression/AdvancementChange`.
+      Nothing calls them yet; the settlement of a fight and the end of a quest come next.
+    - **Backup.** `tools/database_backup` covers schema 39.
+    - **Tests (not executed).** `ProgressionStoreTest` (4, on PostgreSQL) and `AdvancementChangeTest` (3).
+    - **Checked.** A parse of `backup.py` and `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** Compilation, V39 on a real database, every test and a dump/restore rehearsal.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

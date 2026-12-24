@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — A character's record can hold experience and levels (P13.6-B), 24 December 2026
+
+- Database migration V39 adds experience, level and unspent points to each character. Existing characters start at level 1
+  with nothing pending. Nothing earns or spends them yet, so play does not change.
+- The backup tool now covers schema 39. A backup or a playthrough export made on schema 38 cannot be restored on schema 39.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the migration on a real database, the new
+  tests, the backup tool's own tests and a dump/restore rehearsal.
+
 ## Unreleased — The image worker reports free GPU memory (P21.4-G), 24 December 2026
 
 - The local image worker tells the engine how much GPU memory is free (`GET /v1/gpu`). The packaged engine could not read
