@@ -5,16 +5,18 @@
  * Every control is native (form fields, buttons), so the panel works by keyboard alone. Nothing here
  * handles a key or an endpoint: the API publishes and accepts identifiers only. A save that would
  * change a slot's billing or privacy class is held until the owner acknowledges the class the server
- * named; any later edit withdraws that pending acknowledgement.
+ * named; any later edit withdraws that pending acknowledgement. The advice for this computer
+ * ({@link ModelAdvicePanel}) can fill the forms and suggest names; it never saves.
  */
 import { formatDate } from '@angular/common';
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, linkedSignal,
-  LOCALE_ID, output, signal, viewChild,
+  LOCALE_ID, output, signal, viewChild, viewChildren,
 } from '@angular/core';
+import { ModelAdvicePanel } from './models-advice';
 import {
-  CLASS_BADGES, ClassId, DECLARED_CLASS_BACKEND, Fallback, IMAGE_BACKENDS, MAX_FALLBACKS, ModelsClient, ModelsError, ModelsFailure,
-  SLOT_IDS, SlotRequest, SlotStatus, TEXT_BACKENDS,
+  BackendOffers, CLASS_BADGES, ClassId, DECLARED_CLASS_BACKEND, Fallback, IMAGE_BACKENDS, MAX_FALLBACKS, ModelsClient, ModelsError, ModelsFailure,
+  PresetSlot, SLOT_IDS, SlotRequest, SlotStatus, TEXT_BACKENDS,
 } from './models-client';
 import {
   billingLabel, classLabel, modelsErrorMessage, modelsFailureMessage, privacyLabel, probeCodeMessage, probeStateLabel, slotLabel,
@@ -106,12 +108,16 @@ function draftFrom(slot: SlotStatus): Draft {
         </select>
         <label [for]="prefix() + '-model'" i18n="@@models.field.model">Model</label>
         <input [id]="prefix() + '-model'" type="text" maxlength="128" spellcheck="false" autocapitalize="off" autocomplete="off"
-          [value]="draft().model" (input)="setModel($event)" [attr.aria-describedby]="prefix() + '-model-help'">
+          [value]="draft().model" (input)="setModel($event)" [attr.aria-describedby]="prefix() + '-model-help'"
+          [attr.list]="modelOffers().length > 0 ? prefix() + '-models' : null">
+        <datalist [id]="prefix() + '-models'">@for (offer of modelOffers(); track offer.model) { <option [value]="offer.model"></option> }</datalist>
         <p class="muted" [id]="prefix() + '-model-help'" i18n="@@models.field.modelHelp">The model name exactly as the backend lists it.</p>
         @if (!image()) {
           <label [for]="prefix() + '-effort'" i18n="@@models.field.effort">Effort</label>
           <input [id]="prefix() + '-effort'" type="text" maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="off"
-            [value]="draft().effort" (input)="setEffort($event)" [attr.aria-describedby]="prefix() + '-effort-help'">
+            [value]="draft().effort" (input)="setEffort($event)" [attr.aria-describedby]="prefix() + '-effort-help'"
+            [attr.list]="effortOffers().length > 0 ? prefix() + '-efforts' : null">
+          <datalist [id]="prefix() + '-efforts'">@for (effort of effortOffers(); track effort) { <option [value]="effort"></option> }</datalist>
           <p class="muted" [id]="prefix() + '-effort-help'" i18n="@@models.field.effortHelp">Lowercase letters only, as the backend names it.</p>
         }
         @if (draft().backend === declaredBackend) {
@@ -161,6 +167,8 @@ function draftFrom(slot: SlotStatus): Draft {
 export class ModelSlotCard {
   /** The stored state of the slot; replaced whenever a save or a probe finishes. */
   readonly status = input.required<SlotStatus>();
+  /** What each backend offers; used for suggestions only, and any other name can still be typed. */
+  readonly offers = input<readonly BackendOffers[]>([]);
   /** Emits the slot the server returned after a save or a probe. */
   readonly changed = output<SlotStatus>();
 
@@ -182,6 +190,10 @@ export class ModelSlotCard {
     source: () => JSON.stringify([this.status().slot, this.status().backend, this.status().model, this.status().effort, this.status().badge?.class, this.status().fallbacks]),
     computation: () => draftFrom(this.status()),
   });
+  /** Models the draft's backend offers. */
+  readonly modelOffers = computed(() => this.offers().find((entry) => entry.backend === this.draft().backend)?.models ?? []);
+  /** Efforts of the typed model, when its backend names them. */
+  readonly effortOffers = computed(() => this.modelOffers().find((offer) => offer.model === this.draft().model.trim())?.efforts ?? []);
   readonly pending = signal<Pending | null>(null);
   readonly notice = signal<Notice | null>(null);
   readonly busy = signal<'save' | 'probe' | null>(null);
@@ -251,6 +263,18 @@ export class ModelSlotCard {
     this.pending.set(null);
     this.notice.set(null);
     this.draft.update(change);
+  }
+
+  /**
+   * Fill the form from a suggested set; nothing is saved. A null model or effort keeps what was typed for the same
+   * backend. Fallbacks stay only with the same backend, because they must share its class.
+   */
+  suggest(slot: PresetSlot): void {
+    this.edit(/** Replace the assignment of the draft. */ (draft) => {
+      const same = draft.backend === slot.backend;
+      return { backend: slot.backend, model: slot.model ?? (same ? draft.model : ''),
+        effort: this.image() ? '' : slot.effort ?? (same ? draft.effort : ''), declared: same ? draft.declared : '', fallbacks: same ? draft.fallbacks : [] };
+    });
   }
 
   /** Choose the backend; the class declaration belongs to the custom endpoint only. */
@@ -390,9 +414,9 @@ export class ModelSlotCard {
   }
 }
 
-/** The Models section of Settings: loads the four slots and lists one card each. */
+/** The Models section of Settings: loads the four slots, then the advice, and lists one card per slot. */
 @Component({
-  selector: 'app-models-panel', imports: [ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-models-panel', imports: [ModelAdvicePanel, ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<h2 id="models-title" i18n="@@models.title">Models</h2>
     <section aria-labelledby="models-title" class="models" data-models>
       <p i18n="@@models.intro">Choose which model serves each task slot. This panel stores names only: it never shows or asks for a key or an address. Changing the class of a slot, which sets who receives your prompts and who bills you, needs your acknowledgement.</p>
@@ -401,7 +425,8 @@ export class ModelSlotCard {
         @else if (phase() === 'failed') { {{ failureText() }} }
       </p>
       @if (phase() === 'failed') { <button type="button" data-retry (click)="load()" i18n="@@models.retry">Try again</button> }
-      @for (slot of slots(); track slot.slot) { <app-model-slot [status]="slot" (changed)="replace($event)" /> }
+      @if (phase() === 'ready') { <app-model-advice (offers)="offers.set($event)" (preset)="fill($event)" /> }
+      @for (slot of slots(); track slot.slot) { <app-model-slot [status]="slot" [offers]="offers()" (changed)="replace($event)" /> }
     </section>`,
 })
 export class ModelsPanel {
@@ -409,7 +434,10 @@ export class ModelsPanel {
   readonly phase = signal<'loading' | 'ready' | 'failed'>('loading');
   readonly failure = signal<ModelsFailure>('unavailable');
   readonly failureText = computed(() => modelsFailureMessage(this.failure()));
+  /** What each backend offers, from the advice; empty until it was read and when it cannot be. */
+  readonly offers = signal<readonly BackendOffers[]>([]);
 
+  private readonly cards = viewChildren(ModelSlotCard);
   private readonly client = inject(ModelsClient);
   private readonly abort = new AbortController();
 
@@ -429,6 +457,14 @@ export class ModelsPanel {
       if (this.abort.signal.aborted) return;
       this.failure.set(failure instanceof ModelsError ? failure.kind : 'unavailable');
       this.phase.set('failed');
+    }
+  }
+
+  /** Fill the form of every slot a suggested set names; the others stay as they are. */
+  fill(slots: readonly PresetSlot[]): void {
+    for (const card of this.cards()) {
+      const suggested = slots.find((slot) => slot.slot === card.status().slot);
+      if (suggested) card.suggest(suggested);
     }
   }
 

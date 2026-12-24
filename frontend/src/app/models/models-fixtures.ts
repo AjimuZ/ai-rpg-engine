@@ -1,11 +1,11 @@
 /**
  * Simulated owner model settings server for the Models specs (P21.3-D).
  *
- * It answers the three owner routes with the shapes `ModelSettingsController` produces and applies
+ * It answers the owner routes with the shapes `ModelSettingsController` and `ModelAdviceController` produce and applies
  * the same acknowledgement rule: an assignment whose class differs from the slot's current class
  * (an unassigned slot counts as `local`) is refused with 409 until `acknowledgeClass` names the new
  * class. It is a test double, not the backend; the backend's own behavior is covered by
- * `ModelSettingsHttpTest`.
+ * `ModelSettingsHttpTest` and `ModelAdviceControllerTest`.
  */
 
 /** CSRF proof the simulated session hands out; long enough to satisfy the client's format check. */
@@ -41,6 +41,46 @@ export function initialSlots(): Record<string, unknown>[] {
   ];
 }
 
+/** The name to assign of the recommended text model below. */
+export const LOCAL_TEXT = 'gemma-4-12b-it-qat-q4_0';
+
+/**
+ * Advice for a computer with one 12 GB card: an installed model that fits, one that fits and is not installed, one that is
+ * too large, an image model, the three suggested sets, and offers of two text backends and one image backend.
+ */
+export function initialAdvice(): Record<string, unknown> {
+  const image = { slot: 'image', backend: 'local-image', model: 'noobai-xl-1.1', effort: null };
+  const local = (slot: string) => ({ slot, backend: 'local', model: LOCAL_TEXT, effort: 'none' });
+  const runtime = (slot: string) => ({ slot, backend: 'codex', model: null, effort: null });
+  return {
+    catalog: { revision: 2, reviewed: '2026-10-28' },
+    profile: { state: 'ready', generatedAt: AT, gpu: 'NVIDIA GeForce RTX 4070', gpuTotalMiB: 12282, gpuFreeMiB: 11012, containerMemoryMiB: 7823 },
+    hostNotes: ['container-gpu-unverified', 'single-memory-module'],
+    text: [
+      { id: LOCAL_TEXT, name: 'Gemma 4 12B', backend: 'local', model: LOCAL_TEXT, fit: 'gpu', requiredMiB: 8413, context: 32768,
+        recommended: true, installed: true, license: 'apache-2.0', notes: ['estimate-only', 'italian-unconfirmed'] },
+      { id: 'qwen3.5-9b-q4_k_m', name: 'Qwen3.5 9B', backend: 'local', model: 'Qwen3.5-9B-Q4_K_M', fit: 'gpu', requiredMiB: 7000, context: 16384,
+        recommended: false, installed: false, license: 'apache-2.0', notes: [] },
+      { id: 'gemma-4-26b-a4b-it-qat-q4_0', name: 'Gemma 4 26B', backend: 'local', model: 'gemma-4-26B_q4_0-it', fit: 'too-large', requiredMiB: 18000,
+        context: null, recommended: false, installed: null, license: 'apache-2.0', notes: ['exceeds-vram', 'exceeds-memory'] },
+    ],
+    image: [
+      { id: 'noobai-xl-1.1', name: 'NoobAI-XL 1.1', backend: 'local-image', model: 'noobai-xl-1.1', fit: 'gpu', requiredMiB: 9000, context: null,
+        recommended: true, installed: null, license: 'fair-ai-public-license-1.0-sd', notes: ['license-restricted', 'nsfw-capable'] },
+    ],
+    presets: [
+      { name: 'local-only', available: true, slots: [local('text.light'), local('text.standard'), local('text.deliberate'), image] },
+      { name: 'hybrid', available: true, slots: [local('text.light'), local('text.standard'), runtime('text.deliberate'), image] },
+      { name: 'cloud-first', available: true, slots: [runtime('text.light'), runtime('text.standard'), runtime('text.deliberate'), image] },
+    ],
+    offers: [
+      { backend: 'codex', models: [{ model: 'model-one', efforts: ['low', 'medium'], defaultEffort: 'medium' }, { model: 'model-five', efforts: [], defaultEffort: null }] },
+      { backend: 'local', models: [{ model: LOCAL_TEXT, efforts: ['none', 'low'], defaultEffort: 'none' }] },
+      { backend: 'local-image', models: [{ model: 'noobai-xl-1.1', efforts: [], defaultEffort: null }] },
+    ],
+  };
+}
+
 /** A request the server received. */
 export interface Call {
   readonly method: string;
@@ -58,6 +98,8 @@ export function json(body: unknown, status = 200): Response {
 export class ModelsServer {
   readonly calls: Call[] = [];
   slots = initialSlots();
+  /** Body of the advice route; null makes the route answer 404. */
+  advice: Record<string, unknown> | null = initialAdvice();
   /** Number of upcoming non-session requests answered 403 before the server recovers. */
   denyNext = 0;
   /** When set, every non-session request is answered with this status and a storage-unavailable body. */
@@ -78,6 +120,7 @@ export class ModelsServer {
     const csrf = (init?.headers as Record<string, string> | undefined)?.['X-CSRF-Token'];
     if (method !== 'GET' && csrf !== PROOF) return Promise.resolve(json({ code: 'LOCAL_ADMISSION_DENIED' }, 403));
     if (method === 'GET' && path === '/api/v1/models/status') return Promise.resolve(json({ slots: this.slots }));
+    if (method === 'GET' && path === '/api/v1/models/advice' && this.advice !== null) return Promise.resolve(json(this.advice));
     if (method === 'PUT' && path === '/api/v1/settings/models') {
       const request = JSON.parse(String(init?.body));
       return (this.gate ?? Promise.resolve()).then(() => this.save(request));

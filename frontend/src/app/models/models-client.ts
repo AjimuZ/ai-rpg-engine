@@ -1,7 +1,7 @@
 /**
  * Same-origin browser client for the owner's model slots (P21.3-D, docs/13, docs/34 section 12).
  *
- * It reads `GET /api/v1/models/status` and sends `PUT /api/v1/settings/models` and
+ * It reads `GET /api/v1/models/status` and `GET /api/v1/models/advice`, and sends `PUT /api/v1/settings/models` and
  * `POST /api/v1/models/probe` with the local session cookie and the CSRF proof the session
  * bootstrap returns. Responses are validated field by field, so a malformed or foreign payload
  * becomes a typed {@link ModelsError} instead of partly rendered state. The API publishes identifiers
@@ -99,6 +99,78 @@ export type ProbeOutcome =
   | { readonly kind: 'probed'; readonly slot: SlotStatus }
   | { readonly kind: 'refused'; readonly code: string };
 
+/** Where a catalog model fits on the owner's computer. */
+export const FIT_IDS = ['gpu', 'cpu', 'too-large'] as const;
+export type FitId = typeof FIT_IDS[number];
+
+/** Suggested sets of assignments, in the order the server lists them. */
+export const PRESET_IDS = ['local-only', 'hybrid', 'cloud-first'] as const;
+export type PresetId = typeof PRESET_IDS[number];
+
+/** What the engine knows of the hardware profile; every value is null unless `state` is `ready`. */
+export interface HardwareSummary {
+  readonly state: 'ready' | 'missing' | 'invalid';
+  readonly generatedAt: string | null;
+  readonly gpu: string | null;
+  readonly gpuFreeMiB: number | null;
+}
+
+/** One catalog model rated for this computer. */
+export interface AdvisedModel {
+  /** Catalog ID, which the launcher's fetch command takes. */
+  readonly id: string;
+  readonly name: string;
+  /** The name a slot needs, which can differ from `id`. */
+  readonly model: string;
+  readonly fit: FitId;
+  readonly requiredMiB: number;
+  /** Proposed text context in tokens; null for an image model and for one that does not fit. */
+  readonly context: number | null;
+  readonly recommended: boolean;
+  /** Null when the local server gives no answer. */
+  readonly installed: boolean | null;
+  readonly license: string;
+  /** Lower-case codes; an unknown one is kept and shown with a generic sentence. */
+  readonly notes: readonly string[];
+}
+
+/** One slot of a suggested set; null model and effort leave the choice to the owner. */
+export interface PresetSlot {
+  readonly slot: SlotId;
+  readonly backend: string;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
+
+/** A suggested set; one that is not available needs a local text model this computer cannot run. */
+export interface Preset {
+  readonly name: PresetId;
+  readonly available: boolean;
+  readonly slots: readonly PresetSlot[];
+}
+
+/** A model a backend says it can run now; `efforts` is empty when the backend does not say which it accepts. */
+export interface ModelOffer {
+  readonly model: string;
+  readonly efforts: readonly string[];
+}
+
+/** The offers of one backend; a backend that is not listed did not say. */
+export interface BackendOffers {
+  readonly backend: string;
+  readonly models: readonly ModelOffer[];
+}
+
+/** Rating of the model catalog for this computer, and what each backend offers. */
+export interface ModelAdvice {
+  readonly profile: HardwareSummary;
+  readonly hostNotes: readonly string[];
+  readonly text: readonly AdvisedModel[];
+  readonly image: readonly AdvisedModel[];
+  readonly presets: readonly Preset[];
+  readonly offers: readonly BackendOffers[];
+}
+
 /** Failure categories a panel can explain without exposing server detail. */
 export type ModelsFailure = 'denied' | 'invalid' | 'unavailable' | 'unconfigured';
 
@@ -134,6 +206,12 @@ function record(value: unknown, field: string): Record<string, unknown> {
 /** Read a bounded, non-blank string identifier. */
 function identifier(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 128) invalid(field);
+  return value as string;
+}
+
+/** Read a non-blank string of at most 200 characters, the length the hardware profile allows for a name. */
+function text(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim() === '' || value.length > 200) invalid(field);
   return value as string;
 }
 
@@ -217,6 +295,90 @@ export function parseStatus(value: unknown): SlotStatus[] {
   return SLOT_IDS.map(/** Canonical order, whatever order the server used. */ (id) => slots.find((slot) => slot.slot === id)!);
 }
 
+/** Read an array and validate each item. */
+function list<T>(value: unknown, field: string, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) invalid(field);
+  return (value as unknown[]).map((item) => parse(item));
+}
+
+/** Read a non-negative whole number. */
+function count(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) invalid(field);
+  return value as number;
+}
+
+/** Read a flag. */
+function flag(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') invalid(field);
+  return value as boolean;
+}
+
+/** Read one value of a closed set. */
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  if (!allowed.includes(value as T)) invalid(field);
+  return value as T;
+}
+
+/** Read a lower-case code such as an advisor note; its meaning is looked up later. */
+function note(value: unknown): string {
+  if (typeof value !== 'string' || !PROBE_CODE.test(value)) invalid('note');
+  return value as string;
+}
+
+/** Validate one rated model. */
+function parseModel(value: unknown): AdvisedModel {
+  const source = record(value, 'model');
+  return {
+    id: identifier(source['id'], 'model.id'), name: identifier(source['name'], 'model.name'), model: identifier(source['model'], 'model.model'),
+    fit: oneOf(source['fit'], FIT_IDS, 'model.fit'), requiredMiB: count(source['requiredMiB'], 'model.requiredMiB'),
+    context: source['context'] === null ? null : count(source['context'], 'model.context'),
+    recommended: flag(source['recommended'], 'model.recommended'),
+    installed: source['installed'] === null ? null : flag(source['installed'], 'model.installed'),
+    license: identifier(source['license'], 'model.license'), notes: list(source['notes'], 'model.notes', note),
+  };
+}
+
+/** Validate one slot of a suggested set: a backend that cannot serve the slot is foreign. */
+function parsePresetSlot(value: unknown): PresetSlot {
+  const source = record(value, 'preset.slot');
+  const slot = oneOf(source['slot'], SLOT_IDS, 'preset.slot');
+  return { slot, backend: oneOf<string>(source['backend'], slot === 'image' ? IMAGE_BACKENDS : TEXT_BACKENDS, 'preset.backend'),
+    model: optionalIdentifier(source['model'], 'preset.model'), effort: optionalIdentifier(source['effort'], 'preset.effort') };
+}
+
+/** Validate the offers of one backend. A name too long for a slot cannot be assigned, so it is left out. */
+function parseOffers(value: unknown): BackendOffers {
+  const source = record(value, 'offers');
+  const models = list(source['models'], 'offers.models', (item) => {
+    const offer = record(item, 'offer');
+    if (typeof offer['model'] !== 'string' || offer['model'] === '') invalid('offer.model');
+    return { model: offer['model'] as string, efforts: list(offer['efforts'], 'offer.efforts', (effort) => identifier(effort, 'offer.effort')) };
+  });
+  return { backend: oneOf<string>(source['backend'], [...TEXT_BACKENDS, ...IMAGE_BACKENDS], 'offers.backend'),
+    models: models.filter((offer) => offer.model.length <= 128) };
+}
+
+/** Validate an advice body; throws `invalid` for any missing or malformed field the panel uses. */
+export function parseAdvice(value: unknown): ModelAdvice {
+  const source = record(value, 'advice');
+  const profile = record(source['profile'], 'profile');
+  const state = oneOf(profile['state'], ['ready', 'missing', 'invalid'] as const, 'profile.state');
+  const generatedAt = profile['generatedAt'] === null ? null : instant(profile['generatedAt'], 'profile.generatedAt');
+  if ((state === 'ready') !== (generatedAt !== null)) invalid('profile');
+  return {
+    profile: { state, generatedAt, gpu: profile['gpu'] === null ? null : text(profile['gpu'], 'profile.gpu'),
+      gpuFreeMiB: profile['gpuFreeMiB'] === null ? null : count(profile['gpuFreeMiB'], 'profile.gpuFreeMiB') },
+    hostNotes: list(source['hostNotes'], 'hostNotes', note),
+    text: list(source['text'], 'text', parseModel), image: list(source['image'], 'image', parseModel),
+    presets: list(source['presets'], 'presets', (item) => {
+      const preset = record(item, 'preset');
+      return { name: oneOf(preset['name'], PRESET_IDS, 'preset.name'), available: flag(preset['available'], 'preset.available'),
+        slots: list(preset['slots'], 'preset.slots', parsePresetSlot) };
+    }),
+    offers: list(source['offers'], 'offers', parseOffers),
+  };
+}
+
 /** Owner access to the model slots, shared by every screen that shows them. */
 @Injectable({ providedIn: 'root' })
 export class ModelsClient {
@@ -234,6 +396,17 @@ export class ModelsClient {
     const reply = await this.send('GET', '/api/v1/models/status', null, signal);
     if (reply.status !== 200) throw this.failure(reply);
     return parseStatus(reply.body);
+  }
+
+  /**
+   * Read the hardware advice and the offers of the backends.
+   *
+   * @throws ModelsError as {@link status}
+   */
+  async advice(signal: AbortSignal): Promise<ModelAdvice> {
+    const reply = await this.send('GET', '/api/v1/models/advice', null, signal);
+    if (reply.status !== 200) throw this.failure(reply);
+    return parseAdvice(reply.body);
   }
 
   /**

@@ -1,12 +1,12 @@
 /**
- * Localized wording of the Models panel: slot, class, billing, privacy, probe and refusal text.
+ * Localized wording of the Models panel: slot, class, billing, privacy, probe, advice and refusal text.
  *
  * Every stable code the model settings controllers can answer is a key of {@link ERRORS}; the
  * repository `localization` check fails when a controller code has no entry, so a new backend code
  * cannot reach the owner as a raw identifier. Unknown codes use one generic sentence. Backend and
  * model names are identifiers and are never translated here.
  */
-import type { BillingCode, ClassId, ModelsFailure, PrivacyCode, ProbeState, SlotId, SlotSource } from './models-client';
+import type { BillingCode, ClassId, FitId, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource } from './models-client';
 
 /** Refusal sentences keyed by the exact public code; keys are scanned by the repository check. */
 const ERRORS: Readonly<Record<string, () => string>> = {
@@ -118,4 +118,54 @@ const PROBE_CODES: Readonly<Record<string, () => string>> = {
 export function probeCodeMessage(code: string): string {
   const known = Object.hasOwn(PROBE_CODES, code) ? PROBE_CODES[code] : undefined;
   return known ? known() : $localize`:@@models.probe.code.unknown:The check failed for a reason this page does not know.`;
+}
+
+/** @returns where a catalog model runs on this computer */
+export function fitLabel(fit: FitId): string {
+  switch (fit) {
+    case 'gpu': return $localize`:@@models.advice.fit.gpu:Fits in the GPU memory`;
+    case 'cpu': return $localize`:@@models.advice.fit.cpu:Runs on the processor only`;
+    default: return $localize`:@@models.advice.fit.tooLarge:Too large for this computer`;
+  }
+}
+
+/** @returns whether the local server has the model, with the command that fetches one it lacks */
+export function installedLabel(installed: boolean | null, id: string): string {
+  if (installed === null) return $localize`:@@models.advice.installed.unknown:The local server is not running, so installed files are not known.`;
+  return installed ? $localize`:@@models.advice.installed.yes:Installed`
+    : $localize`:@@models.advice.installed.no:Not installed. Fetch it with ./start.sh --models fetch ${id}:id:.`;
+}
+
+/** @returns the name of a suggested set */
+export function presetLabel(preset: PresetId): string {
+  switch (preset) {
+    case 'local-only': return $localize`:@@models.advice.preset.localOnly:Everything on this computer`;
+    case 'hybrid': return $localize`:@@models.advice.preset.hybrid:Local, with the runtime for deliberate text`;
+    default: return $localize`:@@models.advice.preset.cloudFirst:Text on the runtime`;
+  }
+}
+
+/** Advice sentences keyed by the note code of the hardware advisor. */
+const ADVICE_NOTES: Readonly<Record<string, () => string>> = {
+  'no-gpu': () => $localize`:@@models.advice.note.noGpu:No usable NVIDIA GPU was found.`,
+  'gpu-tool-failed': () => $localize`:@@models.advice.note.gpuToolFailed:The NVIDIA driver tool returned an error.`,
+  'container-gpu-unverified': () => $localize`:@@models.advice.note.containerGpuUnverified:GPU access from a container was not tested. Run ./start.sh --models profile --gpu-check.`,
+  'container-gpu-not-visible': () => $localize`:@@models.advice.note.containerGpuNotVisible:Containers cannot see the GPU, so local models cannot use it.`,
+  'context-reduced': () => $localize`:@@models.advice.note.contextReduced:The context is shorter than the default of the model.`,
+  'cpu-only-slow': () => $localize`:@@models.advice.note.cpuOnlySlow:Expect slow answers on the processor.`,
+  'exceeds-vram': () => $localize`:@@models.advice.note.exceedsVram:Needs more GPU memory than is free.`,
+  'exceeds-memory': () => $localize`:@@models.advice.note.exceedsMemory:Needs more memory than containers can use.`,
+  'estimate-only': () => $localize`:@@models.advice.note.estimateOnly:Estimated size, not measured.`,
+  'hash-unverified': () => $localize`:@@models.advice.note.hashUnverified:The project has not checked the digest of this file from a download.`,
+  'license-confirmation': () => $localize`:@@models.advice.note.licenseConfirmation:You must accept the license before the download.`,
+  'license-restricted': () => $localize`:@@models.advice.note.licenseRestricted:The license has extra limits, such as no commercial use. Read it first.`,
+  'italian-unconfirmed': () => $localize`:@@models.advice.note.italianUnconfirmed:Italian support is not confirmed.`,
+  'nsfw-capable': () => $localize`:@@models.advice.note.nsfwCapable:Can produce explicit content; safe defaults apply.`,
+  'single-memory-module': () => $localize`:@@models.advice.note.singleMemoryModule:One memory module is installed, so models on the processor run slower.`,
+};
+
+/** @returns the sentence for an advisor note; an unknown code gets a generic sentence, never the raw code */
+export function adviceNote(code: string): string {
+  const known = Object.hasOwn(ADVICE_NOTES, code) ? ADVICE_NOTES[code] : undefined;
+  return known ? known() : $localize`:@@models.advice.note.unknown:The advisor added a note this page does not know.`;
 }

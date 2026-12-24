@@ -5,8 +5,8 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
-import { AT, initialSlots, json, ModelsServer, PROOF, wireSlot } from './models-fixtures';
-import { ModelsClient, ModelsError, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
+import { AT, initialAdvice, initialSlots, json, LOCAL_TEXT, ModelsServer, PROOF, wireSlot } from './models-fixtures';
+import { ModelsClient, ModelsError, parseAdvice, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
 
 const SIGNAL = new AbortController().signal;
 const LIGHT: SlotRequest = { slot: 'text.light', backend: 'local', model: 'gemma-4', effort: 'low', declaredClass: null, fallbacks: [], acknowledgeClass: null };
@@ -62,6 +62,57 @@ describe('Model settings client', /** Register owner-route client checks. */ () 
       { ...light, acknowledged: { class: 'gold', at: AT } },
     ];
     for (const value of broken) expect(() => parseSlot(value), JSON.stringify(value).slice(0, 80)).toThrow(ModelsError);
+  });
+
+  it('validates the advice payload and fails closed on foreign shapes', /** P21.3-F.5. */ () => {
+    const advice = parseAdvice(initialAdvice());
+    expect(advice.profile).toEqual({ state: 'ready', generatedAt: AT, gpu: 'NVIDIA GeForce RTX 4070', gpuFreeMiB: 11012 });
+    expect(advice.text.map((model) => model.fit)).toEqual(['gpu', 'gpu', 'too-large']);
+    expect(advice.text.map((model) => model.installed)).toEqual([true, false, null]);
+    expect(advice.presets[1].slots[2]).toEqual({ slot: 'text.deliberate', backend: 'codex', model: null, effort: null });
+    expect(advice.offers.map((entry) => entry.backend)).toEqual(['codex', 'local', 'local-image']);
+
+    // Without a profile the lists are empty and the offers stay.
+    const empty = { state: 'missing', generatedAt: null, gpu: null, gpuTotalMiB: null, gpuFreeMiB: null, containerMemoryMiB: null };
+    const missing = parseAdvice({ ...initialAdvice(), profile: empty, hostNotes: [], text: [], image: [], presets: [] });
+    expect(missing.profile.state).toBe('missing');
+    expect(missing.offers).toHaveLength(3);
+
+    // Every backend of both families may offer models; a name no slot can hold is left out; an unknown note is kept.
+    const model = (initialAdvice()['text'] as Record<string, unknown>[])[0];
+    const names = ['codex', 'claude', 'local', 'openai-compatible', 'anthropic-api', 'local-image', 'a1111-http', 'openai-images'];
+    const wide = parseAdvice({ ...initialAdvice(), text: [{ ...model, notes: ['a-later-note'] }],
+      offers: names.map((backend) => ({ backend, models: [{ model: 'm'.repeat(129), efforts: [], defaultEffort: null }, { model: 'm', efforts: [], defaultEffort: null }] })) });
+    expect(wide.offers.map((entry) => entry.models)).toEqual(names.map(() => [{ model: 'm', efforts: [] }]));
+    expect(wide.text[0].notes).toEqual(['a-later-note']);
+
+    const profile = initialAdvice()['profile'] as Record<string, unknown>;
+    const preset = (slot: Record<string, unknown>) => ({ presets: [{ name: 'hybrid', available: true, slots: [slot] }] });
+    const broken: Record<string, unknown>[] = [
+      { profile: { ...profile, state: 'stale' } },
+      { profile: { ...profile, generatedAt: null } },
+      { profile: { ...empty, generatedAt: AT } },
+      { profile: { ...profile, gpuFreeMiB: -1 } },
+      { hostNotes: ['Not A Note'] },
+      { text: null },
+      { text: [{ ...model, fit: 'maybe' }] },
+      { text: [{ ...model, requiredMiB: 1.5 }] },
+      { text: [{ ...model, installed: 'yes' }] },
+      { text: [{ ...model, model: '' }] },
+      { presets: [{ name: 'fastest', available: true, slots: [] }] },
+      preset({ slot: 'image', backend: 'local', model: LOCAL_TEXT, effort: null }),
+      preset({ slot: 'text.light', backend: 'local-image', model: null, effort: null }),
+      { offers: [{ backend: 'elsewhere', models: [] }] },
+      { offers: [{ backend: 'local', models: [{ model: 'm', efforts: 'low' }] }] },
+    ];
+    for (const over of broken) expect(() => parseAdvice({ ...initialAdvice(), ...over }), JSON.stringify(over).slice(0, 80)).toThrow(ModelsError);
+  });
+
+  it('reads the advice with a plain GET and reports an outage as a typed failure', /** Reads carry no CSRF proof. */ async () => {
+    expect((await client.advice(SIGNAL)).text).toHaveLength(3);
+    expect(server.of('GET', '/api/v1/models/advice')[0].headers['X-CSRF-Token']).toBeUndefined();
+    server.outage = 503;
+    expect(await failureOf(client.advice(SIGNAL))).toBe('unavailable');
   });
 
   it('reads the status with a plain same-origin GET and no write headers', /** Reads carry no CSRF proof. */ async () => {

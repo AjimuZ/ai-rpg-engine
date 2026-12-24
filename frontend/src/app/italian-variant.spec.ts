@@ -22,7 +22,7 @@
  * inline elements the catalog uses (`ph`, `pc`, ICU text); a wrong placeholder name makes
  * `$localize` throw, so a serializer mismatch fails loudly instead of rendering English.
  */
-import { formatDate, registerLocaleData } from '@angular/common';
+import { formatDate, formatNumber, registerLocaleData } from '@angular/common';
 import italianLocaleData from '@angular/common/locales/it';
 import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -311,10 +311,21 @@ const MODELS_STATUS = JSON.stringify({ slots: [
   { slot: 'image', source: 'unassigned', backend: null, model: null, effort: null, class: null, fallbacks: [], acknowledged: null,
     probe: { state: 'not-run', code: null, at: null, elapsedMillis: 0 }, updatedAt: null },
 ] });
+/** Advice body shaped like the real `GET /api/v1/models/advice` reply, with a known and an unknown note and a set that is not available. */
+const MODELS_ADVICE = JSON.stringify({
+  catalog: { revision: 2, reviewed: '2026-10-28' },
+  profile: { state: 'ready', generatedAt: PROBED_AT, gpu: 'NVIDIA GeForce RTX 4070', gpuTotalMiB: 12282, gpuFreeMiB: 11012, containerMemoryMiB: 7823 },
+  hostNotes: ['single-memory-module', 'unheard-of-note'],
+  text: [{ id: 'qwen3.5-9b-q4_k_m', name: 'A model for the card', backend: 'local', model: 'Qwen3.5-9B-Q4_K_M', fit: 'gpu', requiredMiB: 8413,
+    context: 32768, recommended: true, installed: false, license: 'apache-2.0', notes: ['estimate-only'] }],
+  image: [], offers: [],
+  presets: [{ name: 'local-only', available: false, slots: [] },
+    { name: 'cloud-first', available: true, slots: [{ slot: 'text.light', backend: 'codex', model: null, effort: null }] }],
+});
 
 /**
  * Configure the Italian variant with the replaying origin. The library list is answered with the
- * recorded adventure so the library cards render, the model status with the fixture above, and
+ * recorded adventure so the library cards render, the model status and advice with the fixtures above, and
  * every other request goes to the strict replay.
  */
 function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void {
@@ -322,6 +333,7 @@ function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void 
   const fetcher = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => String(input).startsWith('/api/v1/adventures?')
     ? json(`{"adventures":[${RECORDED_ADVENTURE}],"nextAfter":null}`)
     : String(input) === '/api/v1/models/status' ? json(MODELS_STATUS)
+    : String(input) === '/api/v1/models/advice' ? json(MODELS_ADVICE)
     // Any save is answered like the real server answers a class change that was not acknowledged.
     : String(input) === '/api/v1/settings/models' && init?.method === 'PUT'
       ? Promise.resolve(new Response('{"code":"CLASS_ACKNOWLEDGEMENT_REQUIRED","from":"local","to":"metered"}', { status: 409, headers: { 'Content-Type': 'application/json' } }))
@@ -364,7 +376,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(825);
+    expect(CATALOG.size).toBe(870);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -446,6 +458,20 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(root.textContent).not.toContain('unheard-of-code');
     expect(text('[data-slot="image"] [data-source]')).toBe(message('models.source.unassigned'));
     expect(root.querySelector('[data-slot="image"] [data-probe]')).toBeNull();
+
+    // The advice section (P21.3-F.5) is Italian too, with numbers and dates in the Italian format and no raw note code.
+    await until(fixture, () => root.querySelector('[data-model]') !== null, 'advice');
+    const number = (value: number) => formatNumber(value, 'it');
+    expect(text('[data-advice-state]')).toBe(message('models.advice.profile', { when, gpu: 'NVIDIA GeForce RTX 4070', free: number(11012) }));
+    expect(Array.from(root.querySelectorAll('[data-host-notes] li'), (item) => normalize(item.textContent!)))
+      .toEqual([message('models.advice.note.singleMemoryModule'), message('models.advice.note.unknown')]);
+    expect(Array.from(root.querySelectorAll('[data-model] > ul > li'), (item) => normalize(item.textContent!))).toEqual([
+      message('models.advice.fit.gpu'), message('models.advice.sizeContext', { required: number(8413), context: number(32768) }),
+      message('models.advice.installed.no', { id: 'qwen3.5-9b-q4_k_m' }), message('models.advice.slotModel', { model: 'Qwen3.5-9B-Q4_K_M' }),
+      message('models.advice.license', { license: 'apache-2.0' }), message('models.advice.note.estimateOnly')]);
+    expect(text('[data-preset="local-only"]')).toBe(`${message('models.advice.preset.localOnly')}: ${message('models.advice.preset.unavailable')}`);
+    expect(text('[data-preset="cloud-first"] button')).toBe(message('models.advice.preset.apply', { name: message('models.advice.preset.cloudFirst') }));
+    expect(root.textContent).not.toContain('unheard-of-note');
 
     // A save that changes the class is held, with the Italian explanation of both classes.
     (root.querySelector('[data-slot="text.light"] [data-save]') as HTMLButtonElement).click();

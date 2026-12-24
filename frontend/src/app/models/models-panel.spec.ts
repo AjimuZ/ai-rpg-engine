@@ -1,7 +1,7 @@
 /**
  * Settings → Models panel checks (P21.3-D): slot rendering, class badges, probe results, fallback
- * editing, the held class change and its acknowledgement, failure sentences, and keyboard-reachable
- * native controls. A simulated owner server replaces `fetch`.
+ * editing, the held class change and its acknowledgement, failure sentences, keyboard-reachable
+ * native controls, and the advice section with its suggested sets (P21.3-F.5). A simulated owner server replaces `fetch`.
  *
  * What this does not establish: it is jsdom, so focus order, focus rings and real key handling are
  * not exercised; the browser journey recorded in the roadmap covers those.
@@ -10,7 +10,7 @@ import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
-import { AT, ModelsServer } from './models-fixtures';
+import { AT, initialAdvice, LOCAL_TEXT, ModelsServer } from './models-fixtures';
 import { ModelsPanel } from './models-panel';
 
 const WHEN = normalize(formatDate(AT, 'medium', 'en-US'));
@@ -299,6 +299,143 @@ describe('Models panel', /** Register panel checks. */ () => {
       expect(root.querySelector(`label[for="${control.id}"]`), control.id).not.toBeNull();
     }
     expect(root.querySelector('[role="status"][data-notice]')).not.toBeNull();
+  });
+});
+
+describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () => {
+  let server: ModelsServer;
+  let fixture: ComponentFixture<ModelsPanel>;
+  let root: HTMLElement;
+
+  afterEach(/** Destroying the fixture aborts requests still in flight. */ () => TestBed.resetTestingModule());
+
+  /** Mount the panel with fields of the advice replaced, or with no advice route at all, and wait for the outcome. */
+  async function mount(over: Record<string, unknown> | null = {}): Promise<void> {
+    server = new ModelsServer();
+    server.advice = over === null ? null : { ...initialAdvice(), ...over };
+    TestBed.configureTestingModule({ providers: [{ provide: LIBRARY_FETCH, useValue: server.fetch }] });
+    fixture = TestBed.createComponent(ModelsPanel);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await until(fixture, () => ![undefined, '', 'Reading the advice…'].includes(root.querySelector('[data-advice-state]')?.textContent?.trim()), 'advice');
+  }
+
+  const text = (selector: string): string => normalize(root.querySelector(selector)?.textContent);
+  const lines = (selector: string): string[] => Array.from(root.querySelectorAll(selector), (item) => normalize(item.textContent));
+  const field = (slot: string, name: string): HTMLInputElement => root.querySelector(`#model-${slot.replace('.', '-')}-${name}`) as HTMLInputElement;
+  const press = (selector: string): void => { (root.querySelector(selector) as HTMLButtonElement).click(); fixture.detectChanges(); };
+  /** What a slot's form holds: backend, model and effort (no effort for images). */
+  const draft = (slot: string): (string | undefined)[] => [field(slot, 'backend').value, field(slot, 'model').value, field(slot, 'effort')?.value];
+  /** Values the native suggestion list of a field offers, or null when the field has no list. */
+  const suggestions = (slot: string, name: string): string[] | null => {
+    const id = field(slot, name).getAttribute('list');
+    return id === null ? null : Array.from(root.querySelectorAll(`datalist[id="${id}"] option`), (option) => (option as HTMLOptionElement).value);
+  };
+
+  it('shows what fits, what is installed and the name to assign', /** A ready profile. */ async () => {
+    await mount();
+    expect(text('[data-advice-state]')).toBe(`Profile of ${WHEN}: NVIDIA GeForce RTX 4070, 11,012 MiB of GPU memory free.`);
+    expect(lines('[data-host-notes] li')).toEqual([
+      'GPU access from a container was not tested. Run ./start.sh --models profile --gpu-check.',
+      'One memory module is installed, so models on the processor run slower.']);
+    expect(lines(`[data-model="${LOCAL_TEXT}"] > ul > li`)).toEqual(['Fits in the GPU memory', 'Needs about 8,413 MiB with a context of 32,768 tokens', 'Installed',
+      `Name to assign: ${LOCAL_TEXT}`, 'License: apache-2.0', 'Estimated size, not measured.', 'Italian support is not confirmed.']);
+    expect(lines('[data-advice] .badge')).toEqual(['Recommended', 'Recommended']);
+    // The name to assign differs from the ID the fetch command takes.
+    const other = lines('[data-model="qwen3.5-9b-q4_k_m"] > ul > li');
+    expect(other).toContain('Not installed. Fetch it with ./start.sh --models fetch qwen3.5-9b-q4_k_m.');
+    expect(other).toContain('Name to assign: Qwen3.5-9B-Q4_K_M');
+    expect(lines('[data-model="gemma-4-26b-a4b-it-qat-q4_0"] > ul > li').slice(0, 3)).toEqual(
+      ['Too large for this computer', 'Needs about 18,000 MiB', 'The local server is not running, so installed files are not known.']);
+    expect(lines('[data-presets] button')).toEqual(['Fill the forms: Everything on this computer', 'Fill the forms: Local, with the runtime for deliberate text',
+      'Fill the forms: Text on the runtime']);
+    expect(server.of('GET', '/api/v1/models/advice')).toHaveLength(1);
+  });
+
+  it('says how to write a profile when there is none, one that cannot be read, or no usable GPU', /** Each state has a sentence. */ async () => {
+    const none = { generatedAt: null, gpu: null, gpuTotalMiB: null, gpuFreeMiB: null, containerMemoryMiB: null };
+    const states: [Record<string, unknown>, string][] = [
+      [{ ...none, state: 'missing' }, 'There is no hardware profile yet. Run ./start.sh --models profile, then ./start.sh.'],
+      [{ ...none, state: 'invalid' }, 'The hardware profile could not be read. Run ./start.sh --models profile again, then ./start.sh.'],
+      [{ ...none, state: 'ready', generatedAt: AT, containerMemoryMiB: 7823 }, `Profile of ${WHEN}: no usable NVIDIA GPU was found.`],
+    ];
+    for (const [profile, sentence] of states) {
+      await mount({ profile, hostNotes: [], text: [], image: [], presets: [] });
+      expect(text('[data-advice-state]')).toBe(sentence);
+      expect(root.querySelector('[data-model], [data-presets], [data-host-notes]')).toBeNull();
+      // The offers do not need a profile.
+      expect(suggestions('text.light', 'model')).toEqual([LOCAL_TEXT]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('fills the four forms from a set and saves nothing', /** The owner still saves each slot. */ async () => {
+    await mount();
+    press('[data-preset="local-only"] button');
+    for (const slot of ['text.light', 'text.standard', 'text.deliberate']) expect(draft(slot), slot).toEqual(['local', LOCAL_TEXT, 'none']);
+    expect(draft('image')).toEqual(['local-image', 'noobai-xl-1.1', undefined]);
+    // The fallback of another class goes with the backend it belonged to.
+    expect(root.querySelector('[data-slot="text.standard"] [data-fallback]')).toBeNull();
+    expect(text('[data-preset-notice]')).toBe('The forms were filled. Save each slot you want to change.');
+    expect(server.calls.filter((call) => call.method !== 'GET')).toEqual([]);
+    expect(lines('[data-slot="text.light"] .model-facts dd')).toEqual(['local', 'gemma-4', 'low']);
+
+    // Saving one of them still needs the acknowledgement of its new class.
+    press('[data-slot="text.standard"] [data-save]');
+    await until(fixture, () => root.querySelector('[data-slot="text.standard"] [data-acknowledge]') !== null, 'held class change');
+    expect(server.slots[1]['backend']).toBe('codex');
+    // Applying another set withdraws the held request, like any edit.
+    press('[data-preset="hybrid"] button');
+    expect(root.querySelector('[data-acknowledge]')).toBeNull();
+  });
+
+  it('keeps what was typed when a set names only the backend', /** A null model leaves the choice to the owner. */ async () => {
+    await mount();
+    type(field('text.deliberate', 'model'), 'my-model');
+    type(field('text.deliberate', 'effort'), 'high');
+    press('[data-preset="cloud-first"] button');
+    expect(draft('text.deliberate')).toEqual(['codex', 'my-model', 'high']);
+    // The stored assignment on the same backend stays with its fallback; a slot that changes backend starts empty.
+    expect(draft('text.standard')).toEqual(['codex', 'model-one', 'medium']);
+    expect(root.querySelectorAll('[data-slot="text.standard"] [data-fallback]')).toHaveLength(1);
+    expect(draft('text.light')).toEqual(['codex', '', '']);
+  });
+
+  it('suggests the names the chosen backend offers and accepts any other', /** Native lists, no restriction. */ async () => {
+    await mount();
+    expect(suggestions('text.light', 'model')).toEqual([LOCAL_TEXT]);
+    // The stored name is not among the offers, so no effort is suggested for it.
+    expect(suggestions('text.light', 'effort')).toBeNull();
+    type(field('text.light', 'model'), LOCAL_TEXT);
+    fixture.detectChanges();
+    expect(suggestions('text.light', 'effort')).toEqual(['none', 'low']);
+    choose(field('text.light', 'backend'), 'codex');
+    fixture.detectChanges();
+    expect(suggestions('text.light', 'model')).toEqual(['model-one', 'model-five']);
+    choose(field('text.light', 'backend'), 'claude');
+    fixture.detectChanges();
+    expect(suggestions('text.light', 'model')).toBeNull();
+    expect(suggestions('image', 'model')).toEqual(['noobai-xl-1.1']);
+  });
+
+  it('explains a set this computer cannot run and a note it does not know', /** Raw codes never reach the page. */ async () => {
+    const advice = initialAdvice();
+    const sets = (advice['presets'] as Record<string, unknown>[]).map((preset) => preset['name'] === 'local-only' ? { ...preset, available: false, slots: [] } : preset);
+    await mount({ presets: sets, hostNotes: ['a-later-note', 'constructor'] });
+    expect(text('[data-preset="local-only"]')).toBe('Everything on this computer: Needs a local text model that fits this computer.');
+    expect(root.querySelector('[data-preset="local-only"] button')).toBeNull();
+    expect(lines('[data-host-notes] li')).toEqual(Array(2).fill('The advisor added a note this page does not know.'));
+    expect(root.textContent).not.toContain('a-later-note');
+  });
+
+  it('leaves the four slots working when the advice cannot be read', /** Advice is optional. */ async () => {
+    await mount(null);
+    expect(text('[data-advice-state]')).toBe('The advice could not be read. The slots below still work.');
+    expect(root.querySelectorAll('[data-slot]')).toHaveLength(4);
+    expect(suggestions('text.light', 'model')).toBeNull();
+    type(field('text.light', 'model'), 'gemma-4-large');
+    press('[data-slot="text.light"] [data-save]');
+    await until(fixture, () => text('[data-slot="text.light"] [data-notice]') === 'The assignment was saved.', 'saved');
   });
 });
 

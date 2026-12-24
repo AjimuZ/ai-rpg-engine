@@ -3631,7 +3631,12 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Built: `AdviceReport` and `CatalogEntry.slotModel` (catalog package, pure), `ModelAdviceController`, the launcher's `export_hardware_profile`, one more engine variable in `compose.yaml`, and the controller in the repository's error-code check.
     - Tests (not executed): new `AdviceReportTest` (4) and `ModelAdviceControllerTest` (7); one new case each in `ModelCatalogTest`, `ModelSettingsHttpTest`, `test_launcher.py` and `test_compose.py`.
     - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; `bash -n start.sh`; the six fixture profiles pass unchanged from Git Bash to a Windows program through the environment. Not checked: compilation, every test and a real start.
-    - Still open: the panel in Settings → Models and `--models advise`.
+    - Still open after this step: the panel in Settings → Models (P21.3-F.5 below) and `--models advise`.
+  - P21.3-F.5 (24 December 2026; read, not compiled, not run): Settings → Models shows the advice for the owner's computer and can fill the slot forms from a suggested set. Behavior in `docs/34` section 12 "P21.3-D models panel in Settings".
+    - Built: `models-advice.ts`, `parseAdvice` and `ModelsClient.advice`, `suggest` on the slot card, native suggestion lists for model and effort, and 45 messages in both languages (catalog 870 units; one author pass, no independent review).
+    - Tests (not executed): seven cases in `models-panel.spec.ts`, two in `models-client.spec.ts`, and new assertions in `italian-variant.spec.ts`.
+    - Checked: `python -B tools/repository_checks/checks.py all` with 0 findings; the catalog parses as XML, and its 45 new units match the source texts and placeholders. Not checked: compilation, every test, the page in a browser, keyboard and screen reader.
+    - Still open: `--models advise`.
 - [ ] P21.4 Implement the shared GPU and RAM admission coordinator for text, image and speech: priorities, leases using the model server's documented load and unload endpoints and slot save and restore, batching, interruption between diffusion steps, unowned-contention handling and metrics. Prove no engine-caused out-of-memory on the reference host.
   - P21.4-A (31 October 2026, story done, task open): the coordinator's policy, batching and durable lease record, with no model server involved.
     - Built: `org.rpgengine.inference.admission` with the pure `AdmissionPolicy` (interactive before background; background aging by the

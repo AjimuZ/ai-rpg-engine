@@ -84,7 +84,9 @@ The reading tokens and read-back of the story screen (P17.3-A) add nine more (`s
 The runtime artwork section of the playthrough screen (P17.6-C) adds 29 `campaign.artwork.*` messages, so the catalog now
 holds 820 units, with the same single author pass and no independent review.
 The readiness reasons of P21.3-F.2 add five `models.probe.code.*` messages and reword `settings.noRuntime`, so the catalog
-now holds 825 units (`italian-variant.spec.ts` pins the count), with the same single author pass and no independent review.
+then held 825 units (`italian-variant.spec.ts` pins the count), with the same single author pass and no independent review.
+The advice section of Settings → Models (P21.3-F.5) adds 45 `models.advice.*` messages, so the catalog now holds 870 units,
+with the same single author pass and no independent review.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Settings shows which models fit your computer (P21.3-F.5), 24 December 2026
+
+- Settings → Models now has "Advice for this computer": which catalog models fit, which are installed, the name to assign,
+  and the license. Run `./start.sh --models profile` once, then `./start.sh`, to see it.
+- Three suggested sets (all local, mixed, text on the runtime) fill the slot forms. Nothing is saved until you save each slot.
+- The model and effort fields suggest what the chosen backend offers. You can still type any other name
+  ([details](docs/34-inference-backends-and-model-selection.md#p213-d-models-panel-in-settings)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and the page
+  was not opened in a browser.
+
 ## Unreleased — The engine reports keys and call budgets (P21.3-E.5), 24 December 2026
 
 - `GET /api/v1/models/backends` tells the owner the state of every model backend, whether its key is loaded, and how many
@@ -14,7 +24,7 @@
 - `GET /api/v1/models/advice` tells the owner which catalog models fit this computer, which are recommended, which are
   installed, and what each connected backend offers. It downloads and assigns nothing.
 - `./start.sh` passes the last hardware profile to the engine. Run `./start.sh --models profile` once, then `./start.sh`.
-- No page shows the advice yet; Settings → Models follows
+- Settings → Models shows it since P21.3-F.5
   ([details](docs/34-inference-backends-and-model-selection.md#p213-f4-advice-route)).
 - Checked: read, not compiled, not run; the repository checks and the launcher's syntax check pass. Not checked: the new
   tests were not executed.

@@ -6597,5 +6597,410 @@
       <target>Il limite di immagini per questo periodo è esaurito. Resta l'alternativa; riprova più tardi.</target>
       </segment>
     </unit>
+    <unit id="models.advice.title">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:16</note>
+      </notes>
+      <segment>
+        <source>Advice for this computer</source>
+      <target>Consigli per questo computer</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.intro">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:17</note>
+      </notes>
+      <segment>
+        <source>This compares the model catalog with your last hardware profile. Memory figures are estimates until a model is measured. Nothing is downloaded or assigned until you do it.</source>
+      <target>Confronta il catalogo dei modelli con l’ultimo profilo hardware. I valori di memoria sono stime finché un modello non viene misurato. Nulla viene scaricato o assegnato finché non lo fai tu.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.loading">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:19</note>
+      </notes>
+      <segment>
+        <source>Reading the advice…</source>
+      <target>Lettura dei consigli…</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.failed">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:20</note>
+      </notes>
+      <segment>
+        <source>The advice could not be read. The slots below still work.</source>
+      <target>Non è stato possibile leggere i consigli. Gli slot qui sotto funzionano comunque.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.text">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:28</note>
+      </notes>
+      <segment>
+        <source>Text models</source>
+      <target>Modelli di testo</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.image">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:32</note>
+      </notes>
+      <segment>
+        <source>Image models</source>
+      <target>Modelli di immagini</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.presets">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:36</note>
+      </notes>
+      <segment>
+        <source>Suggested sets</source>
+      <target>Insiemi consigliati</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.presetsIntro">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:37</note>
+      </notes>
+      <segment>
+        <source>A set fills the forms below. Check each slot and save it yourself.</source>
+      <target>Un insieme compila i moduli qui sotto. Controlla ogni slot e salvalo tu.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.unavailable">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:42</note>
+      </notes>
+      <segment>
+        <source>Needs a local text model that fits this computer.</source>
+      <target>Richiede un modello di testo locale adatto a questo computer.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.filled">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:46</note>
+      </notes>
+      <segment>
+        <source>The forms were filled. Save each slot you want to change.</source>
+      <target>I moduli sono stati compilati. Salva ogni slot che vuoi cambiare.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.recommended">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:54</note>
+      </notes>
+      <segment>
+        <source>Recommended</source>
+      <target>Consigliato</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.apply">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:114</note>
+      </notes>
+      <segment>
+        <source>Fill the forms: <ph id="0" equiv="name" disp="name"/></source>
+      <target>Compila i moduli: <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="models.advice.size">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:125</note>
+      </notes>
+      <segment>
+        <source>Needs about <ph id="0" equiv="required" disp="required"/> MiB</source>
+      <target>Richiede circa <ph id="0" equiv="required" disp="required"/> MiB</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.sizeContext">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:126</note>
+      </notes>
+      <segment>
+        <source>Needs about <ph id="0" equiv="required" disp="required"/> MiB with a context of <ph id="1" equiv="context" disp="context"/> tokens</source>
+      <target>Richiede circa <ph id="0" equiv="required" disp="required"/> MiB con un contesto di <ph id="1" equiv="context" disp="context"/> token</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.slotModel">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:128</note>
+      </notes>
+      <segment>
+        <source>Name to assign: <ph id="0" equiv="model" disp="name"/></source>
+      <target>Nome da assegnare: <ph id="0" equiv="model" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="models.advice.license">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:129</note>
+      </notes>
+      <segment>
+        <source>License: <ph id="0" equiv="license" disp="license"/></source>
+      <target>Licenza: <ph id="0" equiv="license" disp="license"/></target>
+      </segment>
+    </unit>
+    <unit id="models.advice.profileMissing">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:135</note>
+      </notes>
+      <segment>
+        <source>There is no hardware profile yet. Run ./start.sh --models profile, then ./start.sh.</source>
+      <target>Non c’è ancora un profilo hardware. Esegui ./start.sh --models profile, poi ./start.sh.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.profileInvalid">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:137</note>
+      </notes>
+      <segment>
+        <source>The hardware profile could not be read. Run ./start.sh --models profile again, then ./start.sh.</source>
+      <target>Non è stato possibile leggere il profilo hardware. Esegui di nuovo ./start.sh --models profile, poi ./start.sh.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.profileNoGpu">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:140</note>
+      </notes>
+      <segment>
+        <source>Profile of <ph id="0" equiv="when" disp="when"/>: no usable NVIDIA GPU was found.</source>
+      <target>Profilo del <ph id="0" equiv="when" disp="when"/>: nessuna GPU NVIDIA utilizzabile trovata.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.profile">
+      <notes>
+        <note category="location">src/app/models/models-advice.ts:143</note>
+      </notes>
+      <segment>
+        <source>Profile of <ph id="0" equiv="when" disp="when"/>: <ph id="1" equiv="gpu" disp="gpu"/>, <ph id="2" equiv="free" disp="free"/> MiB of GPU memory free.</source>
+      <target>Profilo del <ph id="0" equiv="when" disp="when"/>: <ph id="1" equiv="gpu" disp="gpu"/>, <ph id="2" equiv="free" disp="free"/> MiB di memoria GPU liberi.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.fit.gpu">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:126</note>
+      </notes>
+      <segment>
+        <source>Fits in the GPU memory</source>
+      <target>Entra nella memoria della GPU</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.fit.cpu">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:127</note>
+      </notes>
+      <segment>
+        <source>Runs on the processor only</source>
+      <target>Funziona solo sul processore</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.fit.tooLarge">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:128</note>
+      </notes>
+      <segment>
+        <source>Too large for this computer</source>
+      <target>Troppo grande per questo computer</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.installed.unknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:134</note>
+      </notes>
+      <segment>
+        <source>The local server is not running, so installed files are not known.</source>
+      <target>Il server locale non è in esecuzione, quindi i file installati non sono noti.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.installed.yes">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:135</note>
+      </notes>
+      <segment>
+        <source>Installed</source>
+      <target>Installato</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.installed.no">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:136</note>
+      </notes>
+      <segment>
+        <source>Not installed. Fetch it with ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</source>
+      <target>Non installato. Scaricalo con ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.localOnly">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:142</note>
+      </notes>
+      <segment>
+        <source>Everything on this computer</source>
+      <target>Tutto su questo computer</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.hybrid">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:143</note>
+      </notes>
+      <segment>
+        <source>Local, with the runtime for deliberate text</source>
+      <target>Locale, con l’ambiente di esecuzione per il testo approfondito</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.preset.cloudFirst">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:144</note>
+      </notes>
+      <segment>
+        <source>Text on the runtime</source>
+      <target>Testo sull’ambiente di esecuzione</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.noGpu">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:150</note>
+      </notes>
+      <segment>
+        <source>No usable NVIDIA GPU was found.</source>
+      <target>Non è stata trovata alcuna GPU NVIDIA utilizzabile.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.gpuToolFailed">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:151</note>
+      </notes>
+      <segment>
+        <source>The NVIDIA driver tool returned an error.</source>
+      <target>Lo strumento del driver NVIDIA ha restituito un errore.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.containerGpuUnverified">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:152</note>
+      </notes>
+      <segment>
+        <source>GPU access from a container was not tested. Run ./start.sh --models profile --gpu-check.</source>
+      <target>L’accesso alla GPU da un container non è stato provato. Esegui ./start.sh --models profile --gpu-check.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.containerGpuNotVisible">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:153</note>
+      </notes>
+      <segment>
+        <source>Containers cannot see the GPU, so local models cannot use it.</source>
+      <target>I container non vedono la GPU, quindi i modelli locali non possono usarla.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.contextReduced">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:154</note>
+      </notes>
+      <segment>
+        <source>The context is shorter than the default of the model.</source>
+      <target>Il contesto è più breve di quello predefinito del modello.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.cpuOnlySlow">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:155</note>
+      </notes>
+      <segment>
+        <source>Expect slow answers on the processor.</source>
+      <target>Sul processore le risposte saranno lente.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.exceedsVram">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:156</note>
+      </notes>
+      <segment>
+        <source>Needs more GPU memory than is free.</source>
+      <target>Richiede più memoria GPU di quella libera.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.exceedsMemory">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:157</note>
+      </notes>
+      <segment>
+        <source>Needs more memory than containers can use.</source>
+      <target>Richiede più memoria di quella disponibile per i container.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.estimateOnly">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:158</note>
+      </notes>
+      <segment>
+        <source>Estimated size, not measured.</source>
+      <target>Dimensione stimata, non misurata.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.hashUnverified">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:159</note>
+      </notes>
+      <segment>
+        <source>The project has not checked the digest of this file from a download.</source>
+      <target>Il progetto non ha verificato l’impronta di questo file con un download.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.licenseConfirmation">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:160</note>
+      </notes>
+      <segment>
+        <source>You must accept the license before the download.</source>
+      <target>Devi accettare la licenza prima del download.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.licenseRestricted">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>The license has extra limits, such as no commercial use. Read it first.</source>
+      <target>La licenza ha limiti aggiuntivi, come il divieto di uso commerciale. Leggila prima.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.italianUnconfirmed">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:162</note>
+      </notes>
+      <segment>
+        <source>Italian support is not confirmed.</source>
+      <target>Il supporto dell’italiano non è confermato.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.nsfwCapable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:163</note>
+      </notes>
+      <segment>
+        <source>Can produce explicit content; safe defaults apply.</source>
+      <target>Può produrre contenuti espliciti; valgono le impostazioni sicure predefinite.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.singleMemoryModule">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:164</note>
+      </notes>
+      <segment>
+        <source>One memory module is installed, so models on the processor run slower.</source>
+      <target>È installato un solo modulo di memoria, quindi i modelli sul processore sono più lenti.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.unknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:170</note>
+      </notes>
+      <segment>
+        <source>The advisor added a note this page does not know.</source>
+      <target>Il consulente ha aggiunto una nota che questa pagina non conosce.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>
