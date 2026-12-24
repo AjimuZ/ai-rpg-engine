@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Adventure packs can declare advancement, rewards and loot (P13.6-A), 24 December 2026
+
+- For pack authors: a pack can define one `progression` profile, an encounter can name the challenge it settles, a hostile
+  participant can carry items, and a quest ending can be worth experience ([docs/09
+  section 4](docs/09-adventure-packs.md)). Until now a `progression` definition was refused at import.
+- **Nothing pays out yet.** The engine validates and reads these declarations; awarding experience and claiming loot in play
+  are the next steps. No bundled adventure declares them.
+- Existing packs compile as before.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed.
+
 ## Unreleased — The preparation queue serves more than one kind of work (P13.2-C.1), 24 December 2026
 
 - Nothing changes for players. For developers: `PreparationJobService.claim` can lease the most urgent job of one kind, and

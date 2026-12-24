@@ -5,6 +5,7 @@
  * {@link org.rpgengine.progression.Advancement} turns settled XP into levels, records each level's entitlements once and
  * spends them only through validated purchases; nothing calls it yet either. Since P13.5-A
  * {@link org.rpgengine.progression.AdvancementPreview} shows the cost and effect of purchases and compares proposed
- * sequences without ever changing a standing or a build.
+ * sequences without ever changing a standing or a build. Since P13.6-A packs declare the inputs of all three, and
+ * {@link org.rpgengine.progression.ProgressionRules} projects them from the pinned content; no command reads them yet.
  */
 package org.rpgengine.progression;

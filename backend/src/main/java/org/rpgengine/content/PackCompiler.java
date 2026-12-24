@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
@@ -25,11 +26,12 @@ import org.rpgengine.world.RelationshipRules;
  * conditions (P10.1), plus bounded expressions/effects, relation cycles, engine and
  * ruleset compatibility, module support, hash conflicts and the generation policy (P04.3), and the
  * combat profile rule and encounter templates with their zone graphs, rosters, objectives and
- * opening-action policy (P11.1).
+ * opening-action policy (P11.1), and the progression profile with the experience that encounters and
+ * quests declare and the items a hostile participant leaves behind (P13.6-A).
  *
  * <p>Boundaries: this stage reads only the immutable parser output, a caller-supplied
  * {@link DependencyCatalog} and the {@link EngineContract}; it performs no I/O. Kinds whose
- * semantics belong to later tasks (anchor, progression) fail closed with
+ * semantics belong to later tasks (anchor) fail closed with
  * UNSUPPORTED_KIND instead of being accepted unchecked. Path/archive protections and
  * registration are P04.4. Decisions are recorded in ADR 0017.
  *
@@ -61,6 +63,17 @@ public final class PackCompiler {
     private static final Set<String> SKILL = Set.of("skill");
     private static final Set<String> ABILITY = Set.of("ability");
     private static final Set<String> ITEM = Set.of("item");
+    /** Magnitudes of a challenge or of a quest's own milestone (docs/12 section 9). */
+    private static final Set<String> MAGNITUDES = Set.of("minor", "standard", "major");
+    /** Verdicts a challenge may be earned by; a defeat or a surrender of the player never earns one. */
+    private static final Set<String> EARNING = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape",
+            "stalemate");
+    /** A challenge or lot ID: it ends a settlement key, so it holds no colon and the key reads back in one way. */
+    private static final Pattern KEY_ID = Pattern.compile("[a-z][a-z0-9._-]{0,63}");
+    /** What {@link #KEY_ID} expects, as an author reads it. */
+    private static final String KEY_ID_TEXT = "Expected a lowercase identifier of at most 64 characters without a colon";
+    /** Shape of one {@link #EARNING} word; the vocabulary itself is checked after the shape. */
+    private static final Pattern EARNING_WORD = Pattern.compile("[a-z][a-zA-Z]{0,31}");
     private static final Set<String> VISIBILITY = Set.of("public", "secret");
     private static final Set<String> ITEM_TYPES = Set.of("weapon", "armor", "tool", "consumable", "treasure", "key", "misc");
     private static final Set<String> TARGET_POLICIES = Set.of("self", "single", "multiple", "area");
@@ -163,6 +176,14 @@ public final class PackCompiler {
         private CombatProfile combatProfile;
         /** Whether a "creative" rule was already validated; a pack declares at most one (P15.4-B). */
         private boolean creativeDeclared;
+        /** Whether the pack declares a progression definition anywhere; experience is refused without one (P13.6-A). */
+        private boolean progressionDeclared;
+        /** Whether the progression definition was already validated; a pack declares at most one (P13.6-A). */
+        private boolean progressionValidated;
+        /** Challenge ID to its declared magnitude and policy; encounters that share a challenge must agree (P13.6-A). */
+        private final Map<String, List<Object>> challenges = new HashMap<>();
+        /** Challenges that quest endings name, resolved once every encounter was read (P13.6-A). */
+        private final List<ChallengeUse> challengeUses = new ArrayList<>();
         /** Equipment slot ID to {capacity, accepted tags}; filled from the "equipment" rule definition. */
         private final Map<String, EquipmentSlot> equipmentSlots = new HashMap<>();
         /** Simultaneous hands this pack's actors have; used to check two-handed items and loadouts. */
@@ -176,6 +197,10 @@ public final class PackCompiler {
         private final List<PackWarning> warnings = new ArrayList<>();
         /** Effect nodes counted so far in the current ability effect list or condition tick list. */
         private int effectNodes;
+
+        /** One quest ending's reference to a challenge, kept with its position for the diagnostic. */
+        private record ChallengeUse(Fields at, String challenge) {
+        }
 
         /** Capture the immutable input. */
         Run(ParsedPack pack) {
@@ -193,6 +218,8 @@ public final class PackCompiler {
             compatibility();
             resolveDependencies();
             List<Definition> all = collect();
+            // Known before any definition is validated: files may list quests and encounters before the profile.
+            progressionDeclared = all.stream().anyMatch(definition -> definition.kind().equals("progression"));
             // Rules first: they define the attribute/resource/rarity vocabularies others reference.
             // Derived statistics read attributes and rest policies read resources, so both follow the other
             // rules whatever the file order; a creative profile reads the combat profile, so it comes last (P15.4-B).
@@ -206,6 +233,12 @@ public final class PackCompiler {
             for (Definition definition : all) {
                 if (!definition.kind().equals("rule")) {
                     validate(definition);
+                }
+            }
+            for (ChallengeUse use : challengeUses) {
+                if (!challenges.containsKey(use.challenge())) {
+                    throw use.at().fail("REFERENCE_UNKNOWN", "challenge", "No encounter of this pack declares the challenge '"
+                            + use.challenge() + "'");
                 }
             }
             entrypoint();
@@ -506,6 +539,7 @@ public final class PackCompiler {
                 case "creation" -> creation(f);
                 case "quest" -> quest(f, definition);
                 case "encounter" -> encounter(f);
+                case "progression" -> progression(f);
                 default -> throw new PackException("UNSUPPORTED_KIND", document.location(definition.pointer() + "/kind"),
                         "Kind " + definition.kind() + " has no semantic schema in this pack contract revision");
             }
@@ -678,6 +712,65 @@ public final class PackCompiler {
             String conflict = CreativeBounds.violation(power, budget, focusRate, cooldownRate, persistent);
             if (conflict != null) {
                 throw f.fail("CONSTRAINT_CONFLICT", "complexityBudget", conflict);
+            }
+        }
+
+        /**
+         * The pack's advancement profile (P13.6-A, docs/12 section 9): how much each gained level raises Health and Focus, what
+         * an unlock costs and which of the pack's abilities can be unlocked. Skills and attributes keep the maxima they declare
+         * themselves. A pack declares at most one (DUPLICATE); it needs the pack's combat rule, which names the Health and
+         * Focus resources a level raises, and it unlocks only abilities of its own pack (CONSTRAINT_CONFLICT).
+         */
+        private void progression(Fields f) {
+            if (progressionValidated) {
+                throw f.fail("DUPLICATE", null, "A pack may define one progression profile");
+            }
+            progressionValidated = true;
+            if (combatProfile == null) {
+                throw f.fail("CONSTRAINT_CONFLICT", null, "A progression profile needs the pack's combat rule (ruleType combat)");
+            }
+            if (f.has("maxLevel")) {
+                f.integer("maxLevel", 2, 100, null);
+            }
+            f.integer("healthPerLevel", 0, 10, 2);
+            f.integer("focusPerLevel", 0, 10, 1);
+            f.integer("abilityCost", 1, 20, 1);
+            List<String> abilities = f.refs("abilities", ABILITY, LIST_MAX);
+            for (int index = 0; index < abilities.size(); index++) {
+                // Another pack's ability has no prerequisites visible at import, so its price could not be explained.
+                if (!byId.containsKey(abilities.get(index))) {
+                    throw new PackException("CONSTRAINT_CONFLICT", f.document().location(f.at("abilities") + "/" + index),
+                            "Ability '" + abilities.get(index) + "' must be defined in this pack");
+                }
+            }
+        }
+
+        /** Refuse a declared experience award in a pack without a progression definition, where nothing could receive it. */
+        private void requireProgression(Fields f) {
+            if (!progressionDeclared) {
+                throw f.fail("CONSTRAINT_CONFLICT", null, "Experience needs the pack's progression definition");
+            }
+        }
+
+        /**
+         * An encounter's {@code reward} (P13.6-A, docs/12 section 8): the challenge it settles, its magnitude and the outcomes
+         * that earn it, {@code earnedBy}, where an absent or empty list means the engine's default policy. Encounters that name
+         * the same challenge are one challenge, paid once, so they must declare the same reward.
+         */
+        private void reward(Fields reward) {
+            requireProgression(reward);
+            String challenge = reward.matching("challenge", KEY_ID, true, KEY_ID_TEXT);
+            String magnitude = reward.choice("magnitude", MAGNITUDES, null);
+            List<String> earnedBy = reward.matchingAll("earnedBy", EARNING_WORD, EARNING.size(),
+                    "Expected an outcome that earns the challenge");
+            if (!EARNING.containsAll(earnedBy)) {
+                throw reward.fail("earnedBy", "Unsupported value; expected some of " + new TreeSet<>(EARNING));
+            }
+            reward.close();
+            List<Object> declared = List.of(magnitude, new TreeSet<>(earnedBy));
+            List<Object> earlier = challenges.putIfAbsent(challenge, declared);
+            if (earlier != null && !earlier.equals(declared)) {
+                throw reward.fail("CONSTRAINT_CONFLICT", "challenge", "Encounters that share a challenge must declare the same reward");
             }
         }
 
@@ -945,7 +1038,8 @@ public final class PackCompiler {
          * an unchecked number; structural feasibility (a connected space, reachable escape and objective zones,
          * zone capacity, at least one hostile, at most party size plus two hostiles) is a
          * {@code CONSTRAINT_CONFLICT}. The pack must declare a combat rule, whose profile bounds armor and
-         * the rounds of a survival objective.
+         * the rounds of a survival objective. A hostile participant may carry item lots it leaves behind when it is
+         * defeated, and the encounter may name the challenge it settles (P13.6-A).
          */
         private void encounter(Fields f) {
             if (combatProfile == null) {
@@ -1005,6 +1099,7 @@ public final class PackCompiler {
             }
             var occupancy = new HashMap<String, Integer>(Map.of(playerZone, 1));
             var participants = new HashMap<String, String>();
+            var lots = new HashSet<String>();
             int hostiles = 0;
             for (Fields participant : f.objects("participants", 1, 8)) {
                 String id = participant.id("id", true);
@@ -1054,6 +1149,20 @@ public final class PackCompiler {
                                 + "' must be defined in this pack with a combat block");
                     }
                 }
+                // Item lots a defeated hostile leaves (P13.6-A). A lot ID ends its claim's settlement key, so it is unique
+                // in the whole encounter, not only for its participant.
+                for (Fields lot : participant.objects("carries", 0, 8)) {
+                    if (side.equals("ally")) {
+                        throw lot.fail("CONSTRAINT_CONFLICT", null, "Only a hostile participant leaves items behind");
+                    }
+                    if (!lots.add(lot.matching("id", KEY_ID, true, KEY_ID_TEXT))) {
+                        throw lot.fail("DUPLICATE", "id", "Lot ID already defined in this encounter");
+                    }
+                    lot.ref("item", ITEM, true);
+                    lot.integer("quantity", 1, MAX_QUEST_REWARD_UNITS, 1);
+                    lot.bool("equipped", false);
+                    lot.close();
+                }
                 participant.close();
                 if (participants.putIfAbsent(id, side) != null) {
                     throw participant.fail("DUPLICATE", "id", "Participant ID already defined in this encounter");
@@ -1066,6 +1175,10 @@ public final class PackCompiler {
                     throw participant.fail("CONSTRAINT_CONFLICT", "zone", "Zone '" + zone + "' holds at most "
                             + capacity + " occupants at the start");
                 }
+            }
+            Fields reward = f.object("reward", false);
+            if (reward != null) {
+                reward(reward);
             }
             int party = 1 + participants.size() - hostiles;
             if (hostiles == 0) {
@@ -2006,7 +2119,9 @@ public final class PackCompiler {
          * Every condition is a bounded WORLD boolean expression. References to other quests' status or
          * objectives become quest-graph edges, so no quest can (transitively) wait on itself;
          * references to the quest's own objectives are the normal way outcomes resolve and are kept
-         * out of the graph.
+         * out of the graph. In a pack with a progression profile an outcome may settle experience
+         * of its own ({@code xp}) and name the {@code challenge} it shares with a fight (P13.6-A);
+         * a failure never earns a challenge.
          */
         private void quest(Fields f, Definition self) {
             questGraph.node(self.id());
@@ -2036,7 +2151,8 @@ public final class PackCompiler {
                 if (!outcomeIds.add(outcome.id("id", true))) {
                     throw outcome.fail("DUPLICATE", "id", "Duplicate outcome ID");
                 }
-                success |= outcome.choice("kind", Set.of("success", "failure", "alternative"), null).equals("success");
+                String kind = outcome.choice("kind", Set.of("success", "failure", "alternative"), null);
+                success |= kind.equals("success");
                 outcome.text("description", false);
                 questCondition(outcome, "when", self);
                 Fields settlement = outcome.object("settlement", false);
@@ -2064,6 +2180,18 @@ public final class PackCompiler {
                         change.close();
                     }
                     settlement.texts("consequences", 8);
+                    if (settlement.has("xp")) {
+                        requireProgression(settlement);
+                        settlement.choice("xp", MAGNITUDES, null);
+                    }
+                    if (settlement.has("challenge")) {
+                        requireProgression(settlement);
+                        if (kind.equals("failure")) {
+                            throw settlement.fail("CONSTRAINT_CONFLICT", "challenge", "A failed quest does not earn a challenge");
+                        }
+                        // The encounter that declares it may be in a later file, so the reference is resolved at the end.
+                        challengeUses.add(new ChallengeUse(settlement, settlement.matching("challenge", KEY_ID, true, KEY_ID_TEXT)));
+                    }
                     settlement.close();
                 }
                 outcome.close();

@@ -362,6 +362,93 @@ class CombatPackTest {
         assertEquals("CONSTRAINT_CONFLICT", missing.code());
     }
 
+    /** A growth profile, encounter rewards, carried lots and quest experience compile together (P13.6-A). */
+    @Test
+    void acceptsProgression() throws Exception {
+        assertTrue(compile(EncounterPack.progression()).definitions().stream()
+                .anyMatch(definition -> definition.kind().equals("progression")));
+        // Items need no experience: a hostile may carry lots in a pack without a profile.
+        var files = text(EncounterPack.files());
+        files.put("encounters.json", files.get("encounters.json").replace("{\"id\":\"raider\",",
+                "{\"id\":\"raider\",\"carries\":[{\"id\":\"purse\",\"item\":\"coin\"}],"));
+        compile(bytes(files));
+    }
+
+    /** One bounded profile per pack, over the pack's own combat rule and abilities. */
+    @Test
+    void refusesBrokenProgressionProfiles() throws Exception {
+        String profile = "\"data\":{\"abilities\":[\"riposte\",\"master-riposte\"]}";
+        progression("DUPLICATE", "progression.json", "\"definitions\":[",
+                "\"definitions\":[{\"id\":\"other\",\"kind\":\"progression\",\"data\":{}},");
+        for (String field : java.util.List.of("\"maxLevel\":1", "\"maxLevel\":101", "\"healthPerLevel\":11",
+                "\"focusPerLevel\":-1", "\"abilityCost\":0", "\"xpPerLevel\":5")) {
+            progression("SCHEMA", "progression.json", profile, "\"data\":{" + field + "}");
+        }
+        progression("REFERENCE_UNKNOWN", "progression.json", "\"master-riposte\"", "\"flight\"");
+        progression("REFERENCE_KIND", "progression.json", "\"master-riposte\"", "\"bladework\"");
+        progression("DUPLICATE", "progression.json", "\"master-riposte\"", "\"riposte\"");
+        // Without a combat rule nothing names Health; the encounters go too, because they need the rule themselves.
+        var files = text(EncounterPack.progression());
+        String rules = files.get("rules.json");
+        int rule = rules.indexOf(",{\"id\":\"rules.combat\"");
+        assertTrue(rule > 0, "mutation target missing");
+        files.put("rules.json", rules.substring(0, rule) + "]}");
+        files.put("encounters.json", "{\"schemaVersion\":1,\"definitions\":[]}");
+        files.put("quests.json", "{\"schemaVersion\":1,\"definitions\":[]}");
+        for (String file : java.util.List.of("items.json", "abilities.json", "conditions.json")) {
+            files.put(file, new String(org.rpgengine.characters.ArmoryPack.files().get(file), StandardCharsets.UTF_8));
+        }
+        var missing = assertThrows(PackException.class, () -> compile(bytes(files)));
+        assertEquals("CONSTRAINT_CONFLICT", missing.code(), missing.getMessage());
+        assertEquals("progression.json", missing.location().file());
+    }
+
+    /** A reward names one challenge, a closed magnitude and outcomes that can earn it; a shared challenge agrees. */
+    @Test
+    void refusesBrokenRewardsAndLots() throws Exception {
+        String reward = "\"challenge\":\"ring-fight\",\"magnitude\":\"standard\"";
+        progression("SCHEMA", "encounters.json", "\"challenge\":\"ring-fight\"", "\"challenge\":\"ring:fight\"");
+        progression("SCHEMA", "encounters.json", reward, "\"challenge\":\"ring-fight\"");
+        progression("SCHEMA", "encounters.json", reward, "\"challenge\":\"ring-fight\",\"magnitude\":\"epic\"");
+        progression("SCHEMA", "encounters.json", reward, reward + ",\"xp\":500");
+        progression("SCHEMA", "encounters.json", "\"earnedBy\":[\"escape\"]", "\"earnedBy\":[\"defeat\"]");
+        progression("DUPLICATE", "encounters.json", "\"earnedBy\":[\"escape\"]", "\"earnedBy\":[\"escape\",\"escape\"]");
+        progression("CONSTRAINT_CONFLICT", "encounters.json", "\"challenge\":\"parley\"", "\"challenge\":\"ring-fight\"");
+        progression("DUPLICATE", "encounters.json", "\"dummy-blade\"", "\"dummy-purse\"");
+        progression("SCHEMA", "encounters.json", "\"dummy-blade\"", "\"dummy:blade\"");
+        progression("SCHEMA", "encounters.json", "\"quantity\":7", "\"quantity\":33");
+        progression("REFERENCE_UNKNOWN", "encounters.json", "\"item\":\"greatsword\"", "\"item\":\"crown\"");
+        progression("CONSTRAINT_CONFLICT", "encounters.json", "{\"id\":\"porter\",",
+                "{\"id\":\"porter\",\"carries\":[{\"id\":\"pack\",\"item\":\"coin\"}],");
+        // A pack without a profile has nothing that could receive the experience.
+        tactics("CONSTRAINT_CONFLICT", "encounters.json", "{\"name\":\"Close Rush\",",
+                "{\"reward\":{" + reward + "},\"name\":\"Close Rush\",");
+    }
+
+    /** A quest ending may pay a milestone and share a declared challenge, which a failure never earns. */
+    @Test
+    void refusesBrokenQuestExperience() throws Exception {
+        progression("SCHEMA", "quests.json", "\"xp\":\"major\"", "\"xp\":35");
+        progression("REFERENCE_UNKNOWN", "quests.json", "\"challenge\":\"ring-fight\"", "\"challenge\":\"lost-camp\"");
+        progression("CONSTRAINT_CONFLICT", "quests.json", "\"outcomes\":[{\"id\":\"returned\",\"kind\":\"success\"",
+                "\"outcomes\":[{\"id\":\"lost\",\"kind\":\"failure\",\"when\":{\"visited\":\"grove\"},"
+                        + "\"settlement\":{\"challenge\":\"ring-fight\"}},{\"id\":\"returned\",\"kind\":\"success\"");
+        var files = text(org.rpgengine.quests.QuestPack.files());
+        String consequences = "\"consequences\":[\"The waystone is known.\"]";
+        assertTrue(files.get("quests.json").contains(consequences), "mutation target missing");
+        files.put("quests.json", files.get("quests.json").replace(consequences, consequences + ",\"xp\":\"minor\""));
+        assertEquals("CONSTRAINT_CONFLICT", assertThrows(PackException.class, () -> compile(bytes(files))).code());
+    }
+
+    /** Apply a replacement to the {@link EncounterPack#progression()} variant and expect one code. */
+    private static void progression(String code, String file, String from, String to) throws Exception {
+        var files = text(EncounterPack.progression());
+        assertTrue(files.get(file).contains(from), "mutation target missing: " + from);
+        files.put(file, files.get(file).replace(from, to));
+        var failure = assertThrows(PackException.class, () -> compile(bytes(files)), to);
+        assertEquals(code, failure.code(), failure.getMessage());
+    }
+
     private static Map<String, byte[]> withNerve(int max, String resolveMapping) throws Exception {
         var files = text(EncounterPack.files());
         String resolve = "{\"id\":\"resolve\",\"name\":\"Resolve\",\"min\":0,\"max\":4}";

@@ -38,8 +38,8 @@ public final class ChallengeRewards {
     public static final int MAX_ITEMS = 16;
     /** Most units of one item line. */
     public static final int MAX_QUANTITY = 9999;
-    /** Most claims in one plan. */
-    public static final int MAX_CLAIMS = 64;
+    /** Most claims in one plan. Every ending is an event of its commit, which holds at most this many. */
+    public static final int MAX_CLAIMS = 256;
     /**
      * Outcomes that earn a challenge unless its source declares otherwise: the hostiles are out of the fight, a stake is met
      * or a truce is accepted. Surrender and agreement earn it without a death; an escape earns it only when declared.
@@ -47,8 +47,15 @@ public final class ChallengeRewards {
     public static final Set<EncounterOutcome.Kind> DEFAULT_POLICY = Collections.unmodifiableSet(EnumSet.of(
             EncounterOutcome.Kind.VICTORY, EncounterOutcome.Kind.HOSTILE_SURRENDER, EncounterOutcome.Kind.OBJECTIVE,
             EncounterOutcome.Kind.AGREEMENT));
-    /** A local or dependency-qualified ({@code pack#id}) canonical ID; no colon, so source keys stay unambiguous. */
-    private static final Pattern ID = Pattern.compile("[a-z][a-z0-9._-]{0,63}(#[a-z][a-z0-9._-]{0,63})?");
+    /** The pack prefix of a dependency-qualified ID; a pack ID may hold a colon, as in {@code sample:base#camp}. */
+    private static final String PACK = "([a-z][a-z0-9._:-]{0,127}#)?";
+    /**
+     * A challenge or lot ID, local or dependency-qualified. Its own part ends a settlement source key and holds no colon,
+     * so a key reads back in one way.
+     */
+    private static final Pattern ID = Pattern.compile(PACK + "[a-z][a-z0-9._-]{0,63}");
+    /** A canonical definition or outcome ID, in the grammar packs allow for every definition. */
+    private static final Pattern REFERENCE = Pattern.compile(PACK + "[a-z][a-z0-9._:-]{0,127}");
 
     /** Static planning entry point only. */
     private ChallengeRewards() { }
@@ -91,7 +98,7 @@ public final class ChallengeRewards {
     public record Item(String definitionId, int quantity) {
         /** Require a canonical definition and a bounded quantity. */
         public Item {
-            id(definitionId, "definitionId");
+            reference(definitionId, "definitionId");
             if (quantity < 1 || quantity > MAX_QUANTITY) {
                 throw new IllegalArgumentException("an item reward gives 1.." + MAX_QUANTITY + " units");
             }
@@ -173,8 +180,8 @@ public final class ChallengeRewards {
             List<Item> items) implements Claim {
         /** Require identities and freeze the milestone items. */
         public Quest {
-            id(questId, "questId");
-            id(outcomeId, "outcomeId");
+            reference(questId, "questId");
+            reference(outcomeId, "outcomeId");
             items = itemLines(items);
         }
 
@@ -332,9 +339,18 @@ public final class ChallengeRewards {
         return copy;
     }
 
-    /** Fail unless a value is a canonical ID. */
+    /** Fail unless a value is a challenge or lot ID, whose own part holds no colon. */
     static String id(String value, String name) {
-        if (value == null || !ID.matcher(value).matches()) {
+        return require(ID, value, name);
+    }
+
+    /** Fail unless a value is a canonical definition or outcome ID. */
+    static String reference(String value, String name) {
+        return require(REFERENCE, value, name);
+    }
+
+    private static String require(Pattern pattern, String value, String name) {
+        if (value == null || !pattern.matcher(value).matches()) {
             throw new IllegalArgumentException(name + " is not a canonical ID");
         }
         return value;

@@ -1670,9 +1670,11 @@ The decision is [ADR 0044](../docs/adr/0044-challenge-keyed-rewards-and-claimed-
 
 Tests: `ChallengeRewardsTest` (5) and `EncounterLootTest` (4).
 
-Limits: nothing calls either class. No pack declares a reward source or participant holdings, `SETTLE_ENCOUNTER` settles no
-reward, quest endings still settle as in P10.3, and XP does not accumulate into levels. No migration, pack schema, route or
-command changed.
+Since P13.6-A packs declare reward sources, carried lots and quest experience. `progression/ProgressionRules.from(snapshot)`
+projects them with canonical IDs, and `CommandRuleCatalog.progression` holds the result for every campaign.
+
+Limits: no command calls either class. `SETTLE_ENCOUNTER` settles no reward, quest endings still settle as in P10.3, and XP
+does not accumulate into levels.
 
 ### Levels, training, unlocks and pending purchases (P13.4-B)
 

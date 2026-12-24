@@ -142,7 +142,8 @@ A quest and its associated fight may refer to the same `challengeSourceId`. The 
   - Only a hostile left defeated gives `AVAILABLE` lots, owned by nobody, its equipped items included. Allies and active, escaped and surrendered opponents keep theirs, and nothing opens after a defeat or the player's surrender.
   - `claim(lotId, recipient)` moves a whole lot once as a transfer with source key `loot:<encounterId>:<lotId>`, recording any unequip. A held, claimed or unknown lot is refused.
   - No claim creates or loses a unit.
-- **Not implemented.** No pack declares a reward source or a participant's holdings. `SETTLE_ENCOUNTER` and quest endings do not call the planner, so quest endings still settle as in P10.3. Settled XP is not yet added to a stored advancement standing (section 9 describes the pure award since P13.4-B). Containers, partial lot claims and campaign-scoped holdings are missing.
+- **Declared by packs since P13.6-A.** An encounter names its challenge, magnitude and earning outcomes, a hostile participant the lots it carries, and a quest outcome its milestone and shared challenge ([docs/09 section 4](09-adventure-packs.md)). `ProgressionRules` projects them with canonical IDs, so two packs that name the same challenge never share a reward.
+- **Not implemented.** `SETTLE_ENCOUNTER` and quest endings do not call the planner, so quest endings still settle as in P10.3. Settled XP is not yet added to a stored advancement standing (section 9 describes the pure award since P13.4-B). Containers, partial lot claims and campaign-scoped holdings are missing.
 
 ## 9. Default advancement proposal
 
@@ -176,7 +177,7 @@ If an award crosses multiple thresholds, record every gained level and entitleme
   - `Unlock`: an ability at rank one once its skill-rank and ability prerequisites hold, costing the profile's unlock cost.
 
   Checks run in the order definition, cap or learned state, prerequisites, points. A refusal (`UNKNOWN_DEFINITION`, `RANK_CAP`, `ATTRIBUTE_CAP`, `ALREADY_LEARNED`, `PREREQUISITE_MISSING`, `NOT_ENOUGH_TRAINING`, `NO_ATTRIBUTE_POINT`) spends nothing and returns the inputs unchanged.
-- **Not implemented.** No standing is stored and no award follows a settlement. Purchases do not write the character's skills, attributes or learned abilities, so no ability becomes usable through them yet. No pack declares an advancement profile, a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) and the safe-boundary rule are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
+- **Not implemented.** No standing is stored and no award follows a settlement. Purchases do not write the character's skills, attributes or learned abilities, so no ability becomes usable through them yet. Since P13.6-A a pack can declare an advancement profile and the abilities it offers, but nothing in play reads it yet. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) and the safe-boundary rule are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
 
 **Implemented (P13.5-A), pure and not yet called.** `AdvancementPreview` shows the effect of advancement choices without committing them:
 

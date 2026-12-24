@@ -125,11 +125,23 @@ class ChallengeRewardsTest {
                 List.of(new Quest("errand", "done", true, null, null, List.of()))).settlements());
     }
 
+    /** Pack IDs hold a colon, so dependency-qualified challenges, items and quests are canonical IDs too. */
+    @Test
+    void qualifiedIdentitiesKeepTheirPack() {
+        var source = new Source("sample:base#bandit-camp", Magnitude.MINOR, ChallengeRewards.DEFAULT_POLICY,
+                List.of(new Item("sample:base#coin", 1)));
+        assertEquals("challenge:sample:base#bandit-camp", source.key());
+        var quest = new Quest("sample:base#clear:road", "cleared", true, source, Magnitude.MINOR, List.of());
+        assertEquals(List.of("quest:sample:base#clear:road:outcome", "challenge:sample:base#bandit-camp"),
+                keys(ChallengeRewards.plan(PLAYER, Set.of(), List.of(quest))));
+    }
+
     /** Malformed declarations are refused before any plan exists. */
     @Test
     void malformedDeclarationsAreRefused() {
         assertThrows(IllegalArgumentException.class, () -> new Source("Bandit Camp", Magnitude.MINOR));
         assertThrows(IllegalArgumentException.class, () -> new Source("bandit:camp", Magnitude.MINOR));
+        assertThrows(IllegalArgumentException.class, () -> new Source("sample:base#bandit:camp", Magnitude.MINOR));
         assertThrows(IllegalArgumentException.class,
                 () -> new Source("camp", Magnitude.MINOR, EnumSet.of(Kind.VICTORY, Kind.DEFEAT), List.of()));
         assertThrows(IllegalArgumentException.class,

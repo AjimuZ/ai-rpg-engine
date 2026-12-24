@@ -16,7 +16,7 @@ import org.rpgengine.persistence.CanonicalValues;
 
 /**
  * Exact ownership of what a settled fight leaves behind (P13.4-A, docs/12 section 8). Pure and deterministic; nothing calls
- * it yet, and no pack declares what a participant carries.
+ * it yet. A pack declares what a hostile participant carries ({@link ProgressionRules#holdings}, P13.6-A).
  *
  * <p>Every held lot becomes exactly one {@link Lot} with exactly one holder, and nothing here creates, splits or merges units:
  * a claim moves a whole lot, so the units of each definition are the same before and after any sequence of claims
@@ -95,7 +95,7 @@ public final class EncounterLoot {
         public Holding {
             ChallengeRewards.id(lotId, "lotId");
             Objects.requireNonNull(participantId, "participantId");
-            ChallengeRewards.id(definitionId, "definitionId");
+            ChallengeRewards.reference(definitionId, "definitionId");
             if (quantity < 1 || quantity > ChallengeRewards.MAX_QUANTITY) {
                 throw new IllegalArgumentException("a lot holds 1.." + ChallengeRewards.MAX_QUANTITY + " units");
             }

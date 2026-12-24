@@ -5335,6 +5335,21 @@ this update. No combat runtime/browser result is claimed.
       `learned_ability`. Pack-formula effects (for example a maximum that follows an attribute) are not previewed.
     - Not run by this session: `verify.sh full`, `verify.sh containers`, other backend classes and deliberate weakenings.
 
+- [ ] P13.6 Connect advancement, challenge rewards and loot to packs, play and the character sheet.
+  - P13.6-A, pack declarations, 24 December 2026 (written, not compiled and not run; this box stays unchecked).
+    - **Contract.** `PackCompiler` accepts one `progression` definition per pack, an encounter `reward`, participant `carries`
+      and a quest settlement's `xp` and `challenge`. A challenge named by a quest is resolved after every file was read.
+    - **Projection.** New `progression/ProgressionRules`, held by `CommandRuleCatalog.progression`: growth profiles by pack,
+      reward sources and lots by encounter template, and the worth of quest endings, all with canonical IDs.
+    - **Identities.** `ChallengeRewards` and `EncounterLoot` now accept dependency-qualified IDs (`pack#id`). A challenge or lot
+      ID still holds no colon in its own part. One plan takes up to 256 claims, the most events a commit holds.
+    - **Unchanged.** No migration, command, route or page changed, and no bundled pack declares these fields.
+  - Tests (new, not executed): `ProgressionRulesTest` (4), four cases in `CombatPackTest`, one in `ChallengeRewardsTest`, on
+    the new `EncounterPack.progression()` fixture.
+  - Verification (24 December 2026): the code was read against the parser, the field reader and the fixtures;
+    `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+  - Not proven: compilation, every test, and any award or loot in play, because no command calls these rules yet.
+
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 
 ## 18. P14 — Playable MVP validation

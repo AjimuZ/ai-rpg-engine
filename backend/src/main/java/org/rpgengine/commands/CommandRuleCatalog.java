@@ -15,6 +15,7 @@ import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
 import org.rpgengine.creative.CreativeProfile;
+import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
@@ -69,12 +70,25 @@ import org.rpgengine.world.RelationshipRules;
  * @param creative the creative-abilities profile of each pack that declares one, keyed by pack ID, with canonical effect and
  *        prerequisite IDs (P15.4-B); only a pack that enables the {@code creativeAbilities} module can declare one, so the
  *        map is empty for every closure that does not
+ * @param progression growth profiles, reward sources of encounters and quest endings, and the lots hostile participants
+ *        carry (P13.6-A); {@link ProgressionRules#NONE} when the closure declares none of them
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
         Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
-        Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative) {
+        Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+        ProgressionRules progression) {
+    /** Catalog without progression rules, the shape used before P13.6-A. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, ProgressionRules.NONE);
+    }
+
     /** Catalog without creative profiles, the shape used before P15.4-B. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -102,6 +116,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         relationships = Map.copyOf(relationships);
         Objects.requireNonNull(clocks, "clocks");
         creative = Map.copyOf(creative);
+        Objects.requireNonNull(progression, "progression");
     }
 
     /** Catalog without faction clocks, the shape used before P15.2-B. */
@@ -253,7 +268,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         }
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
-                relationships, new FactionClockRules(clocks), creative);
+                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot));
     }
 
     /**

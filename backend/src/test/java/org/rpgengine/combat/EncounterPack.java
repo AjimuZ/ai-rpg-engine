@@ -239,6 +239,24 @@ public final class EncounterPack {
                 "stats":{"health":999,"guard":40,"resistance":40}}],
               "objectives":[{"id":"rout","kind":"defeatHostiles"}]}}""";
 
+    /** The growth profile added by {@link #progression()}, with the defaults and two unlockable abilities. */
+    private static final String GROWTH = """
+            {"schemaVersion":1,"definitions":[{"id":"growth","kind":"progression","data":{"abilities":["riposte","master-riposte"]}}]}""";
+
+    /** The quests of {@link #progression()}: one with a milestone of its own, one that shares the fight's challenge. */
+    private static final String GROWTH_QUESTS = """
+            {"schemaVersion":1,"definitions":[
+            {"id":"ring-errand","kind":"quest","data":{"name":"Bring Back a Blade","summary":"Carry the blade of the ring.",
+              "initialStatus":"available",
+              "objectives":[{"id":"hold-blade","description":"Hold a greatsword.","when":{"possesses":{"item":"greatsword","quantity":1}}}],
+              "outcomes":[{"id":"returned","kind":"success","when":{"objective":{"quest":"ring-errand","id":"hold-blade"}},
+                "settlement":{"xp":"minor","challenge":"ring-fight"}}]}},
+            {"id":"survey","kind":"quest","data":{"name":"Find the Waystone","summary":"Visit the grove.",
+              "initialStatus":"available",
+              "objectives":[{"id":"reach","description":"Reach the grove.","when":{"visited":"grove"}}],
+              "outcomes":[{"id":"surveyed","kind":"success","when":{"objective":{"quest":"survey","id":"reach"}},
+                "settlement":{"rewards":[{"item":"coin","quantity":10}],"xp":"major"}}]}}]}""";
+
     private EncounterPack() {
     }
 
@@ -324,6 +342,55 @@ public final class EncounterPack {
         end = items.lastIndexOf("]}");
         files.put("items.json", (items.substring(0, end) + TACTIC_ITEMS + items.substring(end)).getBytes(StandardCharsets.UTF_8));
         return files;
+    }
+
+    /**
+     * Build the P13.6 variant under the pack ID {@code sample:armory-growth}: {@link #tactics()} with a growth profile, so
+     * experience can be declared. {@code close-rush} settles the standard challenge {@code ring-fight} and its {@code dummy}
+     * carries seven coins and an equipped greatsword; {@code parley-ground} settles the minor challenge {@code parley}, and
+     * {@code ridge-retreat} the minor challenge {@code ridge}, which only an escape earns.
+     *
+     * <p>Quests: {@code survey} pays ten coins and a major milestone on reaching the grove; {@code ring-errand} ends once the
+     * player holds a greatsword, pays a minor milestone and names {@code ring-fight}, so the fight and the errand pay that
+     * challenge once between them. Of the unlockable abilities a surveyor meets the prerequisites of {@code riposte} and
+     * lacks one bladework rank for {@code master-riposte}; {@code chain-riposte} is not offered at all.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> progression() throws URISyntaxException {
+        var files = new TreeMap<>(tactics());
+        String encounters = new String(files.get("encounters.json"), StandardCharsets.UTF_8);
+        encounters = insert(encounters, "\"id\":\"close-rush\"", "\"data\":{",
+                "\"reward\":{\"challenge\":\"ring-fight\",\"magnitude\":\"standard\"},");
+        encounters = insert(encounters, "\"id\":\"close-rush\"", "{\"id\":\"dummy\",",
+                "\"carries\":[{\"id\":\"dummy-purse\",\"item\":\"coin\",\"quantity\":7},"
+                        + "{\"id\":\"dummy-blade\",\"item\":\"greatsword\",\"equipped\":true}],");
+        encounters = insert(encounters, "\"id\":\"parley-ground\"", "\"data\":{",
+                "\"reward\":{\"challenge\":\"parley\",\"magnitude\":\"minor\"},");
+        encounters = insert(encounters, "\"id\":\"ridge-retreat\"", "\"data\":{",
+                "\"reward\":{\"challenge\":\"ridge\",\"magnitude\":\"minor\",\"earnedBy\":[\"escape\"]},");
+        files.put("encounters.json", encounters.getBytes(StandardCharsets.UTF_8));
+        files.put("quests.json", GROWTH_QUESTS.getBytes(StandardCharsets.UTF_8));
+        files.put("progression.json", GROWTH.getBytes(StandardCharsets.UTF_8));
+        var json = JsonMapper.builder().build();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = json.readValue(files.get("adventure.json"), Map.class);
+        var listed = new ArrayList<Object>((List<?>) manifest.get("files"));
+        listed.add(Map.of("path", "progression.json", "category", "progression"));
+        manifest.put("files", listed);
+        manifest.put("id", "sample:armory-growth");
+        files.put("adventure.json", json.writeValueAsBytes(manifest));
+        return files;
+    }
+
+    /** Insert text after the first {@code mark} that follows {@code anchor}; a fixture that no longer has both fails. */
+    private static String insert(String text, String anchor, String mark, String inserted) {
+        int from = text.indexOf(anchor);
+        int at = from < 0 ? -1 : text.indexOf(mark, from);
+        if (at < 0) {
+            throw new IllegalStateException("fixture text moved: " + anchor + " then " + mark);
+        }
+        return text.substring(0, at + mark.length()) + inserted + text.substring(at + mark.length());
     }
 
     /** Add a combat rule, the encounters file and its manifest entry; optionally rename the pack. */
