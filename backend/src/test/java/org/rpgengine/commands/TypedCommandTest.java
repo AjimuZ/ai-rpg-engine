@@ -21,6 +21,7 @@ class TypedCommandTest {
     void supportedIntentionsRoundTripAndPreserveExactText() {
         for (TypedCommand command : List.of(new TypedCommand.Move("harbor:door"), new TypedCommand.Wait(86_400),
                 new TypedCommand.Speak(UUID.randomUUID(), "  È qui? 😀\n"), new TypedCommand.UseAbility("steady", List.of()),
+                new TypedCommand.Speak(UUID.randomUUID(), "Who moved the stones?", "stones"),
                 new TypedCommand.UseAbility("dep#mend", List.of(UUID.randomUUID(), UUID.randomUUID())),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of()),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of(UUID.randomUUID(), UUID.randomUUID())),
@@ -90,6 +91,16 @@ class TypedCommandTest {
         }
         assertInvalid("SPEAK", Map.of("recipientActorId", UUID.randomUUID().toString(), "text", " "));
         assertInvalid("SPEAK", Map.of("recipientActorId", UUID.randomUUID().toString(), "text", "x".repeat(4001)));
+        // A topic is an extra member or no member at all: never null, never empty, and it needs words.
+        String asked = UUID.randomUUID().toString();
+        var unnamed = new java.util.HashMap<String, Object>(Map.of("recipientActorId", asked, "text", "hello"));
+        unnamed.put("topicId", null);
+        assertInvalid("SPEAK", unnamed);
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "text", "hello", "topicId", " "));
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "text", "hello", "topicId", "t".repeat(129)));
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "topicId", "stones"));
+        assertEquals(Map.of("recipientActorId", asked, "text", "hello"),
+                new TypedCommand.Speak(UUID.fromString(asked), "hello").payload());
         // Ability use names a pinned ability and targets only: no costs, magnitudes, rolls or actor overrides.
         String target = UUID.randomUUID().toString();
         for (Map<String, Object> payload : List.<Map<String, Object>>of(Map.of("abilityId", "steady"),

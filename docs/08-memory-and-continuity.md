@@ -92,6 +92,10 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   superseded beliefs, false or undetermined claims, another actor's knowledge and free-text
   `campaign_known_fact` rows never reveal anything. Refusals keep the P07.3 categories, so they
   still do not confirm that a hidden location or actor exists.
+- **Facts of a pack (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)).** A fact with an ID becomes a
+  `TRUE`, `HOLDERS` claim when somebody first tells it to the player, who then `KNOWS` it, `TOLD` by
+  that person. A fact nobody was told is pack content, not a row: the player's readers never show it.
+  One the player holds, a `COMMON` one and a superseded or untrue one are not told again.
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.

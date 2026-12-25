@@ -224,6 +224,18 @@ public final class PackLocalization {
                         add(definition.id(), "/voice/lines/" + line.get("id"), line, definition.id(), visibility, "npc", "text");
                     }
                 }
+                for (var topic : (List<Map<String, Object>>) data.getOrDefault("topics", List.of())) {
+                    add(definition.id(), "/topics/" + topic.get("id"), topic, definition.id(), visibility, "npc", "ask");
+                }
+            }
+            // A fact somebody can tell needs a translation, but it is never public text: the player reads it once it was told
+            // (P22.5-A), whatever its own visibility is. A fact without an ID has no stable key and no translation.
+            if (Set.of("npc", "location").contains(definition.kind())) {
+                for (var fact : (List<Map<String, Object>>) data.getOrDefault("facts", List.of())) {
+                    if (fact.get("id") != null) {
+                        add(definition.id(), "/facts/" + fact.get("id"), fact, definition.id(), "secret", definition.kind(), "text");
+                    }
+                }
             }
             if (definition.kind().equals("item") && data.get("appearance") instanceof Map<?, ?> appearance) {
                 add(definition.id(), "/appearance", (Map<String, Object>) appearance,
@@ -372,6 +384,12 @@ public final class PackLocalization {
             for (Fields entry : root.objects("entries", 0, 10000)) {
                 Key key = target(entry);
                 String text = entry.text("text", true);
+                // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
+                int limit = key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
+                        : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX : Integer.MAX_VALUE;
+                if (text.length() > limit) {
+                    throw entry.fail("text", "Expected at most " + limit + " characters");
+                }
                 // Named placeholders are data slots, not translatable words or executable templates.
                 if (!placeholders(sources.get(key).text()).equals(placeholders(text))) {
                     throw entry.fail("TEXT_PLACEHOLDER", "text", "Named placeholder identities and counts must match source");

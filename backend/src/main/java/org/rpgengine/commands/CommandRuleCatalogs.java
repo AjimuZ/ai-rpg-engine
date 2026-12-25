@@ -26,8 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Owner/adventure/campaign scope is authorized in the read transaction before any cache
  * lookup, so a cached catalog is never returned across scopes. Load failures do not throw:
  * they become {@link Content#UNAVAILABLE}, and only a fresh command whose rules actually need
- * pinned definitions fails, after matching-request replay. Catalogs hold no secret prose and
- * at most {@link #CACHE_ENTRIES} revisions are retained (least recently used first out).
+ * pinned definitions fails, after matching-request replay. Of the pack's secret prose a catalog holds only the answers of
+ * conversation topics ({@link TopicRules}), and at most {@link #CACHE_ENTRIES} revisions are retained (least recently used first out).
  *
  * <p>Since P09.5 a failed load is classified by {@link CampaignDependencies}: a sealed closure
  * that is missing, corrupt or unusable under this engine build yields {@link Content#PAUSED}, and

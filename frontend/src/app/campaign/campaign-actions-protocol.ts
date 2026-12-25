@@ -16,6 +16,8 @@ export const QUEST_STEPS = ['accept', 'suspend', 'resume'] as const;
 export type QuestStep = (typeof QUEST_STEPS)[number];
 
 export interface ActionPerson { readonly actorId: string; readonly name: string }
+/** A question the pack lets the player ask a listed person, shown only while the answer is new. */
+export interface ActionTopic { readonly actorId: string; readonly topicId: string; readonly ask: PanelText }
 export interface ActionDestination { readonly destinationId: string; readonly name: PanelText | null; readonly travelSeconds: number }
 /** An amount of one resource, which an ability charges or a rest restores. */
 export interface ActionAmount { readonly resourceKey: string; readonly amount: number }
@@ -58,6 +60,7 @@ export interface ActionListing {
   readonly self: ActionPerson | null;
   readonly destinations: readonly ActionDestination[];
   readonly people: readonly ActionPerson[];
+  readonly topics: readonly ActionTopic[];
   readonly abilities: readonly ActionAbility[];
   readonly items: readonly ActionItem[];
   readonly quests: readonly ActionQuest[];
@@ -67,7 +70,7 @@ export interface ActionListing {
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
-const MAX_ROWS = { destinations: 64, people: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
 const MAX_AMOUNTS = 64;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */
@@ -145,10 +148,10 @@ function item(value: unknown): ActionItem {
  * Validate a listing against the route's scope.
  *
  * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
- *   listing that is available without an acting player or unavailable with something to do
+ *   listing that is available without an acting player, unavailable with something to do or with a question for somebody not listed
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
-  const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'abilities', 'items',
+  const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'abilities', 'items',
     'quests', 'rests', 'wait'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
@@ -167,6 +170,10 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
         travelSeconds: integer(row['travelSeconds'], 0, Number.MAX_SAFE_INTEGER, 'travelSeconds') };
     }),
     people: rows(source['people'], MAX_ROWS.people, 'people', person),
+    topics: rows(source['topics'], MAX_ROWS.topics, 'topics', (entry) => {
+      const row = exact(entry, ['actorId', 'topicId', 'ask'], 'topic');
+      return { actorId: match(row['actorId'], UUID, 'actorId'), topicId: match(row['topicId'], DEFINITION, 'topicId'), ask: named(row['ask']) ?? invalid('ask') };
+    }),
     abilities: rows(source['abilities'], MAX_ROWS.abilities, 'abilities', (entry) => {
       const row = exact(entry, ['abilityId', 'name', 'targetPolicy', 'maxTargets', 'costs', 'blocked'], 'ability');
       return { ...aim(row), abilityId: match(row['abilityId'], DEFINITION, 'abilityId'), name: named(row['name']), costs: amounts(row['costs'], 'costs') };
@@ -184,6 +191,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
     maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
   };
   if (listing.available !== (listing.reason === null) || listing.available !== (listing.self !== null)) invalid('available');
+  if (listing.topics.some((topic) => !listing.people.some((who) => who.actorId === topic.actorId))) invalid('topics');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.maxWaitSeconds;
   if (!listing.available && offered > 0) invalid('available');

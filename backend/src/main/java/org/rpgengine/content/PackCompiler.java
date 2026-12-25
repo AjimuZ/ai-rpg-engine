@@ -109,6 +109,14 @@ public final class PackCompiler {
     /** Most entries of each part of a persona, and most boundaries. */
     static final int PERSONA_MAX = 3;
     static final int BOUNDARIES_MAX = 5;
+    /** Most things one NPC can be asked about, the longest question, and most facts one answer tells (P22.5-A). */
+    public static final int TOPICS_MAX = 12;
+    public static final int TOPIC_ASK_MAX = 140;
+    public static final int TOPIC_FACTS_MAX = 4;
+    /** Longest fact somebody can tell; it is a sentence or two that the player keeps. */
+    public static final int FACT_TEXT_MAX = 500;
+    /** Kinds of definition that declare facts. */
+    private static final Set<String> FACT_OWNERS = Set.of("location", "npc");
     /** Italian forms of address: informal, formal, and the old or regional formal one. */
     private static final Set<String> ADDRESSES = Set.of("tu", "lei", "voi");
     /** Optional module that lets NPC definitions declare relationship rules and companions (P15.1-B). */
@@ -1494,13 +1502,67 @@ public final class PackCompiler {
         private record EquipmentSlot(int capacity, Set<String> accepts) {
         }
 
-        /** Read the knowledge-visibility facts shared by world definitions. */
+        /**
+         * Read the facts shared by world definitions. A fact with an {@code id}, unique in its definition, can be told by a topic
+         * (P22.5-A) and is therefore short; one without an ID only describes the world to the author's tools.
+         */
         private void facts(Fields f) {
+            Set<String> ids = new HashSet<>();
             for (Fields fact : f.objects("facts", 0, 50)) {
-                fact.text("text", true);
+                String id = fact.id("id", false);
+                String text = fact.text("text", true);
+                if (id != null) {
+                    if (!ids.add(id)) {
+                        throw fact.fail("DUPLICATE", "id", "Duplicate fact ID");
+                    }
+                    atMost(fact, "text", text, FACT_TEXT_MAX);
+                }
                 fact.choice("visibility", VISIBILITY, "public");
                 fact.close();
             }
+        }
+
+        /**
+         * Validate what an NPC can be asked about (P22.5-A, ADR 0077): 0..{@value #TOPICS_MAX} topics with unique IDs, each with the
+         * question the player asks, an optional condition over the player's quests, visits, belongings, standing and time, and
+         * 1..{@value #TOPIC_FACTS_MAX} facts it tells. A fact belongs to this NPC, or to the place or NPC of this pack that
+         * {@code of} names; it is read from the raw definition, because that one may be compiled later.
+         */
+        private void topics(Fields f, Definition self) {
+            Set<String> ids = new HashSet<>();
+            for (Fields topic : f.objects("topics", 0, TOPICS_MAX)) {
+                if (!ids.add(topic.id("id", true))) {
+                    throw topic.fail("DUPLICATE", "id", "Duplicate topic ID");
+                }
+                atMost(topic, "ask", topic.text("ask", true), TOPIC_ASK_MAX);
+                if (topic.has("when")) {
+                    Expressions.analyze(topic.document(), topic.at("when"), topic.value("when", true), Expressions.Scope.WORLD,
+                            Expressions.Type.BOOLEAN, this);
+                }
+                Set<String> told = new HashSet<>();
+                for (Fields reveal : topic.objects("reveals", 1, TOPIC_FACTS_MAX)) {
+                    String of = reveal.ref("of", FACT_OWNERS, false);
+                    Definition owner = byId.get(of == null ? self.id() : of);
+                    if (owner == null) {
+                        throw reveal.fail("of", "A topic tells facts of this pack's own places and NPCs");
+                    }
+                    String fact = reveal.id("fact", true);
+                    if (!declaresFact(owner, fact)) {
+                        throw reveal.fail("REFERENCE_UNKNOWN", "fact", "'" + owner.id() + "' declares no fact '" + fact + "'");
+                    }
+                    if (!told.add(owner.id() + "/" + fact)) {
+                        throw reveal.fail("DUPLICATE", "fact", "A topic tells a fact once");
+                    }
+                    reveal.close();
+                }
+                topic.close();
+            }
+        }
+
+        /** @return whether a definition, compiled or not, lists a fact with this ID */
+        private static boolean declaresFact(Definition owner, String fact) {
+            return owner.data().get("facts") instanceof List<?> facts && facts.stream()
+                    .anyMatch(entry -> entry instanceof Map<?, ?> declared && fact.equals(declared.get("id")));
         }
 
         /** Location: links to other locations, initial conditions and knowledge visibility. */
@@ -1651,7 +1713,7 @@ public final class PackCompiler {
          * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
          *
          * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
-         * public from the start.
+         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}.
          *
          * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
          * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
@@ -1700,13 +1762,15 @@ public final class PackCompiler {
             merchant(f);
             card(f);
             facts(f);
+            topics(f, self);
             nameGivenAway(f, self);
         }
 
         /**
          * Warn when a public text of an NPC with a {@code knownAs} label contains its name, or a part of it written with a capital
          * that the label does not have. The voice counts whole, sample lines included, because the narrator reads it before the
-         * name is learned. Other texts of the pack can name the NPC too; only the author knows whom they mean.
+         * name is learned, and so do the questions of its topics, which are listed before it. Other texts of the pack can name the
+         * NPC too; only the author knows whom they mean.
          */
         private void nameGivenAway(Fields f, Definition self) {
             if (!(self.data().get("knownAs") instanceof String label)) {
@@ -1717,9 +1781,11 @@ public final class PackCompiler {
             var hidden = name.stream().filter(part -> part.length() > 2 && Character.isUpperCase(part.codePointAt(0))
                     && !shown.contains(part)).toList();
             boolean labelled = !name.isEmpty() && Collections.indexOfSubList(shown, name) >= 0;
-            for (String key : List.of("knownAs", "role", "description", "voice")) {
-                if (key.equals("knownAs") ? labelled
-                        : words(String.valueOf(self.data().get(key))).stream().anyMatch(hidden::contains)) {
+            for (String key : List.of("knownAs", "role", "description", "voice", "topics")) {
+                // A topic also holds its condition and the IDs of its facts, which no player reads.
+                Object shownText = key.equals("topics") && self.data().get(key) instanceof List<?> topics
+                        ? topics.stream().map(topic -> ((Map<?, ?>) topic).get("ask")).toList() : self.data().get(key);
+                if (key.equals("knownAs") ? labelled : words(String.valueOf(shownText)).stream().anyMatch(hidden::contains)) {
                     warnings.add(new PackWarning("NAME_GIVEN_AWAY", f.document().location(f.at(key)),
                             "This public text contains the name that 'knownAs' keeps from the player"));
                 }

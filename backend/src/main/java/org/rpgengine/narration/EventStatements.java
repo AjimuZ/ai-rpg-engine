@@ -112,6 +112,15 @@ public final class EventStatements {
                         : it ? actor + " scopre che " + knownAs + " si chiama " + learned + "."
                         : actor + " learns that " + knownAs + " is called " + learned + ".";
             }
+            case "FACT_LEARNED" -> {
+                // P22.5-A: the author's words, in the language the campaign had when they were told.
+                String actor = name(payload, "actorId", names);
+                String informant = name(payload, "informantActorId", names);
+                String fact = token(payload, "statement");
+                yield actor == null || informant == null || fact == null ? null
+                        : it ? informant + " dice a " + actor + ": \"" + fact + "\""
+                        : informant + " tells " + actor + ": \"" + fact + "\"";
+            }
             case "ABILITY_USED" -> {
                 String actor = name(payload, "actorId", names);
                 String ability = token(payload, "abilityId");
@@ -751,7 +760,7 @@ public final class EventStatements {
     public static List<UUID> referencedActors(JsonNode payload) {
         var actors = new ArrayList<UUID>();
         for (String field : List.of("actorId", "speakerActorId", "recipientActorId", "fromActorId", "toActorId",
-                "counterpartyActorId")) {
+                "counterpartyActorId", "informantActorId")) {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));

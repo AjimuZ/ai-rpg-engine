@@ -92,6 +92,8 @@ messages, so the catalog then held 925 units, with the same single author pass a
 `newPlaythrough.contentUnsupported` (P15.7-A) brings it to 926, under the same terms.
 The actions list of the playthrough screen (P08.8-C) adds 42 `campaign.actions.*` messages and `campaign.command.rest`, and rewords
 `campaign.view.composerHelp`, so the catalog now holds 969 units, with the same single author pass and no independent review.
+The questions one can ask (P22.5-A) add `campaign.actions.askTitle` and `campaign.actions.ask`, so the catalog now holds 988 units,
+under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

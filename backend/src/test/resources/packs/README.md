@@ -69,6 +69,7 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak | Cyberdeck, Machine Pistol, Armored Jacket |
 | People, and what the player calls them before they give their name | Mara (Ferry keeper), Tobin (Man with the reed knife) | Ines (Booth clerk), Sorin (Dock technician) |
+| Questions, and what opens the last one | Mara: another way, the far bank, who cuts the reeds (after a visit there). Tobin: his trade, who knows you are here | Ines: another way, the dock at night, who looks after the racks (after a visit there). Sorin: who knows you are here |
 | Encounter | Ford Ambush: raider, offer of a fair crossing | Lane Standoff: enforcer, offer of a toll, one plain step to the rooftop |
 | Locales | English only | English source and `locales/it.json` |
 

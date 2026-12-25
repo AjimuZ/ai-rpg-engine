@@ -654,6 +654,52 @@ class PackCompilerTest {
                 + (companion == null ? "" : ",\"companion\":" + companion) + "},";
     }
 
+    /**
+     * A topic is a question with the facts its answer tells, of the NPC itself or of another place or NPC of the pack. The
+     * question is public text; a fact is not, whatever its own visibility is, because the player reads it once it is told.
+     */
+    @Test
+    void validatesTopicsAndTheFactsTheyTell() {
+        String facts = "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"},{\"text\":\"Only for the author.\"}],";
+        String topic = "{\"id\":\"lamp\",\"ask\":\"Why is the lamp dark?\",\"when\":{\"visited\":\"market\"},"
+                + "\"reveals\":[{\"fact\":\"oil\"}]}";
+        String topics = "\"topics\":[" + topic + "],";
+        var compiled = new PackCompiler().compile(parse(withNpcRules(facts + topics, "")));
+        assertEquals(List.of(), compiled.warnings());
+        var texts = compiled.localization();
+        assertEquals("Why is the lamp dark?", texts.resolve("keeper", "/topics/lamp/ask", "en").text());
+        assertEquals("public", texts.resolve("keeper", "/topics/lamp/ask", "en").visibility());
+        assertEquals("The oil is gone.", texts.resolve("keeper", "/facts/oil/text", "en").text());
+        assertEquals("secret", texts.resolve("keeper", "/facts/oil/text", "en").visibility());
+        assertFalse(texts.report().toString().contains("Only for the author."));
+
+        // Another NPC can tell it too, also one that is defined first.
+        String gossip = ",{\"id\":\"gossip\",\"kind\":\"npc\",\"data\":{\"name\":\"Gossip\",\"role\":\"Neighbour\","
+                + "\"location\":\"market\",\"topics\":[{\"id\":\"lamp\",\"ask\":\"And the lamp?\","
+                + "\"reveals\":[{\"of\":\"keeper\",\"fact\":\"oil\"}]}]}}";
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts, gossip))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules("", gossip)));
+
+        for (String bad : List.of(topics.replace("\"ask\"", "\"question\""), topics.replace("Why is", "W".repeat(140)),
+                topics.replace("[{\"fact\":\"oil\"}]", "[]"), topics.replace("\"reveals\"", "\"once\":true,\"reveals\""),
+                topics.replace("\"fact\":\"oil\"", "\"fact\":\"oil\",\"text\":\"No.\""),
+                "\"topics\":[" + java.util.stream.IntStream.rangeClosed(0, PackCompiler.TOPICS_MAX)
+                        .mapToObj(index -> topic.replace("\"lamp\"", "\"lamp" + index + "\""))
+                        .collect(java.util.stream.Collectors.joining(",")) + "],")) {
+            assertEquals("SCHEMA", failure(withNpcRules(facts + bad, "")), bad);
+        }
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + topics.replace(topic, topic + "," + topic), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + topics.replace("{\"fact\":\"oil\"}",
+                "{\"fact\":\"oil\"},{\"of\":\"keeper\",\"fact\":\"oil\"}"), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts.replace("{\"text\"", "{\"id\":\"oil\",\"text\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + topics.replace("\"oil\"", "\"wick\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + topics.replace("\"market\"", "\"nowhere\""), "")));
+        String limit = "o".repeat(PackCompiler.FACT_TEXT_MAX);
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts.replace("The oil is gone.", limit), ""))));
+        assertEquals("SCHEMA", failure(withNpcRules(facts.replace("The oil is gone.", limit + "o"), "")));
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts.replace("Only for the author.", limit + "o"), ""))));
+    }
+
     /** The keeper with these fields, in a pack whose manifest enables the relationships module. */
     private static Map<String, String> withRelationships(String fields) {
         var files = withNpcRules(fields, "");
@@ -861,6 +907,12 @@ class PackCompilerTest {
         String told = "\"voice\":{\"lines\":[{\"id\":\"greeting\",\"text\":\"Keeper, that is me.\"}]},";
         assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(told, "")))));
         assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + told, "")))));
+        String asked = "\"facts\":[{\"id\":\"oil\",\"text\":\"Keeper sold the oil.\"}],\"topics\":[{\"id\":\"lamp\","
+                + "\"ask\":\"Is Keeper asleep?\",\"reveals\":[{\"fact\":\"oil\"}]}],";
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + asked, "")))));
+        // What the person tells is told after the name, so it can contain it.
+        assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(label + asked.replace("Is Keeper asleep?",
+                "Is anybody awake?"), "")))));
         var labelled = new PackCompiler().compile(parse(withNpcRules("\"knownAs\":\"Old Keeper\",", "")));
         assertEquals(List.of("NAME_GIVEN_AWAY"), codes(labelled));
         assertTrue(labelled.warnings().getFirst().location().pointer().endsWith("/knownAs"),

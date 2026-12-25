@@ -195,7 +195,7 @@ export const CLOAK = '00000000-0000-4000-8000-0000000000f2';
 export const LAMP = '00000000-0000-4000-8000-0000000000f3';
 
 /**
- * Body of `GET …/actions` (P08.8) as the backend writes it, at the revision of {@link state}: two people, two places, abilities of
+ * Body of `GET …/actions` (P08.8) as the backend writes it, at the revision of {@link state}: two people with a question each, two places, abilities of
  * each target policy (one from a dependency pack without a public name, one unaffordable), items to use, wear and give, one quest
  * for each step and a rest. `overrides` replaces top-level members.
  */
@@ -205,6 +205,8 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     interpretation: 'disabled', self: { actorId: PLAYER, name: 'Mara' },
     destinations: [{ destinationId: 'grove', name: text('Quiet Grove'), travelSeconds: 5_400 }, { destinationId: 'far:pack#dock', name: null, travelSeconds: 0 }],
     people: [{ actorId: SPEAKER, name: 'Trail keeper' }, { actorId: NEIGHBOUR, name: 'Ines' }],
+    topics: [{ actorId: NEIGHBOUR, topicId: 'other-way', ask: text('Is there another way?') },
+      { actorId: SPEAKER, topicId: 'stones', ask: { text: 'Chi ha spostato le pietre?', locale: 'it', fallback: true } }],
     abilities: [
       { abilityId: 'steady', name: text('Catch Breath'), targetPolicy: 'self', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 2 }], blocked: null },
       { abilityId: 'far:pack#mend', name: null, targetPolicy: 'multiple', maxTargets: 2, costs: [], blocked: null },

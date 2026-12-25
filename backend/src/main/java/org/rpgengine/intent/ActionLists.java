@@ -42,6 +42,15 @@ public class ActionLists {
     public record Person(UUID actorId, String name) { }
 
     /**
+     * Something a listed person can be asked about (P22.5-A).
+     *
+     * @param actorId the person
+     * @param topicId topic to name in the speech command
+     * @param ask the question in the campaign's language, or in the pack's own where a translation is missing
+     */
+    public record Topic(UUID actorId, String topicId, PackGlossaries.LocalizedName ask) { }
+
+    /**
      * A place one move reaches.
      *
      * @param destinationId canonical location ID
@@ -124,6 +133,7 @@ public class ActionLists {
      * @param self the acting player, or null when not available
      * @param destinations reachable places
      * @param people perceived actors at the player's location
+     * @param topics what those people can be asked about, only while the answer is new to the player
      * @param abilities learned abilities
      * @param items held stacks
      * @param quests known quests the player can take up or set aside
@@ -132,7 +142,7 @@ public class ActionLists {
      *        that Java forbids for a record component
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
-            List<Destination> destinations, List<Person> people, List<Ability> abilities, List<Item> items,
+            List<Destination> destinations, List<Person> people, List<Topic> topics, List<Ability> abilities, List<Item> items,
             List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting) { }
 
     /**
@@ -157,12 +167,14 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
                         name(adventure, head, place.destinationId()), place.travelSeconds())).toList(),
                 options.people().stream().map(ActionLists::person).toList(),
+                options.topics().stream().map(topic -> new Topic(topic.actorId(), topic.topicId(), new PackGlossaries.LocalizedName(
+                        topic.ask(), topic.locale(), !topic.locale().equals(locale)))).toList(),
                 options.abilities().stream().map(ability -> new Ability(ability.abilityId(),
                         name(adventure, head, ability.abilityId()), ability.targetPolicy(), ability.maxTargets(),
                         costs(ability.costs()), code(ability.blocked()))).toList(),

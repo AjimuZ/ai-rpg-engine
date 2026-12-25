@@ -85,9 +85,15 @@ public sealed interface TypedCommand
                     yield new Wait(seconds.longValueExact());
                 }
                 case "SPEAK" -> {
-                    fields(payload, "recipientActorId", "text");
+                    // The topic is optional, and its member is absent rather than null, so words alone keep their old payload.
+                    boolean asks = payload.containsKey("topicId");
+                    if (asks) {
+                        fields(payload, "recipientActorId", "text", "topicId");
+                    } else {
+                        fields(payload, "recipientActorId", "text");
+                    }
                     yield new Speak(CampaignCommandJson.uuid(payload.get("recipientActorId")),
-                            text(payload.get("text"), 4000));
+                            text(payload.get("text"), 4000), asks ? text(payload.get("topicId"), 128) : null);
                 }
                 case "USE_ABILITY" -> {
                     fields(payload, "abilityId", "targetActorIds");
@@ -408,18 +414,31 @@ public sealed interface TypedCommand
         public Map<String, Object> payload() { return Map.of("seconds", seconds); }
     }
 
-    /** Player-authored words to an existing actor; no promise or social outcome is implied. */
-    record Speak(UUID recipientActorId, String text) implements TypedCommand {
-        /** Require a recipient and 1..4000 UTF-16 units of meaningful, scalar Unicode text. */
+    /**
+     * Player-authored words to an existing actor; no promise or social outcome is implied. With a topic the player also chooses
+     * what to ask about (P22.5-A). The words stay the player's: the pack decides what the topic teaches, never the words.
+     *
+     * @param recipientActorId who hears the words
+     * @param text the words
+     * @param topicId a topic of that person, or null for words alone
+     */
+    record Speak(UUID recipientActorId, String text, String topicId) implements TypedCommand {
+        /** Require a recipient, 1..4000 UTF-16 units of meaningful, scalar Unicode text and a bounded topic, if any. */
         public Speak {
             if (recipientActorId == null) { throw invalid(); }
             text = TypedCommand.text(text, 4000);
+            topicId = topicId == null ? null : TypedCommand.text(topicId, 128);
+        }
+        /** Words alone. */
+        public Speak(UUID recipientActorId, String text) {
+            this(recipientActorId, text, null);
         }
         /** @return the fixed speech identifier */
         public String type() { return "SPEAK"; }
-        /** @return exact submitted wording and canonical recipient identity */
+        /** @return exact submitted wording, canonical recipient identity and the topic when one was chosen */
         public Map<String, Object> payload() {
-            return Map.of("recipientActorId", recipientActorId.toString(), "text", text);
+            return topicId == null ? Map.of("recipientActorId", recipientActorId.toString(), "text", text)
+                    : Map.of("recipientActorId", recipientActorId.toString(), "text", text, "topicId", topicId);
         }
     }
 

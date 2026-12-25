@@ -126,7 +126,7 @@ function consumesMessage(use: ActionUse & { readonly consumes: boolean }): strin
 }
 
 /**
- * The groups of the list, in the order the page shows them: talking, places, quests, abilities, items, time. A group without a row
+ * The groups of the list, in the order the page shows them: questions, talking, places, quests, abilities, items, time. A group without a row
  * is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the talk rows carry them exactly as written and stay unusable while there are none
@@ -134,6 +134,9 @@ function consumesMessage(use: ActionUse & { readonly consumes: boolean }): strin
 export function actionGroups(listing: ActionListing, draft: string, wording: ActionWording): ActionGroup[] {
   const spoken = draft.trim() !== '';
   const groups: ActionGroup[] = [
+    { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '',
+      rows: listing.topics.map((topic) => row({ kind: 'ask', recipientActorId: topic.actorId, topicId: topic.topicId, text: topic.ask.text },
+        askLabel(listing.people.find((who) => who.actorId === topic.actorId)?.name ?? '', [{ text: topic.ask.text, lang: topic.ask.locale }]))) },
     { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`,
       note: spoken ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
@@ -157,10 +160,13 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
 
 function sayLabel(name: string): string { return $localize`:@@campaign.actions.sayTo:Say it to ${name}:name:`; }
 
+function askLabel(name: string, question: Phrase): Phrase { return within((ask) => $localize`:@@campaign.actions.ask:Ask ${name}:name:: “${ask}:question:”`, question); }
+
 /** One sentence that says exactly what a choice does, as far as it is complete. */
 export function choiceMessage(listing: ActionListing, choice: ActionChoice, locale: string): Phrase {
   switch (choice.kind) {
-    case 'say': {
+    case 'say':
+    case 'ask': {
       const name = listing.people.find((who) => who.actorId === choice.recipientActorId)?.name ?? '';
       return plain($localize`:@@campaign.actions.words:You say to ${name}:name::`);
     }

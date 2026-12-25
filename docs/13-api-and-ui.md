@@ -742,6 +742,9 @@ this order:
 - `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives. Here and in every
   other answer for the player, `name` is what the player's character calls the person: a public label until the name is learned
   (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
+- `topics` (`actorId`, `topicId`, `ask`; P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)): what a listed person can
+  be asked about now and still has something new to say about, at most 64, by person and then in the author's order. `ask` is the
+  question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer;
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
@@ -766,11 +769,13 @@ everything again.
 route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
 during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
 
-- The rows are grouped as talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
+- The rows are grouped as asking, talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
   with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered up to `maxSeconds`.
 - A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
+- Asking (P22.5-A) sends the question the author wrote, which the review card shows in the language it is written in. The words in the
+  composer stay. The answer appears in "What you know" as told by that person, and the question leaves the list.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same

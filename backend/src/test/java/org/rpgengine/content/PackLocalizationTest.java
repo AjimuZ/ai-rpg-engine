@@ -81,6 +81,23 @@ class PackLocalizationTest {
         assertTrue(absent.resolve("fieldwork", "/name", "it").fallback());
     }
 
+    /** A question and a told fact have translations by their own IDs, which keep the limits of their sources. */
+    @Test
+    void translatesTopicsAndToldFactsWithinTheirLimits() throws Exception {
+        var files = fixture("cyberpunk-neon-alley");
+        var texts = compile(files).localization();
+        assertEquals("Chi si occupa dei rack?", texts.resolve("tram-clerk", "/topics/racks/ask", "it").text());
+        assertTrue(texts.resolve("tram-stop", "/facts/service-door/text", "it").text().startsWith("Una porta di servizio"));
+        for (var change : Map.of("Chi si occupa dei rack?", 141, "I rack tengono caldo il molo", 501).entrySet()) {
+            var edited = fixture("cyberpunk-neon-alley");
+            String overlay = new String(edited.get("locales/it.json"), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(overlay.contains(change.getKey()));
+            edited.put("locales/it.json", overlay.replace(change.getKey(), "x".repeat(change.getValue()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(edited)).code());
+        }
+    }
+
     /** The fallback source is the declared Italian source, rather than an assumed English default. */
     @Test
     void fallsBackToItalianSource() throws Exception {

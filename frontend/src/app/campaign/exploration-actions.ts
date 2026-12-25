@@ -13,6 +13,8 @@ import { TacticalCommand } from './combat-actions';
 /** One action with everything the player has chosen for it so far. */
 export type ActionChoice =
   | { readonly kind: 'say'; readonly recipientActorId: string; readonly text: string }
+  /** A question of the pack; `text` is the question as it was listed, which the player says. */
+  | { readonly kind: 'ask'; readonly recipientActorId: string; readonly topicId: string; readonly text: string }
   | { readonly kind: 'travel'; readonly destinationId: string }
   | { readonly kind: 'quest'; readonly questId: string; readonly step: QuestStep }
   | { readonly kind: 'ability'; readonly abilityId: string; readonly targetActorIds: readonly string[] }
@@ -45,6 +47,7 @@ export interface ActionTargets { readonly many: boolean; readonly maximum: numbe
 export function rowKey(choice: ActionChoice): string {
   switch (choice.kind) {
     case 'say': return `say:${choice.recipientActorId}`;
+    case 'ask': return `ask:${choice.recipientActorId}:${choice.topicId}`;
     case 'travel': return `travel:${choice.destinationId}`;
     case 'quest': return `quest:${choice.questId}`;
     case 'ability': return `ability:${choice.abilityId}`;
@@ -68,6 +71,7 @@ export function speechKey(recipientActorId: string, text: string): string { retu
 export function requestKey(choice: ActionChoice): string {
   switch (choice.kind) {
     case 'say': return speechKey(choice.recipientActorId, choice.text);
+    case 'ask': return `${rowKey(choice)}:${choice.text}`;
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
     case 'use': return `${rowKey(choice)}:${choice.targetActorIds.join(',')}`;
@@ -133,6 +137,11 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
   switch (choice.kind) {
     case 'say': return listing.people.some((who) => who.actorId === choice.recipientActorId)
       ? speakCommand(choice.recipientActorId, choice.text) : refused('NOT_LISTED');
+    case 'ask': {
+      if (!listing.topics.some((topic) => topic.actorId === choice.recipientActorId && topic.topicId === choice.topicId && topic.ask.text === choice.text)) return refused('NOT_LISTED');
+      const spoken = speakCommand(choice.recipientActorId, choice.text);
+      return spoken.ok ? command('SPEAK', { ...spoken.command.payload, topicId: choice.topicId }) : spoken;
+    }
     case 'travel': return listing.destinations.some((place) => place.destinationId === choice.destinationId)
       ? command('MOVE', { destinationId: choice.destinationId }) : refused('NOT_LISTED');
     case 'quest': {

@@ -1,0 +1,111 @@
+package org.rpgengine.commands;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import org.rpgengine.content.CampaignPackSnapshot;
+import org.rpgengine.content.CompiledPack;
+import org.rpgengine.content.PackLocalization;
+import org.rpgengine.quests.QuestPredicate;
+
+/**
+ * What one NPC of the pinned content can be asked about (P22.5-A, ADR 0077). Only the pack's author writes these texts. A question
+ * is shown to the player when its topic is available; a fact is kept from every reader until {@link Lessons} says it is told.
+ *
+ * @param topics topics in the author's order, with unique IDs
+ */
+record TopicRules(List<Topic> topics) {
+    /** Freeze the list. */
+    TopicRules {
+        topics = List.copyOf(topics);
+    }
+
+    /** @return the topic with this ID, or empty */
+    Optional<Topic> topic(String id) {
+        return topics.stream().filter(topic -> topic.id().equals(id)).findFirst();
+    }
+
+    /**
+     * One thing the NPC can be asked about.
+     *
+     * @param id identifier local to the NPC
+     * @param ask the question, by language
+     * @param when condition over what the player did and has, or null when the topic is always available
+     * @param facts what the answer tells, 1..4 in the author's order
+     */
+    record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts) {
+        /** Require an ID and freeze the parts. */
+        Topic {
+            Objects.requireNonNull(id, "id");
+            ask = Map.copyOf(ask);
+            facts = List.copyOf(facts);
+        }
+
+        /** @return whether the player can bring the topic up on these committed facts */
+        boolean available(QuestPredicate.Facts world) {
+            return when == null || when.test(world);
+        }
+    }
+
+    /**
+     * One fact an answer tells.
+     *
+     * @param owner canonical ID of the place or NPC the fact is about
+     * @param place whether the owner is a place
+     * @param id identifier local to the owner
+     * @param text the fact, by language
+     */
+    record Fact(String owner, boolean place, String id, Map<String, Wording> text) {
+        /** Require the identity and freeze the texts. */
+        Fact {
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(id, "id");
+            text = Map.copyOf(text);
+        }
+    }
+
+    /** A text and the language it is written in, which is the pack's own where a translation is missing. */
+    record Wording(String text, String locale) {
+        /** Require both parts. */
+        Wording {
+            Objects.requireNonNull(text, "text");
+            Objects.requireNonNull(locale, "locale");
+        }
+    }
+
+    /**
+     * Read the validated topics of one NPC.
+     *
+     * @param snapshot compiled closure, for canonical identities
+     * @param pack pack that declares the NPC and every fact it tells
+     * @param npc local definition ID of the NPC
+     * @param declared the {@code topics} list
+     * @return the compiled topics
+     */
+    static TopicRules compile(CampaignPackSnapshot snapshot, CompiledPack pack, String npc, List<Map<?, ?>> declared) {
+        PackLocalization texts = pack.localization();
+        return new TopicRules(declared.stream().map(topic -> {
+            String id = (String) topic.get("id");
+            var facts = ((List<?>) topic.get("reveals")).stream().map(entry -> {
+                var reveal = (Map<?, ?>) entry;
+                String owner = reveal.get("of") instanceof String of ? of : npc;
+                String fact = (String) reveal.get("fact");
+                boolean place = pack.definitions().stream()
+                        .anyMatch(known -> known.id().equals(owner) && known.kind().equals("location"));
+                return new Fact(snapshot.resolve(pack, owner, place ? "location" : "npc").id(), place, fact,
+                        wordings(texts, owner, "/facts/" + fact + "/text"));
+            }).toList();
+            return new Topic(id, wordings(texts, npc, "/topics/" + id + "/ask"),
+                    topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts);
+        }).toList());
+    }
+
+    /** One text in both languages of the game. */
+    private static Map<String, Wording> wordings(PackLocalization texts, String definition, String field) {
+        var english = texts.resolve(definition, field, "en");
+        var italian = texts.resolve(definition, field, "it");
+        return Map.of("en", new Wording(english.text(), english.locale()), "it", new Wording(italian.text(), italian.locale()));
+    }
+}

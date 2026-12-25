@@ -49,7 +49,7 @@ running.
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
-| Speech changes only a number | Open: no player command writes a claim, a belief or a promise, so "What you know" and "Promises" stay empty (P22.5) |
+| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A). Open: rumours (P22.5-B) and promises (P22.5-C), so "Promises" stays empty |
 | Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
@@ -144,16 +144,17 @@ repair is allowed, then the receipt is shown, as today.
 
 P22.5 gives words three possible effects, all chosen by the player and confirmed:
 
-- **Ask about a topic.** An NPC declares `topics`: a label, a condition, the pack facts it reveals and a once flag. The answer
-  writes the claim and the player's belief, with the NPC as informant.
+- **Ask about a topic (P22.5-A, written: [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)).** An NPC declares
+  `topics`: a question, a condition and the pack facts it reveals. The answer writes the claim and the player's belief, with the
+  NPC as informant. A topic is listed while it still teaches something.
 - **Promise something.** The player's exact words, the person and an optional deadline in world time become a commitment. Reading
   a promise out of free text may only *propose* it; it never creates one.
 - **Keep, break or release a promise.** Kept by an engine condition (item delivered, quest ended, meeting held) or by an explicit
   action. An overdue promise becomes BROKEN when world time passes its deadline.
 
-Pack facts get an ID, so they can be translated and unlocked. A fact opens with its page, by a topic, by a visit, or when a
-predicate becomes true. Unlocks per commit are bounded and the rest stay due. A secret fact never reaches the narrator before its
-unlock, because what the narrator reads can end up in its prose.
+Pack facts have an ID, so they can be translated and unlocked. So far only a topic opens one. By design a fact also opens with its
+page, by a visit, or when a predicate becomes true. Unlocks per commit are bounded and the rest stay due. A secret fact never
+reaches the narrator before its unlock, because what the narrator reads can end up in its prose.
 
 **Rumours** are the same facts with the stance RUMORED and a named source. The page says "You heard this from Mara on day 5. Not
 verified." Whether a rumour is true never appears in any reply. One source keeps a rumour list that nothing in play ever fills

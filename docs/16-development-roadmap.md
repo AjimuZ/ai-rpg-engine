@@ -8738,6 +8738,24 @@ old packs working unchanged, and ships in English and Italian.
     - **Next.** P22.5: speech that has an effect.
 - [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and
   released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
+  - P22.5-A, questions that teach facts, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may have topics, and a fact of a place or an NPC may have an ID
+      ([ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). The page lists what each person can be asked, `SPEAK` names
+      the topic, and the engine records every fact told: the public event `FACT_LEARNED`, one claim for the whole campaign and the
+      player's knowledge from that person. "What you know" fills from it. The narrator receives the answer as something that person
+      says. Both samples have topics, in Neon Alley also in Italian. The policy label is now version 6.
+    - **Differs from the design.** There is no once flag: a topic is listed while it still teaches something.
+    - Tests (new and changed, not executed): `TopicsInPlayTest`; new cases in `PackCompilerTest`, `PackLocalizationTest`,
+      `TypedCommandTest`, `LocalActionResolverTest`, `EventStatementsTest`, `ActionsHttpTest` and `campaign-actions.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 806 sources, and it does not
+      read SQL; the static type check of the page sources, which does not cover the spec files, reports what it reported before;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. A script outside the repository checked that
+      every fact with an ID in the samples is told by a topic.
+    - Not proven: every test, the page in a browser, and whether a real narrator tells a fact without adding to it. The Italian texts
+      had no second reader.
+    - **Left open.** Everything told is known, never only heard (P22.5-B). Typed words are not matched to a topic. A fact can say
+      somebody's name, but it does not teach that name.
+    - **Next.** P22.5-B: rumours with a source.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

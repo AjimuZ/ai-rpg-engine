@@ -1,14 +1,17 @@
 package org.rpgengine.commands;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
@@ -38,6 +41,8 @@ public final class ExplorationOptions {
     public static final int MAX_QUESTS = 64;
     /** Most rests listed; a longer list holds the first ones by ID. */
     public static final int MAX_RESTS = 64;
+    /** Most topics listed; a longer list holds the first ones by person and then in the author's order. */
+    public static final int MAX_TOPICS = 64;
 
     /** Static read helper with no state. */
     private ExplorationOptions() { }
@@ -57,6 +62,16 @@ public final class ExplorationOptions {
      * @param name display name
      */
     public record Person(UUID actorId, String name) { }
+
+    /**
+     * Something the player can ask a listed person about, and would learn from (P22.5-A).
+     *
+     * @param actorId the person
+     * @param topicId topic ID local to that person's definition
+     * @param ask the question the author wrote
+     * @param locale language of the question, which is the pack's own where a translation is missing
+     */
+    public record Topic(UUID actorId, String topicId, String ask, String locale) { }
 
     /**
      * An amount of one resource: what an ability charges, or what a rest restores.
@@ -172,6 +187,7 @@ public final class ExplorationOptions {
      * @param location the player's current location ID, or null when the save records none
      * @param destinations locations one move reaches, by ID
      * @param people co-present actors the player perceives, by identity; empty when they cannot be decided safely
+     * @param topics what those people can be asked about, in their order and the author's, at most {@link #MAX_TOPICS}
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
@@ -179,11 +195,12 @@ public final class ExplorationOptions {
      * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
-            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
+            List<Topic> topics, List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
             people = List.copyOf(people);
+            topics = List.copyOf(topics);
             abilities = List.copyOf(abilities);
             items = List.copyOf(items);
             quests = List.copyOf(quests);
@@ -243,6 +260,7 @@ public final class ExplorationOptions {
         var people = people(jdbc, campaign, player, content);
         return new Reading(new Options(new Person(player, row[0]), location,
                 destinations(jdbc, campaign, player, content, catalog, location), people,
+                topics(jdbc, campaign, player, catalog, people),
                 abilities(jdbc, campaign, player, content, catalog), items(jdbc, campaign, player, content, catalog, people),
                 quests(jdbc, campaign, player, content, catalog), rests(jdbc, campaign, player, content, catalog),
                 longestWait(jdbc, campaign)), null);
@@ -310,6 +328,40 @@ public final class ExplorationOptions {
         }
         var names = KnownNames.of(jdbc, campaign, player, perceived.actors());
         return perceived.actors().stream().map(actor -> new Person(actor, names.get(actor))).toList();
+    }
+
+    /**
+     * Topics of the listed people that are available and still teach something. The condition is the one the rule gate tests, read
+     * once for all of them; a topic whose facts the player knows is left out, although asking again would be admitted.
+     */
+    private static List<Topic> topics(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog,
+            List<Person> people) {
+        if (catalog.topics().isEmpty() || people.isEmpty()) {
+            return List.of();
+        }
+        var origins = new HashMap<UUID, String>();
+        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null",
+                row -> {
+                    origins.put(row.getObject(1, UUID.class), row.getString(2));
+                }, campaign, people.stream().map(Person::actorId).toArray(UUID[]::new));
+        var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests());
+        record Asked(UUID person, TopicRules.Topic topic) { }
+        var asked = new ArrayList<Asked>();
+        for (Person person : people) {
+            var rules = origins.containsKey(person.actorId()) ? catalog.topics().get(origins.get(person.actorId())) : null;
+            if (rules != null) {
+                rules.topics().stream().filter(topic -> topic.available(facts))
+                        .forEach(topic -> asked.add(new Asked(person.actorId(), topic)));
+            }
+        }
+        var held = Lessons.held(jdbc, campaign, player, asked.stream().flatMap(entry -> entry.topic().facts().stream())
+                .map(fact -> Lessons.claim(campaign, fact)).collect(Collectors.toSet()));
+        String locale = Lessons.locale(jdbc, campaign);
+        return asked.stream().filter(entry -> entry.topic().facts().stream()
+                .anyMatch(fact -> !Boolean.TRUE.equals(held.get(Lessons.claim(campaign, fact))))).limit(MAX_TOPICS).map(entry -> {
+                    var ask = entry.topic().ask().get(locale);
+                    return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
+                }).toList();
     }
 
     /**

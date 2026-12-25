@@ -301,7 +301,7 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
 - `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
 
-The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B) and character cards (P22.4-A).
+The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A) and topics (P22.5-A).
 
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 
@@ -357,9 +357,36 @@ Write the label like a name, without an article, because it stands where a name 
 Italian overlay `{"id": "ferry-keeper", "field": "/knownAs", "text": "Custode del traghetto"}`. Prefer what anybody can see to a
 trade nobody has told the player: "Man with the reed knife".
 
-`NAME_GIVEN_AWAY` checks the label, the `role`, the `description` and the whole `voice` for the name, or for a part of it written
+`NAME_GIVEN_AWAY` checks the label, the `role`, the `description`, the whole `voice` and the questions of its `topics` for the name, or for a part of it written
 with a capital, in the source language. It cannot check the rest, so the author must: translated texts, places, quests, common
 facts and the identifiers a fight shows can still name somebody the player has not met.
+
+**Topics and facts (P22.5-A; written, not built, not run).** [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)
+lets the player ask a person about something and learn what the author wrote. It needs no module.
+
+An entry of `facts`, on a place or an NPC, may have an `id`, unique there (`DUPLICATE`). Its `text` then has at most 500 characters
+(`SCHEMA`) and is never public, whatever its `visibility` says: the player reads it once somebody has told it. A fact without an `id`
+works as before, and nobody can tell it.
+
+An NPC may have `topics`, up to 12 closed entries:
+
+| Field | Rule |
+| --- | --- |
+| `id` | Required, unique in the NPC (`DUPLICATE`) |
+| `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
+| `when` | Optional condition over the player's quests, visits, belongings, standing and the time, in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
+| `reveals` | 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE` |
+
+A topic is listed while it is open and has something new to tell. Several people may tell the same fact; the player learns it once.
+Write a fact as one or two plain sentences that stay true, because the player keeps them, and let nobody be named whom the player may
+not have met. An overlay translates `/topics/<id>/ask` and `/facts/<id>/text` within the same limits. Example:
+
+```json
+"facts": [{"id": "father", "text": "The reed cutter's father cut the same bank before him.", "visibility": "secret"}],
+"topics": [{"id": "trade", "ask": "Have you always cut reeds here?", "reveals": [{"fact": "father"}]},
+  {"id": "far-side", "ask": "What is on the far bank?", "when": {"visited": "ford-camp"},
+    "reveals": [{"of": "far-bank", "fact": "dry-path"}]}]
+```
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
 

@@ -119,7 +119,7 @@ abstract class NarrationCampaign {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> definitions(Map<String, byte[]> files, String path) {
+    static List<Map<String, Object>> definitions(Map<String, byte[]> files, String path) {
         return new java.util.ArrayList<>((List<Map<String, Object>>) JSON.readValue(files.get(path), Map.class)
                 .get("definitions"));
     }

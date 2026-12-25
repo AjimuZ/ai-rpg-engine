@@ -73,6 +73,18 @@ class EventStatementsTest {
         assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"knownAs\"", "\"other\"")));
     }
 
+    /** A told fact is stated as the author's words from the person who tells them; without the words there is no statement. */
+    @Test
+    void statesAToldFact() {
+        String told = "{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + WARDEN
+                + "\",\"statement\":\"The stones were moved.\",\"locale\":\"en\"}";
+        assertEquals("Warden tells Mira: \"The stones were moved.\"", state(SupportedLocale.EN, "FACT_LEARNED", told));
+        assertEquals("Warden dice a Mira: \"The stones were moved.\"", state(SupportedLocale.IT, "FACT_LEARNED", told));
+        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"statement\"", "\"other\"")));
+        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"informantActorId\"", "\"other\"")));
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(told)).contains(WARDEN));
+    }
+
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
     @Test
     void statesTimeAndRestEvents() {

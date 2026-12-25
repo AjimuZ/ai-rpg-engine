@@ -31,8 +31,9 @@ import org.rpgengine.world.RelationshipRules;
  * declaring packs, NPC schedules, witness flags and report routes (P15.1-A), NPC relationship rules (P15.1-B),
  * faction clocks (P15.2-B), and ability contracts
  * including their compiled effect programs. It is
- * derived only from a sealed, recompiled {@link CampaignPackSnapshot}; no authored prose,
- * secret text, display name or localization is retained, so caching it costs little memory
+ * derived only from a sealed, recompiled {@link CampaignPackSnapshot}. The only authored prose it retains is the questions
+ * and answers of conversation topics ({@link TopicRules}), which are bounded and which a resolver or the list of actions reads
+ * one at a time; no other secret text, display name or localization is held, so caching it costs little memory
  * and cannot leak content. Effect programs hold only types, targets, resource keys and
  * bounded expressions ({@link EffectProgram}). Every identity is canonical: root definitions keep their local
  * ID and dependency definitions use {@code pack#id}, exactly as campaign creation stores
@@ -72,13 +73,25 @@ import org.rpgengine.world.RelationshipRules;
  *        map is empty for every closure that does not
  * @param progression growth profiles, reward sources of encounters and quest endings, and the lots hostile participants
  *        carry (P13.6-A); {@link ProgressionRules#NONE} when the closure declares none of them
+ * @param topics what every NPC definition that declares topics can be asked about, keyed by canonical ID (P22.5-A)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
         Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
-        ProgressionRules progression) {
+        ProgressionRules progression, Map<String, TopicRules> topics) {
+    /** Catalog without conversation topics, the shape used before P22.5-A. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, Map.of());
+    }
+
     /** Catalog without progression rules, the shape used before P13.6-A. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -117,6 +130,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Objects.requireNonNull(clocks, "clocks");
         creative = Map.copyOf(creative);
         Objects.requireNonNull(progression, "progression");
+        topics = Map.copyOf(topics);
     }
 
     /** Catalog without faction clocks, the shape used before P15.2-B. */
@@ -200,6 +214,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var relationships = new HashMap<String, RelationshipRules>();
         var clocks = new HashMap<FactionClockRules.Key, FactionClockRules.Clock>();
         var creative = new HashMap<String, CreativeProfile>();
+        var topics = new HashMap<String, TopicRules>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
@@ -246,6 +261,10 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                         if (data.get("relationship") instanceof Map<?, ?> declared) {
                             relationships.put(id, relationship(declared));
                         }
+                        var asked = objects(data.get("topics"));
+                        if (!asked.isEmpty()) {
+                            topics.put(id, TopicRules.compile(snapshot, pack, definition.id(), asked));
+                        }
                     }
                     // A creation profile is the player's own origin and is never concealed; its
                     // declaring pack supplied the player's resource keys at campaign creation.
@@ -268,7 +287,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         }
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
-                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot));
+                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics);
     }
 
     /**

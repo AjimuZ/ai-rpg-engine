@@ -185,12 +185,26 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
+     * @param introduction the name the person spoken to gives, or null when the player knows it already (P22.4-B)
+     * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction) {
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction,
+            List<Lessons.Lesson> lessons) {
+        /** Snapshot without the lessons of a topic, the shape used before P22.5-A. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introduction,
+                    List.of());
+        }
+
         /** Snapshot without learned recipes or an introduction, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -279,6 +293,7 @@ final class LocalActionResolver {
             learned = Set.copyOf(learned);
             wornInstances = Set.copyOf(wornInstances);
             recipes = List.copyOf(recipes);
+            lessons = List.copyOf(lessons);
         }
     }
 
@@ -455,6 +470,10 @@ final class LocalActionResolver {
                     if (snapshot.introduction() != null) {
                         introduced(snapshot.introduction());
                     }
+                    if (speech.topicId() != null) {
+                        details.put("topicId", speech.topicId());
+                        snapshot.lessons().forEach(lesson -> told(lesson, speech.recipientActorId()));
+                    }
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
@@ -517,6 +536,25 @@ final class LocalActionResolver {
             knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/name-known")
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
                     KnowledgeChange.Acquisition.TOLD, person.person(), null, null, source));
+        }
+
+        /**
+         * The person spoken to tells a fact of the chosen topic (P22.5-A, ADR 0077). The event carries the words the author wrote,
+         * and the player knows them from that person. The claim is written once in a campaign; a second learner only adds a belief.
+         */
+        private void told(Lessons.Lesson lesson, UUID informant) {
+            event("FACT_LEARNED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                    .put("informantActorId", informant.toString()).put("statement", lesson.statement())
+                    .put("locale", lesson.locale()));
+            int source = events.size() - 1;
+            if (!lesson.registered()) {
+                knowledge.add(new KnowledgeChange.Claim(lesson.claimId(), lesson.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
+                        null, null, null, lesson.statement(), lesson.locale(), KnowledgeChange.Disclosure.HOLDERS,
+                        KnowledgeChange.Truth.TRUE, null, source));
+            }
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.claimId())
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), lesson.claimId(), KnowledgeChange.Stance.KNOWS,
+                    KnowledgeChange.Acquisition.TOLD, informant, null, null, source));
         }
 
         /**

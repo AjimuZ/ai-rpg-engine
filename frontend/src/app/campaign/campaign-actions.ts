@@ -30,7 +30,7 @@ export interface ActionRequest {
   readonly command: TacticalCommand;
   /** The revision the player reviewed the action at. */
   readonly revision: number;
-  /** The draft an utterance came from, so the page can empty it once the server holds it; null for every other action. */
+  /** The draft an utterance came from, so the page can empty it once the server holds it; null for a question of the pack and every other action. */
   readonly words: string | null;
 }
 
@@ -71,7 +71,7 @@ export interface ActionRequest {
           <section class="review" aria-labelledby="action-review-title" data-action-review>
             <h5 id="action-review-title" tabindex="-1" #cardTitle>{{ t.previewTitle }}</h5>
             <p data-action-sentence><strong><app-phrase [runs]="card.sentence" /></strong></p>
-            @if (card.words !== null) { <blockquote data-action-words>{{ card.words }}</blockquote> }
+            @if (card.words !== null) { <blockquote data-action-words [attr.lang]="card.wordsLang">{{ card.words }}</blockquote> }
             @if (card.targets; as who) {
               <fieldset data-action-targets>
                 <legend>{{ card.gift ? t.toWhom : t.onWhom }}</legend>
@@ -187,7 +187,9 @@ export class CampaignActions {
     return {
       choice, targets, units, chosen, gift: choice.kind === 'give',
       sentence: choiceMessage(listing, choice, this.locale),
-      words: choice.kind === 'say' ? choice.text : null,
+      words: choice.kind === 'say' || choice.kind === 'ask' ? choice.text : null,
+      // A question is the pack's text; the player's own words are in whatever language the player writes.
+      wordsLang: choice.kind === 'ask' ? listing.topics.find((topic) => topic.actorId === choice.recipientActorId && topic.topicId === choice.topicId)?.ask.locale ?? null : null,
       targetLimit: targetLimitMessage(targets?.maximum ?? 1, this.locale),
       quantity: choice.kind === 'give' && !Number.isNaN(choice.quantity) ? String(choice.quantity) : '',
       quantityLabel: quantityMessage(units, this.locale),

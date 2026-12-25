@@ -279,25 +279,31 @@ public class CommandExecutionService {
         // The name of the person spoken to, when the player does not know it yet (P22.4-B).
         var introduction = command instanceof TypedCommand.Speak speech
                 ? KnownNames.introduction(jdbc, campaign, player, speech.recipientActorId()).orElse(null) : null;
+        // What the chosen topic still teaches; the rule gate admitted it under the same locks (P22.5-A).
+        var lessons = command instanceof TypedCommand.Speak speech && speech.topicId() != null
+                ? Lessons.of(jdbc, campaign, player, catalog.topics().get(jdbc.queryForObject("select definition_id from actor "
+                        + "where campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()))
+                        .topic(speech.topicId()).orElseThrow(), catalog) : List.<Lessons.Lesson>of();
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introduction);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introduction, lessons);
     }
 
     /**
      * Whether resolving the intention consults pinned definitions: abilities, every item command, the
      * quest commands, rest, and movement (a new visit or its duration can satisfy a quest objective).
-     * Waiting needs it too since P10.4, because a clock predicate can become true as time passes. Speech
-     * changes no fact a quest predicate reads, and a tactical intention (P11.2) reads only the frozen
-     * encounter, so a fight in progress never depends on reloading the pinned pack. The exceptions are the two item
-     * intentions of a fight: using an item (P11.3), whose use contract is pinned pack data like outside a fight, and
+     * Waiting needs it too since P10.4, because a clock predicate can become true as time passes. Words alone
+     * change no fact a quest predicate reads, while a topic is pinned pack data (P22.5-A). A tactical intention
+     * (P11.2) reads only the frozen encounter, so a fight in progress never depends on reloading the pinned
+     * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is pinned pack data like outside a fight, and
      * readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
      * pinned creative profile.
      */
     private static boolean needsCatalog(TypedCommand command) {
         return command instanceof TypedCommand.CombatUseItem || command instanceof TypedCommand.ReadyItem
                 || command instanceof TypedCommand.CombatUseDraft
+                || command instanceof TypedCommand.Speak speech && speech.topicId() != null
                 || !(command instanceof TypedCommand.Speak) && !(command instanceof TypedCommand.Tactical);
     }
 

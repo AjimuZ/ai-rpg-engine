@@ -1,6 +1,8 @@
 {"schemaVersion":1,"definitions":[
 {"id":"tram-stop","kind":"location","data":{"name":"Tram Stop","description":"A cracked platform under a flickering neon sign, above a rain-slick lane.",
-  "links":[{"to":"data-dock","accessible":true}]}},
+  "links":[{"to":"data-dock","accessible":true}],
+  "facts":[{"id":"service-door","text":"A service door behind the booth opens on the dock side of the lane. Nobody has to walk past the enforcer.","visibility":"secret"}]}},
 {"id":"data-dock","kind":"location","data":{"name":"Data Dock","description":"Server racks hum behind a chain-link gate; a service ladder climbs to the roofs.",
   "tags":["shelter"],
-  "links":[{"to":"tram-stop","accessible":true}]}}]}
+  "links":[{"to":"tram-stop","accessible":true}],
+  "facts":[{"id":"warm-racks","text":"The racks keep the dock warm all night, and there is room to rest between them.","visibility":"secret"}]}}]}

@@ -58,6 +58,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             repeat its sample lines word for word. \
             A person may stand under a description, such as "Ferry keeper", because the player's character does not know \
             the name: never make one up. An event that says a name is learned means that person gives it in this scene. \
+            An event that says somebody tells something is their answer: let them say it in this scene in their own way, \
+            with nothing added and nothing left out. \
             Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \

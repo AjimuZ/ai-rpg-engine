@@ -276,6 +276,41 @@ class LocalActionResolverTest {
                 new KnownNames.Introduction(ALLY, "Mara", "Ferry keeper", "en").statement());
     }
 
+    /**
+     * A topic teaches its facts in order: one public event with the author's words for each, and what the player knows from the
+     * person asked. A fact somebody else learned before is stored already, so only the belief is new. Nothing new, no event.
+     */
+    @Test
+    void aTopicTeachesItsFacts() {
+        var talk = new TypedCommand.Speak(ALLY, "Who moved the stones?", "stones");
+        UUID stones = UUID.randomUUID();
+        UUID spring = UUID.randomUUID();
+        var base = introducing(null);
+        var asking = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), null, List.of(new Lessons.Lesson(stones, false, "actor:" + ALLY, "I moved the stones.", "en"),
+                        new Lessons.Lesson(spring, true, "location:trailhead", "La sorgente è asciutta.", "it")));
+        var result = LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "FACT_LEARNED", "FACT_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + ALLY
+                + "\",\"statement\":\"I moved the stones.\",\"locale\":\"en\"}", result.events().get(1).body().payload());
+        assertEquals(EventVisibility.PUBLIC, result.events().get(2).visibility());
+        assertEquals("stones", JSON.readTree(result.receiptDetails()).path("topicId").asString());
+        assertEquals(3, result.knowledge().size());
+        assertEquals(new KnowledgeChange.Claim(stones, "actor:" + ALLY, KnowledgeChange.Predicate.STATEMENT, null, null, null,
+                "I moved the stones.", "en", KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null, 1),
+                result.knowledge().getFirst());
+        var first = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(1));
+        var second = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(2));
+        assertEquals(new KnowledgeChange.Belief(first.beliefId(), PLAYER, stones, KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1), first);
+        assertEquals(List.of(spring, 2), List.of(second.claimId(), second.sourceEvent()));
+        assertEquals(result, LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1));
+        assertEquals(1, LocalActionResolver.resolve(talk, base, null, (o, s) -> 1).events().size());
+    }
+
     /** The same inputs and draws give byte-identical effects, events and receipt details. */
     @Test
     void isDeterministic() {

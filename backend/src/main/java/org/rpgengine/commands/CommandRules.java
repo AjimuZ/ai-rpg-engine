@@ -16,6 +16,7 @@ import org.rpgengine.combat.TacticalRules;
 import org.rpgengine.inventory.ItemChange;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CombatProfile;
@@ -55,6 +56,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       pinned, non-secret quest whose stored status (or initial status, when it has no row) is
  *       {@code available}, {@code active} and {@code suspended} respectively. An unknown, undiscovered,
  *       hidden or ended quest, and any other status, share one category ({@code QUEST_UNAVAILABLE}).</li>
+ *   <li><b>Topics (P22.5-A)</b> — a {@code SPEAK} that names a topic needs one the pack gives the person spoken to, on a
+ *       condition the player meets now ({@code PREREQUISITE_UNMET}); words alone need none.</li>
  *   <li><b>Time and rest (P10.4)</b> — a wait is at most four hours, and every duration (travel along an
  *       authored link, waiting, a rest policy's full length) must fit the bounded clock. {@code REST} names a
  *       pinned policy whose required location tag the player's location carries and whose resource vocabulary
@@ -145,6 +148,9 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
                 }
                 check.perceivable(speech.recipientActorId());
+                if (speech.topicId() != null) {
+                    check.topic(speech.recipientActorId(), speech.topicId());
+                }
                 participants.add(speech.recipientActorId());
             }
             case TypedCommand.UseAbility use -> participants.addAll(check.ability(use));
@@ -685,6 +691,21 @@ final class CommandRules {
             QuestStatus status = stored == null ? quest.initial() : stored.status();
             if (status != needed) {
                 throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
+            }
+        }
+
+        /**
+         * A topic must be one the pack gives that person, on a condition the player meets now (P22.5-A). An unknown topic and one
+         * whose condition is not met are the same refusal, so a refusal tells nothing about what the person knows.
+         */
+        void topic(UUID person, String topicId) {
+            // Read only after the person was perceived, so the row exists.
+            String origin = jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
+                    campaign, person);
+            var rules = origin == null ? null : catalog().topics().get(origin);
+            var topic = rules == null ? null : rules.topic(topicId).orElse(null);
+            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests()))) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
         }
 

@@ -22,11 +22,11 @@ import {
 
 const parsed = (overrides: Record<string, unknown> = {}): ActionListing => parseActionListing(actionListing(overrides), ADVENTURE, CAMPAIGN);
 /** The listing's rows of one list, with the first row changed. */
-const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destinations' | 'people', change: Record<string, unknown>) => {
+const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destinations' | 'people' | 'topics', change: Record<string, unknown>) => {
   const [first, ...others] = actionListing()[list] as Record<string, unknown>[];
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
-const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], abilities: [], items: [], quests: [], rests: [], wait: null };
+const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], abilities: [], items: [], quests: [], rests: [], wait: null };
 
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
@@ -47,6 +47,9 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a foreign scope', { ...actionListing(), scope: { ...actionListing().scope, campaignId: OTHER_CAMPAIGN } }],
     ['an extra top-level field', actionListing({ hidden: [] })],
     ['a hidden field of a person', changed('people', { attitude: 'hostile' })],
+    ['a question without words', changed('topics', { ask: null })],
+    ['a question that says what it teaches', changed('topics', { statement: 'The stones were moved.' })],
+    ['a question for somebody who is not listed', changed('topics', { actorId: OP1 })],
     ['an unknown target policy', changed('abilities', { targetPolicy: 'everyone' })],
     ['a refusal that is not a command code', changed('abilities', { blocked: 'The raider is watching' })],
     ['a stack of nothing', changed('items', { quantity: 0 })],
@@ -67,6 +70,8 @@ describe('Action listing replies', /** Everything the server sends is checked be
 describe('Exploration choices', /** Only what the list offers becomes a command. */ () => {
   it.each<[ActionChoice, string, Record<string, unknown>]>([
     [{ kind: 'say', recipientActorId: SPEAKER, text: ' Good evening. ' }, 'SPEAK', { recipientActorId: SPEAKER, text: ' Good evening. ' }],
+    [{ kind: 'ask', recipientActorId: NEIGHBOUR, topicId: 'other-way', text: 'Is there another way?' }, 'SPEAK',
+      { recipientActorId: NEIGHBOUR, text: 'Is there another way?', topicId: 'other-way' }],
     [{ kind: 'travel', destinationId: 'far:pack#dock' }, 'MOVE', { destinationId: 'far:pack#dock' }],
     [{ kind: 'quest', questId: 'gate', step: 'accept' }, 'ACCEPT_QUEST', { questId: 'gate' }],
     [{ kind: 'quest', questId: 'survey', step: 'suspend' }, 'SUSPEND_QUEST', { questId: 'survey' }],
@@ -93,6 +98,8 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     ['somebody who is not here', { kind: 'say', recipientActorId: OP1, text: 'Hello' }, 'NOT_LISTED'],
     ['silence', { kind: 'say', recipientActorId: SPEAKER, text: '  ' }, 'EMPTY_TEXT'],
     ['words no text can hold', { kind: 'say', recipientActorId: SPEAKER, text: '\ud800' }, 'TEXT_INVALID'],
+    ['a question of somebody else', { kind: 'ask', recipientActorId: SPEAKER, topicId: 'other-way', text: 'Is there another way?' }, 'NOT_LISTED'],
+    ['a question in other words', { kind: 'ask', recipientActorId: NEIGHBOUR, topicId: 'other-way', text: 'Where is the gold?' }, 'NOT_LISTED'],
     ['another step than the quest allows', { kind: 'quest', questId: 'gate', step: 'suspend' }, 'NOT_LISTED'],
     ['a blocked ability', { kind: 'ability', abilityId: 'surge', targetActorIds: [SPEAKER] }, 'NOT_LISTED'],
     ['a target for a use on oneself', { kind: 'ability', abilityId: 'steady', targetActorIds: [PLAYER] }, 'NOT_LISTED'],
@@ -134,7 +141,8 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
 
   it('gives speech the identity of the Send button and every other command its own', /** Equal keys must mean equal commands. */ () => {
     expect(requestKey({ kind: 'say', recipientActorId: SPEAKER, text: 'Hello' })).toBe(`speak:${SPEAKER}:Hello`);
-    const keys = [requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 1 }), requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 2 }),
+    const keys = [requestKey({ kind: 'say', recipientActorId: SPEAKER, text: 'Hello' }), requestKey({ kind: 'ask', recipientActorId: SPEAKER, topicId: 'stones', text: 'Hello' }),
+      requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 1 }), requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 2 }),
       requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: NEIGHBOUR, quantity: 1 }), requestKey({ kind: 'use', itemId: POTIONS, targetActorIds: [SPEAKER] }),
       requestKey({ kind: 'wear', itemId: POTIONS, on: true }), requestKey({ kind: 'wear', itemId: POTIONS, on: false })];
     expect(new Set(keys).size).toBe(keys.length);
@@ -247,7 +255,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
 
   it('groups what the server lists, with costs, times and reasons, and sends nothing by itself', /** The list is read once per revision. */ async () => {
     await open();
-    expect([...root.querySelectorAll('[data-action-group]')].map((group) => group.getAttribute('data-action-group'))).toEqual(['talk', 'travel', 'quests', 'abilities', 'items', 'time']);
+    expect([...root.querySelectorAll('[data-action-group]')].map((group) => group.getAttribute('data-action-group'))).toEqual(['ask', 'talk', 'travel', 'quests', 'abilities', 'items', 'time']);
     const text = (key: string) => action(key)!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
     expect(text('travel:grove')).toBe('Go to Quiet Grove · Takes 1 hour, 30 minutes.');
     expect(text('travel:far:pack#dock')).toBe('Go to far:pack#dock · Takes no time.');
@@ -297,6 +305,19 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'SPEAK', payload: { recipientActorId: NEIGHBOUR, text: 'Good evening.' } });
     await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+  });
+
+  it('asks a question of the pack in its own language and keeps the draft', /** The words are the author's; the draft is the player's. */ async () => {
+    await open();
+    await write('Something else entirely.');
+    expect(action(`ask:${NEIGHBOUR}:other-way`)!.textContent!.trim()).toBe('Ask Ines: “Is there another way?”');
+    await review(`ask:${SPEAKER}:stones`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You say to Trail keeper:');
+    expect([find('[data-action-words]')!.textContent, find('[data-action-words]')!.getAttribute('lang')]).toEqual(['Chi ha spostato le pietre?', 'it']);
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'SPEAK', payload: { recipientActorId: SPEAKER, text: 'Chi ha spostato le pietre?', topicId: 'stones' } });
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Something else entirely.');
   });
 
   it('sends the words that were reviewed and keeps a draft changed meanwhile', /** The card is what the player confirmed. */ async () => {
@@ -350,7 +371,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   });
 
   it('chooses the only possible target when nobody else is here', /** The player still confirms it. */ async () => {
-    server.actionsBody = () => actionListing({ people: [] });
+    server.actionsBody = () => actionListing({ people: [], topics: [] });
     await open();
     expect(action(`say:${SPEAKER}`)).toBeNull();
     await review(`use:${POTIONS}`);
@@ -836,7 +857,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await refresh();
     await until(() => find('[data-actions-failed]') !== null);
     expect(find('[data-action]')).toBeNull();
-    server.actionsBody = () => actionListing({ destinations: [], people: [], abilities: [], items: [], quests: [], rests: [], wait: null });
+    server.actionsBody = () => actionListing({ destinations: [], people: [], topics: [], abilities: [], items: [], quests: [], rests: [], wait: null });
     await refresh();
     await until(() => find('[data-actions-nothing]') !== null);
     expect(find('[data-actions-failed]')).toBeNull();

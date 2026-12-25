@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Ask people what they know (P22.5-A), 25 December 2026
+
+- "What you can do here" now lists what you can ask each person in front of you. Ask, and they answer; the answer stays in "What you
+  know", with who told you.
+- Some questions open only after you have been somewhere, or depend on your quests, belongings, standing or the time. A question
+  leaves the list once it has nothing new to teach you.
+- The answers are written by the adventure's author. The narrator only words them, and nothing it says can add something you know.
+- The four residents of Lantern Ford and Neon Alley can be asked nine things in all.
+- Adventure authors can give a fact an ID and write `topics` for a person.
+- Playthroughs that already exist keep the version they started with, without questions.
+- Checked: read; a static analysis of all 806 backend sources, which builds nothing and does not read SQL, reports no error; the
+  static type check of the page sources finds nothing new; the repository checks pass. Not checked: the new tests were not executed,
+  the page was not opened in a browser, and no language model was used. The Italian texts had no independent review.
+
 ## Unreleased — You learn who people are by talking to them (P22.4-B), 25 December 2026
 
 - A person can now be a stranger. You see "Ferry keeper" on the page, in the story and in the journal, until you speak to them.

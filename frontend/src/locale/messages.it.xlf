@@ -6810,6 +6810,24 @@
       <target>Fai passare il tempo</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.askTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:139</note>
+      </notes>
+      <segment>
+        <source>Ask about something</source>
+      <target>Chiedi qualcosa</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.ask">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:164</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/>: “<ph id="1" equiv="question" disp="ask"/>”</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/>: “<ph id="1" equiv="question" disp="ask"/>”</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.sayTo">
       <notes>
         <note category="location">src/app/campaign/exploration-messages.ts:158</note>
