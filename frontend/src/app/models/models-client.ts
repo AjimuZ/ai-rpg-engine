@@ -1,8 +1,10 @@
 /**
- * Same-origin browser client for the owner's model slots (P21.3-D, docs/13, docs/34 section 12).
+ * Same-origin browser client for the owner's model slots (P21.3-D, docs/13, docs/34 section 12) and for the state of the
+ * narration runtime (P20.3-D).
  *
- * It reads `GET /api/v1/models/status`, `advice`, `backends` and `downloads`, and sends `PUT /api/v1/settings/models`,
- * `POST /api/v1/models/probe`, `POST /api/v1/models/downloads` and `POST /api/v1/models/downloads/cancel` with the local
+ * It reads `GET /api/v1/models/status`, `advice`, `backends` and `downloads` and `GET /api/v1/runtime/status`, and sends
+ * `PUT /api/v1/settings/models`, `POST /api/v1/models/probe`, `POST /api/v1/models/downloads` and
+ * `POST /api/v1/models/downloads/cancel` with the local
  * session cookie and the CSRF proof the session bootstrap returns. Responses are validated field by field, so a malformed or foreign payload
  * becomes a typed {@link ModelsError} instead of partly rendered state. The API publishes identifiers
  * only; the client never asks for, stores or sends a key or an endpoint.
@@ -269,6 +271,45 @@ export type DownloadOutcome =
   | { readonly kind: 'accepted'; readonly job: DownloadJob }
   | { readonly kind: 'refused'; readonly code: string };
 
+/** The narration runtimes, of which an installation uses one at a time. */
+export const RUNTIME_IDS = ['codex', 'claude'] as const;
+export type RuntimeId = typeof RUNTIME_IDS[number];
+
+/** Readiness of the selected runtime alone, whatever other backends serve. */
+export const RUNTIME_STATES = ['starting', 'ready', 'unavailable', 'disabled', 'stopping', 'stopped'] as const;
+export type RuntimeState = typeof RUNTIME_STATES[number];
+
+/** How the owner pays for a runtime. */
+export const RUNTIME_BILLINGS = ['subscription', 'api-key'] as const;
+export type RuntimeBilling = typeof RUNTIME_BILLINGS[number];
+
+/** The state of the selected narration runtime. */
+export interface RuntimeReport {
+  /** Null when the engine runs without one; then `version` and `billing` are null too. */
+  readonly runtime: RuntimeId | null;
+  readonly version: string | null;
+  readonly billing: RuntimeBilling | null;
+  /** True while the runtime is not a supported mode. */
+  readonly experimental: boolean;
+  readonly state: RuntimeState;
+  /** Fixed code explaining a state other than `ready`; an unknown one is kept and shown with a generic sentence. */
+  readonly reason: string | null;
+  /** Expected end of a usage limit. */
+  readonly unavailableUntil: string | null;
+  /** Dollars since the engine started, as text with six decimals; an estimate, never a bill. */
+  readonly estimatedCostUsd: string | null;
+  /** End of the pause of background work; null when it is not paused. */
+  readonly pausedUntil: string | null;
+  /** Latest recorded change of runtime, version or billing; `from` is null for the first one. */
+  readonly lastChange: { readonly from: RuntimeVersion | null; readonly to: RuntimeVersion; readonly at: string } | null;
+}
+
+/** A runtime with its version. */
+export interface RuntimeVersion {
+  readonly runtime: RuntimeId;
+  readonly version: string;
+}
+
 /** Failure categories a panel can explain without exposing server detail. */
 export type ModelsFailure = 'denied' | 'invalid' | 'unavailable' | 'unconfigured';
 
@@ -286,6 +327,7 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const PROBE_CODE = /^[a-z][a-z0-9-]{0,63}$/;
 const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
+const DOLLARS = /^\d{1,12}\.\d{6}$/;
 const BILLING: readonly string[] = ['free', 'plan', 'per-use'];
 const PRIVACY: readonly string[] = ['this-machine', 'runtime-vendor', 'api-vendor'];
 const PROBE_STATES: readonly string[] = ['not-run', 'ready', 'failed', 'unreachable'];
@@ -557,6 +599,37 @@ export function parseDownloads(value: unknown): DownloadsReport {
   return report;
 }
 
+/** Validate one runtime with its version. */
+function parseRuntimeVersion(value: unknown): RuntimeVersion {
+  const source = record(value, 'change');
+  return { runtime: oneOf(source['runtime'], RUNTIME_IDS, 'change.runtime'), version: identifier(source['version'], 'change.version') };
+}
+
+/** Validate a runtime status body. Members the page does not show are ignored, so the server can add some. */
+export function parseRuntime(value: unknown): RuntimeReport {
+  const source = record(value, 'runtime');
+  const name = oneOf(source['runtime'], [...RUNTIME_IDS, 'none'] as const, 'runtime.runtime');
+  const cost = source['estimatedCostUsd'];
+  if (cost !== null && (typeof cost !== 'string' || !DOLLARS.test(cost))) invalid('runtime.estimatedCostUsd');
+  const optionalInstant = (time: unknown, field: string) => time === null ? null : instant(time, field);
+  const report: RuntimeReport = {
+    runtime: name === 'none' ? null : name, version: optionalIdentifier(source['version'], 'runtime.version'),
+    billing: source['billing'] === null ? null : oneOf(source['billing'], RUNTIME_BILLINGS, 'runtime.billing'),
+    experimental: flag(source['experimental'], 'runtime.experimental'), state: oneOf(source['state'], RUNTIME_STATES, 'runtime.state'),
+    reason: source['reason'] === null ? null : note(source['reason']),
+    unavailableUntil: optionalInstant(source['unavailableUntil'], 'runtime.unavailableUntil'), estimatedCostUsd: cost as string | null,
+    pausedUntil: source['suspension'] === null ? null : optionalInstant(record(source['suspension'], 'suspension')['until'], 'suspension.until'),
+    lastChange: source['lastChange'] === null ? null : (() => {
+      const change = record(source['lastChange'], 'change');
+      return { from: change['from'] === null ? null : parseRuntimeVersion(change['from']), to: parseRuntimeVersion(change['to']),
+        at: instant(change['at'], 'change.at') };
+    })(),
+  };
+  // Every runtime is paid for in one of the two ways, and without a runtime there is nothing to pay.
+  if ((report.runtime === null) !== (report.billing === null)) invalid('runtime.billing');
+  return report;
+}
+
 /** Owner access to the model slots, shared by every screen that shows them. */
 @Injectable({ providedIn: 'root' })
 export class ModelsClient {
@@ -596,6 +669,17 @@ export class ModelsClient {
     const reply = await this.send('GET', '/api/v1/models/backends', null, signal);
     if (reply.status !== 200) throw this.failure(reply);
     return parseBackends(reply.body);
+  }
+
+  /**
+   * Read the state of the selected narration runtime. The server sends nothing to the runtime for it.
+   *
+   * @throws ModelsError as {@link status}
+   */
+  async runtime(signal: AbortSignal): Promise<RuntimeReport> {
+    const reply = await this.send('GET', '/api/v1/runtime/status', null, signal);
+    if (reply.status !== 200) throw this.failure(reply);
+    return parseRuntime(reply.body);
   }
 
   /**

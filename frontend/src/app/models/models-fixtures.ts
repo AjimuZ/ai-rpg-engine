@@ -1,11 +1,12 @@
 /**
  * Simulated owner model settings server for the Models specs (P21.3-D).
  *
- * It answers the owner routes with the shapes `ModelSettingsController`, `ModelAdviceController`, `ModelBackendsController`
- * and `ModelDownloadController` produce and applies the same acknowledgement rule: an assignment whose class differs from the slot's current class
+ * It answers the owner routes with the shapes `ModelSettingsController`, `ModelAdviceController`, `ModelBackendsController`,
+ * `ModelDownloadController` and `RuntimeStatusController` produce and applies the same acknowledgement rule: an assignment whose class differs from the slot's current class
  * (an unassigned slot counts as `local`) is refused with 409 until `acknowledgeClass` names the new
  * class. It is a test double, not the backend; the backend's own behavior is covered by
- * `ModelSettingsHttpTest`, `ModelAdviceControllerTest`, `ModelBackendsControllerTest` and `ModelDownloadControllerTest`.
+ * `ModelSettingsHttpTest`, `ModelAdviceControllerTest`, `ModelBackendsControllerTest`, `ModelDownloadControllerTest` and
+ * `RuntimeStatusControllerTest`.
  */
 
 /** CSRF proof the simulated session hands out; long enough to satisfy the client's format check. */
@@ -137,6 +138,17 @@ export function wireJob(over: Record<string, unknown> = {}): Record<string, unkn
   return { id: 'job-1', model: LOCAL_IMAGE, state: 'running', receivedBytes: 0, totalBytes: 5_628_171_998, error: null, ...over };
 }
 
+/** State of a runtime that is ready, paid for by the plan and never changed; `over` replaces members. */
+export function wireRuntime(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { runtime: 'codex', version: '0.164.0', billing: 'subscription', experimental: false, state: 'ready', reason: null, signIn: null,
+    loginExpiresAt: null, unavailableUntil: null, estimatedCostUsd: null, queued: 0, active: 0, suspension: null, lastChange: null, ...over };
+}
+
+/** State of an engine without a narration runtime. */
+export function noRuntime(): Record<string, unknown> {
+  return wireRuntime({ runtime: 'none', version: null, billing: null, state: 'disabled', reason: 'runtime-not-configured' });
+}
+
 /** A request the server received. */
 export interface Call {
   readonly method: string;
@@ -160,6 +172,8 @@ export class ModelsServer {
   backends: Record<string, unknown> | null = initialBackends();
   /** Body of the downloads route; null makes the route answer 404. */
   downloads: Record<string, unknown> | null = initialDownloads();
+  /** Body of the runtime status route. */
+  runtime: Record<string, unknown> = wireRuntime();
   /** Status and code of the next requests to start or stop a download; null when they are accepted. */
   downloadRefusal: { readonly status: number; readonly code: string } | null = null;
   /** Number of upcoming non-session requests answered 403 before the server recovers. */
@@ -187,6 +201,7 @@ export class ModelsServer {
     if (method === 'GET' && path === '/api/v1/models/advice' && this.advice !== null) return Promise.resolve(json(this.advice));
     if (method === 'GET' && path === '/api/v1/models/backends' && this.backends !== null) return Promise.resolve(json(this.backends));
     if (method === 'GET' && path === '/api/v1/models/downloads' && this.downloads !== null) return Promise.resolve(json(this.downloads));
+    if (method === 'GET' && path === '/api/v1/runtime/status') return Promise.resolve(json(this.runtime));
     if (method === 'POST' && path.startsWith('/api/v1/models/downloads')) return Promise.resolve(this.download(path, JSON.parse(String(init?.body))));
     if (method === 'PUT' && path === '/api/v1/settings/models') {
       const request = JSON.parse(String(init?.body));

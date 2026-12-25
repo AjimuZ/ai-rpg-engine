@@ -276,6 +276,20 @@ describe('Models panel', /** Register panel checks. */ () => {
     }
   });
 
+  it('explains the reasons of a narration runtime in its own words', /** P20.3-D: two codes also exist for other backends. */ async () => {
+    const reasons: Readonly<Record<string, string>> = {
+      'runtime-unreachable': 'The runtime does not answer. Run ./start.sh --logs to see why.',
+      'account-usage-limit': 'The account has reached its usage limit.',
+      'connection-lost': 'The runtime does not answer. Run ./start.sh --logs to see why.',
+      'key-rejected': 'The provider refused the key.',
+    };
+    for (const [code, sentence] of Object.entries(reasons)) {
+      server.probeCode = code;
+      (slot('text.standard').querySelector('[data-probe-button]') as HTMLButtonElement).click();
+      await settle(() => text('text.standard', '[data-probe]') === `Unreachable · ${sentence} Checked ${WHEN} in 3 ms.`, code);
+    }
+  });
+
   it('keeps focusable controls enabled while a request runs and ignores repeated activation', /** Keyboard users keep their place. */ async () => {
     let release!: () => void;
     server.gate = new Promise<void>((accept) => { release = accept; });

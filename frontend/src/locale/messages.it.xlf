@@ -228,19 +228,11 @@
     </unit>
     <unit id="settings.runtime">
       <notes>
-        <note category="location">src/app/preview/settings.ts:20</note>
+        <note category="location">src/app/models/runtime-status.ts:18</note>
       </notes>
       <segment>
         <source>Runtime</source>
       <target>Ambiente di esecuzione</target></segment>
-    </unit>
-    <unit id="settings.noRuntime">
-      <notes>
-        <note category="location">src/app/preview/settings.ts:20,21</note>
-      </notes>
-      <segment>
-        <source>Narration uses the models assigned above. Sign in with ./start.sh --login; this page never handles your account.</source>
-      <target>La narrazione usa i modelli assegnati qui sopra. Accedi con ./start.sh --login; questa pagina non gestisce mai il tuo account.</target></segment>
     </unit>
     <unit id="settings.credits">
       <notes>
@@ -8548,6 +8540,258 @@
       <segment>
         <source>Downloaded <ph id="0" equiv="name" disp="file.name"/>. Keep this check value with the file: <ph id="1" equiv="sha256" disp="file.sha256"/></source>
       <target><ph id="0" equiv="name" disp="file.name"/> è stato scaricato. Conserva questo valore di controllo insieme al file: <ph id="1" equiv="sha256" disp="file.sha256"/></target>
+      </segment>
+    </unit>
+    <unit id="runtime.loading">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:21</note>
+      </notes>
+      <segment>
+        <source>Reading the state of the runtime…</source>
+      <target>Lettura dello stato dell’ambiente di esecuzione…</target>
+      </segment>
+    </unit>
+    <unit id="runtime.failed">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:22</note>
+      </notes>
+      <segment>
+        <source>The state of the runtime could not be read.</source>
+      <target>Non è stato possibile leggere lo stato dell’ambiente di esecuzione.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.none">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:27</note>
+      </notes>
+      <segment>
+        <source>The engine runs without a narration runtime. Slots on other backends still work.</source>
+      <target>Il motore funziona senza un ambiente di esecuzione per la narrazione. Gli slot su altri backend funzionano comunque.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.field.name">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:30</note>
+      </notes>
+      <segment>
+        <source>Narration runtime</source>
+      <target>Ambiente di esecuzione per la narrazione</target>
+      </segment>
+    </unit>
+    <unit id="runtime.field.state">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:31</note>
+      </notes>
+      <segment>
+        <source>State</source>
+      <target>Stato</target>
+      </segment>
+    </unit>
+    <unit id="runtime.field.billing">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:32</note>
+      </notes>
+      <segment>
+        <source>Billing</source>
+      <target>Fatturazione</target>
+      </segment>
+    </unit>
+    <unit id="runtime.help">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:37</note>
+      </notes>
+      <segment>
+        <source>This page only reports the runtime and never handles your account. To change it, run ./start.sh --runtime codex or ./start.sh --runtime claude in the project folder.</source>
+      <target>Questa pagina mostra soltanto lo stato e non gestisce mai il tuo account. Per cambiare ambiente di esecuzione, esegui ./start.sh --runtime codex o ./start.sh --runtime claude nella cartella del progetto.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.slots">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:38</note>
+      </notes>
+      <segment>
+        <source>After a change, assign the text slots again above: a slot that names the other runtime stays unavailable.</source>
+      <target>Dopo un cambio, assegna di nuovo gli slot di testo qui sopra: uno slot che indica l’altro ambiente di esecuzione resta non disponibile.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.experimental">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:85</note>
+      </notes>
+      <segment>
+        <source>This runtime is an experiment, not a supported mode.</source>
+      <target>Questo ambiente di esecuzione è un esperimento, non una modalità supportata.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.until">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:88</note>
+      </notes>
+      <segment>
+        <source>The limit is expected to end on <ph id="0" equiv="time" disp="until"/>.</source>
+      <target>Il limite dovrebbe terminare il <ph id="0" equiv="time" disp="until"/>.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.paused">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:92</note>
+      </notes>
+      <segment>
+        <source>Background work is paused until <ph id="0" equiv="time" disp="until"/>. Your own actions are not.</source>
+      <target>Il lavoro in secondo piano è sospeso fino al <ph id="0" equiv="time" disp="until"/>. Le tue azioni no.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.cost">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:96</note>
+      </notes>
+      <segment>
+        <source>Estimated cost since the engine started: <ph id="0" equiv="amount" disp="amount"/> US dollars. This is an estimate, not a bill.</source>
+      <target>Costo stimato dall’avvio del motore: <ph id="0" equiv="amount" disp="amount"/> dollari USA. È una stima, non una fattura.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.billingChanged">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:104</note>
+      </notes>
+      <segment>
+        <source>The billing changed on <ph id="0" equiv="time" disp="at"/>.</source>
+      <target>La fatturazione è cambiata il <ph id="0" equiv="time" disp="at"/>.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.changed">
+      <notes>
+        <note category="location">src/app/models/runtime-status.ts:105</note>
+      </notes>
+      <segment>
+        <source>Changed from <ph id="0" equiv="earlier" disp="from"/> to <ph id="1" equiv="later" disp="to"/> on <ph id="2" equiv="time" disp="at"/>.</source>
+      <target>Cambiato da <ph id="0" equiv="earlier" disp="from"/> a <ph id="1" equiv="later" disp="to"/> il <ph id="2" equiv="time" disp="at"/>.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.unreachable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:120</note>
+      </notes>
+      <segment>
+        <source>The runtime does not answer. Run ./start.sh --logs to see why.</source>
+      <target>L’ambiente di esecuzione non risponde. Esegui ./start.sh --logs per capire il motivo.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.earlierWork">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:122</note>
+      </notes>
+      <segment>
+        <source>The engine is waiting for earlier work of the runtime to end.</source>
+      <target>Il motore attende la fine di un lavoro precedente dell’ambiente di esecuzione.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.protocol">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:124</note>
+      </notes>
+      <segment>
+        <source>The runtime gave an answer the engine does not accept.</source>
+      <target>L’ambiente di esecuzione ha dato una risposta che il motore non accetta.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.signInUnknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>The runtime could not check your sign-in.</source>
+      <target>L’ambiente di esecuzione non è riuscito a verificare il tuo accesso.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.version">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:131</note>
+      </notes>
+      <segment>
+        <source>The runtime has a version this engine does not support.</source>
+      <target>L’ambiente di esecuzione ha una versione che questo motore non supporta.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.billingMode">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:132</note>
+      </notes>
+      <segment>
+        <source>The engine and the runtime are set to different billing. Restart with ./start.sh.</source>
+      <target>Il motore e l’ambiente di esecuzione sono impostati su fatturazioni diverse. Riavvia con ./start.sh.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.guard">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:133</note>
+      </notes>
+      <segment>
+        <source>The runtime found credentials or files it does not accept, so it refused to work. Run ./start.sh --logs for details, then restart.</source>
+      <target>L’ambiente di esecuzione ha trovato credenziali o file che non accetta e si è rifiutato di lavorare. Esegui ./start.sh --logs per i dettagli, poi riavvia.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.usageLimit">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:134</note>
+      </notes>
+      <segment>
+        <source>The account has reached its usage limit.</source>
+      <target>L’account ha raggiunto il limite di utilizzo.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.billing">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:135</note>
+      </notes>
+      <segment>
+        <source>The engine stopped using the runtime so that nothing extra is billed. Check the billing of your account, then restart.</source>
+      <target>Il motore ha smesso di usare l’ambiente di esecuzione per evitare addebiti aggiuntivi. Controlla la fatturazione del tuo account, poi riavvia.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.account">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:136</note>
+      </notes>
+      <segment>
+        <source>The account needs your attention. Check it with the provider, then sign in again or restart.</source>
+      <target>L’account richiede il tuo intervento. Controllalo presso il fornitore, poi accedi di nuovo o riavvia.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.internal">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:137</note>
+      </notes>
+      <segment>
+        <source>The engine had an internal error and no longer uses the runtime. Restart the engine.</source>
+      <target>Il motore ha avuto un errore interno e non usa più l’ambiente di esecuzione. Riavvia il motore.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.reason.unknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:217</note>
+      </notes>
+      <segment>
+        <source>The runtime is unavailable for a reason this page does not know.</source>
+      <target>L’ambiente di esecuzione non è disponibile per un motivo che questa pagina non conosce.</target>
+      </segment>
+    </unit>
+    <unit id="runtime.billing.subscription">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:224</note>
+      </notes>
+      <segment>
+        <source>Your plan, with its limits</source>
+      <target>Il tuo piano, con i suoi limiti</target>
+      </segment>
+    </unit>
+    <unit id="runtime.billing.apiKey">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:225</note>
+      </notes>
+      <segment>
+        <source>API key; every task is billed</source>
+      <target>Chiave API; ogni attività viene addebitata</target>
       </segment>
     </unit>
   </file>

@@ -6,10 +6,10 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import {
-  AT, initialAdvice, initialBackends, initialDownloads, initialSlots, json, LOCAL_IMAGE, LOCAL_TEXT, ModelsServer, PROOF, readyDownloads, wireBackend, wireDownload, wireJob,
-  wireSlot,
+  AT, initialAdvice, initialBackends, initialDownloads, initialSlots, json, LOCAL_IMAGE, LOCAL_TEXT, ModelsServer, noRuntime, PROOF, readyDownloads, wireBackend, wireDownload,
+  wireJob, wireRuntime, wireSlot,
 } from './models-fixtures';
-import { ModelsClient, ModelsError, parseAdvice, parseBackends, parseDownloads, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
+import { ModelsClient, ModelsError, parseAdvice, parseBackends, parseDownloads, parseRuntime, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
 
 const SIGNAL = new AbortController().signal;
 const LIGHT: SlotRequest = { slot: 'text.light', backend: 'local', model: 'gemma-4', effort: 'low', declaredClass: null, fallbacks: [], acknowledgeClass: null };
@@ -250,6 +250,37 @@ describe('Model settings client', /** Register owner-route client checks. */ () 
     expect(server.slots[0]['backend']).toBe('local');
     const accepted = await client.save({ ...LIGHT, backend: 'anthropic-api', model: 'm', effort: 'low', acknowledgeClass: 'metered' }, SIGNAL);
     expect(accepted.kind).toBe('saved');
+  });
+
+  it('validates the runtime state and fails closed on foreign shapes', /** P20.3-D. */ () => {
+    const earlier = { runtime: 'codex', version: '0.164.0' };
+    const later = { runtime: 'claude', version: '2.1.323' };
+    const full = wireRuntime({ ...later, billing: 'api-key', experimental: true, state: 'unavailable', reason: 'a-later-reason', signIn: 'api-key',
+      unavailableUntil: AT, estimatedCostUsd: '1.250000', suspension: { code: 'account-usage-limit', until: AT },
+      lastChange: { from: earlier, to: later, billing: 'api-key', at: AT }, aLaterMember: 1 });
+    // An unknown reason is kept, because the engine can add one; unused members are left out.
+    expect(parseRuntime(full)).toEqual({ ...later, billing: 'api-key', experimental: true, state: 'unavailable', reason: 'a-later-reason',
+      unavailableUntil: AT, estimatedCostUsd: '1.250000', pausedUntil: AT, lastChange: { from: earlier, to: later, at: AT } });
+    expect(parseRuntime(noRuntime())).toEqual({ runtime: null, version: null, billing: null, experimental: false, state: 'disabled',
+      reason: 'runtime-not-configured', unavailableUntil: null, estimatedCostUsd: null, pausedUntil: null, lastChange: null });
+    expect(parseRuntime({ ...full, lastChange: { from: null, to: later, billing: 'api-key', at: AT } }).lastChange).toEqual({ from: null, to: later, at: AT });
+
+    const broken: Record<string, unknown>[] = [
+      { runtime: 'elsewhere' }, { runtime: 'none' }, { billing: null }, { billing: 'free' }, { version: 2 }, { experimental: 'yes' }, { state: 'READY' },
+      { reason: 'Text of the server' }, { unavailableUntil: 'soon' }, { estimatedCostUsd: 1.25 }, { estimatedCostUsd: '1.25' }, { suspension: 'yes' },
+      { suspension: { code: 'account-usage-limit', until: 'soon' } }, { lastChange: { from: earlier, to: null, at: AT } },
+      { lastChange: { from: { runtime: 'none', version: '1' }, to: later, at: AT } }, { lastChange: { from: null, to: later, at: null } },
+    ];
+    for (const over of broken) expect(() => parseRuntime({ ...full, ...over }), JSON.stringify(over)).toThrow(ModelsError);
+  });
+
+  it('reads the runtime with a plain GET in the session of the other reads', /** Two sessions at once would replace each other's cookie. */ async () => {
+    const [runtime] = await Promise.all([client.runtime(SIGNAL), client.status(SIGNAL)]);
+    expect(runtime.runtime).toBe('codex');
+    expect(server.of('GET', '/api/v1/session')).toHaveLength(1);
+    expect(server.of('GET', '/api/v1/runtime/status')[0].headers['X-CSRF-Token']).toBeUndefined();
+    server.outage = 503;
+    expect(await failureOf(client.runtime(SIGNAL))).toBe('unavailable');
   });
 
   it('returns fixed refusal codes and drops anything that is not a public code', /** Server text never reaches a screen. */ async () => {

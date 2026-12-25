@@ -1,13 +1,15 @@
 /**
- * Localized wording of the Models panel: slot, class, billing, privacy, probe, key, advice, download and refusal text.
+ * Localized wording of the Models and Runtime sections of Settings: slot, class, billing, privacy, probe, key, advice,
+ * download, runtime and refusal text.
  *
  * Every stable code the model settings controllers can answer is a key of {@link ERRORS}; the
  * repository `localization` check fails when a controller code has no entry, so a new backend code
  * cannot reach the owner as a raw identifier. Unknown codes use one generic sentence. Backend and
  * model names are identifiers and are never translated here.
  */
-import type {
-  BillingCode, ClassId, FileState, FitId, GatewayState, KeyState, LicenseClass, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource,
+import {
+  BillingCode, ClassId, FileState, FitId, GatewayState, KeyState, LicenseClass, ModelsFailure, PresetId, PrivacyCode, ProbeState,
+  RUNTIME_IDS, RuntimeBilling, RuntimeState, SlotId, SlotSource,
 } from './models-client';
 
 /** Refusal sentences keyed by the exact public code; keys are scanned by the repository check. */
@@ -114,16 +116,52 @@ const outputInvalid = (): string => $localize`:@@models.probe.code.outputInvalid
 /** A live test ended without a reply, so nobody knows whether the provider did the work. */
 const noAnswer = (): string => $localize`:@@models.probe.code.noAnswer:No answer arrived, so the result is not known. The request may still be billed.`;
 
-/** Probe reason sentences keyed by the fixed code the backend stores. */
+/** The runtime cannot be reached, or stopped answering in the middle of an exchange. */
+const runtimeSilent = (): string => $localize`:@@runtime.reason.unreachable:The runtime does not answer. Run ./start.sh --logs to see why.`;
+/** The end of work that an earlier task or an earlier start began is not confirmed yet. */
+const earlierWork = (): string => $localize`:@@runtime.reason.earlierWork:The engine is waiting for earlier work of the runtime to end.`;
+/** The runtime answered outside the protocol the engine was written for. */
+const badAnswer = (): string => $localize`:@@runtime.reason.protocol:The runtime gave an answer the engine does not accept.`;
+
+/** Why a narration runtime is unavailable, keyed by the fixed codes of both adapters. */
+const RUNTIME_REASONS: Readonly<Record<string, () => string>> = {
+  'sign-in-required': () => $localize`:@@models.probe.code.signInRequired:The runtime needs your sign-in. Run ./start.sh --login in the project folder.`,
+  'unsupported-auth': () => $localize`:@@models.probe.code.unsupportedAuth:The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.`,
+  'sign-in-unknown': () => $localize`:@@runtime.reason.signInUnknown:The runtime could not check your sign-in.`,
+  'unsupported-runtime-version': () => $localize`:@@runtime.reason.version:The runtime has a version this engine does not support.`,
+  'auth-mode-mismatch': () => $localize`:@@runtime.reason.billingMode:The engine and the runtime are set to different billing. Restart with ./start.sh.`,
+  'runtime-guard-refused': () => $localize`:@@runtime.reason.guard:The runtime found credentials or files it does not accept, so it refused to work. Run ./start.sh --logs for details, then restart.`,
+  'account-usage-limit': () => $localize`:@@runtime.reason.usageLimit:The account has reached its usage limit.`,
+  'billing-action-required': () => $localize`:@@runtime.reason.billing:The engine stopped using the runtime so that nothing extra is billed. Check the billing of your account, then restart.`,
+  'account-action-required': () => $localize`:@@runtime.reason.account:The account needs your attention. Check it with the provider, then sign in again or restart.`,
+  'adapter-failure': () => $localize`:@@runtime.reason.internal:The engine had an internal error and no longer uses the runtime. Restart the engine.`,
+  'reconciliation-pending': earlierWork,
+  'runtime-busy': earlierWork,
+  'runtime-unreachable': runtimeSilent,
+  'runtime-launch': runtimeSilent,
+  'runtime-timeout': runtimeSilent,
+  'connection-lost': runtimeSilent,
+  'handshake-timeout': runtimeSilent,
+  'handshake-eof': runtimeSilent,
+  'handshake-failed': badAnswer,
+  'invalid-initialize': badAnswer,
+  'invalid-account': badAnswer,
+  'invalid-catalog': badAnswer,
+  'frame-invalid': badAnswer,
+  'frame-too-large': badAnswer,
+  'status-invalid': badAnswer,
+  'request-refused': badAnswer,
+};
+
+/** Probe reason sentences keyed by the fixed code the backend stores; two codes mean something else for other backends. */
 const PROBE_CODES: Readonly<Record<string, () => string>> = {
+  ...RUNTIME_REASONS,
   'adapter-not-installed': () => $localize`:@@models.probe.code.adapterNotInstalled:No adapter for this backend is installed in this engine.`,
   'model-not-approved': () => $localize`:@@models.probe.code.modelNotApproved:This model is not on your approved list.`,
   'runtime-starting': () => $localize`:@@models.probe.code.runtimeStarting:The runtime is still starting.`,
   'runtime-unavailable': () => $localize`:@@models.probe.code.runtimeUnavailable:The runtime is unavailable.`,
   'runtime-stopped': () => $localize`:@@models.probe.code.runtimeStopped:The runtime is stopped.`,
   'model-not-listed': () => $localize`:@@models.probe.code.modelNotListed:The backend does not list this model. Use the name exactly as the backend lists it.`,
-  'sign-in-required': () => $localize`:@@models.probe.code.signInRequired:The runtime needs your sign-in. Run ./start.sh --login in the project folder.`,
-  'unsupported-auth': () => $localize`:@@models.probe.code.unsupportedAuth:The runtime is signed in with a method the engine does not accept. Run ./start.sh --login again.`,
   'runtime-unreachable': () => $localize`:@@models.probe.code.runtimeUnreachable:The runtime or the model server does not answer.`,
   'model-server-starting': () => $localize`:@@models.probe.code.modelServerStarting:The model server is still starting.`,
   'model-unknown': () => $localize`:@@models.probe.code.modelUnknown:The provider does not know this model.`,
@@ -157,10 +195,34 @@ const PROBE_CODES: Readonly<Record<string, () => string>> = {
   'probe-error': () => $localize`:@@models.probe.code.probeError:The check could not finish.`,
 };
 
-/** @returns the sentence for a probe reason code; unknown codes get a generic sentence, never the raw code */
-export function probeCodeMessage(code: string): string {
-  const known = Object.hasOwn(PROBE_CODES, code) ? PROBE_CODES[code] : undefined;
+/**
+ * @param backend the probed backend; a narration runtime explains its codes in its own words
+ * @returns the sentence for a probe reason code; unknown codes get a generic sentence, never the raw code
+ */
+export function probeCodeMessage(code: string, backend: string | null = null): string {
+  const runtime = RUNTIME_IDS.some((id) => id === backend) && Object.hasOwn(RUNTIME_REASONS, code);
+  const known = runtime ? RUNTIME_REASONS[code] : Object.hasOwn(PROBE_CODES, code) ? PROBE_CODES[code] : undefined;
   return known ? known() : $localize`:@@models.probe.code.unknown:The check failed for a reason this page does not know.`;
+}
+
+/** @returns the state of the narration runtime, with the reason when it cannot work; never the raw code */
+export function runtimeStateMessage(state: RuntimeState, reason: string | null): string {
+  switch (state) {
+    case 'ready': return $localize`:@@models.probe.ready:Ready`;
+    case 'starting': return PROBE_CODES['runtime-starting']();
+    case 'stopping':
+    case 'stopped': return PROBE_CODES['runtime-stopped']();
+    default: {
+      const known = reason !== null && Object.hasOwn(RUNTIME_REASONS, reason) ? RUNTIME_REASONS[reason] : undefined;
+      return known ? known() : $localize`:@@runtime.reason.unknown:The runtime is unavailable for a reason this page does not know.`;
+    }
+  }
+}
+
+/** @returns who bills for the narration runtime */
+export function runtimeBillingLabel(billing: RuntimeBilling): string {
+  return billing === 'subscription' ? $localize`:@@runtime.billing.subscription:Your plan, with its limits`
+    : $localize`:@@runtime.billing.apiKey:API key; every task is billed`;
 }
 
 /** @returns whether the hosted services can be used in this start */

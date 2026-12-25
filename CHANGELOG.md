@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Settings shows the narration runtime (P20.3-D), 25 December 2026
+
+- Settings → Runtime now says which runtime narrates, who bills for it and whether it works. If it cannot work, the page says why and what
+  to do, for example to sign in or to wait for the end of a usage limit ([details](docs/13-api-and-ui.md#p203-c-narration-runtime-status)).
+- With an API key it also shows the estimated cost since the engine started. The estimate is not a bill.
+- "Check readiness" on a model slot now explains the problems of a runtime in the same words.
+- The page only reports. To change the runtime, use `./start.sh --runtime`.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the section.
+
 ## Unreleased — Choose the narration runtime, Claude as an experiment (P20.2-E), 25 December 2026
 
 - `./start.sh --runtime claude` makes the engine narrate with the unmodified Claude Code client and your own account instead of Codex.

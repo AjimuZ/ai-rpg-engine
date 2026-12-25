@@ -85,7 +85,6 @@ Context: `/settings`. Text size and layout selectors, the language selector and 
 | settings.sound | Sound and appearance | Suono e aspetto | |
 | settings.noAudio | No audio is loaded. Motion is disabled in this preview. | Non viene caricato alcun audio. Il movimento è disattivato in questa anteprima. | |
 | settings.runtime | Runtime | Ambiente di esecuzione | |
-| settings.noRuntime | Narration uses the models assigned above. Sign in with ./start.sh --login; this page never handles your account. | La narrazione usa i modelli assegnati qui sopra. Accedi con ./start.sh --login; questa pagina non gestisce mai il tuo account. | |
 | settings.credits | Credits | Crediti | |
 | settings.rights | Original scene, speaker and item vector illustrations, icons, frames and control geometry. Copyright 2026 Azim Ben Othman; distributed under the project MIT license. System fonts; no external media requests. | Illustrazioni vettoriali originali di scene, personaggi e oggetti, icone, cornici e geometrie dei controlli. Copyright 2026 Azim Ben Othman; distribuiti con la licenza MIT del progetto. Caratteri di sistema; nessuna richiesta di contenuti multimediali esterni. | |
 | settings.kit | Review interface graphic kit | Esamina il kit grafico dell’interfaccia | |

@@ -241,7 +241,7 @@ export class ModelSlotCard {
     const when = formatDate(probe.at, 'medium', this.locale);
     const milliseconds = String(probe.elapsedMillis);
     const timing = $localize`:@@models.probe.timing:Checked ${when}:when: in ${milliseconds}:milliseconds: ms.`;
-    return probe.code === null ? timing : `${probeCodeMessage(probe.code)} ${timing}`;
+    return probe.code === null ? timing : `${probeCodeMessage(probe.code, this.status().backend)} ${timing}`;
   }
 
   /** @returns the heading of the nth fallback row (counting from one) */

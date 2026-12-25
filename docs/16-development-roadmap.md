@@ -8655,6 +8655,19 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
     - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
       tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run.
     - Remaining: the page that shows it, then parity (P20.4).
+  - 2026-12-25 P20.3-D (code written, not run; the P20.3 task is not done): the Runtime section of Settings.
+    - Delivered: `app-runtime-status` shows the runtime with its version, who bills for it, its state or the reason it
+      cannot work, and the notes that apply (experiment, end of a limit or pause, estimated cost, last change), in
+      English and Italian. It replaces the fixed sentence `settings.noRuntime`. The readiness check of a model slot
+      explains the reasons of both runtimes with the same sentences instead of "a reason this page does not know".
+    - Decided: the client of the model slots reads the route, because two clients that open a session at the same time
+      replace each other's cookie. Every failed read has one sentence: the section cannot do more than read again.
+    - Tests written: `runtime-status.spec.ts` (6 cases), two cases in `models-client.spec.ts`, one in
+      `models-panel.spec.ts`, and assertions in `italian-variant.spec.ts`, which now expects 1069 messages.
+    - Checked: a compiler front end analysed the types of the page and its tests with no finding, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: templates are not covered by that
+      analysis, nothing was built, no test has run and no browser showed the section.
+    - Remaining: parity (P20.4).
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 
 **Exit:** the owner can select Codex or Claude with one setting; exactly one runtime serves tasks; neither can write canonical state or use tools; unavailability never switches runtimes; and the documentation states which Claude sign-in modes are supported and why. **Checks:** QA-42, extended QA-28, QA-16 secret sentinels, and QA-33–35 unaffected by a switch. **Suggested commit:** `Add a selectable second narration runtime`.

@@ -342,6 +342,12 @@ const MODELS_DOWNLOADS = JSON.stringify({ service: 'ready', freeBytes: 52_300_00
       notes: ['nsfw-capable', 'unheard-of-download-note'] },
   ] });
 
+/** Runtime body shaped like the real `GET /api/v1/runtime/status` reply: a held runtime with an estimate and an earlier one. */
+const RUNTIME_STATUS = JSON.stringify({ runtime: 'claude', version: '2.1.323', billing: 'api-key', experimental: true, state: 'unavailable',
+  reason: 'billing-action-required', signIn: 'api-key', loginExpiresAt: null, unavailableUntil: PROBED_AT, estimatedCostUsd: '1234.500000',
+  queued: 0, active: 0, suspension: { code: 'billing-action-required', until: PROBED_AT },
+  lastChange: { from: { runtime: 'codex', version: '0.164.0' }, to: { runtime: 'claude', version: '2.1.323' }, billing: 'api-key', at: PROBED_AT } });
+
 /** Import body shaped like the real `GET /api/v1/packs/imports` reply: a checked file with a blocking problem still waits. */
 const PACK_IMPORTS = JSON.stringify({ maximumBytes: 67_108_864, pending: {
   importId: '00000000-0000-4000-8000-0000000000e1', sha256: 'ab'.repeat(32), expiresAt: PROBED_AT, kind: 'BUNDLE', destination: null,
@@ -353,7 +359,7 @@ const PACK_IMPORTS = JSON.stringify({ maximumBytes: 67_108_864, pending: {
 
 /**
  * Configure the Italian variant with the replaying origin. The library list is answered with the
- * recorded adventure so the library cards render, the model status, advice, backends, downloads and pending import with the fixtures above, and
+ * recorded adventure so the library cards render, the model status, advice, backends, downloads, runtime and pending import with the fixtures above, and
  * every other request goes to the strict replay.
  */
 function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void {
@@ -364,6 +370,7 @@ function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void 
     : String(input) === '/api/v1/models/advice' ? json(MODELS_ADVICE)
     : String(input) === '/api/v1/models/backends' ? json(MODELS_BACKENDS)
     : String(input) === '/api/v1/models/downloads' ? json(MODELS_DOWNLOADS)
+    : String(input) === '/api/v1/runtime/status' ? json(RUNTIME_STATUS)
     : String(input) === '/api/v1/packs/imports' ? json(PACK_IMPORTS)
     : String(input).startsWith('/api/v1/packs/imports/') ? Promise.resolve(new Response(null, { status: 204 }))
     // Any save is answered like the real server answers a class change that was not acknowledged.
@@ -408,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1042);
+    expect(CATALOG.size).toBe(1069);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -533,6 +540,17 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
       message('models.advice.note.nsfwCapable'), message('models.advice.note.unknown')]);
     expect(text('[data-download="anima-aesthetic-v1.1"] label')).toBe(message('models.downloads.accept', { name: 'Anima Aesthetic v1.1' }));
     expect(text('[data-download-start]')).toBe(message('models.downloads.start', { name: 'Anima Aesthetic v1.1' }));
+
+    // Runtime (P20.3-D): state, billing and notes are Italian; product names and commands stay as they are.
+    await until(fixture, () => root.querySelector('[data-runtime-state]') !== null, 'runtime');
+    expect(text('#runtime-title')).toBe(message('settings.runtime'));
+    expect(text('[data-runtime-name]')).toBe('Claude Code 2.1.323');
+    expect(text('[data-runtime-state]')).toBe(message('runtime.reason.billing'));
+    expect(text('[data-runtime-billing]')).toBe(message('runtime.billing.apiKey'));
+    expect(Array.from(root.querySelectorAll('[data-runtime-notes] li'), (item) => normalize(item.textContent!))).toEqual([
+      message('runtime.experimental'), message('runtime.until', { time: when }), message('runtime.paused', { time: when }),
+      message('runtime.cost', { amount: formatNumber(1234.5, 'it', '1.2-6') }),
+      message('runtime.changed', { earlier: 'Codex 0.164.0', later: 'Claude Code 2.1.323', time: when })]);
 
     // A save that changes the class is held, with the Italian explanation of both classes.
     (root.querySelector('[data-slot="text.light"] [data-save]') as HTMLButtonElement).click();
