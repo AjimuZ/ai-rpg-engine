@@ -20,9 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  */
 @SpringBootTest
 class NarrationSceneTest extends NarrationCampaign {
-    /** Text no narration may ever receive: a goal, authored facts, a hidden quest and everything about the concealed lurker. */
+    /** Text no narration may ever receive: a goal, authored facts, a persona, a hidden quest and all about the concealed lurker. */
     private static final List<String> SECRETS = List.of("Sell the lantern key", "moved the boundary stones", "Shadow the player",
-            "Follow the player to the tower", "Lurker", "Hidden watcher", "Crouches behind the shelter");
+            "Follow the player to the tower", "Lurker", "Hidden watcher", "Crouches behind the shelter",
+            "Whispers through the teeth", "Losing the keys in the dark", "Will not name who passed before");
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     NarrationSceneTest() { }
@@ -43,6 +44,8 @@ class NarrationSceneTest extends NarrationCampaign {
         assertEquals(List.of("scene.place|Place: Mosslight Trailhead.",
                 "scene.place.about|About the place: A footpath leaves a public shelter beneath bright leaves.",
                 "scene.time|World time: day 1, night.", "scene.person.1|Present: Warden, Trail keeper.",
+                "scene.person.1.voice|Voice of Warden: Slow and careful. Never says: never mind. Talks like this: “Mind the "
+                        + "step.”",
                 "scene.person.1.about|About Warden: Keeps a brass lantern by the gate.",
                 "scene.promise.1|Open promise of Warden to Player: \"I will show you the ford before dusk.\".",
                 "scene.quest.1|Quest under way: Find the Waystone.", "scene.conditions|Conditions of Player: Chilled."),
@@ -118,6 +121,7 @@ class NarrationSceneTest extends NarrationCampaign {
                 "scene.place.about|Descrizione del luogo: Un sentiero parte da un riparo pubblico sotto un fogliame luminoso.",
                 "scene.time|Tempo del mondo: giorno 1, notte.",
                 "scene.person.1|Presente: Warden, Trail keeper (testo in inglese).",
+                "scene.person.1.voice|Voce di Warden (testo in inglese): Slow and careful. Dà del voi.",
                 "scene.person.1.about|Descrizione di Warden (testo in inglese): Keeps a brass lantern by the gate.",
                 "scene.quest.1|Missione in corso: Trova la pietra segnavia."),
                 facts(narrated(execute(new TypedCommand.Wait(60)))));

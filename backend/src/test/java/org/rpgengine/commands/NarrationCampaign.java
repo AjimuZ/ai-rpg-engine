@@ -77,10 +77,14 @@ abstract class NarrationCampaign {
         put(files, "npcs.json", List.of(
                 Map.of("id", "warden", "kind", "npc", "data", Map.of("name", "Warden", "role", "Trail keeper",
                         "description", "Keeps a brass lantern by the gate.", "goals", List.of("Sell the lantern key."),
+                        "voice", Map.of("manner", "Slow and careful.", "avoid", "never mind", "address", "voi",
+                                "lines", List.of(Map.of("id", "greeting", "text", "Mind the step."))),
+                        "persona", Map.of("fears", List.of("Losing the keys in the dark.")),
+                        "boundaries", List.of("Will not name who passed before."),
                         "facts", List.of(Map.of("text", "The warden moved the boundary stones.", "visibility", "secret")),
                         "location", "trailhead")),
                 Map.of("id", "lurker", "kind", "npc", "data", Map.of("name", "Lurker", "role", "Hidden watcher",
-                        "description", "Crouches behind the shelter.", "location", "trailhead", "knowledge", "secret")),
+                        "voice", Map.of("manner", "Whispers through the teeth."), "description", "Crouches behind the shelter.", "location", "trailhead", "knowledge", "secret")),
                 Map.of("id", "hermit", "kind", "npc", "data", Map.of("name", "Hermit", "role", "Recluse",
                         "location", "grove"))));
         var quests = definitions(files, "quests.json");

@@ -1,8 +1,22 @@
 {"schemaVersion":1,"definitions":[
 {"id":"ferry-keeper","kind":"npc","data":{"name":"Mara","role":"Ferry keeper",
   "description":"A broad-shouldered woman in an oilskin coat, with a lantern hook at her belt.",
+  "voice":{"manner":"Short, plain sentences. She talks about the river as if it were a stubborn animal.",
+    "avoid":"hurry, luck","address":"tu","lines":[
+      {"id":"greeting","text":"River's in a mood tonight. You can wait, or you can swim."},
+      {"id":"work","text":"Rope first. Talk after."}]},
+  "persona":{"traits":["Patient with people, never with excuses."],"values":["Nobody is left on the wrong bank."],
+    "fears":["The ferry rope parting with somebody on board."],"never":["She never takes a crossing she thinks will fail."]},
+  "boundaries":["She does not discuss who crossed before you."],
   "location":"ford-camp","witness":true,"reports":[{"to":"reed-cutter","minutes":30}]}},
 {"id":"reed-cutter","kind":"npc","data":{"name":"Tobin","role":"Reed cutter",
   "description":"A wiry old man in wet boots, with a curved knife for the reeds.",
+  "voice":{"manner":"Slow and roundabout. He answers a question with a story about the reeds.",
+    "avoid":"quick","address":"voi","lines":[
+      {"id":"greeting","text":"My father cut here, and the reeds still ask after him."},
+      {"id":"doubt","text":"Could be. Could be the wind, too."}]},
+  "persona":{"traits":["Curious about anybody who walks slowly."],"values":["A debt is paid before winter."],
+    "fears":["Being thought too old to work."],"never":["He never mocks a stranger."]},
+  "boundaries":["He does not lend his knife."],
   "location":"far-bank","schedule":[{"from":"00:00","location":"far-bank"},{"from":"06:00","location":"ford-camp"},
     {"from":"10:00","location":"far-bank"}]}}]}

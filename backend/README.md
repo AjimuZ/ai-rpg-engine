@@ -1972,7 +1972,9 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   `PUBLIC` events, stated by `EventStatements` in English or Italian, and of the scene around the
   player (P22.2, [ADR 0073](../docs/adr/0073-the-narrator-is-told-the-scene.md)): `SceneReader` reads
   what the player perceives in the same snapshot, `SceneTexts` holds the public texts of a sealed
-  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens. Up to four
+  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens, including
+  how each person speaks when the pack says so (P22.4-A,
+  [ADR 0075](../docs/adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). Up to four
   memories follow (P22.3,
   [ADR 0074](../docs/adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)):
   `RecallReader` searches what the player's character already has by the player's words and the

@@ -82,7 +82,7 @@ current events were sent.
 in this order, within its budget (*start*: 1,200 tokens). Descriptions are given up before any short fact:
 
 1. the place: public name and description, and the world day and part of the day;
-2. each perceived person present, at most four: name, role, public description and, when P22.4 exists, voice and address form;
+2. each perceived person present, at most four: name, role, voice with form of address (P22.4-A), public description;
 3. promises between the player and somebody present;
 4. the active quests with an open objective, by public title;
 5. the player's conditions. Packs cannot say yet which ones others can see.
@@ -103,16 +103,16 @@ the context holds it, that the wrong audience does not, and that the size stays 
 
 ## 6. Characters who stay the same person
 
-**Character card (P22.4)**, an optional block of an NPC definition:
+**Character card (P22.4-A, written: [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)).** Optional
+fields of an NPC definition. What anybody sees stays in the public `description`:
 
 | Field | Audience | Content |
 | --- | --- | --- |
-| `publicFace` | everybody | one sentence that anybody sees |
-| `voice` | everybody | cadence, word choice, up to five words the character never uses, form of address per language (tu, Lei, voi), two or three sample lines per language |
+| `voice` | everybody | manner, up to five words the character never uses, Italian form of address (tu, Lei, voi), up to three sample lines, each translatable |
 | `persona` | the character only | up to three traits, values, fears, and what the character never becomes |
 | `boundaries` | the character, and the player once stated | what the character refuses, whatever the bond |
 | `adult` | engine | required before any romance content (section 9) |
-| `knownAs` | the player until the name is learned | "the ferry keeper"; plus how the name is learned: first talk, told by somebody, or known to all |
+| `knownAs` (P22.4-B) | the player until the name is learned | "the ferry keeper"; plus how the name is learned: first talk, told by somebody, or known to all |
 
 The card never changes during a campaign. Slow change comes only from authored milestones: a typed condition (an episode, a bond
 stage, a quest ending) and a closed effect (one more trait sentence, a stance, a fact that may now be shared, a new look). Each

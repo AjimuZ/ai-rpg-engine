@@ -8688,6 +8688,20 @@ old packs working unchanged, and ships in English and Italian.
       teaches the player a statement yet (P22.5), so in play that kind stays empty.
 - [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
   viewer-aware name reader. Exit: one leak test per surface that prints a name.
+  - P22.4-A, the character card, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may say how a person speaks, who they are inside, what they refuse and whether they are an
+      adult ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). The narrator is told the voice of
+      each person the player perceives, before any description and in the same budget. The residents of both samples have a card,
+      in English and, for Neon Alley, in Italian. The policy label is now version 4.
+    - **Differs from the design.** There is no separate public face: the public description already is that.
+    - Tests (new and changed, not executed): `PackCompilerTest#validatesCharacterCards`, three cases in `SceneCardTest`, and
+      `NarrationSceneTest` with a voice, a persona, boundaries and a concealed person's voice. A script outside the repository
+      recomputed the two budget cases.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 800 sources;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and whether a real narrator keeps a voice. The Italian lines had no second reader.
+    - **Left open.** Nothing reads the persona, the boundaries or the adult mark yet (P22.6, P22.7).
+    - **Next.** P22.4-B: names learned in play, behind one reader of names.
 - [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and
   released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that

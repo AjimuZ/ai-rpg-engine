@@ -300,7 +300,7 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 - `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
 
-The `npcs.json` of each bundled sample is a working example with a witness, a report route and a daily routine (P15.7-B).
+The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B) and character cards (P22.4-A).
 
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 
@@ -325,6 +325,27 @@ Example:
              {"on": "promise-broken", "dimension": "trust", "delta": -3}],
   "companion": {"dimension": "trust", "atLeast": 4}
 }
+```
+
+**Character card (P22.4-A; written, not built, not run).** [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)
+adds four optional NPC fields. They need no module. A wrong shape or a text that is too long is `SCHEMA`.
+
+| Field | Who reads it | Rule |
+| --- | --- | --- |
+| `voice` | The player hears it, so the narrator is told | Closed. `manner`: required, at most 200 characters. `avoid`: up to 5 words or phrases separated by commas, at most 120 characters. `address`: `tu`, `lei` or `voi`, used in Italian. `lines`: up to 3 closed entries `{id, text}` of at most 140 characters; a repeated `id` is `DUPLICATE` |
+| `persona` | The character only | Closed. `traits`, `values`, `fears` and `never`: up to 3 texts each, of at most 200 characters, and at least one text in all |
+| `boundaries` | The character only | Up to 5 texts of at most 200 characters: what the character refuses |
+| `adult` | The engine | `true` or `false`, default `false`. Nothing else makes a character an adult |
+
+An overlay translates `/voice/manner`, `/voice/avoid` and `/voice/lines/<id>/text`. A translated sample line of more than 140
+characters is not told, and other translated texts are cut at the limits above. `persona` and `boundaries` are not translated and
+are never sent to the narrator; so far they are only validated. Write in the `description` what anybody sees. Example:
+
+```json
+"voice": {"manner": "Short, plain sentences.", "avoid": "hurry, luck", "address": "tu",
+  "lines": [{"id": "work", "text": "Rope first. Talk after."}]},
+"persona": {"values": ["Nobody is left on the wrong bank."], "fears": ["The ferry rope parting."]},
+"boundaries": ["She does not discuss who crossed before you."]
 ```
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.

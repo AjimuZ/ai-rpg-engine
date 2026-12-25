@@ -97,6 +97,19 @@ public final class PackCompiler {
     public static final int CAMPAIGN_NPCS_MAX = KnowledgeView.MAX_ROWS / 2;
     /** Longest NPC name a campaign stores; a longer one is cut there. */
     public static final int NPC_NAME_MAX = 120;
+    /** Longest description of how an NPC speaks, trait, value, fear, limit or boundary (P22.4). */
+    public static final int CARD_TEXT_MAX = 200;
+    /** Most words or phrases an NPC never uses, and the longest text that lists them. */
+    static final int AVOID_MAX = 5;
+    public static final int AVOID_TEXT_MAX = 120;
+    /** Most sample lines of a voice, and the longest one. */
+    static final int VOICE_LINES_MAX = 3;
+    public static final int VOICE_LINE_MAX = 140;
+    /** Most entries of each part of a persona, and most boundaries. */
+    static final int PERSONA_MAX = 3;
+    static final int BOUNDARIES_MAX = 5;
+    /** Italian forms of address: informal, formal, and the old or regional formal one. */
+    private static final Set<String> ADDRESSES = Set.of("tu", "lei", "voi");
     /** Optional module that lets NPC definitions declare relationship rules and companions (P15.1-B). */
     public static final String RELATIONSHIPS_MODULE = "relationships";
     /** Optional module that lets a pack declare one creative-abilities profile, a {@code ruleType: creative} rule (P15.4-B). */
@@ -1634,7 +1647,7 @@ public final class PackCompiler {
          * optional {@code reports} routes through which a witness's sightings reach other NPCs after a delay
          * in in-world minutes. The schedule entry in force at 00:00 must be the NPC's {@code location}, so
          * that location stays where a campaign starts it. With the {@code relationships} module (P15.1-B) an NPC
-         * may also declare {@code relationship} rules.
+         * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
          *
          * <p>Every campaign starts with one actor per NPC. Two situations compile with a warning: a name the campaign has to
          * cut, and more NPCs starting at one location than a player there can perceive.
@@ -1679,7 +1692,65 @@ public final class PackCompiler {
             }
             relationship(f);
             merchant(f);
+            card(f);
             facts(f);
+        }
+
+        /**
+         * Validate the optional character card of an NPC (P22.4, ADR 0075), which keeps one person the same through a campaign:
+         * <ul>
+         *   <li>{@code voice}: how it speaks, with an optional comma-separated list of words it never uses, the Italian form of
+         *       address and up to {@value #VOICE_LINES_MAX} sample lines. It is public, as anybody hears it;</li>
+         *   <li>{@code persona}: traits, values, fears and what it never becomes, and {@code boundaries}: what it refuses. Both are
+         *       private to the character, like its goals, and are not in the text catalog that public readers use;</li>
+         *   <li>{@code adult}: false unless the author says otherwise. No other field makes a character an adult.</li>
+         * </ul>
+         */
+        private void card(Fields f) {
+            Fields voice = f.object("voice", false);
+            if (voice != null) {
+                atMost(voice, "manner", voice.text("manner", true), CARD_TEXT_MAX);
+                String avoid = voice.text("avoid", false);
+                atMost(voice, "avoid", avoid, AVOID_TEXT_MAX);
+                if (avoid != null) {
+                    String[] words = avoid.split(",", -1);
+                    if (words.length > AVOID_MAX || java.util.Arrays.stream(words).anyMatch(String::isBlank)) {
+                        throw voice.fail("avoid", "Expected 1.." + AVOID_MAX + " words or phrases separated by commas");
+                    }
+                }
+                voice.choice("address", ADDRESSES, "");
+                Set<String> ids = new HashSet<>();
+                for (Fields line : voice.objects("lines", 0, VOICE_LINES_MAX)) {
+                    if (!ids.add(line.id("id", true))) {
+                        throw line.fail("DUPLICATE", "id", "Duplicate sample line ID");
+                    }
+                    atMost(line, "text", line.text("text", true), VOICE_LINE_MAX);
+                    line.close();
+                }
+                voice.close();
+            }
+            Fields persona = f.object("persona", false);
+            if (persona != null) {
+                int entries = 0;
+                for (String part : List.of("traits", "values", "fears", "never")) {
+                    List<String> texts = persona.texts(part, PERSONA_MAX);
+                    texts.forEach(text -> atMost(persona, part, text, CARD_TEXT_MAX));
+                    entries += texts.size();
+                }
+                if (entries == 0) {
+                    throw f.fail("persona", "A persona states at least one trait, value, fear or limit");
+                }
+                persona.close();
+            }
+            f.texts("boundaries", BOUNDARIES_MAX).forEach(text -> atMost(f, "boundaries", text, CARD_TEXT_MAX));
+            f.bool("adult", false);
+        }
+
+        /** Reject a text longer than its own limit; absent text passes. */
+        private static void atMost(Fields f, String key, String text, int max) {
+            if (text != null && text.length() > max) {
+                throw f.fail(key, "Expected at most " + max + " characters");
+            }
         }
 
         /**

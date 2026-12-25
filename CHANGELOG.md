@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — People keep their own voice (P22.4-A), 25 December 2026
+
+- An adventure can now say how a person speaks: manner, words they never use, tu, Lei or voi in Italian, and sample lines. The
+  narrator is told this for everybody you can see, so the same person should sound the same each time.
+- An adventure can also state what a person values, fears and refuses, and whether they are an adult. These stay private and have no
+  effect yet.
+- The residents of Lantern Ford and Neon Alley have a voice. Lantern Ford has no Italian text, so there an Italian playthrough gets
+  only the manner and the form of address.
+- Playthroughs that already exist keep the version they started with, without voices.
+- Checked: read; a static analysis of all 800 backend sources, which builds nothing, reports no error; the repository checks pass.
+  Not checked: the new tests were not executed, and no language model was used. The Italian texts had no independent review.
+
 ## Unreleased — The narrator remembers earlier scenes (P22.3), 25 December 2026
 
 - Ask about something that happened long ago, or name somebody you met, and the narrator now receives that earlier scene with its

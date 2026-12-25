@@ -100,7 +100,8 @@ final class SceneReader {
                     if (name != null) {
                         present.add(new Person(row.getObject(1, UUID.class), name,
                                 content == null ? null : content.text(moment.locale(), definition, "/role"),
-                                content == null ? null : content.text(moment.locale(), definition, "/description")));
+                                content == null ? null : content.text(moment.locale(), definition, "/description"),
+                                content == null ? null : content.voice(moment.locale(), definition)));
                     }
                 }, moment.campaign(), moment.player(), here, moment.revision(), KnowledgeLedger.MAX_OBSERVED);
         return present;

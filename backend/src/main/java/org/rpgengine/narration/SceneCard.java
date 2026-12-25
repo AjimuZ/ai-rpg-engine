@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.rpgengine.content.PackCompiler;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.presentation.SupportedLocale;
@@ -24,9 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@value #MAX_PROMISES} promises, up to {@value #MAX_QUESTS} quests, the player's conditions.
  *
  * <p><b>Budget.</b> All facts together take at most {@value #MAX_BYTES} UTF-8 bytes as rendered, which the application's
- * estimator counts as 1,200 tokens. The short facts are placed first, in that order, and the descriptions of the place and of
- * the people fill what is left. A fact that does not fit is left out and the next one is tried, so long descriptions go first
- * and never cost a name or a promise.
+ * estimator counts as 1,200 tokens. The short facts are placed first, in that order; then how the people speak (P22.4, ADR
+ * 0075); then the descriptions of the place and of the people fill what is left. A fact that does not fit is left out and the
+ * next one is tried, so long descriptions go first and never cost a name, a promise or a voice.
  *
  * <p><b>Numbers.</b> Prose may state every digit that occurs in a supplied fact. The hour is therefore told as a part of the day
  * and the budget never writes a count of what it left out: a stray number here would let the narrator state a wrong amount.
@@ -48,6 +49,16 @@ final class SceneCard {
     static final int MAX_TERMS = 300;
     /** Longest name, role or title. */
     static final int MAX_LABEL = 120;
+    /** Longest text on how a person speaks; the compiler refuses a longer source, a translation is cut. */
+    static final int MAX_MANNER = PackCompiler.CARD_TEXT_MAX;
+    /** Longest list of words a person never uses. */
+    static final int MAX_AVOID = PackCompiler.AVOID_TEXT_MAX;
+    /** Longest sample line; a longer translation is left out, because half a line teaches the wrong rhythm. */
+    static final int MAX_LINE = PackCompiler.VOICE_LINE_MAX;
+    /** Most sample lines. */
+    static final int MAX_LINES = 3;
+    /** Suffix of the fact that says how the person named by the fact without it speaks. */
+    static final String VOICE = ".voice";
     /** Suffix of the fact that describes what the fact without it names. */
     static final String ABOUT = ".about";
     private static final Pattern BLANKS = Pattern.compile("[\\s\\p{Cc}]+");
@@ -78,8 +89,25 @@ final class SceneCard {
      * @param name name shown to the player
      * @param role public role, or null
      * @param description public description, or null
+     * @param voice how the person speaks, or null when the pack does not say
      */
-    record Person(UUID actorId, String name, Text role, Text description) {
+    record Person(UUID actorId, String name, Text role, Text description, Voice voice) {
+    }
+
+    /**
+     * How a person speaks (P22.4, ADR 0075).
+     *
+     * @param manner rhythm and choice of words
+     * @param avoid words the person never uses, separated by commas, or null
+     * @param address Italian form of address ({@code tu}, {@code lei} or {@code voi}), or null
+     * @param lines sample lines, possibly none
+     */
+    record Voice(Text manner, Text avoid, String address, List<Text> lines) {
+        /** Freeze the lines. */
+        Voice {
+            Objects.requireNonNull(manner, "manner");
+            lines = List.copyOf(lines);
+        }
     }
 
     /**
@@ -121,9 +149,16 @@ final class SceneCard {
         }
     }
 
-    /** One fact and, when there is one, the description that may follow it. */
-    private record Line(String id, String text, String about) {
+    /** One fact and, when there are any, how the person it names speaks and the description that may follow it. */
+    private record Line(String id, String text, String voice, String about) {
+        /** The text of one part, or null without it; the empty suffix is the fact itself. */
+        String part(String suffix) {
+            return suffix.equals(VOICE) ? voice : suffix.equals(ABOUT) ? about : text;
+        }
     }
+
+    /** The parts of a line, the most important first; every line is placed in one part before the next part is tried. */
+    private static final List<String> PARTS = List.of("", VOICE, ABOUT);
 
     /**
      * Word the card.
@@ -135,30 +170,25 @@ final class SceneCard {
         var lines = lines(scene);
         var kept = new HashSet<String>();
         int used = 0;
-        for (Line line : lines) {
-            int cost = cost(line.id(), line.text());
-            if (used + cost <= MAX_BYTES) {
-                used += cost;
-                kept.add(line.id());
-            }
-        }
-        for (Line line : lines) {
-            if (line.about() == null || !kept.contains(line.id())) {
-                continue;
-            }
-            int cost = cost(line.id() + ABOUT, line.about());
-            if (used + cost <= MAX_BYTES) {
-                used += cost;
-                kept.add(line.id() + ABOUT);
+        for (String part : PARTS) {
+            for (Line line : lines) {
+                String text = line.part(part);
+                if (text == null || !part.isEmpty() && !kept.contains(line.id())) {
+                    continue;
+                }
+                int cost = cost(line.id() + part, text);
+                if (used + cost <= MAX_BYTES) {
+                    used += cost;
+                    kept.add(line.id() + part);
+                }
             }
         }
         var facts = new ArrayList<PublicFact>();
         for (Line line : lines) {
-            if (kept.contains(line.id())) {
-                facts.add(new PublicFact(line.id(), line.text()));
-            }
-            if (kept.contains(line.id() + ABOUT)) {
-                facts.add(new PublicFact(line.id() + ABOUT, line.about()));
+            for (String part : PARTS) {
+                if (kept.contains(line.id() + part)) {
+                    facts.add(new PublicFact(line.id() + part, line.part(part)));
+                }
             }
         }
         return List.copyOf(facts);
@@ -170,34 +200,57 @@ final class SceneCard {
         boolean it = locale == SupportedLocale.IT;
         var lines = new ArrayList<Line>();
         if (scene.place() != null) {
-            lines.add(new Line("scene.place", (it ? "Luogo" : "Place") + labelled(scene.place(), locale),
+            lines.add(new Line("scene.place", (it ? "Luogo" : "Place") + labelled(scene.place(), locale), null,
                     about(it ? "Descrizione del luogo" : "About the place", scene.placeDescription(), locale)));
         }
-        lines.add(new Line("scene.time", time(scene.worldSeconds(), it), null));
+        lines.add(new Line("scene.time", time(scene.worldSeconds(), it), null, null));
         int index = 0;
         for (Person person : scene.people().stream().limit(MAX_PEOPLE).toList()) {
             String role = person.role() == null ? "" : ", " + shorten(person.role().value(), MAX_LABEL)
                     + foreign(person.role(), locale);
             String name = shorten(person.name(), MAX_LABEL);
             lines.add(new Line("scene.person." + ++index, closed((it ? "Presente: " : "Present: ") + name + role),
-                    about((it ? "Descrizione di " : "About ") + name, person.description(), locale)));
+                    voice(name, person.voice(), locale), about((it ? "Descrizione di " : "About ") + name, person.description(), locale)));
         }
         index = 0;
         for (Promise promise : scene.promises().stream().limit(MAX_PROMISES).toList()) {
-            lines.add(new Line("scene.promise." + ++index, promise(promise, scene.worldSeconds(), locale), null));
+            lines.add(new Line("scene.promise." + ++index, promise(promise, scene.worldSeconds(), locale), null,
+                    null));
         }
         index = 0;
         for (Text quest : scene.quests().stream().limit(MAX_QUESTS).toList()) {
             lines.add(new Line("scene.quest." + ++index, (it ? "Missione in corso" : "Quest under way")
-                    + labelled(quest, locale), null));
+                    + labelled(quest, locale), null, null));
         }
         if (!scene.conditions().isEmpty()) {
             lines.add(new Line("scene.conditions", closed((it ? "Condizioni di " : "Conditions of ")
                     + shorten(scene.player(), MAX_LABEL) + ": " + scene.conditions().stream().limit(MAX_CONDITIONS)
                             .map(condition -> shorten(condition.value(), MAX_LABEL) + foreign(condition, locale))
-                            .collect(Collectors.joining(", "))), null));
+                            .collect(Collectors.joining(", "))), null, null));
         }
         return lines;
+    }
+
+    /**
+     * How a person speaks. Words never used and sample lines are told only in the language of the narration: in another one they
+     * would be copied, or say nothing about the words to avoid.
+     */
+    private static String voice(String name, Voice voice, SupportedLocale locale) {
+        if (voice == null) {
+            return null;
+        }
+        boolean it = locale == SupportedLocale.IT;
+        var told = new StringBuilder(it ? "Voce di " : "Voice of ").append(name).append(foreign(voice.manner(), locale))
+                .append(": ").append(closed(shorten(voice.manner().value(), MAX_MANNER)));
+        if (voice.avoid() != null && voice.avoid().locale() == locale) {
+            told.append(it ? " Non dice mai: " : " Never says: ").append(closed(shorten(voice.avoid().value(), MAX_AVOID)));
+        }
+        if (it && voice.address() != null) {
+            told.append(" Dà del ").append(voice.address().equals("lei") ? "Lei" : voice.address()).append('.');
+        }
+        String lines = voice.lines().stream().filter(line -> line.locale() == locale && line.value().length() <= MAX_LINE)
+                .limit(MAX_LINES).map(line -> "“" + line.value() + "”").collect(Collectors.joining(" "));
+        return lines.isEmpty() ? told.toString() : told.append(it ? " Parla così: " : " Talks like this: ").append(lines).toString();
     }
 
     /** The day as a number and the hour as a part of the day; see the class description for why. */

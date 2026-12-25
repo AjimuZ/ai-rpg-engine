@@ -612,6 +612,42 @@ class PackCompilerTest {
         assertEquals("CONSTRAINT_CONFLICT", failure(configured));
     }
 
+    /**
+     * A character card is closed and bounded. Its voice is player text of the NPC's own visibility; its persona and boundaries
+     * are in no text catalog.
+     */
+    @Test
+    void validatesCharacterCards() {
+        String voice = "\"voice\":{\"manner\":\"Slow.\",\"avoid\":\"okay, never mind\",\"address\":\"voi\",\"lines\":["
+                + "{\"id\":\"greeting\",\"text\":\"Mind the step.\"}]},";
+        String persona = "\"persona\":{\"traits\":[\"Patient.\"],\"never\":[\"Lies.\"]},\"boundaries\":[\"No names.\"],";
+        var compiled = new PackCompiler().compile(parse(withNpcRules(voice + persona + "\"adult\":true,", "")));
+        var texts = compiled.localization();
+        assertEquals("Slow.", texts.resolve("keeper", "/voice/manner", "en").text());
+        assertEquals("okay, never mind", texts.resolve("keeper", "/voice/avoid", "en").text());
+        assertEquals("public", texts.resolve("keeper", "/voice/lines/greeting/text", "en").visibility());
+        String report = texts.report().toString();
+        assertTrue(report.contains("/voice/lines/greeting/text"));
+        assertFalse(report.contains("persona") || report.contains("boundaries"));
+        var hidden = new PackCompiler().compile(parse(withNpcRules(voice + "\"knowledge\":\"secret\",", "")));
+        assertEquals("secret", hidden.localization().resolve("keeper", "/voice/manner", "en").visibility());
+
+        for (String bad : List.of("\"voice\":{},", voice.replace("Slow.", "s".repeat(201)), voice.replace("\"voi\"", "\"thou\""),
+                voice.replace("okay, never mind", "okay,, sir"),
+                voice.replace("okay, never mind", "a, b, c, d, e, f"), voice.replace("okay, never mind", "y".repeat(121)),
+                voice.replace("Mind the step.", "l".repeat(141)), voice.replace("\"manner\"", "\"mood\":1,\"manner\""),
+                "\"persona\":{},", "\"persona\":{\"fears\":[]},", persona.replace("Patient.", "p".repeat(201)),
+                persona.replace("\"traits\"", "\"secrets\""), persona.replace("\"Patient.\"", "\"a\",\"b\",\"c\",\"d\""),
+                "\"boundaries\":[\"" + "b".repeat(201) + "\"],", "\"boundaries\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"],",
+                "\"adult\":\"yes\",", "\"publicFace\":\"Tall.\",")) {
+            assertEquals("SCHEMA", failure(withNpcRules(bad, "")), bad);
+        }
+        String line = "{\"id\":\"greeting\",\"text\":\"Mind the step.\"}";
+        assertEquals("DUPLICATE", failure(withNpcRules(voice.replace(line, line + "," + line), "")));
+        assertEquals("SCHEMA", failure(withNpcRules(voice.replace(line, List.of("a", "b", "c", "d").stream()
+                .map(id -> line.replace("greeting", id)).collect(java.util.stream.Collectors.joining(","))), "")));
+    }
+
     /** Relationship field text with one dimension list, one cause list and an optional companion object. */
     private static String bond(String dimensions, String causes, String companion) {
         return "\"relationship\":{\"dimensions\":[" + dimensions + "],\"causes\":[" + causes + "]"

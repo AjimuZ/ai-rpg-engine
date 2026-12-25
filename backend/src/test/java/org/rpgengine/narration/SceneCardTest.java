@@ -16,6 +16,7 @@ import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneCard.Promise;
 import org.rpgengine.narration.SceneCard.Scene;
 import org.rpgengine.narration.SceneCard.Text;
+import org.rpgengine.narration.SceneCard.Voice;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.WorldClock;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,7 +39,7 @@ class SceneCardTest {
     @Test
     void statesEveryPartInOrder() {
         var scene = new Scene(SupportedLocale.EN, "Aria", NOON, en("Ford Camp"), en("A ring of stones."),
-                List.of(new Person(MARA, "Mara", en("Ferry keeper"), en("She wears an oilskin coat."))),
+                List.of(new Person(MARA, "Mara", en("Ferry keeper"), en("She wears an oilskin coat."), null)),
                 List.of(new Promise(CommitmentKind.PROMISE, MARA, "Mara", ARIA, "Aria", en("I will row you across."), null)),
                 List.of(en("Cross the Ford")), List.of(en("Chilled"), en("Dazed")));
         assertEquals(List.of("scene.place|Place: Ford Camp.", "scene.place.about|About the place: A ring of stones.",
@@ -53,7 +54,7 @@ class SceneCardTest {
     @Test
     void wordsItalianAndNamesTheLanguageOfUntranslatedText() {
         var scene = new Scene(SupportedLocale.IT, "Aria", 0, it("Campo del guado"), en("A ring of stones."),
-                List.of(new Person(MARA, "Mara", en("Ferry keeper"), it("Indossa una cerata."))),
+                List.of(new Person(MARA, "Mara", en("Ferry keeper"), it("Indossa una cerata."), null)),
                 List.of(new Promise(CommitmentKind.AGREEMENT, ARIA, "Aria", MARA, "Mara", en("Half now."), null)),
                 List.of(it("Attraversa il guado")), List.of(en("Chilled")));
         assertEquals(List.of("scene.place|Luogo: Campo del guado.",
@@ -64,6 +65,53 @@ class SceneCardTest {
                 "scene.promise.1|Accordo aperto tra Aria e Mara (testo in inglese): \"Half now.\".",
                 "scene.quest.1|Missione in corso: Attraversa il guado.",
                 "scene.conditions|Condizioni di Aria: Chilled (testo in inglese)."), rendered(scene));
+    }
+
+    /**
+     * How a person speaks follows the person. Words to avoid and sample lines are told only in the language of the narration, and
+     * the form of address only in Italian, which has one.
+     */
+    @Test
+    void tellsHowAPersonSpeaks() {
+        var river = List.of(en("River's high."), it("Il fiume è alto."), en("x".repeat(141)), it("x".repeat(141)));
+        assertEquals(List.of("scene.time|World time: day 1, night.", "scene.person.1|Present: Mara.",
+                "scene.person.1.voice|Voice of Mara: Short, dry sentences. Never says: okay, sir. Talks like this: “River's high.”",
+                "scene.person.1.about|About Mara: Tall."),
+                spoken(SupportedLocale.EN, en("Tall."), new Voice(en("Short, dry sentences"), en("okay, sir"), "voi", river)));
+        assertEquals("scene.person.1.voice|Voce di Mara (testo in inglese): Short, dry sentences. Dà del Lei. "
+                + "Parla così: “Il fiume è alto.”",
+                spoken(SupportedLocale.IT, null, new Voice(en("Short, dry sentences"), en("okay, sir"), "lei", river)).getLast());
+        assertEquals("scene.person.1.voice|Voce di Mara: Asciutta. Non dice mai: fretta. Dà del voi.",
+                spoken(SupportedLocale.IT, null, new Voice(it("Asciutta."), it("fretta"), "voi", List.of())).getLast());
+        assertEquals("scene.person.1.voice|Voice of Mara: Dry.",
+                spoken(SupportedLocale.EN, null, new Voice(en("Dry"), null, null, List.of())).getLast());
+    }
+
+    /** With more than fits, every voice is placed before any description. */
+    @Test
+    void givesUpDescriptionsBeforeAnyVoice() {
+        String long200 = "Word ".repeat(39) + "ends.";
+        assertEquals(SceneCard.MAX_MANNER, long200.length());
+        var people = IntStream.range(1, 5).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, en("d".repeat(400)),
+                new Voice(en(long200), null, null, List.of(en("s".repeat(140)))))).toList();
+        var facts = SceneCard.facts(new Scene(SupportedLocale.EN, "Aria", 0, en("Ford Camp"), en("Stones."), people, List.of(),
+                List.of(), List.of()));
+        assertEquals(List.of("scene.place", "scene.place.about", "scene.time", "scene.person.1", "scene.person.1.voice",
+                "scene.person.2", "scene.person.2.voice", "scene.person.3", "scene.person.3.voice", "scene.person.4",
+                "scene.person.4.voice"), facts.stream().map(PublicFact::id).toList());
+        assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
+    }
+
+    /** Even a voice at its longest is a fact the narration contract accepts. */
+    @Test
+    void theLongestVoiceIsStillAFact() {
+        var line = it("è".repeat(140));
+        var voice = new Voice(en("x".repeat(5_000)), it("y".repeat(5_000)), "lei", List.of(line, line, line, line));
+        var told = SceneCard.facts(new Scene(SupportedLocale.IT, "Aria", 0, null, null,
+                List.of(new Person(MARA, "M".repeat(500), null, null, voice)), List.of(), List.of(), List.of())).getLast();
+        assertEquals("scene.person.1.voice", told.id());
+        assertEquals(3, told.text().chars().filter(letter -> letter == '“').count());
+        assertTrue(told.text().length() <= PublicFact.MAX_TEXT, "characters " + told.text().length());
     }
 
     /** The hour is a part of the day, so its digits never become numbers the narrator may state. */
@@ -92,7 +140,7 @@ class SceneCardTest {
     @Test
     void boundsEveryList() {
         var scene = new Scene(SupportedLocale.EN, "Aria", 0, null, en("Not stated without a name."),
-                IntStream.range(0, 9).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, null)).toList(),
+                IntStream.range(0, 9).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, null, null)).toList(),
                 IntStream.range(0, 9).mapToObj(n -> new Promise(CommitmentKind.OBLIGATION, ARIA, "Aria", MARA, "Mara",
                         en("Term " + n), null)).toList(),
                 IntStream.range(0, 9).mapToObj(n -> en("Quest " + n)).toList(),
@@ -114,7 +162,7 @@ class SceneCardTest {
         String long400 = "Word ".repeat(79) + "ends.";
         assertEquals(SceneCard.MAX_DESCRIPTION, long400.length());
         var people = IntStream.range(1, 5).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, en("Role " + n),
-                en(long400))).toList();
+                en(long400), null)).toList();
         var promises = IntStream.range(0, 4).mapToObj(n -> new Promise(CommitmentKind.PROMISE, ARIA, "Aria", MARA, "Mara",
                 en("Promise " + n + " " + "x".repeat(120)), null)).toList();
         var scene = new Scene(SupportedLocale.EN, "Aria", 0, en("Ford Camp"), en(long400), people, promises,
@@ -134,7 +182,8 @@ class SceneCardTest {
     @Test
     void neverPassesTheBudget() {
         String wide = "è".repeat(5_000);
-        var people = IntStream.range(0, 4).mapToObj(n -> new Person(new UUID(1, n), wide, en(wide), en(wide))).toList();
+        var people = IntStream.range(0, 4).mapToObj(n -> new Person(new UUID(1, n), wide, en(wide), en(wide),
+                new Voice(en(wide), en(wide), null, List.of(en(wide))))).toList();
         var promises = IntStream.range(0, 4).mapToObj(n -> new Promise(CommitmentKind.PROMISE, ARIA, wide, MARA, wide,
                 en(wide), 0L)).toList();
         var full = List.of(en(wide), en(wide), en(wide), en(wide), en(wide), en(wide));
@@ -172,6 +221,12 @@ class SceneCardTest {
         var scene = new Scene(SupportedLocale.EN, "Aria", now, null, null, List.of(), List.of(new Promise(
                 CommitmentKind.PROMISE, ARIA, "Aria", MARA, "Mara", en("Terms."), due)), List.of(), List.of());
         return SceneCard.facts(scene).getLast().text();
+    }
+
+    /** The facts of a scene with nobody but one described and voiced person. */
+    private static List<String> spoken(SupportedLocale locale, Text description, Voice voice) {
+        return rendered(new Scene(locale, "Aria", 0, null, null, List.of(new Person(MARA, "Mara", null, description, voice)),
+                List.of(), List.of(), List.of()));
     }
 
     private static Scene empty(SupportedLocale locale, long now) {
