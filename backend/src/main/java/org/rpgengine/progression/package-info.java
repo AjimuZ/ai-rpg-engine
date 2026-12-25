@@ -11,6 +11,6 @@
  * applies an {@link org.rpgengine.progression.AdvancementChange} as one compare-and-set. Since P13.6-C the commit of a
  * settled fight or an ended quest pays its rewards once and carries the award, and since P13.6-D the player spends the points
  * one choice at a time with {@code ADVANCE_CHARACTER}. Since P13.6-E {@code CLAIM_LOOT} takes one lot a defeated opponent left,
- * whole and once per campaign.
+ * whole and once per campaign. ADR 0092 records these decisions.
  */
 package org.rpgengine.progression;

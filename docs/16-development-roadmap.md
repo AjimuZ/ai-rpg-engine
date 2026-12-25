@@ -5873,7 +5873,7 @@ this update. No combat runtime/browser result is claimed.
     - **Commit.** One settlement under `loot:<encounterId>:<lotId>`, one `item_creation` row and one public `ITEM_CREATED`. Only the
       claim that names the lot can settle it. The quest step follows, so the item can end a quest in the same commit.
     - **Ledger.** An opponent that exists only in its template has no item instances, so its units are created at the claim. ADR 0044
-      calls a claim a transfer; the later progression ADR of this task records the difference.
+      calls a claim a transfer; [ADR 0092](adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md) records the difference.
     - **Unchanged.** No migration, route, page or pack changed. The web client only learned the new error sentence (one message,
       927 in the Italian catalog). Nothing shows the open lots yet.
     - **Tests (not executed).** `LootCommandsTest` (8), and one case each in `EncounterLootTest`, `TypedCommandTest` and
@@ -5924,6 +5924,13 @@ this update. No combat runtime/browser result is claimed.
     - **Tests (not executed).** `SampleBalanceTest#theFordSampleDeclaresGrowthLootAndAShop`; in `FirstStartProvisioningTest`, the way to
       level two and the new ability, a purchase and a sale, and the settled challenge of the agreement.
     - **Not checked.** That the pack compiles, every test, and the balance of the prices with a player.
+  - P13.6-I, the records, 25 December 2026 (documents only).
+    - [ADR 0092](adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md) states what the steps above decided, with dated notes in ADR 0036, 0044 and 0045.
+      The comment of V39 names ADR 0063 instead, which cannot be corrected in a migration.
+    - Corrected: docs/05, docs/12 and docs/20 still said that no command or screen used these rules.
+    - The history of P13.4, P13.5 and P14.4 stays as written. It says that nothing in play uses these rules, which was true until
+      P13.6-C.
+    - **Open for this box:** a build, every test of P13.6, V39 on a real database, and QA-15.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

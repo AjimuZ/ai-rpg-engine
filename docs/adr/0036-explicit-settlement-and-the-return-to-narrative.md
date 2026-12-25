@@ -3,6 +3,7 @@
 - Status: Accepted; implemented in P11.5-C.3 (13 November 2026). Completes the outcome pending of [ADR 0032](0032-terminal-predicates-from-committed-state.md), [ADR 0033](0033-negotiation-explicit-answers-and-surrender.md) and decision 8 of [ADR 0035](0035-withdraw-and-the-round-cap.md); changes none of their decisions.
 - Date: 13 November 2026
 - Builds on: [ADR 0003](0003-canonical-transactions.md) (receipts and replay), [ADR 0029](0029-initiative-rounds-activations-and-bounded-combat-dialogue.md) (encounter mode and the player's decisions), [ADR 0031](0031-predeclared-reactions-effect-phases-and-cooldowns.md) (effect clocks), [ADR 0032](0032-terminal-predicates-from-committed-state.md) (verdict from committed state).
+- Note (25 December 2026): a settlement now also pays the experience of the challenge the encounter names; see [ADR 0092](0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md). It still hands out no items.
 
 ## Context
 

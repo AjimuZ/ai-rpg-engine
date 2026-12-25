@@ -1,6 +1,7 @@
 # ADR 0044: Challenge-keyed rewards and claimed loot
 
 - Status: Accepted; implemented in P13.4-A (20 November 2026) as pure planning code that no settlement path calls yet. Changes no decision of ADRs 0024, 0025 or 0036.
+- Note (25 December 2026): settlements and claims use this code since P13.6. A claimed item is created at the claim instead of transferred; see [ADR 0092](0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md), decision 6.
 - Date: 20 November 2026
 - Builds on: [ADR 0024](0024-atomic-item-commands-and-source-linked-creation.md) (source-linked creation), [ADR 0025](0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md) (one-time quest rewards), [ADR 0032](0032-terminal-predicates-from-committed-state.md) (verdicts from committed state), [ADR 0036](0036-explicit-settlement-and-the-return-to-narrative.md) (explicit settlement).
 

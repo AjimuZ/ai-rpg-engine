@@ -60,7 +60,7 @@ Recorded attack dice are 6 and 5: `6 + 5 + 2 + 2 = 15`. Against Guard 14, margin
 
 The objective is satisfied. The opponent does not receive another activation. Settlement advances the unfinished second round to its eight-second boundary, for **16 seconds total** across the encounter, without applying a duplicate condition tick. Player Health remains 24/24 and Focus 10/10. Any loot remains at its actual owner/location unless collected.
 
-The standard challenge awards 20 XP once under the encounter's challenge-source key. If the player had 90 XP before the fight, total XP becomes 110, crossing the level-2 threshold of 100. Level 2 grants one training point and one attribute-point entitlement. Health maximum becomes 26 and Focus maximum 11; current values remain 24 and 10 until recovery. Attribute allocation has not happened automatically. Advancement choices open at the safe post-fight boundary.
+The standard challenge awards 20 XP once under the encounter's challenge-source key. If the player had 90 XP before the fight, total XP becomes 110, crossing the level-2 threshold of 100. Level 2 grants one training point and one attribute-point entitlement. Health maximum becomes 26 and Focus maximum 11; current values remain 24 and 10 until recovery. Attribute allocation has not happened automatically. Advancement choices open at the safe post-fight boundary. Since P13.6-C `AdvancementCommandsTest` settles a fight at 90 experience and expects these numbers on its own fixture; it was written, not executed.
 
 The receipt records outcome, event range, resources, reward settlement, and pending decision. Codex narrates that public result. It does not decide that the player killed or looted the opponent or automatically chose an attribute upgrade.
 

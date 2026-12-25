@@ -1948,7 +1948,8 @@ every part that pays nothing.
 - The overload that takes `kept` opens a stored fight, which keeps its roster and not its verdict. `EncounterLoot.kept(status)`
   answers it from the player's final status.
 
-The decision is [ADR 0044](../docs/adr/0044-challenge-keyed-rewards-and-claimed-loot.md).
+The decisions are [ADR 0044](../docs/adr/0044-challenge-keyed-rewards-and-claimed-loot.md) and, for play,
+[ADR 0092](../docs/adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md).
 
 Tests: `ChallengeRewardsTest` (5) and `EncounterLootTest` (5; the fifth, of P13.6-E, was not executed).
 

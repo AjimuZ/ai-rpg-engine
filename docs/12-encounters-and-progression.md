@@ -178,6 +178,7 @@ A quest and its associated fight may refer to the same `challengeSourceId`. The 
   - Every refusal is `LOOT_UNAVAILABLE` and writes nothing.
 - **Listed since P13.6-F** (written, not built and not run). The player panels list the lots the player could claim here now, with the name of the opponent that carried them ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
 - **Shown since P13.6-G** (written, not built and not run). The playthrough page lists the lots and takes one after a review ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
+- **Decisions:** [ADR 0092](adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md).
 - **Not implemented.** A challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing. Only the newest 64 settled fights at a location are searched for lots.
 
 ## 9. Default advancement proposal
@@ -223,14 +224,16 @@ If an award crosses multiple thresholds, record every gained level and entitleme
   - a missing prerequisite is `PREREQUISITE_UNMET`; an unknown, unlisted, capped, repeated or unaffordable choice is `ADVANCEMENT_UNAVAILABLE`, and both spend nothing.
 - **Readable since P13.6-F** (written, not built and not run). The player panels carry the level, its thresholds, the pending points and every choice with its price, refusal and prerequisites. `Advancement.cost` names the price, and `purchase` charges that same value ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
 - **Shown since P13.6-G** (written, not built and not run). The playthrough page shows level, points and choices, and buys one after a review.
-- **Not implemented.** No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
+- **In the included adventures since P13.6-H.** Lantern Ford declares a profile with one ability to learn, three sources of 35 experience and one carried item. Neon Alley declares none.
+- **Decisions:** [ADR 0092](adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md).
+- **Not implemented.** No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
 
 **Implemented (P13.5-A), pure.** `AdvancementPreview` shows the effect of advancement choices without committing them:
 
 - `options(rules, standing, build)` lists every attribute, skill and ability choice with its cost and the exact build changes (attribute value, skill rank, ability learned), or its refusal reason. Each option is a single choice from the same start, so committing one changes what the others would cost.
 - `path(...)` applies a proposed sequence in order to a hypothetical copy and stops at the first refusal, reporting the applied count, the refusal, the end standing and build and the points spent. `compare(...)` previews two sequences from the same start and returns both paths, the differences between their end builds and the points each leaves pending.
 - A preview calls `Advancement.purchase` on immutable inputs and stores nothing, so the player's build and pending points never change automatically; only a separate validated purchase commits a choice. Since P13.6-D `ADVANCE_CHARACTER` reads one option to learn what the accepted purchase changes.
-- **Not previewed.** Effects of pack formulas (for example a pool maximum that follows an attribute) are absent because no level-aware formula is read yet. Since P13.6-F the player panels carry every option; no screen shows them.
+- **Not previewed.** Effects of pack formulas (for example a pool maximum that follows an attribute) are absent because no level-aware formula is read yet. Since P13.6-F the player panels carry every option, and since P13.6-G the page shows them. No screen compares two sequences.
 
 ## 10. Milestones and alternative profiles
 

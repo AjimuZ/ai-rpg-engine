@@ -333,7 +333,7 @@ It contains no prose, selected action or branching script. State/continue resolv
 only the pinned public entrypoint in the saved narrative locale, retaining actual
 language/fallback metadata and typed free-input decision metadata. Cleared or
 unsupported decisions and legacy saves receive no invented starting presentation.
-Equipment state and its rules arrived in P10.1 and the item commands that change inventories in P10.2 (below); progression commands remain later work.
+Equipment state and its rules arrived in P10.1 and the item commands that change inventories in P10.2 (below). The commands that spend growth points and take loot followed in P13.6 ([ADR 0092](adr/0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md)).
 Creation verifies the complete pinned sealed dependency closure before writing;
 external profiles, skills, locations and grants resolve in their declaring pack.
 Dependency IDs persist as `pack#definition`; root IDs retain their local form.

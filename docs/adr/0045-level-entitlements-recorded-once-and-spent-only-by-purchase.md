@@ -1,6 +1,7 @@
 # ADR 0045: Level entitlements recorded once and spent only by purchase
 
 - Status: Accepted; implemented in P13.4-B (20 November 2026) as pure code that no award or purchase path calls yet. Changes no decision of ADR 0044.
+- Note (25 December 2026): awards and purchases use this code since P13.6; see [ADR 0092](0092-experience-and-loot-change-hands-only-in-a-canonical-commit.md).
 - Date: 20 November 2026
 - Builds on: [ADR 0044](0044-challenge-keyed-rewards-and-claimed-loot.md) (challenge-keyed rewards).
 
