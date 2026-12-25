@@ -31,7 +31,9 @@
  *
  * <p>Since P12.3 {@code TacticCandidates} is the pure, knowledge-scoped menu of a non-player participant's decision: what it
  * observes and its legal candidates, which the tactic contract of {@code org.rpgengine.inference.contract} offers to the
- * narration runtime and which revalidates a choice. The scheduler's fixed tactic still decides every non-player activation.
+ * narration runtime and which revalidates a choice. Since P12.3-B {@code CombatTactics} is where the scheduler takes such a
+ * choice from, opened per operation by a {@code CombatTacticsSource}; without one its fixed tactic decides every non-player
+ * activation, which is still the case for every command.
  *
  * <p>Since P13.1 (ADR 0040) encounter planning has its pure inputs and limits: {@code CapabilitySnapshot} is the hashed
  * reading of the party's capabilities before entry, {@code EncounterDifficulty} the selected band and {@code ThreatBudget}

@@ -56,6 +56,14 @@ import org.rpgengine.rules.CombatProfile;
  * takes the Guard action with what is left. One strike per activation bounds the draws of an operation: nine strikes at
  * seven draws each plus eighteen initiative dice stay well inside {@code DeterministicDraw.MAX_DRAWS}.
  *
+ * <p><b>Chosen tactics</b> (P12.3-B): {@link CombatTactics} may choose the activation of an armed participant that can act and
+ * has more than one legal candidate. The choice is checked against the {@link TacticCandidates} menu of that very state, then
+ * carried out through the same steps as the fixed tactic: a chosen move is followed by one strike at an opponent then in reach
+ * and by Guard, a chosen strike by Guard, and a chosen Guard or end of the activation by nothing. So an activation still
+ * makes at most one move, one strike and one Guard. A choice the menu does not list, or none, leaves the activation to the
+ * fixed tactic. Each asked activation writes one internal {@code TACTIC_DECIDED}, and the receipt summary carries at most one
+ * public notice code of a fallback. With {@link CombatTactics#FIXED} nothing is asked and nothing is written.
+ *
  * <p><b>The opening strike</b> resolves once in the initiative operation: under {@code first} right after round one
  * opens, paid by granting fewer points at the player's round-one activation, and under {@code initiative} when that
  * activation starts. Its legality is judged at the slot, because the target may have moved or fallen by then. A strike
@@ -120,6 +128,8 @@ public final class CombatScheduler {
      * still follow.
      */
     static final int COUNTER_DRAW_CEILING = 58;
+    /** Public notice of a choice the menu does not list, the code the tactic fallback gives an invalid choice. */
+    static final String STALE_NOTICE = "tactic-fallback.invalid";
 
     /** Static entry point only. */
     private CombatScheduler() {
@@ -139,7 +149,7 @@ public final class CombatScheduler {
     }
 
     /**
-     * Resolve one tactical intention.
+     * Resolve one tactical intention with the fixed tactic for every non-player participant.
      *
      * @param state the encounter as read under the campaign lock
      * @param intent an intention {@link TacticalRules#refusal} accepts for {@code state}
@@ -149,6 +159,21 @@ public final class CombatScheduler {
      *         lies outside its die
      */
     public static TacticalPlan apply(EncounterState state, TacticalIntent intent, Dice dice) {
+        return apply(state, intent, dice, CombatTactics.FIXED);
+    }
+
+    /**
+     * Resolve one tactical intention.
+     *
+     * @param state the encounter as read for the operation
+     * @param intent an intention {@link TacticalRules#refusal} accepts for {@code state}
+     * @param dice recorded draws, used by the initiative roll, attacks, social checks and assessments
+     * @param tactics who decides the activations of non-player participants; asked at most once per activation
+     * @return the complete plan, the same for the same inputs and the same choices
+     * @throws IllegalStateException when the intention is refused (the rule gate should have stopped it) or a draw
+     *         lies outside its die
+     */
+    public static TacticalPlan apply(EncounterState state, TacticalIntent intent, Dice dice, CombatTactics tactics) {
         var refusal = TacticalRules.refusal(state, intent);
         if (refusal != null) {
             throw new IllegalStateException("validated tactical intention is refused: " + refusal);
@@ -156,6 +181,7 @@ public final class CombatScheduler {
         var run = new Run(state);
         // Any of these can draw since P11.4: even a move can provoke a counter strike.
         run.draws(dice);
+        run.tactics = java.util.Objects.requireNonNull(tactics, "tactics");
         switch (intent) {
             case TacticalIntent.RollInitiative roll -> {
                 run.initiative();
@@ -356,6 +382,10 @@ public final class CombatScheduler {
         private Map<String, Object> assessment;
         /** What this operation's settlement finalized, for the receipt; null without one. */
         private Map<String, Object> settlement;
+        /** Who decides the activations of non-player participants. */
+        private CombatTactics tactics = CombatTactics.FIXED;
+        /** Public notice code of the first activation whose choice could not be used; null when every one could. */
+        private String tacticNotice;
 
         /** Give the run the operation's draws. */
         void draws(Dice source) {
@@ -1183,8 +1213,8 @@ public final class CombatScheduler {
         }
 
         /**
-         * The small deterministic tactic of a non-player participant (see the class comment). Every choice goes through
-         * the same legality as the player's, so a tactic can never do what the player could not.
+         * Play a non-player participant's activation (see the class comment). Every choice goes through the same legality as
+         * the player's, so a tactic can never do what the player could not. A participant that cannot act is never asked about.
          */
         private void tactic(Working actor) {
             if (actor.source.sheet().attacks().isEmpty()) {
@@ -1194,6 +1224,97 @@ public final class CombatScheduler {
                     || CombatEffects.prevents(actor.effects, library, CombatEffect.Prevents.ACTIONS)) {
                 return;
             }
+            if (tactics != CombatTactics.FIXED && chosen(actor)) {
+                return;
+            }
+            standard(actor);
+        }
+
+        /**
+         * Ask for a choice and carry it out when the menu it was asked over admits it.
+         *
+         * @return whether a choice played the activation; false leaves it to {@link #standard}
+         */
+        private boolean chosen(Working actor) {
+            var current = state();
+            var menu = TacticCandidates.menu(current);
+            // The end of the activation is always listed, so a single candidate leaves nothing to ask.
+            if (menu == null || menu.candidates().size() < 2) {
+                return false;
+            }
+            switch (tactics.choose(current, menu)) {
+                case CombatTactics.Choice.Fixed fixed -> {
+                    return false;
+                }
+                case CombatTactics.Choice.FellBack fell -> {
+                    fellBack(actor, fell.notice(), fell.detail());
+                    return false;
+                }
+                case CombatTactics.Choice.Assisted choice -> {
+                    if (!menu.admits(choice.intent())) {
+                        fellBack(actor, STALE_NOTICE, "stale-choice");
+                        return false;
+                    }
+                    decided(actor, "assisted", choice.candidateId(), choice.reasonCode(), null, null);
+                    assisted(actor, choice.intent());
+                    return true;
+                }
+            }
+        }
+
+        /** Carry out an admitted choice, then what the fixed tactic would still do after that step. */
+        private void assisted(Working actor, TacticalIntent choice) {
+            switch (choice) {
+                case TacticalIntent.MoveZone move -> {
+                    moveTo(actor, move.zone());
+                    if (phase == EncounterPhase.OUTCOME_PENDING) {
+                        return;
+                    }
+                    var reach = actor.status == EncounterState.Status.ACTIVE ? reach(actor) : null;
+                    if (reach != null && points >= profile.value("strikeCost")
+                            && strikeStep(actor, reach.attack(), reach.target())) {
+                        return;
+                    }
+                    guardStep(actor);
+                }
+                case TacticalIntent.Strike strike -> {
+                    if (!strikeStep(actor, actor.source.sheet().attack(strike.attack()), participants.get(strike.target()))) {
+                        guardStep(actor);
+                    }
+                }
+                case TacticalIntent.Guard guard -> guardStep(actor);
+                case TacticalIntent.EndActivation end -> {
+                    // The caller ends every activation; the unused points expire there.
+                }
+                default -> throw new IllegalStateException("not a choice of a non-player participant");
+            }
+        }
+
+        /** Record that a choice was asked for and not used, and keep the first public notice of the operation. */
+        private void fellBack(Working actor, String notice, String detail) {
+            decided(actor, "fallback", null, null, notice, detail);
+            if (tacticNotice == null) {
+                tacticNotice = notice;
+            }
+        }
+
+        /** Append the internal record of one asked activation; members without a value are left out. */
+        private void decided(Working actor, String source, String candidateId, String reasonCode, String notice, String detail) {
+            var payload = activation(actor).put("source", source);
+            if (candidateId != null) {
+                payload.put("candidateId", candidateId);
+            }
+            if (reasonCode != null) {
+                payload.put("reasonCode", reasonCode);
+            }
+            if (notice != null) {
+                payload.put("notice", notice).put("detail", detail);
+            }
+            notes.add(new TacticalPlan.Note("TACTIC_DECIDED", payload.build(), false, true));
+        }
+
+        /** The small deterministic tactic: approach when nothing is in reach, one strike, then Guard with what is left. */
+        private void standard(Working actor) {
             int strikeCost = profile.value("strikeCost");
             if (reach(actor) == null && !CombatEffects.prevents(actor.effects, library, CombatEffect.Prevents.MOVEMENT)) {
                 // No outcome check is needed after the approach: reactions never chain, so only the mover can change
@@ -1202,25 +1323,40 @@ public final class CombatScheduler {
                 approach(actor);
             }
             var reach = actor.status == EncounterState.Status.ACTIVE ? reach(actor) : null;
-            if (reach != null && points >= strikeCost) {
-                points -= strikeCost;
-                step(EncounterPhase.RESOLVING);
-                if (declare(actor)) {
-                    strike(actor, reach.attack(), reach.target(), strikeCost, false, false);
-                }
-                flush("action");
-                if (concluded()) {
-                    return;
-                }
-                step(EncounterPhase.AWAITING_ACTION);
+            if (reach != null && points >= strikeCost && strikeStep(actor, reach.attack(), reach.target())) {
+                return;
             }
+            guardStep(actor);
+        }
+
+        /**
+         * Make one affordable strike of a non-player participant and return to its decision.
+         *
+         * @return whether the strike ended the fight
+         */
+        private boolean strikeStep(Working actor, CombatAttack attack, Working target) {
+            int strikeCost = profile.value("strikeCost");
+            points -= strikeCost;
+            step(EncounterPhase.RESOLVING);
+            if (declare(actor)) {
+                strike(actor, attack, target, strikeCost, false, false);
+            }
+            flush("action");
+            if (concluded()) {
+                return true;
+            }
+            step(EncounterPhase.AWAITING_ACTION);
+            return false;
+        }
+
+        /** Take the Guard action of a standing non-player participant that can pay it and does not hold it already. */
+        private void guardStep(Working actor) {
             if (actor.status == EncounterState.Status.ACTIVE && points >= profile.value("guardCost") && !actor.guarding) {
                 guard(actor, false);
                 flush("action");
-                if (concluded()) {
-                    return;
+                if (!concluded()) {
+                    step(EncounterPhase.AWAITING_ACTION);
                 }
-                step(EncounterPhase.AWAITING_ACTION);
             }
         }
 
@@ -1262,14 +1398,19 @@ public final class CombatScheduler {
                 }
             }
             if (destination != null) {
-                int cost = TacticalRules.moveCost(current, mover.zone(), destination);
-                points -= cost;
-                step(EncounterPhase.RESOLVING);
-                traverse(actor, destination, cost, false);
-                flush("action");
-                if (!concluded()) {
-                    step(EncounterPhase.AWAITING_ACTION);
-                }
+                moveTo(actor, destination);
+            }
+        }
+
+        /** Walk one affordable edge as a non-player participant and return to its decision unless the fight is over. */
+        private void moveTo(Working actor, String destination) {
+            int cost = TacticalRules.moveCost(state(), actor.zone, destination);
+            points -= cost;
+            step(EncounterPhase.RESOLVING);
+            traverse(actor, destination, cost, false);
+            flush("action");
+            if (!concluded()) {
+                step(EncounterPhase.AWAITING_ACTION);
             }
         }
 
@@ -1866,6 +2007,10 @@ public final class CombatScheduler {
             // Only for the settlement, whose receipt also carries the verdict and the final standings above.
             if (settlement != null) {
                 summary.put("settlement", settlement);
+            }
+            // Since P12.3-B, only when a choice for a non-player activation was asked for and could not be used.
+            if (tacticNotice != null) {
+                summary.put("tactics", Map.of("notice", tacticNotice));
             }
             var options = TacticalRules.options(after);
             if (!options.isEmpty()) {

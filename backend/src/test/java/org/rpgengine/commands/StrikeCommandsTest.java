@@ -483,9 +483,24 @@ class StrikeCommandsTest {
         var combat = (Map<?, ?>) view.get("combat");
         assertFalse(combat.containsKey("participants"));
         assertFalse(combat.containsKey("strikes"));
+        assertFalse(combat.containsKey("tactics"));
         var options = (Map<?, ?>) combat.get("options");
         for (String added : List.of("strikes", "guard", "useItem")) {
             assertFalse(options.containsKey(added), added);
+        }
+    }
+
+    /** A choice that could not be used shows its public code in the receipt, and nothing else the stored summary might hold. */
+    @Test
+    void theReceiptShowsOnlyTheNoticeOfAFallback() {
+        String receipt = "{\"details\":{\"resolver\":\"local-v1\",\"commandType\":\"END_ACTIVATION\",\"combat\":{\"encounterId\":\"e\","
+                + "\"phase\":\"AWAITING_ACTION\",\"round\":2,\"zone\":\"entry\",\"initiative\":[],\"tactics\":%s}}}";
+        var shown = (Map<?, ?>) CommandReceipts.project(receipt.formatted(
+                "{\"notice\":\"tactic-fallback.unavailable\",\"detail\":\"timeout\",\"participantId\":\"wall\"}")).get("combat");
+        assertEquals(Map.of("notice", "tactic-fallback.unavailable"), shown.get("tactics"));
+        for (String malformed : List.of("{}", "{\"notice\":7}", "null", "[]")) {
+            var absent = (Map<?, ?>) CommandReceipts.project(receipt.formatted(malformed)).get("combat");
+            assertFalse(absent.containsKey("tactics"), malformed);
         }
     }
 

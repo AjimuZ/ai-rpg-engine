@@ -1591,7 +1591,22 @@ Tests:
 - The tactic case of `ContractSchemaTest`.
 
 Limits: nothing calls the contract yet, and `CombatScheduler`'s fixed tactic still decides every non-player activation.
-Commit revalidation and the player notice in play are later P12 work. No migration, route or command changed.
+Calling it and the player notice in play are later P12 work. No migration, route or command changed.
+
+### A place for a chosen tactic in the scheduler (P12.3-B.1)
+
+`combat/CombatTactics` decides a non-player activation: `choose(state, menu)` answers `Fixed` (say nothing, use the fixed
+tactic), `Assisted` (a candidate of the menu) or `FellBack` (a choice was asked for and cannot be used). It never throws, and it
+may wait, so whoever passes anything but `CombatTactics.FIXED` must hold no database transaction. `CombatTacticsSource.open` gives
+the tactics of one operation. `CombatScheduler.apply` and `LocalActionResolver.resolve` have an overload that takes the tactics;
+the older signatures pass `FIXED`, and every caller still uses them.
+
+- The scheduler asks only for an armed participant that can act and has more than one candidate, at most once per activation, and
+  checks the answer with `Menu.admits`. A refused answer is a fallback with the notice `tactic-fallback.invalid`.
+- An asked activation answered with `Assisted` or `FellBack` appends one internal `TACTIC_DECIDED` event. The receipt summary gets
+  `tactics.notice`, the first fallback's public code, and `CommandReceipts` copies that member alone.
+
+Tests, not executed: `AssistedTacticTest` (8), over `TacticStates`, and one receipt projection in `StrikeCommandsTest`.
 
 ### Tactic fallback and interruption notice (P12.4-A)
 

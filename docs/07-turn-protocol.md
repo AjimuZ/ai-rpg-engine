@@ -446,6 +446,13 @@ before `ACTIVATION_ENDED`. The receipt's `combat` gains `participants` [{partici
 change appears in `resources` and spent ammunition in `items`. Tactical commands skip the quest engine: the next
 exploration command evaluates the possession facts they change.
 
+Since P12.3-B.1 the scheduler can take a non-player activation's choice from someone other than its fixed tactic
+([combat section 12](11-combat-system.md#12-legal-actions-and-ai-tactics)). An activation asked about writes one internal
+`TACTIC_DECIDED` {encounterId, round, participantId, actorId?, source: `assisted` or `fallback`, candidateId?, reasonCode?,
+notice?, detail?} before what it does, and the receipt's `combat` gains `tactics` {notice} only when a choice could not be
+used: the public code of the first such activation, never the participant, the choice or the detail. Every command still
+resolves with the fixed tactic, so neither is written in play yet.
+
 
 ### P11.5 terminal predicates
 

@@ -239,7 +239,8 @@ public final class CommandReceipts {
      * player's own new Guard, armor and attacks; what an assessment found, the target's values only after a success; the
      * prices of readying and assessing with the participants that can be assessed; each zone the player can withdraw to
      * with its price; whether the round cap gave the verdict; and, for a settlement, the seconds it added and the combat
-     * effects that ended with the fight, which participants' standings already showed.
+     * effects that ended with the fight, which participants' standings already showed. Since P12.3-B also the notice code of a
+     * non-player choice that could not be used, without the participant, the choice or its cause's detail.
      */
     private static Map<String, Object> combat(JsonNode combat) {
         var entry = new LinkedHashMap<String, Object>();
@@ -296,6 +297,11 @@ public final class CommandReceipts {
         }
         if (!outcomes.isEmpty()) {
             entry.put("strikes", List.copyOf(outcomes));
+        }
+        // Since P12.3-B, only when a non-player choice was asked for and could not be used: the code, never who or why.
+        JsonNode notice = combat.path("tactics").path("notice");
+        if (notice.isString()) {
+            entry.put("tactics", Map.of("notice", notice.asString()));
         }
         // Since P11.5, only for an operation with a declared check, a negotiation response or an answer to an offer.
         JsonNode social = combat.path("social");

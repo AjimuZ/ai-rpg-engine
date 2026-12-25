@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists and what does not call it yet. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists, and nothing calls it yet either. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists, and no planning path calls it yet. The other task kinds remain specifications until their packages implement them.
+This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists and what does not call it yet. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists, and nothing calls it yet either. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. The other task kinds remain specifications until their packages implement them.
 
 Prompt design must preserve the same authority boundaries as the backend. A precise prompt reduces mistakes; it never substitutes for validation, permissions, transactions, or audience isolation.
 
@@ -442,8 +442,10 @@ evaluated.
 ## 15b. Implemented tactic-choice contract (P12.3-A)
 
 **Status (14 November 2026): implemented and tested against the deterministic `ScriptedTaskPort`. No gameplay path calls
-it yet.** Non-player participants still follow the scheduler's fixed tactic (docs/11 section 12). Calling the contract at a
-non-player activation, revalidating at commit and the deterministic fallback are later P12 work.
+it yet.** Non-player participants still follow the scheduler's fixed tactic (docs/11 section 12). The deterministic fallback
+exists since P12.4-A ([section 15c](#15c-implemented-tactic-fallback-and-interruption-notice-p124-a)), and since P12.3-B.1
+`CombatScheduler.apply` takes a `CombatTactics` that is asked at each non-player activation and checks its answer with
+`Menu.admits`. Calling the contract from there is later P12 work.
 
 **Candidates (`org.rpgengine.combat.TacticCandidates`).** `TacticCandidates.menu(state)` is pure. It returns a menu only at
 the `AWAITING_ACTION` of a standing non-player participant (an opponent or a companion), and null otherwise.
@@ -559,9 +561,14 @@ repaired), a legal choice kept as a proposal, a stale choice refused, `cannot-co
 without participant or candidate names. After each failing outcome the same test runs `CombatScheduler.apply` from the player's
 end of activation and checks that every non-player participant acts and the plan stops at the player's next decision.
 
-**Not proven.** No live runtime and no timing under the campaign lock: no code asks for a choice during an activation, so the
-choice is not yet awaited, committed or stored with the fallback marker. The notice is not persisted, sent through the API or
-shown in the frontend. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
+**Where the decision goes (P12.3-B.1).** `CombatTactics.Choice` has the same two answers: `Assisted` carries the candidate, the
+intent and the reason code of a `Proposed` decision, and `FellBack` the notice code and the detail code of a `Fallback`. The
+scheduler writes one internal `TACTIC_DECIDED` event per asked activation and puts the first notice code, and nothing else, in
+the receipt's `combat.tactics` ([docs/07](07-turn-protocol.md)). `AssistedTacticTest` covers it; it was not executed. No code
+turns a `TacticFallback.Decision` into a `Choice` yet.
+
+**Not proven.** No live runtime and no timing: no command asks for a choice, so none is awaited or committed. No notice is
+stored by a command in play or shown in the frontend. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
 
 ## 15d. Implemented: knowledge-scoped combat replies (P12.4-B)
 

@@ -4892,6 +4892,18 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - Abilities, items, speech, social and scene actions, readying, assessing and withdrawing are not candidates, because the
       scheduler cannot perform them for non-player participants.
     - Not run by this session: `verify.sh full`, `verify.sh containers` and deliberate weakenings.
+  - P12.3-B.1 (25 December 2026; analysed by a compiler front end, not built, not run): the scheduler can take a chosen tactic.
+    The box above was checked while no activation used the menu; this story adds the place for the choice, not yet its caller.
+    - **Delivered.** `combat/CombatTactics` and `CombatTacticsSource`, an overload of `CombatScheduler.apply` and of
+      `LocalActionResolver.resolve` that takes them, the internal event `TACTIC_DECIDED` and the receipt member
+      `combat.tactics.notice`. Rules in [combat section 12](11-combat-system.md#12-legal-actions-and-ai-tactics) and
+      [docs/07](07-turn-protocol.md). The fixed tactic's body was split into steps that a choice shares; its order of steps, events
+      and draws was kept by reading, and `CombatStrikeTest`, `CombatReactionsTest` and the other scheduler tests are unchanged.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built. The new `AssistedTacticTest` (8), the new receipt case in `StrikeCommandsTest` and the
+      existing scheduler tests were not executed. Every command still passes the fixed tactic, so play is unchanged and no
+      runtime is asked.
 - [x] P12.4 Add deterministic tactic fallback, interruption messages, bounded knowledge-scoped combat replies and outcome narration; dialogue failure leaves committed state and tactical controls available.
   - P12.4-A, deterministic tactic fallback and interruption messages, 14 November 2026 (the P12.4 box stays unchecked: this
     story does not finish it).

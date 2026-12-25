@@ -18,6 +18,7 @@ import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.combat.CombatMath;
 import org.rpgengine.combat.CombatScheduler;
+import org.rpgengine.combat.CombatTactics;
 import org.rpgengine.combat.EncounterOutcome;
 import org.rpgengine.combat.EncounterPhase;
 import org.rpgengine.combat.EncounterState;
@@ -423,16 +424,36 @@ final class LocalActionResolver {
      *         expression needs a value the save does not hold
      */
     static Resolution resolve(TypedCommand command, Snapshot snapshot, CommandRuleCatalog catalog, Draws draws) {
+        return resolve(command, snapshot, catalog, draws, CombatTactics.FIXED);
+    }
+
+    /**
+     * Calculate the effects of an intention that already passed {@link CommandRules}, with someone other than the scheduler's
+     * fixed tactic deciding for non-player participants.
+     *
+     * @param command validated intention
+     * @param snapshot facts read under the lock that also validated the intention
+     * @param catalog pinned rule facts; required for ability use, may be null otherwise
+     * @param draws durable draw source bound to this operation
+     * @param tactics who decides the non-player activations a tactical intention runs through
+     * @return immutable effect set
+     * @throws IllegalStateException if the snapshot contradicts the validated premises or an
+     *         expression needs a value the save does not hold
+     */
+    static Resolution resolve(TypedCommand command, Snapshot snapshot, CommandRuleCatalog catalog, Draws draws,
+            CombatTactics tactics) {
         Objects.requireNonNull(command, "command");
         Objects.requireNonNull(snapshot, "snapshot");
         Objects.requireNonNull(draws, "draws");
-        return new Run(snapshot, draws).resolve(command, catalog);
+        Objects.requireNonNull(tactics, "tactics");
+        return new Run(snapshot, draws, tactics).resolve(command, catalog);
     }
 
     /** Single-use mutable calculation state; never shared between threads. */
     private static final class Run {
         private final Snapshot snapshot;
         private final Draws draws;
+        private final CombatTactics tactics;
         private final Map<UUID, Map<String, Long>> values = new LinkedHashMap<>();
         private final List<ResolvedCommit.Event> events = new ArrayList<>();
         private final List<ResolvedCommit.Placement> placements = new ArrayList<>();
@@ -466,9 +487,10 @@ final class LocalActionResolver {
         private Integer allyHealth;
 
         /** Copy current pool values and item stacks into the running state. */
-        Run(Snapshot snapshot, Draws draws) {
+        Run(Snapshot snapshot, Draws draws, CombatTactics tactics) {
             this.snapshot = snapshot;
             this.draws = draws;
+            this.tactics = tactics;
             // Deterministic identities: a retried resolution of this operation proposes the same rows.
             this.inventory = new InventoryModel(snapshot.stacks(), () -> UUID.nameUUIDFromBytes(
                     (snapshot.operationId() + "/instance/" + nextInstance++).getBytes(StandardCharsets.UTF_8)));
@@ -620,7 +642,7 @@ final class LocalActionResolver {
                 case TypedCommand.CombatUseItem use -> combatItem(use, state, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.ReadyItem ready -> readyItem(ready, state, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.CombatUseDraft draft -> useDraft(draft, state, Objects.requireNonNull(catalog, "catalog"));
-                default -> CombatScheduler.apply(state, tactical.intent(), draws::value);
+                default -> CombatScheduler.apply(state, tactical.intent(), draws::value, tactics);
             };
             // Only a settlement reaches NARRATIVE_RESUME, and it is the one way back to exploration (ADR 0036).
             mode = progress.last().phase() == EncounterPhase.NARRATIVE_RESUME ? CampaignMode.EXPLORATION
