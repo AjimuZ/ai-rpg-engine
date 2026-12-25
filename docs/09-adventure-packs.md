@@ -503,7 +503,7 @@ are public: do not let another question give the news away. Example:
   {"id": "freed", "to": "active", "when": {"questStatus": {"quest": "ransom", "status": "completed"}}, "fact": "freed"}]}
 ```
 
-**Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
+**Merchants (P17.1-D; [ADR 0088](adr/0088-a-merchant-sells-what-it-holds-at-pinned-prices.md)).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
 
 | Field | Rule |
 | --- | --- |
@@ -518,8 +518,12 @@ the percentage, divided by the currency's own `value`. What the player pays is r
 pays is rounded down, and 0 means it does not buy that item. Buying an item and selling it back never gains money.
 
 A merchant that buys but starts with an empty purse compiles with the warning `MERCHANT_WITHOUT_PURSE`. The value and stack limit
-of an item that belongs to a dependency are not checked here, because the compiler sees only the kind of such an item. So far the
-block is only validated: no playthrough gives the NPC its stock, and no command or screen trades with it.
+of an item that belongs to a dependency are not checked here, because the compiler sees only the kind of such an item. They are
+checked when a playthrough is created: a merchant with an item that has no `value`, or that breaks a stack limit of the table, refuses
+the playthrough with `CREATION_CONTENT_UNSUPPORTED`.
+
+A new playthrough gives the NPC its stock and its purse as ordinary items, split into stacks of the item's `maxStack`. Nothing is
+refilled: what the merchant has sold is gone, and it pays with the money it holds. So far no command or screen trades with it.
 
 Example:
 

@@ -20,8 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Internal owner-scoped campaign creation boundary. A trusted caller supplies owner context,
- * selected adventure, sealed revision and bounded choices. All initial state (the player and every
- * NPC the pinned packs declare) and the durable request result commit together; validation,
+ * selected adventure, sealed revision and bounded choices. All initial state (the player, every
+ * NPC the pinned packs declare and the goods of the merchants among them) and the durable request result commit together; validation,
  * contention, SQL or commit failures roll back.
  * Returns detached identities only after COMMIT. HTTP identity/CSRF admission remains separate.
  */
@@ -131,11 +131,17 @@ public class CampaignCreationService {
                     + "values (?, ?, ?, 1, 0)", campaignId, actorId, ability);
         }
         // One actor per NPC definition, present from revision zero. Its name and its label are stored in the campaign's language
-        // and do not follow a later change of language, like every other name the save holds.
+        // and do not follow a later change of language, like every other name the save holds. A merchant's goods and money are
+        // ordinary items it owns, like the player's own starting items.
         for (var npc : npcs) {
+            UUID npcId = UUID.randomUUID();
             jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, known_as, location_id, "
-                    + "life_status, created_revision, created_at) values (?, ?, 'NPC', ?, ?, ?, ?, ?, 0, now())", UUID.randomUUID(),
+                    + "life_status, created_revision, created_at) values (?, ?, 'NPC', ?, ?, ?, ?, ?, 0, now())", npcId,
                     campaignId, npc.definitionId(), npc.name(), npc.knownAs(), npc.locationId(), npc.life().name());
+            jdbc.batchUpdate("insert into item_instance (id, campaign_id, actor_id, definition_id, quantity, "
+                    + "maximum_stack, acquired_revision) values (?, ?, ?, ?, ?, ?, 0)", npc.goods().stream()
+                    .map(stack -> new Object[] {UUID.randomUUID(), campaignId, npcId, stack.definitionId(), stack.quantity(),
+                            stack.maximumStack()}).toList());
         }
         jdbc.update("insert into campaign_creation (adventure_id, request_id, payload_hash, campaign_id, actor_id, "
                 + "profile_id, choices, created_at) values (?, ?, ?, ?, ?, ?, ?::jsonb, now())", adventureId,

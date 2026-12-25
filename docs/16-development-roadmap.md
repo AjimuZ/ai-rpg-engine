@@ -7950,6 +7950,17 @@ this update. No combat runtime/browser result is claimed.
     - Tests written, not executed: `MerchantRulesTest` (4), `MerchantPackTest` (6).
     - Checked: read, not compiled, not run; `python -B tools/repository_checks/checks.py all` reports no finding. The value and
       stack limit of an item of a dependency are not checked by the compiler; the step that places merchants must do it.
+  - P17.1-D.2 (25 December 2026). Partial: a merchant starts a playthrough with its goods and its money
+    ([ADR 0088](adr/0088-a-merchant-sells-what-it-holds-at-pinned-prices.md)). The P17.1 box stays unchecked: nothing trades with it yet
+    and no shop screen exists.
+    - Delivered. (1) `content/MerchantTerms`: one reading of the `merchant` block with every item resolved in the pinned closure. It checks
+      what the compiler cannot see, the value and the stack limit of a dependency's items. (2) `NpcPlacement` gives each merchant its
+      stacks before the first insert, and refuses the campaign with `CREATION_CONTENT_UNSUPPORTED` when they cannot be traded.
+      (3) `CampaignCreationService` stores them as ordinary items of the NPC. (4) The sentence the page shows for that code names both
+      causes.
+    - Tests written, not executed: two cases in `NpcPlacementTest`, one in `CampaignCreationPersistenceTest`.
+    - Checked: a Java compiler front end analysed all sources without errors; the TypeScript types; the repository checks. Not built,
+      not run.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

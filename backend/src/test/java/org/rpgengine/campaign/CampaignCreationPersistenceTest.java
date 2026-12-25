@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
+import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
@@ -273,6 +274,28 @@ class CampaignCreationPersistenceTest {
         assertEquals(List.of(created.actorId()), jdbc.queryForList("select actor_id from character_state union "
                 + "select actor_id from actor_resource union select actor_id from item_instance", UUID.class));
         assertEquals(0, count("actor_sighting"));
+    }
+
+    /**
+     * A merchant owns its goods and its money from revision zero as ordinary items (P17.1-D.2). They are no created items of a
+     * played campaign, so the creation ledger stays empty, and a repeated request adds nothing.
+     */
+    @Test
+    void aMerchantOwnsItsGoodsFromTheStart() throws Exception {
+        var shop = registerVariant(ArmoryPack.shopFiles(), "sample:armory-shop", "1.0.0", List.of());
+        var request = request(shop.revisionId(), UUID.randomUUID());
+        var created = service.create(owner, adventure, request);
+        assertEquals(created, service.create(owner, adventure, request));
+        UUID peddler = CreatedNpcs.id(jdbc, created.campaignId(), "peddler");
+        assertEquals(List.of("arrows 20/20", "arrows 20/20", "coin 60/999", "potion 3/5", "shield 1/1"), jdbc.queryForList(
+                "select definition_id || ' ' || quantity || '/' || maximum_stack from item_instance where actor_id = ? "
+                        + "and acquired_revision = 0 order by definition_id collate \"C\", id", String.class, peddler));
+        assertEquals(40, jdbc.queryForObject("select quantity from item_instance where actor_id = ? and definition_id = 'coin'",
+                Integer.class, created.actorId()));
+        assertEquals(List.of(created.actorId(), peddler).stream().sorted().toList(), jdbc.queryForList(
+                "select distinct actor_id from item_instance", UUID.class).stream().sorted().toList());
+        assertEquals(0, count("item_creation"));
+        assertEquals(0L, jdbc.queryForObject("select state_revision from campaign where id = ?", Long.class, created.campaignId()));
     }
 
     /** A diamond reuses the same sealed leaf; two different versions of its pack ID are ambiguous. */

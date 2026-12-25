@@ -48,8 +48,8 @@ nobody to talk to, and only tests ever made the rows these rules need.
 
 - Speech, gifts, routines, witnesses, reports and bonds now apply to packaged play whenever a pack declares NPCs. A pack
   without NPCs behaves exactly as before.
-- An NPC has no attributes, skills, resources or belongings yet: the authored `profile` is read by encounters only, and a
-  merchant's goods are P17.1-D.2.
+- An NPC has no attributes, skills, resources or belongings yet: the authored `profile` is read by encounters only. Since
+  P17.1-D.2 a merchant starts with its goods and its money ([ADR 0088](0088-a-merchant-sells-what-it-holds-at-pinned-prices.md)).
 - An ability or an item aimed at an NPC still takes its cost and then changes nothing, because the NPC has no resource to
   change. Only an internal event records that. Refusing such a use is open work of P15.7.
 - Every NPC the player sees at the current place is a mandatory item of the model's context. By a hand estimate, not a

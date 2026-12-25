@@ -6357,8 +6357,8 @@
     </unit>
     <unit id="newPlaythrough.contentUnsupported">
       <segment>
-        <source>This adventure declares more characters than one playthrough can hold, so no playthrough can be created from it. Nothing was created.</source>
-        <target>Questa avventura dichiara più personaggi di quanti ne possa contenere una partita, quindi non è possibile creare una partita da questa avventura. Non è stato creato nulla.</target>
+        <source>This adventure declares more characters than one playthrough can hold, or a merchant with goods that have no price, so no playthrough can be created from it. Nothing was created.</source>
+        <target>Questa avventura dichiara più personaggi di quanti ne possa contenere una partita, o un mercante con merci senza prezzo, quindi non è possibile creare una partita da questa avventura. Non è stato creato nulla.</target>
       </segment>
     </unit>
     <unit id="newPlaythrough.scopeUnavailable">

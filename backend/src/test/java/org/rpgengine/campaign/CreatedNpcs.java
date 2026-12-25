@@ -28,12 +28,15 @@ public final class CreatedNpcs {
     }
 
     /**
-     * Empty the stage of a campaign nothing was played in yet, for a suite whose subject is a cast of its own.
+     * Empty the stage of a campaign nothing was played in yet, merchants' goods included, for a suite whose subject is a cast
+     * of its own.
      *
      * @param jdbc access to the disposable test database
      * @param campaign campaign made by {@link CampaignCreationService}, still at revision zero
      */
     public static void remove(JdbcTemplate jdbc, UUID campaign) {
+        jdbc.update("delete from item_instance where campaign_id = ? and actor_id in "
+                + "(select id from actor where campaign_id = ? and kind = 'NPC')", campaign, campaign);
         jdbc.update("delete from actor where campaign_id = ? and kind = 'NPC'", campaign);
     }
 }

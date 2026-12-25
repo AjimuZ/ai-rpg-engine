@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Merchants start with goods and money (P17.1-D.2), 25 December 2026
+
+- An adventure can say what a character sells and with how much money it starts. A new playthrough now gives the merchant those goods
+  and that money ([details](docs/09-adventure-packs.md#4-definition-model)).
+- You cannot trade with a merchant yet. The commands and the shop screen are the next steps.
+- If an adventure takes goods from another pack and they have no price, no playthrough can be created from it, and the page says so.
+- Playthroughs that already exist do not change.
+- Checked: a compiler front end analysed the code without building it; the repository checks pass. Not checked: the new tests were not
+  executed.
+
 ## Unreleased — Spend growth points and take items on the page (P13.6-G), 25 December 2026
 
 - The page of a playthrough has a new "Growth" section: your level, the experience the next level needs, your unspent points, and what

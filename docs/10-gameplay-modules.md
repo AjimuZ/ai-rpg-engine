@@ -76,7 +76,8 @@ NPCs have stable identity, goals, personality constraints, current or last known
 
 **The cast of a new campaign (P15.7-A; [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run).** A campaign starts with one actor for every NPC that its packs declare, dependencies included. Each stands at its authored `location` and has its name in the campaign's language. A secret NPC is there too, and the player does not perceive it until something reveals it. Limits:
 
-- An NPC has no attributes, skills, resources or belongings yet. Its `profile` is read by encounters only.
+- An NPC has no attributes, skills or resources yet. Its `profile` is read by encounters only. Only a merchant has belongings: its goods and
+  its money ([docs/09](09-adventure-packs.md#4-definition-model), P17.1-D.2; written, not built, not run).
 - An encounter participant that portrays an NPC is separate from that NPC's actor, so defeating it changes nothing about the actor.
 - Nobody is added to a campaign after its creation, so a campaign made before this change has no NPCs.
 - The stored name does not follow a later change of the campaign's language.

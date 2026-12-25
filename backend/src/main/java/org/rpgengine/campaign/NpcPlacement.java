@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
+import org.rpgengine.content.MerchantTerms;
 import org.rpgengine.content.PackCompiler;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.world.LifeStatus;
@@ -17,7 +18,8 @@ import org.rpgengine.world.LifeStatus;
 /**
  * Decides which NPCs exist when a campaign starts, and where: one for every {@code npc} definition of the campaign's pinned
  * packs, at the definition's own {@code location}. The compiler already requires that location to be the one a schedule gives
- * at 00:00, the world time of every new campaign.
+ * at 00:00, the world time of every new campaign. An NPC with a {@code merchant} block also gets its goods and its money
+ * (P17.1-D.2); nobody else owns anything.
  *
  * <p>Pure: it reads the compiled packs and writes nothing, so a refusal leaves no partial campaign. Secret NPCs are placed
  * like the others. Placement discloses nothing: the perception rules decide who the player may see, and they also hide an NPC
@@ -47,8 +49,20 @@ final class NpcPlacement {
      *        when the name is public
      * @param locationId canonical ID of the location it starts at; null for somebody who starts away or dead
      * @param life status it starts with (P22.6-A)
+     * @param goods stacks a merchant starts with, its money included (P17.1-D.2); empty for everybody else
      */
-    record Placed(String definitionId, String name, String knownAs, String locationId, LifeStatus life) { }
+    record Placed(String definitionId, String name, String knownAs, String locationId, LifeStatus life,
+            List<MerchantTerms.Goods> goods) {
+        /** Freeze the stacks. */
+        Placed {
+            goods = List.copyOf(goods);
+        }
+
+        /** Somebody who trades nothing. */
+        Placed(String definitionId, String name, String knownAs, String locationId, LifeStatus life) {
+            this(definitionId, name, knownAs, locationId, life, List.of());
+        }
+    }
 
     /**
      * Resolve every NPC of the pinned closure.
@@ -57,7 +71,7 @@ final class NpcPlacement {
      * @param locale narrative language of the new campaign, which decides the stored names
      * @return the NPCs ordered by canonical definition ID; empty when no pack declares one
      * @throws CampaignCreationFailure {@code CONTENT_UNSUPPORTED} when the closure declares more than {@link #MAX_NPCS} NPCs,
-     *         or an ID longer than an actor stores
+     *         an ID longer than an actor stores, or a merchant whose goods from a dependency cannot be traded
      */
     static List<Placed> resolve(CampaignPackSnapshot snapshot, SupportedLocale locale) {
         Objects.requireNonNull(snapshot, "snapshot");
@@ -80,12 +94,24 @@ final class NpcPlacement {
                 placed.add(new Placed(id, name(pack.localization().resolve(definition.id(), "/name", locale.tag()).text(),
                         definition.id()), definition.data().get("knownAs") == null ? null
                         : name(pack.localization().resolve(definition.id(), "/knownAs", locale.tag()).text(), definition.id()),
-                        location, life));
+                        location, life, goods(snapshot, pack, definition)));
             }
         }
         // The closure is an unordered map, so the order is fixed here.
         placed.sort(Comparator.comparing(Placed::definitionId));
         return List.copyOf(placed);
+    }
+
+    /**
+     * What a merchant starts with. The compiler has checked every item of its own pack, so only an item of a dependency can be
+     * refused here: one without a value, or with a stack limit the declared quantity does not fit.
+     */
+    private static List<MerchantTerms.Goods> goods(CampaignPackSnapshot snapshot, CompiledPack pack, Definition npc) {
+        try {
+            return MerchantTerms.of(snapshot, pack, npc).map(MerchantTerms::goods).orElse(List.of());
+        } catch (IllegalArgumentException untradable) {
+            throw new CampaignCreationFailure(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED);
+        }
     }
 
     /**

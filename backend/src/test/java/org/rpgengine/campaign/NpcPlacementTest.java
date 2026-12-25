@@ -1,14 +1,18 @@
 package org.rpgengine.campaign;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.PackCompiler;
@@ -82,6 +86,45 @@ class NpcPlacementTest {
                 .toList());
     }
 
+    /**
+     * A merchant starts with its stock and then its money, each split into the stacks its item allows, and nobody else owns
+     * anything (P17.1-D.2).
+     */
+    @Test
+    void aMerchantStartsWithItsGoodsAndItsMoney() throws Exception {
+        var placed = NpcPlacement.resolve(CampaignPackSnapshot.local(shop(ArmoryPack.shopFiles(), "\"purse\":60",
+                "\"purse\":1500")), SupportedLocale.EN);
+        assertEquals(List.of("peddler", "warden"), placed.stream().map(NpcPlacement.Placed::definitionId).toList());
+        assertEquals(List.of("potion 3/5", "shield 1/1", "arrows 20/20", "arrows 20/20", "coin 999/999", "coin 501/999"),
+                placed.getFirst().goods().stream()
+                        .map(stack -> stack.definitionId() + " " + stack.quantity() + "/" + stack.maximumStack()).toList());
+        assertEquals(List.of(), placed.getLast().goods());
+        var broke = NpcPlacement.resolve(CampaignPackSnapshot.local(shop(ArmoryPack.shopFiles(), "\"purse\":60",
+                "\"purse\":0")), SupportedLocale.EN);
+        assertTrue(broke.getFirst().goods().stream().noneMatch(stack -> stack.definitionId().equals("coin")));
+    }
+
+    /**
+     * Items of a dependency keep the dependency's canonical ID, and what its compiler could not see is checked here: an item
+     * without a value, money that stacks too little and a line of too many stacks refuse the whole campaign.
+     */
+    @Test
+    void aMerchantTradesOnlyWhatTheWholeClosureCanPrice() throws Exception {
+        var good = NpcPlacement.resolve(joined("\"currency\":\"sample:armory#coin\",\"purse\":60,\"stock\":["
+                + "{\"item\":\"sample:armory#arrows\",\"quantity\":40},{\"item\":\"arrows\",\"quantity\":1}]"), SupportedLocale.EN);
+        assertEquals(List.of("sample:armory#arrows 20", "sample:armory#arrows 20", "arrows 1", "sample:armory#coin 60"),
+                good.stream().flatMap(placed -> placed.goods().stream())
+                        .map(stack -> stack.definitionId() + " " + stack.quantity()).toList());
+        for (String refused : List.of(
+                "\"currency\":\"coin\",\"stock\":[{\"item\":\"sample:armory#relic\",\"quantity\":1}]",
+                "\"currency\":\"sample:armory#lamp-oil\",\"stock\":[{\"item\":\"potion\",\"quantity\":1}]",
+                "\"currency\":\"coin\",\"stock\":[{\"item\":\"sample:armory#shield\",\"quantity\":9}]")) {
+            var snapshot = joined(refused);
+            assertEquals(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED, assertThrows(CampaignCreationFailure.class,
+                    () -> NpcPlacement.resolve(snapshot, SupportedLocale.EN), refused).kind());
+        }
+    }
+
     /** More NPCs than one campaign holds are refused as a whole, so no campaign starts with some of them missing. */
     @Test
     void refusesAClosureWithTooManyNpcs() throws Exception {
@@ -127,6 +170,34 @@ class NpcPlacementTest {
         assertEquals("Old Mara", NpcPlacement.name("Old\tMara", "npc"));
         assertEquals("Old Mara", NpcPlacement.name("\u0000Old \r\n\u0085 Mara\u0007", "npc"));
         assertEquals("npc", NpcPlacement.name("\u0000\u0001", "npc"));
+    }
+
+    /** The merchant fixture with one textual change of its NPC file, compiled as a pack of its own. */
+    private static CompiledPack shop(Map<String, byte[]> files, String from, String to) {
+        String npcs = new String(files.get("npcs.json"), StandardCharsets.UTF_8);
+        assertTrue(npcs.contains(from), "the merchant fixture changed: " + from);
+        files.put("npcs.json", npcs.replace(from, to).getBytes(StandardCharsets.UTF_8));
+        return new PackCompiler().compile(new PackParser().parse(files));
+    }
+
+    /** The merchant fixture with this merchant block, beside the armory fixture as a dependency it takes items from. */
+    private static CampaignPackSnapshot joined(String block) throws Exception {
+        var files = ArmoryPack.shopFiles();
+        String npcs = new String(files.get("npcs.json"), StandardCharsets.UTF_8);
+        int start = npcs.indexOf("\"merchant\":{") + "\"merchant\":{".length();
+        files.put("npcs.json", (npcs.substring(0, start) + block + npcs.substring(npcs.indexOf('}', npcs.indexOf(']', start))))
+                .getBytes(StandardCharsets.UTF_8));
+        @SuppressWarnings("unchecked")
+        var manifest = (Map<String, Object>) JSON.readValue(files.get("adventure.json"), Map.class);
+        String hash = "a".repeat(64);
+        manifest.put("dependencies", List.of(Map.of("id", "sample:armory", "version", "1.0.0", "hash", hash)));
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        var armory = new PackCompiler().compile(new PackParser().parse(ArmoryPack.files()));
+        var kinds = new HashMap<String, String>();
+        armory.definitions().forEach(definition -> kinds.put(definition.id(), definition.kind()));
+        var root = new PackCompiler((pack, version, declared) -> pack.equals("sample:armory") ? Optional.of(kinds)
+                : Optional.empty()).compile(new PackParser().parse(files));
+        return new CampaignPackSnapshot(root, Map.of("sample:armory-shop", root, "sample:armory", armory));
     }
 
     /** One authored NPC, optionally concealed. */
