@@ -215,7 +215,7 @@ public final class PackLocalization {
             String visibility = (String) data.getOrDefault("knowledge", data.getOrDefault("visibility", "public"));
             add(definition.id(), "", data, definition.id(), visibility, definition.kind(), "name", "description", "summary");
             if (definition.kind().equals("npc")) {
-                add(definition.id(), "", data, definition.id(), visibility, "npc", "role");
+                add(definition.id(), "", data, definition.id(), visibility, "npc", "role", "knownAs");
                 // Only the voice of a character card is player text; its persona and boundaries stay out of the catalog (P22.4).
                 if (data.get("voice") instanceof Map<?, ?> declared) {
                     var voice = (Map<String, Object>) declared;

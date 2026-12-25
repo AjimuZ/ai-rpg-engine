@@ -169,7 +169,7 @@ final class RecallReader {
     /** People the player has seen or heard of, the last seen first. */
     private List<Known> known(Moment moment) {
         var known = new ArrayList<Known>();
-        jdbc.query("select s.subject_actor_id, a.display_name, s.location_id, s.acquisition, s.observed_world_time, "
+        jdbc.query("select s.subject_actor_id, actor_name_for(?, a), s.location_id, s.acquisition, s.observed_world_time, "
                 + "s.absence_world_time from actor_sighting s join actor a on a.campaign_id = s.campaign_id and "
                 + "a.id = s.subject_actor_id where s.campaign_id = ? and s.observer_actor_id = ? "
                 + "order by s.observed_revision desc, s.subject_actor_id limit ?",
@@ -181,7 +181,7 @@ final class RecallReader {
                         known.add(new Known(row.getObject(1, UUID.class), name, row.getString(3),
                                 row.getString(4).equals("TOLD"), row.getLong(5), absentSeconds));
                     }
-                }, moment.campaign(), moment.player(), MAX_ROWS);
+                }, moment.player(), moment.campaign(), moment.player(), MAX_ROWS);
         return known;
     }
 
@@ -278,8 +278,9 @@ final class RecallReader {
      */
     private void promises(Moment moment, String[] terms, Set<UUID> involved, Set<UUID> people,
             List<SceneCard.Promise> told, List<Candidate> matches, List<Candidate> called, Map<String, Memory> ready) {
-        jdbc.query("select c.id, c.kind, c.debtor_actor_id, d.display_name, c.creditor_actor_id, r.display_name, c.terms, "
-                + "c.terms_locale, c.status, c.made_revision, c.made_world_time, c.resolved_world_time, "
+        jdbc.query("select c.id, c.kind, c.debtor_actor_id, actor_name_for(?, d), c.creditor_actor_id, "
+                + "actor_name_for(?, r), c.terms, c.terms_locale, c.status, c.made_revision, c.made_world_time, "
+                + "c.resolved_world_time, "
                 + shared("to_tsvector(" + config("c.terms_locale") + ", c.terms)") + " from actor_commitment c join actor d on "
                 + "d.campaign_id = c.campaign_id and d.id = c.debtor_actor_id join actor r on r.campaign_id = c.campaign_id "
                 + "and r.id = c.creditor_actor_id where c.campaign_id = ? and (c.debtor_actor_id = ? or "
@@ -315,7 +316,7 @@ final class RecallReader {
                     ready.put(Kind.PROMISE + ":" + id, new Recall.Promise(day(row.getLong(11)),
                             CommitmentKind.valueOf(row.getString(2)), debtorName, creditorName,
                             new SceneCard.Text(text, SupportedLocale.fromTag(row.getString(8))), status, endedDay));
-                }, terms, moment.campaign(), moment.player(), moment.player(), MAX_ROWS);
+                }, moment.player(), moment.player(), terms, moment.campaign(), moment.player(), moment.player(), MAX_ROWS);
     }
 
     /** Current statements the player holds or everybody knows that share a word. */
@@ -368,7 +369,7 @@ final class RecallReader {
     private Memory scene(Moment moment, UUID operation, String[] terms) {
         long[] seconds = {0};
         String[] speech = {null, null};
-        jdbc.query("select e.world_time_seconds, e.event_type, a.display_name, e.payload ->> 'text' from campaign_event e "
+        jdbc.query("select e.world_time_seconds, e.event_type, actor_name_for(?, a), e.payload ->> 'text' from campaign_event e "
                 + "left join actor a on a.campaign_id = e.campaign_id and a.id::text = e.payload ->> 'recipientActorId' "
                 + "where e.campaign_id = ? and e.operation_id = ? and e.visibility = 'PUBLIC' order by e.sequence desc",
                 row -> {
@@ -377,7 +378,7 @@ final class RecallReader {
                         speech[0] = SceneCard.line(row.getString(3));
                         speech[1] = SceneCard.line(row.getString(4));
                     }
-                }, moment.campaign(), operation);
+                }, moment.player(), moment.campaign(), operation);
         var said = Recall.sentences(speech[1]);
         var speakers = new ArrayList<String>();
         var told = new ArrayList<String>();

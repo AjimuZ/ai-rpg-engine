@@ -87,13 +87,13 @@ final class SceneReader {
                 content == null ? List.of() : conditions(moment, content));
     }
 
-    /** Everyone the player perceived here in the narrated commit, by name. */
+    /** Everyone the player perceived here in the narrated commit, sorted by what the player calls them. */
     private List<Person> present(Moment moment, String here, SceneTexts.Content content) {
         var present = new ArrayList<Person>();
-        jdbc.query("select s.subject_actor_id, a.display_name, a.definition_id from actor_sighting s join actor a on "
+        jdbc.query("select s.subject_actor_id, actor_name_for(?, a), a.definition_id from actor_sighting s join actor a on "
                 + "a.campaign_id = s.campaign_id and a.id = s.subject_actor_id where s.campaign_id = ? and "
                 + "s.observer_actor_id = ? and s.location_id = ? and s.acquisition = 'OBSERVED' and "
-                + "s.observed_revision = ? and s.absence_revision is null order by a.display_name, s.subject_actor_id limit ?",
+                + "s.observed_revision = ? and s.absence_revision is null order by 2, s.subject_actor_id limit ?",
                 row -> {
                     String name = SceneCard.line(row.getString(2));
                     String definition = row.getString(3);
@@ -103,7 +103,7 @@ final class SceneReader {
                                 content == null ? null : content.text(moment.locale(), definition, "/description"),
                                 content == null ? null : content.voice(moment.locale(), definition)));
                     }
-                }, moment.campaign(), moment.player(), here, moment.revision(), KnowledgeLedger.MAX_OBSERVED);
+                }, moment.player(), moment.campaign(), moment.player(), here, moment.revision(), KnowledgeLedger.MAX_OBSERVED);
         return present;
     }
 

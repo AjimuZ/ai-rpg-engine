@@ -67,6 +67,17 @@ class SceneCardTest {
                 "scene.conditions|Condizioni di Aria: Chilled (testo in inglese)."), rendered(scene));
     }
 
+    /** Somebody known by what they do is not introduced with the same words twice (P22.4-B). */
+    @Test
+    void leavesOutARoleThatIsTheLabel() {
+        var people = List.of(new Person(MARA, "Ferry keeper", en("ferry keeper"), en("She wears an oilskin coat."), null),
+                new Person(new UUID(0, 3), "Man with the reed knife", en("Reed cutter"), null, null));
+        assertEquals(List.of("scene.time|World time: day 1, night.", "scene.person.1|Present: Ferry keeper.",
+                "scene.person.1.about|About Ferry keeper: She wears an oilskin coat.",
+                "scene.person.2|Present: Man with the reed knife, Reed cutter."),
+                rendered(new Scene(SupportedLocale.EN, "Aria", 0, null, null, people, List.of(), List.of(), List.of())));
+    }
+
     /**
      * How a person speaks follows the person. Words to avoid and sample lines are told only in the language of the narration, and
      * the form of address only in Italian, which has one.

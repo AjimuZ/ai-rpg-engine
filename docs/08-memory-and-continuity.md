@@ -696,7 +696,7 @@ reads, in one snapshot after authorizing the exact owner, adventure and campaign
 | --- | --- |
 | `scope`, `title`, `mode`, `gameTurn`, `worldTimeSeconds` | Identity and counters of the committed revision |
 | `location` | The player's current location id with its public display name in the narrative language (`nameLocale`, `nameFallback`); null name when the pinned root has none or cannot be loaded, or the name is not public |
-| `presentActors` | Actors the player last saw at that location and has not since found absent (the player's knowledge, as in the context envelope), never real positions |
+| `presentActors` | Actors the player last saw at that location and has not since found absent (the player's knowledge, as in the context envelope), never real positions. `name` is a public label until the player learns the name (P22.4-B) |
 | `resources` | The player's resources with exact bounds |
 | `encounter` | Null without an active encounter. Since P11.6-B ([ADR 0038](adr/0038-combat-dialogue-recovery-and-the-resume-card-encounter.md)) the active encounter: `encounterId`, `templateId`, `phase`, `round`, `acting` and its `actionPoints` (set while an activation is in progress and the fight has no verdict), `playerDecision` (the player's own `AWAITING_ACTION`), `speechRemaining` (only then), `offer` waiting for an explicit `ANSWER_OFFER` (`offerId`, `recipientId`, `response`, `termsId`, `termsKind`, `cost`), and at `OUTCOME_PENDING` the `outcome` that `SETTLE_ENCOUNTER` would finalize. Never another participant's Health, defenses, effect clocks or policies, or a check's difficulty |
 | `pendingDecision` | `STARTING_SITUATION`, `FREE_INPUT` or `OTHER`, never the stored payload |

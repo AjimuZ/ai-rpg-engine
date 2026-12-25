@@ -61,7 +61,10 @@ abstract class NarrationCampaign {
             entities.persist(profile);
             return profile.getId();
         }));
-        world = new RulePackFixture(registry, creation, entities, manager).create(owner, NarrationCampaign::peopled);
+        world = new RulePackFixture(registry, creation, entities, manager).create(owner, files -> {
+            peopled(files);
+            adjust(files);
+        });
         hermit = jdbc.queryForObject("select id from actor where campaign_id = ? and definition_id = 'hermit'", UUID.class,
                 world.campaign());
     }
@@ -71,6 +74,14 @@ abstract class NarrationCampaign {
     void clear() {
         RulePackFixture.clear(jdbc);
     }
+
+    /**
+     * Change the pack the suite plays, after its people and quests are described. The warden, the lurker and the hermit must stay.
+     * The default changes nothing.
+     *
+     * @param files files of the root pack, by path
+     */
+    void adjust(Map<String, byte[]> files) { }
 
     /** Describe the people, hide a goal, two facts and a quest, and declare one condition. */
     private static void peopled(Map<String, byte[]> files) {
@@ -113,7 +124,8 @@ abstract class NarrationCampaign {
                 .get("definitions"));
     }
 
-    private static void put(Map<String, byte[]> files, String path, List<Map<String, Object>> definitions) {
+    /** Replace one definition file of the pack. */
+    static void put(Map<String, byte[]> files, String path, List<Map<String, Object>> definitions) {
         files.put(path, JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", definitions)));
     }
 

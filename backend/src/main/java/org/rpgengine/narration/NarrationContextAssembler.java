@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,6 +18,7 @@ import org.rpgengine.inference.contract.KnownActor;
 import org.rpgengine.inference.contract.NarrationContext;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.inference.contract.TaskBinding;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.dao.DataAccessException;
@@ -42,8 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>the operation's {@code PUBLIC} events, in sequence order, stated deterministically by
  *       {@link EventStatements} (never raw payloads; {@code INTERNAL} events such as effects on
  *       other actors' resources are never read);</li>
- *   <li>display names of the actors those public events reference, which the player perceived
- *       when the action was validated;</li>
+ *   <li>what the player calls the actors those public events reference, which it perceived when
+ *       the action was validated: the name, or a public label until the name is learned
+ *       ({@link KnownNames});</li>
  *   <li>the scene the player's character has around it ({@link SceneReader}): the place, the world
  *       time, the people it perceives, its open promises with them, its quests under way and its
  *       conditions, with public text of the pinned pack only ({@link SceneTexts});</li>
@@ -75,7 +76,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v4";
+    static final String POLICY = "rpgengine.narration.public-policy.v5";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -167,12 +168,7 @@ public class NarrationContextAssembler {
         var referenced = new LinkedHashSet<UUID>();
         referenced.add(player);
         events.forEach(event -> referenced.addAll(EventStatements.referencedActors(event.payload())));
-        Map<UUID, String> names = new HashMap<>();
-        jdbc.query("select id, display_name from actor where campaign_id = ? and id = any(?)",
-                row -> {
-                    names.put(row.getObject(1, UUID.class), row.getString(2));
-                },
-                campaign, referenced.toArray(new UUID[0]));
+        Map<UUID, String> names = KnownNames.of(jdbc, campaign, player, referenced);
         if (!names.containsKey(player)) {
             return new Assembly.Unnarratable("context-unavailable");
         }

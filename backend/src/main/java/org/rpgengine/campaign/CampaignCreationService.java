@@ -130,12 +130,12 @@ public class CampaignCreationService {
             jdbc.update("insert into learned_ability (campaign_id, actor_id, definition_id, rank, acquired_revision) "
                     + "values (?, ?, ?, 1, 0)", campaignId, actorId, ability);
         }
-        // One actor per NPC definition, present from revision zero. Its name is stored in the campaign's language and does not
-        // follow a later change of language, like every other name the save holds.
+        // One actor per NPC definition, present from revision zero. Its name and its label are stored in the campaign's language
+        // and do not follow a later change of language, like every other name the save holds.
         for (var npc : npcs) {
-            jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, location_id, "
-                    + "created_revision, created_at) values (?, ?, 'NPC', ?, ?, ?, 0, now())", UUID.randomUUID(),
-                    campaignId, npc.definitionId(), npc.name(), npc.locationId());
+            jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, known_as, location_id, "
+                    + "created_revision, created_at) values (?, ?, 'NPC', ?, ?, ?, ?, 0, now())", UUID.randomUUID(),
+                    campaignId, npc.definitionId(), npc.name(), npc.knownAs(), npc.locationId());
         }
         jdbc.update("insert into campaign_creation (adventure_id, request_id, payload_hash, campaign_id, actor_id, "
                 + "profile_id, choices, created_at) values (?, ?, ?, ?, ?, ?, ?::jsonb, now())", adventureId,

@@ -41,9 +41,11 @@ final class NpcPlacement {
      *        one result, so it finds the actor made from it
      * @param name display name in the campaign's language, else in the pack's source language; never blank, at most
      *        {@value #MAX_NAME} characters
+     * @param knownAs what the player calls it until the name is learned, in the same language and within the same limit; null
+     *        when the name is public
      * @param locationId canonical ID of the location it starts at
      */
-    record Placed(String definitionId, String name, String locationId) { }
+    record Placed(String definitionId, String name, String knownAs, String locationId) { }
 
     /**
      * Resolve every NPC of the pinned closure.
@@ -69,7 +71,9 @@ final class NpcPlacement {
                     throw new CampaignCreationFailure(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED);
                 }
                 placed.add(new Placed(id, name(pack.localization().resolve(definition.id(), "/name", locale.tag()).text(),
-                        definition.id()), location));
+                        definition.id()), definition.data().get("knownAs") == null ? null
+                        : name(pack.localization().resolve(definition.id(), "/knownAs", locale.tag()).text(), definition.id()),
+                        location));
             }
         }
         // The closure is an unordered map, so the order is fixed here.

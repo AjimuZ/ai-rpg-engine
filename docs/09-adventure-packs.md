@@ -294,11 +294,12 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 
 P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1 and `rest` since P10.4), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates, and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below); narrative anchor definitions still have no semantic schema and are rejected (`UNSUPPORTED_KIND`) rather than ignored.
 
-**Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`. A `knowledge: secret` NPC is there too, hidden from the player. Three situations compile with a warning:
+**Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`. A `knowledge: secret` NPC is there too, hidden from the player. Four situations compile with a warning:
 
 - `TOO_MANY_NPCS`: the pack and its direct dependencies declare more than 500 NPCs. No campaign can be created from it (`CREATION_CONTENT_UNSUPPORTED`).
 - `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
+- `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
 
 The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B) and character cards (P22.4-A).
 
@@ -347,6 +348,18 @@ are never sent to the narrator; so far they are only validated. Write in the `de
 "persona": {"values": ["Nobody is left on the wrong bank."], "fears": ["The ferry rope parting."]},
 "boundaries": ["She does not discuss who crossed before you."]
 ```
+
+**A name to be learned (P22.4-B; written, not built, not run).** [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)
+adds one optional NPC field, `knownAs`: what the player calls the person until the name is learned, at most 120 characters
+(`SCHEMA`). Without it the name is public from the start. The first time the player speaks to the person, they say their name.
+
+Write the label like a name, without an article, because it stands where a name stands: `"knownAs": "Ferry keeper"`, and in the
+Italian overlay `{"id": "ferry-keeper", "field": "/knownAs", "text": "Custode del traghetto"}`. Prefer what anybody can see to a
+trade nobody has told the player: "Man with the reed knife".
+
+`NAME_GIVEN_AWAY` checks the label, the `role`, the `description` and the whole `voice` for the name, or for a part of it written
+with a capital, in the source language. It cannot check the rest, so the author must: translated texts, places, quests, common
+facts and the identifiers a fight shows can still name somebody the player has not met.
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
 

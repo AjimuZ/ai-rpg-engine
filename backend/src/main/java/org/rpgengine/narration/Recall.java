@@ -79,18 +79,22 @@ final class Recall {
             "dell", "dei", "degli", "delle", "dal", "dallo", "dalla", "dall", "dai", "dagli", "dalle", "con", "per");
     private static final Pattern NOT_A_WORD = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?…][\"”»’')]?)\\s+");
-    /** Words that greet, thank or ask and never say what about. They are rare in prose, so rarity alone would trust them most. */
+    /**
+     * Words that greet, thank or ask and never say what about. They are rare in prose, so rarity alone would trust them most. Every
+     * learned name is a statement with "called" ("si chiama"), so that word would call them all back.
+     */
     private static final Set<String> EMPTY_EN = Set.of("good", "hello", "hi", "hey", "morning", "evening", "thanks", "thank",
             "please", "welcome", "sorry", "yes", "remember", "remembered", "recall", "forget", "forgot", "forgotten", "say",
             "says", "said", "tell", "told", "know", "knew", "think", "thought", "ask", "asked", "talk", "talked", "speak",
             "spoke", "spoken", "see", "saw", "seen", "hear", "heard", "want", "wanted", "happen", "happened", "become",
-            "became");
+            "became", "call", "called", "name", "names", "named");
     private static final Set<String> EMPTY_IT = Set.of("buon", "buona", "buongiorno", "buonasera", "buonanotte", "giorno", "sera",
             "ciao", "salve", "grazie", "prego", "favore", "scusa", "scusi", "ricordi", "ricorda", "ricordo", "ricordate",
             "ricordare", "dimentica", "dimenticato", "detto", "dice", "dici", "dire", "dimmi", "dirmi", "sai", "sapere",
             "sapevi", "penso", "pensi", "pensa", "pensare", "chiedo", "chiedi", "chiesto", "chiedere", "parlo", "parli",
             "parla", "parlato", "parlare", "vedi", "vede", "visto", "vedere", "sentito", "sentire", "voglio", "vuoi",
-            "vorrei", "succede", "successo", "accaduto", "diventato");
+            "vorrei", "succede", "successo", "accaduto", "diventato",
+            "chiama", "chiami", "chiamano", "chiamato", "chiamata", "chiamare", "nome", "nomi");
 
     /** Pure functions only. */
     private Recall() {

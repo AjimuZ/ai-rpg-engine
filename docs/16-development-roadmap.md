@@ -8716,7 +8716,26 @@ old packs working unchanged, and ships in English and Italian.
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, and whether a real narrator keeps a voice. The Italian lines had no second reader.
     - **Left open.** Nothing reads the persona, the boundaries or the adult mark yet (P22.6, P22.7).
-    - **Next.** P22.4-B: names learned in play, behind one reader of names.
+  - P22.4-B, names learned in play, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may have a public label, `knownAs`, that stands for its name until the player's character
+      learns it ([ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). V43 stores the label and holds the
+      one rule, `actor_name_for`, that every reader for the player now uses, also to sort. The first talk teaches the name: the
+      public event `NAME_LEARNED`, a claim and the player's belief. The narrator is told not to make a name up. The compiler warns
+      when a public text of the person contains the name. The people of both samples have a label, in Neon Alley also in Italian.
+      The policy label is now version 5.
+    - **Differs from the design.** The label is written without an article, because it stands where a name stands in both languages.
+    - Tests (new and changed, not executed): `NamesLearnedInPlayTest`, with one leak check for each of the eight surfaces that print
+      a name; new cases in `LocalActionResolverTest`, `EventStatementsTest`, `PackCompilerTest` and `NpcPlacementTest`; changed
+      expectations in `FirstStartProvisioningTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 802 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool,
+      updated for V43, pass with one skipped, which needs symbolic links.
+    - Not proven: every backend test, V43 on a real database, a dump and restore with it, and whether a real narrator respects a
+      label. The Italian labels had no second reader.
+    - **Left open.** Speaking is the only way to learn a name (P22.5 adds being told it). A quest written by the planner, a place or
+      another text of a pack may still name somebody not met yet, and the compiler does not check translated texts. Published prose
+      keeps the label. V40–V42 are reserved for work outside this tree: a database that applied V43 without them refuses them later.
+    - **Next.** P22.5: speech that has an effect.
 - [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and
   released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that

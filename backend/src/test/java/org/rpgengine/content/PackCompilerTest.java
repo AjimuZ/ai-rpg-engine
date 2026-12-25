@@ -844,6 +844,29 @@ class PackCompilerTest {
         assertEquals("npcs.json", cut.warnings().getFirst().location().file());
     }
 
+    /**
+     * The label a player uses until it learns a name is one more public text, bounded like a name. A public text of the same NPC
+     * that contains the name is a warning, one for each text; the name of an NPC without a label is public anyway.
+     */
+    @Test
+    void warnsAboutAPublicTextThatGivesTheNameAway() {
+        String label = "\"knownAs\":\"Woman at the pier\",";
+        var quiet = new PackCompiler().compile(parse(withNpcRules(label, "")));
+        assertEquals(List.of(), quiet.warnings());
+        assertEquals("Woman at the pier", quiet.localization().resolve("keeper", "/knownAs", "en").text());
+        assertEquals("public", quiet.localization().resolve("keeper", "/knownAs", "en").visibility());
+        assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"\",", "")));
+        assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"" + "k".repeat(PackCompiler.NPC_NAME_MAX + 1) + "\",", "")));
+
+        String told = "\"voice\":{\"lines\":[{\"id\":\"greeting\",\"text\":\"Keeper, that is me.\"}]},";
+        assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(told, "")))));
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + told, "")))));
+        var labelled = new PackCompiler().compile(parse(withNpcRules("\"knownAs\":\"Old Keeper\",", "")));
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(labelled));
+        assertTrue(labelled.warnings().getFirst().location().pointer().endsWith("/knownAs"),
+                labelled.warnings().getFirst().location().toString());
+    }
+
     /** Codes of a pack's warnings, in the compiler's order. */
     private static List<String> codes(CompiledPack pack) {
         return pack.warnings().stream().map(PackWarning::code).toList();

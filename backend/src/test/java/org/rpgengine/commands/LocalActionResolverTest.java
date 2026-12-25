@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.campaign.EventVisibility;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnownNames;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -242,6 +244,38 @@ class LocalActionResolverTest {
         assertTrue(details.path("turnAdvanced").asBoolean());
     }
 
+    /**
+     * Somebody whose name the player does not know says it when spoken to: one public event with the label and the name, and what
+     * the player knows from them, in the campaign's language. The identities follow from the operation, so a replay writes the
+     * same rows. Speech with somebody already known teaches nothing.
+     */
+    @Test
+    void aFirstTalkTeachesAName() {
+        var talk = new TypedCommand.Speak(ALLY, "Good evening");
+        assertEquals(List.of(), LocalActionResolver.resolve(talk, snapshot(), null, (o, s) -> 1).knowledge());
+
+        var stranger = introducing(new KnownNames.Introduction(ALLY, "Mara", "Custode del traghetto", "it"));
+        var result = LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "NAME_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals(EventVisibility.PUBLIC, result.events().get(1).visibility());
+        var event = payload(result, 1);
+        assertEquals(List.of(PLAYER.toString(), ALLY.toString(), "Custode del traghetto", "Mara"),
+                List.of(event.path("actorId").asString(), event.path("personActorId").asString(),
+                        event.path("knownAs").asString(), event.path("name").asString()));
+        var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().getFirst());
+        var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(1));
+        assertEquals(new KnowledgeChange.Claim(claim.claimId(), "actor:" + ALLY, KnowledgeChange.Predicate.PROPERTY, null, "name",
+                "\"Mara\"", "Custode del traghetto si chiama Mara.", "it", KnowledgeChange.Disclosure.HOLDERS,
+                KnowledgeChange.Truth.TRUE, null, 1), claim);
+        assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1), belief);
+        assertEquals(2, result.knowledge().size());
+        assertEquals(result, LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1));
+        assertEquals("Ferry keeper is called Mara.",
+                new KnownNames.Introduction(ALLY, "Mara", "Ferry keeper", "en").statement());
+    }
+
     /** The same inputs and draws give byte-identical effects, events and receipt details. */
     @Test
     void isDeterministic() {
@@ -284,6 +318,15 @@ class LocalActionResolverTest {
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(),
                 base.attributes(), base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(),
                 base.stored(), clock, conditions);
+    }
+
+    /** The standard snapshot, whose player is about to be told a name. */
+    private static LocalActionResolver.Snapshot introducing(KnownNames.Introduction introduction) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), introduction);
     }
 
     /** Player at trailhead with vigor 3/8 and focus 5/10; the ally shares pack:a, the stranger uses pack:b. */

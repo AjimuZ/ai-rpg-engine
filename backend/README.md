@@ -1974,7 +1974,10 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   what the player perceives in the same snapshot, `SceneTexts` holds the public texts of a sealed
   revision, and `SceneCard` words them as background facts within 1,200 estimated tokens, including
   how each person speaks when the pack says so (P22.4-A,
-  [ADR 0075](../docs/adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). Up to four
+  [ADR 0075](../docs/adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). People stand
+  under what the player calls them: `knowledge.KnownNames` and the SQL function `actor_name_for` (V43)
+  answer it for every reader (P22.4-B,
+  [ADR 0076](../docs/adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). Up to four
   memories follow (P22.3,
   [ADR 0074](../docs/adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)):
   `RecallReader` searches what the player's character already has by the player's words and the
@@ -1994,7 +1997,8 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
 Tests: `GroundedNarrationTest` (real PostgreSQL, real job service, assembler, runner, sessions
 and contract; only the runtime is the deterministic `NarratorTaskPort`), `SceneCardTest` and
 `NarrationSceneTest` (P22.2, not executed yet), `RecallTest` and `NarrationRecallTest` (P22.3, not
-executed yet; the second plays 500 turns in each language and logs the time of each search), the retry case in
+executed yet; the second plays 500 turns in each language and logs the time of each search), `NamesLearnedInPlayTest`
+(P22.4-B, not executed yet; every surface that prints a name, before and after a talk), the retry case in
 `CampaignCommandHttpTest`, the adapted `PresentationJobTest`, and the V13 step of
 `CanonicalMigrationUpgradeTest`.
 

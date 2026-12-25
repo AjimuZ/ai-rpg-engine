@@ -12,6 +12,7 @@ import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.inventory.InventoryModel;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -139,7 +140,7 @@ public class CommandExecutionService {
                 commits.commit(new ResolvedCommit(context, resolution.world(), resolution.resources(),
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,
-                        resolution.placements(), List.of(), resolution.items(), resolution.quests(),
+                        resolution.placements(), resolution.knowledge(), resolution.items(), resolution.quests(),
                         resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe()));
             }
         } catch (OperationAdmissionFailure rejected) {
@@ -204,7 +205,7 @@ public class CommandExecutionService {
                     : intent.command() instanceof TypedCommand.Wait ? content.optional(pinned.getValue())
                     : content.require(pinned.getValue());
             return new Prepared(context, catalog, snapshot(campaign, player, participants, catalog, operation,
-                    intent.command() instanceof TypedCommand.Tactical));
+                    intent.command()));
         } catch (OperationAdmissionFailure rejected) {
             journal.transitionTo(OperationStatus.REJECTED, now);
             MutationLeaseService.releaseHeld(jdbc, campaign, operation, token);
@@ -219,7 +220,8 @@ public class CommandExecutionService {
      * attribute fails closed during calculation instead of reading zero.
      */
     private LocalActionResolver.Snapshot snapshot(UUID campaign, UUID player, Set<UUID> participants,
-            CommandRuleCatalog catalog, UUID operation, boolean tactical) {
+            CommandRuleCatalog catalog, UUID operation, TypedCommand command) {
+        boolean tactical = command instanceof TypedCommand.Tactical;
         var actor = jdbc.queryForObject("select location_id, row_version from actor where campaign_id = ? and id = ?",
                 (row, index) -> Map.entry(java.util.Optional.ofNullable(row.getString(1)), row.getLong(2)),
                 campaign, player);
@@ -274,10 +276,13 @@ public class CommandExecutionService {
                 () -> new IllegalStateException("validated tactical intention has no active encounter")) : null;
         // Learned recipes, whose next version a learning adds and whose latest versions an entry freezes (P15.4-B).
         var recipes = tactical ? List.<LearnedRecipes.Stored>of() : LearnedRecipes.latest(jdbc, campaign, player);
+        // The name of the person spoken to, when the player does not know it yet (P22.4-B).
+        var introduction = command instanceof TypedCommand.Speak speech
+                ? KnownNames.introduction(jdbc, campaign, player, speech.recipientActorId()).orElse(null) : null;
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introduction);
     }
 
     /**

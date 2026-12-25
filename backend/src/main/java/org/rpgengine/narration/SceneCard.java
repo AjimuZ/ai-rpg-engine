@@ -206,8 +206,9 @@ final class SceneCard {
         lines.add(new Line("scene.time", time(scene.worldSeconds(), it), null, null));
         int index = 0;
         for (Person person : scene.people().stream().limit(MAX_PEOPLE).toList()) {
-            String role = person.role() == null ? "" : ", " + shorten(person.role().value(), MAX_LABEL)
-                    + foreign(person.role(), locale);
+            // Somebody known by what they do is not introduced twice: "Present: Ferry keeper, Ferry keeper".
+            String role = person.role() == null || person.role().value().equalsIgnoreCase(person.name()) ? ""
+                    : ", " + shorten(person.role().value(), MAX_LABEL) + foreign(person.role(), locale);
             String name = shorten(person.name(), MAX_LABEL);
             lines.add(new Line("scene.person." + ++index, closed((it ? "Presente: " : "Present: ") + name + role),
                     voice(name, person.voice(), locale), about((it ? "Descrizione di " : "About ") + name, person.description(), locale)));

@@ -68,7 +68,7 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Recovery | Catch Breath, also in a fight; a rest on the far bank | Stim Patch, also in a fight; a rest at the data dock |
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak | Cyberdeck, Machine Pistol, Armored Jacket |
-| People | Ferry keeper Mara, reed cutter Tobin | Night clerk Ines, dock technician Sorin |
+| People, and what the player calls them before they give their name | Mara (Ferry keeper), Tobin (Man with the reed knife) | Ines (Booth clerk), Sorin (Dock technician) |
 | Encounter | Ford Ambush: raider, offer of a fair crossing | Lane Standoff: enforcer, offer of a toll, one plain step to the rooftop |
 | Locales | English only | English source and `locales/it.json` |
 

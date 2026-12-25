@@ -1,5 +1,5 @@
 {"schemaVersion":1,"definitions":[
-{"id":"tram-clerk","kind":"npc","data":{"name":"Ines","role":"Night clerk",
+{"id":"tram-clerk","kind":"npc","data":{"name":"Ines","knownAs":"Booth clerk","role":"Night clerk",
   "description":"A tired woman in a transit vest, behind the scratched glass of the ticket booth.",
   "voice":{"manner":"Tired and dry. Polite for exactly as long as the timetable allows.",
     "avoid":"welcome, enjoy","address":"lei","lines":[
@@ -9,7 +9,7 @@
     "fears":["The booth being replaced by a machine."],"never":["She never hands anybody over to an enforcer."]},
   "boundaries":["She does not open the booth door."],
   "location":"tram-stop","witness":true,"reports":[{"to":"dock-technician","minutes":10}]}},
-{"id":"dock-technician","kind":"npc","data":{"name":"Sorin","role":"Dock technician",
+{"id":"dock-technician","kind":"npc","data":{"name":"Sorin","knownAs":"Dock technician","role":"Dock technician",
   "description":"A lean man in a grey work suit, with a cable tester around his neck.",
   "voice":{"manner":"Clipped and technical. He gives bad news as if he were reading a meter.",
     "avoid":"hopefully, sorry","address":"tu","lines":[

@@ -196,6 +196,12 @@ Resource keys are applied only to actors whose origin belongs to the ability's p
 others are recorded as unaffected. No table, trigger or migration is added. See the
 [execution contract](07-turn-protocol.md#p074-local-action-execution).
 
+Since P22.4-B (V43) `actor.known_as` holds the public label of a person whose name is to be learned, null for everybody else. It
+is set when the campaign is created and never changes. `actor.display_name` stays the real name. What a viewer calls a person is
+the answer of the SQL function `actor_name_for(viewer, actor)`, which reads the claims and beliefs of the knowledge ledger
+([ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). A query for a player must not read
+`display_name` of another actor.
+
 Since P15.1-A an NPC's `actor.location_id` has one more writer. Its pack `schedule`, applied by the
 commit itself after the plan's effects, updates it under the row version read in the same
 transaction and bumps `actor:<npc>`. This is an engine rule over committed world time. It is not a
@@ -573,7 +579,7 @@ Every event includes campaign ID, event ID and sequence, operation ID, event typ
 
 Examples: `ItemConsumed`, `ResourceChanged`, `ActorMoved`, `AbilityLearned`, `FactDiscovered`, `QuestObjectiveSatisfied`, `EncounterStarted`, `CombatActionResolved`, `ActorDefeated`, `RewardSettled`, and `CanonCorrectionApplied`.
 
-Implemented event types (P07.4, event and payload schema version 1): `ACTOR_MOVED`, `TIME_PASSED`, `SPEECH_DELIVERED`, `ABILITY_USED`, `RESOURCE_SPENT` and `EFFECT_RESOLVED`. All carry the acting player as event actor, the operation as correlation and no causation reference (events of one operation are ordered by sequence). Target identities live in the payload; `EFFECT_RESOLVED` records the effect path, calculated amount, draw ordinals and per-actor `APPLIED`/`CLAMPED`/`NO_RESOURCE` outcomes, and is `INTERNAL` when it contains another actor's pool values. See the [execution contract](07-turn-protocol.md#p074-local-action-execution).
+Implemented event types (P07.4, event and payload schema version 1): `ACTOR_MOVED`, `TIME_PASSED`, `SPEECH_DELIVERED`, `ABILITY_USED`, `RESOURCE_SPENT` and `EFFECT_RESOLVED`. All carry the acting player as event actor, the operation as correlation and no causation reference (events of one operation are ordered by sequence). Target identities live in the payload; `EFFECT_RESOLVED` records the effect path, calculated amount, draw ordinals and per-actor `APPLIED`/`CLAMPED`/`NO_RESOURCE` outcomes, and is `INTERNAL` when it contains another actor's pool values. See the [execution contract](07-turn-protocol.md#p074-local-action-execution). Since P22.4-B a `SPEAK` may also write `NAME_LEARNED`, the public event that a person gave their name.
 
 The event log is an audit and recovery foundation. Current state is maintained transactionally alongside it. v1 does not promise that every future database version can be rebuilt solely by replaying events. Full replay requires versioned reducers and explicit support tests; distinguish that from replaying an encounter's recorded calculations.
 

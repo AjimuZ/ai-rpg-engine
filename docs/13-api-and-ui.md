@@ -739,7 +739,9 @@ this order:
   `COMMAND_CONTENT_UNAVAILABLE`). Then `self` and `wait` are null and the lists are empty;
 - `interpretation`: whether typed words can be turned into an action: `enabled`, `disabled` by the owner, or `unavailable`. No
   interpretation exists yet, so it is always `disabled`;
-- `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives;
+- `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives. Here and in every
+  other answer for the player, `name` is what the player's character calls the person: a public label until the name is learned
+  (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units

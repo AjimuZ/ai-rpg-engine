@@ -308,6 +308,11 @@ attribute points. There is no new table and no text, and the row was already dum
 retirement step. The tool was updated for schema 39; `test_backup.py` was not run in the session that added it, and no live
 V39 dump/restore rehearsal has been run.
 
+V43 scope (P22.4-B) adds the column `known_as` to `actor`, a public label of at most 120 characters, and two SQL functions that
+read the knowledge ledger. There is no new table, and the row was already dumped whole, so a restore needs no retirement step.
+V40–V42 are reserved for work that is not in this tree, so the tool expects a history without them and refuses a database that has
+them. The offline checks in `test_backup.py` passed after the update; no live V43 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

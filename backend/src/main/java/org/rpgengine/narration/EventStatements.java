@@ -41,7 +41,7 @@ public final class EventStatements {
      * @param type stored event type
      * @param version stored event version
      * @param payload stored event payload
-     * @param names display names of the campaign actors the payload may reference
+     * @param names what the audience calls the campaign actors the payload may reference
      * @return the statement, or empty when the event cannot be stated faithfully
      */
     public static Optional<String> state(SupportedLocale locale, String type, int version, JsonNode payload,
@@ -102,6 +102,15 @@ public final class EventStatements {
                 yield speaker == null || recipient == null || words == null || words.isBlank() ? null
                         : it ? speaker + " dice a " + recipient + ": \"" + words + "\""
                         : speaker + " says to " + recipient + ": \"" + words + "\"";
+            }
+            case "NAME_LEARNED" -> {
+                // P22.4-B: the only statement with both; from this commit on the player calls the person by name.
+                String actor = name(payload, "actorId", names);
+                String knownAs = token(payload, "knownAs");
+                String learned = token(payload, "name");
+                yield actor == null || knownAs == null || learned == null ? null
+                        : it ? actor + " scopre che " + knownAs + " si chiama " + learned + "."
+                        : actor + " learns that " + knownAs + " is called " + learned + ".";
             }
             case "ABILITY_USED" -> {
                 String actor = name(payload, "actorId", names);

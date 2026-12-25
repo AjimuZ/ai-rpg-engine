@@ -42,11 +42,23 @@ class NpcPlacementTest {
         var root = pack("test:root", List.of(npc("warden", "Warden", "trailhead", null), npc("lurker", "Lurker", "grove", "secret")));
         var dependency = pack("test:dep", List.of(npc("warden", "Other warden", "grove", null)));
         var snapshot = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", dependency));
-        assertEquals(List.of(new NpcPlacement.Placed("lurker", "Lurker", "grove"),
-                new NpcPlacement.Placed("test:dep#warden", "Other warden", "test:dep#grove"),
-                new NpcPlacement.Placed("warden", "Warden", "trailhead")), NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+        assertEquals(List.of(new NpcPlacement.Placed("lurker", "Lurker", null, "grove"),
+                new NpcPlacement.Placed("test:dep#warden", "Other warden", null, "test:dep#grove"),
+                new NpcPlacement.Placed("warden", "Warden", null, "trailhead")), NpcPlacement.resolve(snapshot, SupportedLocale.EN));
         assertEquals(List.of("Lurker", "Guardiana", "Guardiana"), NpcPlacement.resolve(snapshot, SupportedLocale.IT).stream()
                 .map(NpcPlacement.Placed::name).toList());
+    }
+
+    /** The label the player uses until it learns the name follows the campaign's language like the name does. */
+    @Test
+    void placesTheLabelOfANameToBeLearned() throws Exception {
+        var data = new LinkedHashMap<String, Object>(Map.of("name", "Warden", "knownAs", " Woman\tat the gate ", "role", "Keeper",
+                "location", "trailhead"));
+        var snapshot = CampaignPackSnapshot.local(pack("test:root", List.of(Map.of("id", "warden", "kind", "npc", "data", data))));
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Warden", "Woman at the gate", "trailhead")),
+                NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Guardiana", "Donna al cancello", "trailhead")),
+                NpcPlacement.resolve(snapshot, SupportedLocale.IT));
     }
 
     /** More NPCs than one campaign holds are refused as a whole, so no campaign starts with some of them missing. */
@@ -122,6 +134,9 @@ class NpcPlacementTest {
             var italian = (Map<String, Object>) JSON.readValue(files.get("locales/it.json"), Map.class);
             var entries = new ArrayList<>((List<Object>) italian.get("entries"));
             entries.add(Map.of("id", "warden", "field", "/name", "text", "Guardiana"));
+            if (npcs.stream().anyMatch(npc -> ((Map<String, Object>) npc.get("data")).containsKey("knownAs"))) {
+                entries.add(Map.of("id", "warden", "field", "/knownAs", "text", "Donna al cancello"));
+            }
             italian.put("entries", entries);
             files.put("locales/it.json", JSON.writeValueAsBytes(italian));
         }

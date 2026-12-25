@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.rpgengine.characters.CharacterRuleViolation;
 import org.rpgengine.characters.CharacterService;
 import org.rpgengine.knowledge.KnowledgeView;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.narration.EventStatements;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
@@ -156,7 +157,8 @@ public class PlayPanels {
                 + "where cc.adventure_id = ? and cc.campaign_id = ?", (row, index) -> new Object[] {
                         row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getString(4),
                         row.getString(5), row.getString(6)}, adventure, campaign);
-        Journal journal = journal(campaign, locale, revision, before, limit);
+        Journal journal = journal(campaign, players.isEmpty() ? null : (UUID) players.getFirst()[0], locale, revision, before,
+                limit);
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
@@ -307,7 +309,7 @@ public class PlayPanels {
             parties.add(commitment.debtorId());
             parties.add(commitment.creditorId());
         });
-        var names = actorNames(campaign, parties);
+        var names = KnownNames.of(jdbc, campaign, player, parties);
         var promises = new ArrayList<Promise>();
         for (var commitment : audience.commitments()) {
             String direction = commitment.debtorId().equals(player) ? "YOU_OWE"
@@ -327,7 +329,7 @@ public class PlayPanels {
      * noise); the scan is bounded, and {@code nextBefore} names the cursor of the next page or is null at the
      * oldest event.
      */
-    private Journal journal(UUID campaign, SupportedLocale locale, long revision, Long before, int limit) {
+    private Journal journal(UUID campaign, UUID player, SupportedLocale locale, long revision, Long before, int limit) {
         var entries = new ArrayList<Entry>();
         long cursor = before == null ? Long.MAX_VALUE : before;
         long examined = 0;
@@ -342,7 +344,7 @@ public class PlayPanels {
             exhausted = rows.size() < batch;
             var referenced = new LinkedHashSet<UUID>();
             rows.forEach(row -> referenced.addAll(EventStatements.referencedActors((tools.jackson.databind.JsonNode) row[5])));
-            var names = actorNames(campaign, referenced);
+            var names = KnownNames.of(jdbc, campaign, player, referenced);
             for (Object[] row : rows) {
                 examined++;
                 cursor = (long) row[0];
@@ -363,18 +365,6 @@ public class PlayPanels {
                         revision, cursor))
                 : false;
         return new Journal(List.copyOf(entries), more ? cursor : null);
-    }
-
-    /** @return display names of the given actors of the campaign; unknown identities are absent */
-    private Map<UUID, String> actorNames(UUID campaign, Set<UUID> actors) {
-        var names = new HashMap<UUID, String>();
-        if (actors.isEmpty()) {
-            return names;
-        }
-        jdbc.query("select id, display_name from actor where campaign_id = ? and id = any(?)", rs -> {
-            names.put(rs.getObject(1, UUID.class), rs.getString(2));
-        }, campaign, actors.toArray(new UUID[0]));
-        return names;
     }
 
     /** @return the public name of a definition, or null without content or text */

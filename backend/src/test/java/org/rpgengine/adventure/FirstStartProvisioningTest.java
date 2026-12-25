@@ -352,8 +352,9 @@ class FirstStartProvisioningTest {
     }
 
     /**
-     * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card
-     * from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00.
+     * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card by
+     * name from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00, and
+     * nobody has told the player his name (P22.4-B).
      */
     @Test
     void thePeopleOfTheFirstSampleCanBeMet() {
@@ -379,11 +380,11 @@ class FirstStartProvisioningTest {
                 List.of(told.getFirst().locationId(), told.getFirst().acquisition(), told.getFirst().informantId()));
         send(campaign, revision, new TypedCommand.Wait(2 * 3600));
         assertEquals("ford-camp", place(campaign, cutter), "the reed cutter is at the camp from 06:00");
-        assertEquals(Set.of("Mara", "Tobin"), resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors()
+        assertEquals(Set.of("Mara", "Man with the reed knife"), resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors()
                 .stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
     }
 
-    /** The people of the second sample keep their names in Italian, and the technician takes a break at the stop at 04:00. */
+    /** The people of the second sample are described in Italian, and the technician takes a break at the stop at 04:00. */
     @Test
     void thePeopleOfTheSecondSampleCanBeMetInItalian() {
         provisioning.provision(OWNER);
@@ -397,7 +398,7 @@ class FirstStartProvisioningTest {
         var wait = new TypedCommand.Wait(4 * 3600);
         assertEquals(OperationStatus.COMMITTED, executions.execute(OWNER, city, campaign, new OperationAdmissionService.Command(
                 UUID.randomUUID().toString(), 0, wait.type(), wait.payload())).operation().status());
-        assertEquals(Set.of("Ines", "Sorin"), resumeCards.read(OWNER, city, campaign).presentActors().stream()
+        assertEquals(Set.of("Impiegata della biglietteria", "Tecnico del molo"), resumeCards.read(OWNER, city, campaign).presentActors().stream()
                 .map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
     }
 

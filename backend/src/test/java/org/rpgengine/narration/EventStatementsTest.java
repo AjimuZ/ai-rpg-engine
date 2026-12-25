@@ -1,6 +1,7 @@
 package org.rpgengine.narration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -59,6 +60,17 @@ class EventStatementsTest {
         assertEquals("Mira unequips sword (main-hand).", state(SupportedLocale.EN, "ITEM_UNEQUIPPED", worn));
         assertEquals("Mira indossa sword (main-hand).", state(SupportedLocale.IT, "ITEM_EQUIPPED", worn));
         assertEquals("Mira rimuove sword (main-hand).", state(SupportedLocale.IT, "ITEM_UNEQUIPPED", worn));
+    }
+
+    /** A learned name is the one statement with the label and the name; without either there is no statement. */
+    @Test
+    void statesALearnedName() {
+        String learned = "{\"actorId\":\"" + PLAYER + "\",\"personActorId\":\"" + WARDEN
+                + "\",\"knownAs\":\"Ferry keeper\",\"name\":\"Mara\"}";
+        assertEquals("Mira learns that Ferry keeper is called Mara.", state(SupportedLocale.EN, "NAME_LEARNED", learned));
+        assertEquals("Mira scopre che Ferry keeper si chiama Mara.", state(SupportedLocale.IT, "NAME_LEARNED", learned));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"name\"", "\"other\"")));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"knownAs\"", "\"other\"")));
     }
 
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */

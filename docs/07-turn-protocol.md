@@ -635,7 +635,7 @@ operation, never reused by another one and never re-rolled for it.
 | --- | --- | --- | --- |
 | `MOVE` | Typed `Placement` of the player at the destination, guarded by its actor row version | The authored `minutes` of the link (0 when it declares none) | `ACTOR_MOVED` {actorId, from, to, seconds} |
 | `WAIT` | None | Exactly the requested seconds | `TIME_PASSED` {seconds} |
-| `SPEAK` | None | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text} |
+| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} only in that case |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
@@ -1050,13 +1050,14 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
 
 - **Context.** One read-only repeatable-read snapshot of the committed operation builds the
   public `NarrationContext`: the operation's `PUBLIC` events in sequence order, each stated
-  deterministically in the campaign's narrative locale (English or Italian) with the display
-  names of the actors it references (`event.<sequence>` is the cited identity); the decision is
+  deterministically in the campaign's narrative locale (English or Italian) with what the player
+  calls the actors it references: the name, or a public label until the name is learned (P22.4-B,
+  [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)) (`event.<sequence>` is the cited identity); the decision is
   the generic free-action decision `decision.next`, because local actions resolve to no pending
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v4`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v5`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1078,7 +1079,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   searched for. A search that fails, or a statement of it that takes more than a second, costs the
   memories, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
-  ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
+  ability used, resource spent, a player-only resolved effect), and since P22.4-B a learned name, at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
   longer than 1,000 characters (for example very long speech) makes the operation
   unnarratable, and the receipt is its presentation at once.

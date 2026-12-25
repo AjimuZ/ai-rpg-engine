@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — You learn who people are by talking to them (P22.4-B), 25 December 2026
+
+- A person can now be a stranger. You see "Ferry keeper" on the page, in the story and in the journal, until you speak to them.
+  They then give their name, and from there on every screen and the narrator use it.
+- The narrator is told that your character does not know the name, and not to make one up.
+- The four residents of Lantern Ford and Neon Alley start as strangers. Lantern Ford has no Italian text, so there the label stays
+  in English.
+- Adventure authors can set the label with `knownAs`, and get a warning when a public text of that person contains the name.
+- For now you learn a name only by speaking to the person. A quest or a place description can still mention somebody by name.
+- Playthroughs that already exist keep the version they started with, with all names known.
+- Database migration V43 adds the label to each person. The backup tool expects V43 and refuses an older database.
+- Checked: read; a static analysis of all 802 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, the migration was
+  not applied to a database, and no language model was used. The Italian labels had no independent review.
+
 ## Unreleased — People keep their own voice (P22.4-A), 25 December 2026
 
 - An adventure can now say how a person speaks: manner, words they never use, tu, Lei or voi in Italian, and sample lines. The

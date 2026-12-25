@@ -1,7 +1,6 @@
 package org.rpgengine.commands;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -9,6 +8,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
@@ -302,15 +302,13 @@ public final class ExplorationOptions {
         return reachable;
     }
 
-    /** Names of the co-present actors the player perceives, by the rule that also decides who can be spoken to. */
+    /** What the player calls the co-present actors it perceives, by the rule that also decides who can be spoken to. */
     private static List<Person> people(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content) {
         var perceived = CommandRules.perceived(jdbc, campaign, player, content);
         if (perceived == null || perceived.actors().isEmpty()) {
             return List.of();
         }
-        var names = new HashMap<UUID, String>();
-        jdbc.query("select id, display_name from actor where campaign_id = ? and location_id = ?",
-                row -> { names.put(row.getObject(1, UUID.class), row.getString(2)); }, campaign, perceived.location());
+        var names = KnownNames.of(jdbc, campaign, player, perceived.actors());
         return perceived.actors().stream().map(actor -> new Person(actor, names.get(actor))).toList();
     }
 

@@ -20,6 +20,7 @@ import org.rpgengine.inference.session.Audience;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeView;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.memory.ContextItem.Section;
 import org.rpgengine.memory.ContextItem.Standing;
 import org.rpgengine.memory.ContextItem.Tier;
@@ -384,7 +385,7 @@ public class ContextAssembler {
             assumptions(campaign, drafts);
         }
         if (history) {
-            history(campaign, request.operationId(), locale, query, focus, drafts);
+            history(campaign, request.operationId(), locale, holder, query, focus, drafts);
             if (request.summaries()) {
                 summary(campaign, audience, drafts);
             }
@@ -407,8 +408,8 @@ public class ContextAssembler {
         if (events.size() > RECENT_EVENTS) {
             throw new IllegalStateException("focus operation has too many public events");
         }
-        var names = names(campaign, events.stream().flatMap(e -> EventStatements.referencedActors(e.payload()).stream())
-                .toList());
+        var names = names(campaign, holder, events.stream()
+                .flatMap(e -> EventStatements.referencedActors(e.payload()).stream()).toList());
         for (StoredEvent event : events) {
             drafts.add(eventDraft(event, locale, names, true));
             for (UUID actor : EventStatements.referencedActors(event.payload())) {
@@ -440,7 +441,7 @@ public class ContextAssembler {
             actors.add(open.debtorId());
             actors.add(open.creditorId());
         });
-        var names = names(campaign, actors);
+        var names = names(campaign, holder, actors);
 
         var self = fields("name", names.get(holder), "location", locationRef(view.ownLocation()), "worldTime",
                 view.worldTime());
@@ -537,7 +538,7 @@ public class ContextAssembler {
             actors.add(record.debtorId());
             actors.add(record.creditorId());
         });
-        var names = names(campaign, actors);
+        var names = names(campaign, null, actors);
         var current = view.claims().stream().filter(claim -> claim.supersededRevision() == null).toList();
         var claimIds = current.stream().map(claim -> claim.claim().claimId()).toList();
         Set<String> claimText = query == null ? Set.of() : textRows(campaign, query, "knowledge_claim", "statement",
@@ -625,8 +626,8 @@ public class ContextAssembler {
      * {@code PUBLIC} visibility filter; a focus reference to an internal event, another campaign's
      * record or a missing one simply finds nothing.
      */
-    private void history(UUID campaign, UUID focusOperation, SupportedLocale locale, String query, Set<String> focus,
-            List<Draft> drafts) {
+    private void history(UUID campaign, UUID focusOperation, SupportedLocale locale, UUID holder, String query,
+            Set<String> focus, List<Draft> drafts) {
         var events = new LinkedHashMap<Long, StoredEvent>();
         jdbc.query("select sequence, event_type, event_version, payload::text, state_revision from campaign_event "
                 + "where campaign_id = ? and visibility = 'PUBLIC' and operation_id is distinct from cast(? as uuid) "
@@ -661,7 +662,7 @@ public class ContextAssembler {
                         }, campaign, missing);
             }
         }
-        var names = names(campaign, events.values().stream()
+        var names = names(campaign, holder, events.values().stream()
                 .flatMap(e -> EventStatements.referencedActors(e.payload()).stream()).toList());
         for (StoredEvent event : events.values()) {
             drafts.add(eventDraft(event, locale, names, false).text(matchedEvents.contains(event.sequence())));
@@ -818,8 +819,11 @@ public class ContextAssembler {
         return "case " + languageExpression + " when 'it' then 'italian'::regconfig else 'english'::regconfig end";
     }
 
-    /** @return display names of campaign actors, one bounded query */
-    private Map<UUID, String> names(UUID campaign, Collection<UUID> actors) {
+    /** @return what the holder calls some campaign actors, or their real names for the privileged audience, which has no holder */
+    private Map<UUID, String> names(UUID campaign, UUID holder, Collection<UUID> actors) {
+        if (holder != null) {
+            return KnownNames.of(jdbc, campaign, holder, actors);
+        }
         var names = new HashMap<UUID, String>();
         if (actors.isEmpty()) {
             return names;

@@ -112,14 +112,16 @@ fields of an NPC definition. What anybody sees stays in the public `description`
 | `persona` | the character only | up to three traits, values, fears, and what the character never becomes |
 | `boundaries` | the character, and the player once stated | what the character refuses, whatever the bond |
 | `adult` | engine | required before any romance content (section 9) |
-| `knownAs` (P22.4-B) | the player until the name is learned | "the ferry keeper"; plus how the name is learned: first talk, told by somebody, or known to all |
+| `knownAs` (P22.4-B) | the player until the name is learned | "Ferry keeper", written like a name. The first talk teaches the name; being told it by somebody else comes with P22.5 |
 
 The card never changes during a campaign. Slow change comes only from authored milestones: a typed condition (an episode, a bond
 stage, a quest ending) and a closed effect (one more trait sentence, a stance, a fact that may now be shared, a new look). Each
 one fires once and records its cause [F1].
 
-**Names.** One reader answers "what may this viewer call this person". Options, narration, panels, captions and exports use it
-instead of the stored name. Learning a name keeps the old label as an alias of the same person. Similar names are asked, never
+**Names.** One reader answers "what may this viewer call this person" ([ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)).
+Options, narration, panels, image requests and exports use it instead of the stored name, and sort by its answer. The label has no
+article, because it stands where a name stands. Learning a name is a claim and a belief, and the event that teaches it keeps the
+label beside the name. Similar names are asked, never
 merged silently [O1].
 
 **Life status (P22.6).** ACTIVE, AWAY, CAPTIVE or DEAD, with the causing event. DEAD is final except for an explicit owner

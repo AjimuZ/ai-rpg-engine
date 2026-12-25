@@ -122,7 +122,7 @@ public class RuntimeImageRequests {
      *
      * @param category scene, portrait or item
      * @param subject stable public reference the artwork listing uses: location ID, actor ID or item definition ID
-     * @param label public name in the pack's source language (an actor's display name for a portrait)
+     * @param label public name in the pack's source language; for a portrait, what the player calls the actor
      * @param state display state of its art
      * @param errorCode fixed lowercase code when {@link State#FAILED}, else null
      */
@@ -284,16 +284,16 @@ public class RuntimeImageRequests {
             }
             if (here != null && appearances.bounded().contains(AssetCategory.PORTRAIT)) {
                 // Seen here and not since found absent: present as far as the player knows; real positions are not read.
-                jdbc.query("select s.subject_actor_id, a.display_name, a.definition_id from actor_sighting s join actor a "
+                jdbc.query("select s.subject_actor_id, actor_name_for(?, a), a.definition_id from actor_sighting s join actor a "
                         + "on a.campaign_id = s.campaign_id and a.id = s.subject_actor_id where s.campaign_id = ? and "
                         + "s.observer_actor_id = ? and s.location_id = ? and s.absence_revision is null "
-                        + "order by a.display_name, s.subject_actor_id limit ?", rs -> {
+                        + "order by 2, s.subject_actor_id limit ?", rs -> {
                             Text npc = rs.getString(3) == null ? null : appearances.npcs().get(rs.getString(3));
                             if (npc != null) {
                                 found.add(new Eligible(AssetCategory.PORTRAIT, rs.getObject(1, UUID.class).toString(),
                                         rs.getString(2), npc.appearance()));
                             }
-                        }, campaign, player, here, MAX_PORTRAITS);
+                        }, player, campaign, player, here, MAX_PORTRAITS);
             }
             if (appearances.bounded().contains(AssetCategory.ITEM)) {
                 jdbc.query("select distinct definition_id from item_instance where campaign_id = ? and actor_id = ? "

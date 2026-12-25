@@ -25,6 +25,9 @@ import org.rpgengine.combat.TacticalPlan;
 import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.inventory.InventoryWriter;
 import org.rpgengine.inventory.ItemPlan;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
 import org.rpgengine.quests.QuestRules;
@@ -187,15 +190,15 @@ final class LocalActionResolver {
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes) {
-        /** Snapshot without learned recipes, the shape used before P15.4-B. */
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction) {
+        /** Snapshot without learned recipes or an introduction, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
                 Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
                 Set<UUID> wornInstances) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of());
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of(), null);
         }
 
         /** Snapshot without worn instance identities, the shape used before P11.5. */
@@ -295,20 +298,21 @@ final class LocalActionResolver {
      * @param encounter the encounter an {@code ENGAGE} starts, or null (P11.1)
      * @param progress the tactical plan of a tactical intention, or null (P11.2)
      * @param recipe the recipe version a {@code LEARN_DRAFT} stores, or null (P15.4-B)
+     * @param knowledge what the player comes to know, citing the events by index (P22.4-B)
      */
     record Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
             List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
             List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
             List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
-            TacticalPlan progress, LearnedRecipes.Learning recipe) {
-        /** Resolution without a learned recipe, the shape used before P15.4-B. */
+            TacticalPlan progress, LearnedRecipes.Learning recipe, List<KnowledgeChange> knowledge) {
+        /** Resolution without a learned recipe or knowledge, the shape used before P15.4-B. */
         Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
                 List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
                 List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
                 List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
                 TacticalPlan progress) {
             this(world, resources, placements, events, receiptDetails, queryScopes, items, rewards, quests, conditions,
-                    encounter, progress, null);
+                    encounter, progress, null, List.of());
         }
 
         /** Resolution without tactical progress, the shape used before P11.2. */
@@ -387,6 +391,8 @@ final class LocalActionResolver {
         private TacticalPlan progress;
         /** The recipe version a {@code LEARN_DRAFT} stores (P15.4-B); null otherwise. */
         private LearnedRecipes.Learning recipe;
+        /** What the player comes to know (P22.4-B). */
+        private final List<KnowledgeChange> knowledge = new ArrayList<>();
         private final InventoryModel inventory;
         private int nextOrdinal;
         private int nextInstance;
@@ -446,6 +452,9 @@ final class LocalActionResolver {
                             .put("speakerActorId", snapshot.player().toString())
                             .put("recipientActorId", speech.recipientActorId().toString())
                             .put("text", speech.text()));
+                    if (snapshot.introduction() != null) {
+                        introduced(snapshot.introduction());
+                    }
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
@@ -489,7 +498,25 @@ final class LocalActionResolver {
             return new Resolution(new ResolvedCommit.WorldChange(true, elapsed, mode, null),
                     resources, List.copyOf(placements), List.copyOf(events), JSON.writeValueAsString(details),
                     List.copyOf(scopes), items, List.copyOf(rewards), questChanges, List.copyOf(removals), encounter,
-                    progress, recipe);
+                    progress, recipe, List.copyOf(knowledge));
+        }
+
+        /**
+         * The person spoken to says who they are (P22.4-B, ADR 0076). The event announces the name, and the player knows it from
+         * them: every later text then calls the person by name.
+         */
+        private void introduced(KnownNames.Introduction person) {
+            event("NAME_LEARNED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                    .put("personActorId", person.person().toString()).put("knownAs", person.knownAs()).put("name", person.name()));
+            int source = events.size() - 1;
+            UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/name").getBytes(StandardCharsets.UTF_8));
+            knowledge.add(new KnowledgeChange.Claim(claim, KnowledgeRefs.actor(person.person()),
+                    KnowledgeChange.Predicate.PROPERTY, null, KnownNames.PROPERTY, JSON.writeValueAsString(person.name()),
+                    person.statement(), person.locale(), KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null,
+                    source));
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/name-known")
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
+                    KnowledgeChange.Acquisition.TOLD, person.person(), null, null, source));
         }
 
         /**

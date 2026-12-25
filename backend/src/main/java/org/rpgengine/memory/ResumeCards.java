@@ -150,11 +150,12 @@ public class ResumeCards {
         if (player != null) {
             // Someone the player saw here and has not since found absent is present as far as the
             // player knows (the same rule as the context envelope); real positions are never read.
-            present = bounded(jdbc.query("select s.subject_actor_id, a.display_name from actor_sighting s join actor a on "
-                    + "a.campaign_id = s.campaign_id and a.id = s.subject_actor_id where s.campaign_id = ? and "
+            present = bounded(jdbc.query("select s.subject_actor_id, actor_name_for(?, a) from actor_sighting s join actor a "
+                    + "on a.campaign_id = s.campaign_id and a.id = s.subject_actor_id where s.campaign_id = ? and "
                     + "s.observer_actor_id = ? and s.location_id = ? and s.absence_revision is null "
-                    + "order by a.display_name, s.subject_actor_id limit ?", (result, index) -> new PresentActor(
-                            result.getObject(1, UUID.class), result.getString(2)), campaign, player, here, MAX_ROWS + 1));
+                    + "order by 2, s.subject_actor_id limit ?", (result, index) -> new PresentActor(
+                            result.getObject(1, UUID.class), result.getString(2)), player, campaign, player, here,
+                    MAX_ROWS + 1));
             resources = bounded(jdbc.query("select resource_key, minimum_value, current_value, maximum_value from "
                     + "actor_resource where campaign_id = ? and actor_id = ? order by resource_key limit ?",
                     (result, index) -> new Resource(result.getString(1), result.getLong(2), result.getLong(3),

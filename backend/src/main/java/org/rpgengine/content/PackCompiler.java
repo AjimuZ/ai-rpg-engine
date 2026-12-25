@@ -2,6 +2,7 @@ package org.rpgengine.content;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1649,8 +1650,12 @@ public final class PackCompiler {
          * that location stays where a campaign starts it. With the {@code relationships} module (P15.1-B) an NPC
          * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
          *
-         * <p>Every campaign starts with one actor per NPC. Two situations compile with a warning: a name the campaign has to
-         * cut, and more NPCs starting at one location than a player there can perceive.
+         * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
+         * public from the start.
+         *
+         * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
+         * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
+         * the name it still hides.
          */
         private void npc(Fields f, Definition self) {
             if (f.text("name", true).strip().length() > NPC_NAME_MAX) {
@@ -1659,6 +1664,7 @@ public final class PackCompiler {
             }
             f.text("role", true);
             f.text("description", false);
+            atMost(f, "knownAs", f.text("knownAs", false), NPC_NAME_MAX);
             f.texts("goals", 20);
             String location = f.ref("location", LOCATION, true);
             if (npcsAt.merge(location, 1, Integer::sum) == KnowledgeLedger.MAX_OBSERVED + 1) {
@@ -1694,6 +1700,35 @@ public final class PackCompiler {
             merchant(f);
             card(f);
             facts(f);
+            nameGivenAway(f, self);
+        }
+
+        /**
+         * Warn when a public text of an NPC with a {@code knownAs} label contains its name, or a part of it written with a capital
+         * that the label does not have. The voice counts whole, sample lines included, because the narrator reads it before the
+         * name is learned. Other texts of the pack can name the NPC too; only the author knows whom they mean.
+         */
+        private void nameGivenAway(Fields f, Definition self) {
+            if (!(self.data().get("knownAs") instanceof String label)) {
+                return;
+            }
+            List<String> shown = words(label);
+            List<String> name = words((String) self.data().get("name"));
+            var hidden = name.stream().filter(part -> part.length() > 2 && Character.isUpperCase(part.codePointAt(0))
+                    && !shown.contains(part)).toList();
+            boolean labelled = !name.isEmpty() && Collections.indexOfSubList(shown, name) >= 0;
+            for (String key : List.of("knownAs", "role", "description", "voice")) {
+                if (key.equals("knownAs") ? labelled
+                        : words(String.valueOf(self.data().get(key))).stream().anyMatch(hidden::contains)) {
+                    warnings.add(new PackWarning("NAME_GIVEN_AWAY", f.document().location(f.at(key)),
+                            "This public text contains the name that 'knownAs' keeps from the player"));
+                }
+            }
+        }
+
+        /** @return the words of a text without punctuation */
+        private static List<String> words(String text) {
+            return java.util.Arrays.stream(text.split("[^\\p{L}\\p{M}\\p{N}]+")).filter(word -> !word.isEmpty()).toList();
         }
 
         /**
