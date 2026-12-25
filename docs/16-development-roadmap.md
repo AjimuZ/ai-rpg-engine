@@ -5037,9 +5037,19 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
       (11), one new case each in `CharacterBeliefsTest`, `CombatReplyContractTest` and `CampaignRestoresTest`, the extended
       `CombatAiSettingsTest`, `SchedulerBoundaryTest` and `EngineApplicationTest`, and the existing command tests. No runtime wrote
       a reply, and the backup and restore rehearsal was not run at schema 42.
-    - **Remaining.** The combat chat does not show a reply, and no route sends one. Compose and `.env` do not pass the settings, so
-      a packaged installation cannot enable them yet. Campaign creation makes no NPC actors, so no participant brings beliefs. The
-      glossary is not passed.
+    - **Remaining.** The chat shows replies since P12.4-C.2. Compose and `.env` do not pass the settings, so a packaged installation
+      cannot enable them yet. Campaign creation makes no NPC actors, so no participant brings beliefs. The glossary is not passed.
+  - P12.4-C.2 (25 December 2026; analysed by compiler front ends, not built, not run): the combat chat shows the reply of an
+    addressed participant.
+    - **Delivered.** `replies` in the combat projection ([docs/13](13-api-and-ui.md#p121-a-combat-projection)): the shown lines of the
+      fight and a pending one of the present revision, never why nobody answered. The chat puts each after the step it answers, with
+      its own label, language and note, and waits for a pending one for at most 30 reads.
+    - **Catalog.** Five `combat.*` messages with one author pass in Italian; 1105 units.
+    - **Tests (not executed).** One new case in `CombatPanelTest`, eleven in `combat-chat.spec.ts` and a longer Italian combat case in
+      `italian-variant.spec.ts`.
+    - **Checked.** The front-end analysis of all Java sources and the type analysis of all frontend sources and specs report no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** A real build, the SQL against a database, every test, a browser and a screen reader. No runtime wrote a reply.
 - [x] P12.5 Verify mobile/keyboard play, chat/tactics switching, draft preservation, no out-of-turn/automatic submission and session renewal/reconnect inside a fight, including negotiated settlement retries.
   - P12.5-B, settlement control and kept combat draft, 14 November 2026 (the P12.5 box stays unchecked: this story does not
     finish it, and the `ENGAGE` half of P12.5-B is not done).

@@ -86,6 +86,7 @@ export function combatLabels() {
     chatHelp: $localize`:@@combat.chatHelp:Write to someone in the fight. Words alone change nothing and agree to nothing, and nothing is sent until you review and confirm it.`,
     transcriptTitle: $localize`:@@combat.transcriptTitle:What has been said and answered`,
     noTranscript: $localize`:@@combat.noTranscript:Nothing has been said in this fight yet.`,
+    voiceNote: $localize`:@@combat.voiceNote:Lines marked “Reacts” are written by AI. They agree to nothing and change nothing.`,
     recipientLabel: $localize`:@@combat.recipientLabel:Speaking to`,
     noRecipient: $localize`:@@combat.noRecipient:Nobody chosen`,
     draftLabel: $localize`:@@combat.draftLabel:Your words`,
@@ -210,14 +211,26 @@ export function quickReplies(side: CombatParticipant['side']): string[] {
 }
 
 /** Return the label of a transcript line's kind, so speaker and role never depend on color. */
-export function transcriptKindMessage(kind: 'said' | 'attempt' | 'reply' | 'decision' | 'result'): string {
+export function transcriptKindMessage(kind: 'said' | 'attempt' | 'reply' | 'decision' | 'result' | 'voice' | 'answering'): string {
   switch (kind) {
     case 'said': return $localize`:@@combat.kindSaid:Said`;
     case 'attempt': return $localize`:@@combat.kindAttempt:Attempt`;
     case 'reply': return $localize`:@@combat.kindReply:Reply`;
     case 'decision': return $localize`:@@combat.kindDecision:Decision`;
     case 'result': return $localize`:@@combat.kindResult:Result`;
+    case 'voice': return $localize`:@@combat.kindVoice:Reacts`;
+    case 'answering': return $localize`:@@combat.kindAnswering:Answering`;
   }
+}
+
+/** Return the sentence shown while an addressed participant's reply is being made (P12.4-C.2). */
+export function replyPendingMessage(speaker: string): string {
+  return $localize`:@@combat.replyPending:${speaker}:speaker: is answering. You can keep playing; if you act first, the answer is left out.`;
+}
+
+/** Return a participant's generated words, attributed to the speaker the server named and never to a name inside the words. */
+export function replySpeechMessage(speaker: string, speech: string): string {
+  return $localize`:@@combat.replySpeech:${speaker}:speaker:: “${speech}:speech:”`;
 }
 
 /** Return the answer to an offer as a button label, naming the terms it concerns. */

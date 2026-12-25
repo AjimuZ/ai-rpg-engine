@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the legal candidates exactly as the receipt lists them and the verdict waiting for settlement. Hidden values are absent:
  * another participant's Health and defenses before an assessment, its attacks and reactions, a check's difficulty, a
  * counteroffer not yet made and anything an {@code INTERNAL} event or another encounter's event holds. Reading it writes
- * nothing.
+ * nothing. Generated replies (P12.4-C.2) appear only for this fight, and a pending one only at the present revision.
  */
 @SpringBootTest
 class CombatPanelTest {
@@ -95,6 +95,8 @@ class CombatPanelTest {
                 + "operation_journal, actor_resource, actor, presentation_campaign_settings, campaign, "
                 + "content_revision_report, content_revision_file, content_revision, adventure_workspace, "
                 + "identity_owner_profile");
+        // The table has no foreign key, so it is not part of the list above.
+        jdbc.execute("truncate combat_reply");
     }
 
     /**
@@ -226,6 +228,39 @@ class CombatPanelTest {
     }
 
     /**
+     * The panel shows the shown replies of this fight and the open one of the present revision, in the order of the steps they
+     * answer. A late open reply, one that ended without a line, one of another fight and one from before a recovery are absent,
+     * and nothing tells why. The newest 40 are kept, and outside a fight there are none.
+     */
+    @Test
+    void repliesAreThoseOfThisFightAndOfThePresentRevision() throws Exception {
+        campaignOf(EncounterPack.tactics());
+        assertEquals(List.of(), read().replies());
+        begin("parley-ground");
+        UUID fight = read().encounter().encounterId();
+        assertEquals(List.of(), read().replies(), "nobody was answered yet");
+        reply(fight, 0, revision, 9, "RUNNING", null);
+        reply(fight, 0, revision - 1, 3, "SHOWN", "You ask much.");
+        reply(fight, 0, revision - 1, 4, "QUEUED", null);
+        reply(fight, 0, revision - 1, 5, "SILENT", null);
+        reply(UUID.randomUUID(), 0, revision, 6, "SHOWN", "Another fight.");
+        reply(fight, 1, revision, 7, "SHOWN", "Another history.");
+        var before = world();
+        var panel = read();
+        assertEquals(List.of(new CombatPanels.Reply(3, "captain", "The captain", "shown", "en", "You ask much.", null),
+                new CombatPanels.Reply(9, "captain", "captain", "pending", null, null, null)), panel.replies());
+        assertEquals(before, world(), "reading the replies writes nothing");
+        assertSentinelsAbsent(List.of("STALE", "later-step", "Another fight.", "Another history."));
+
+        for (int sequence = 10; sequence < 50; sequence++) {
+            reply(fight, 0, revision, sequence, "SHOWN", "Line " + sequence);
+        }
+        var newest = read().replies();
+        assertEquals(40, newest.size());
+        assertEquals(10, newest.getFirst().sequence());
+    }
+
+    /**
      * Outside a fight the projection offers exactly the templates a plain {@code ENGAGE} admits (P13.2-B, ADR 0042): the
      * trailhead's in ID order and never the grove's; at the grove only the grove's, whose ally is never an opening target. An
      * offer carries only what entry reveals, an offered opening target is accepted by {@code ENGAGE}, and nothing is offered
@@ -345,6 +380,19 @@ class CombatPanelTest {
         for (JsonNode line : JSON.readTree(body).path("encounter").path("participants")) {
             assertEquals(PUBLIC_MEMBERS, Set.copyOf(line.propertyNames()), line.toString());
         }
+    }
+
+    /** Store one reply of the captain directly, as the reply service would leave it in this state. */
+    private void reply(UUID encounter, long generation, long atRevision, long sequence, String status, String speech) {
+        boolean shown = "SHOWN".equals(status);
+        boolean silent = "SILENT".equals(status);
+        assertEquals(1, jdbc.update("insert into combat_reply (operation_id, adventure_id, campaign_id, campaign_generation, "
+                + "committed_revision, encounter_id, participant_id, after_sequence, status, runner_id, cause, detail, locale, "
+                + "speaker_name, speech, template_hash, created_at, started_at, settled_at) values (gen_random_uuid(), ?, ?, ?, ?, "
+                + "?, 'captain', ?, ?, gen_random_uuid(), ?, ?, ?, ?, ?, ?, now(), now(), case when ? then now() end)", adventure,
+                campaign, generation, atRevision, encounter, sequence, status, silent ? "STALE" : null,
+                silent ? "later-step" : null, shown ? "en" : null, shown ? "The captain" : null, speech,
+                shown ? "a".repeat(64) : null, shown || silent));
     }
 
     private static CombatPanels.Participant participant(CombatPanels.Encounter fight, String id) {

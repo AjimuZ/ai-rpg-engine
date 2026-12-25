@@ -11,22 +11,35 @@
  * projection, so a re-read, a newer revision or a lost reply never replaces it; it is tied to its encounter and dropped for another.
  * Since P12.5-B every edit is also kept on the device ({@link CombatDraftStore}), so a reload or reconnect restores it.
  * Nothing is queued for a later turn: outside the player's decision the composer stays editable and only the review is unavailable.
+ *
+ * Since P12.4-C.2 the transcript also holds the replies a runtime wrote for an addressed participant. They carry their own label, are
+ * attributed by the server, are bound as plain text and agree to nothing.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, LOCALE_ID, output, signal, untracked } from '@angular/core';
-import { CombatEncounter, CombatView, JournalEntry } from './campaign-protocol';
+import { CombatEncounter, CombatReply, CombatView, JournalEntry } from './campaign-protocol';
 import { CampaignScope } from './campaign-session';
 import { CombatDraftStore } from './combat-draft';
 import { choiceKey, MAX_SPEECH_TEXT, resolveChoice, TacticalChoice, tacticalEntries, TacticalEntry } from './combat-actions';
 import {
   charactersMessage, checkMessage, chatBlockMessage, choiceMessage, combatLabels, offerMessage, participantName, priceMessage,
-  quickReplies, refusalMessage, replaceMessage, sideMessage, spendMessage, speechSpendMessage, termsMessage, transcriptKindMessage,
+  quickReplies, refusalMessage, replaceMessage, replyPendingMessage, replySpeechMessage, sideMessage, spendMessage, speechSpendMessage,
+  termsMessage, transcriptKindMessage,
   disabledMessage, wordsMessage,
 } from './combat-messages';
 
 /** What a transcript line is, shown as a text label so the speaker's role never depends on color. */
-export type TranscriptKind = 'said' | 'attempt' | 'reply' | 'decision' | 'result';
-/** One public line of the fight's conversation, worded by the server. */
-export interface TranscriptLine { readonly sequence: number; readonly kind: TranscriptKind; readonly statement: string }
+export type TranscriptKind = 'said' | 'attempt' | 'reply' | 'decision' | 'result' | 'voice' | 'answering';
+/**
+ * One line of the fight's conversation. The server words every line except `answering`, which this page words. `locale` is the line's
+ * own language when it is not the journal's; `key` identifies the line across re-reads.
+ */
+export interface TranscriptLine {
+  readonly key: string;
+  readonly sequence: number;
+  readonly kind: TranscriptKind;
+  readonly statement: string;
+  readonly locale?: string;
+}
 
 /** Journal event types that belong to the combat conversation; every other event stays in the chronicle only. */
 const CONVERSATION: Readonly<Record<string, TranscriptKind>> = {
@@ -42,14 +55,28 @@ const MAX_LINES = 40;
  * Each line is the server's own sentence, which names who spoke or answered, so attribution is never reconstructed by the page.
  * Lines before the newest `ENCOUNTER_STARTED` of the page belong to an earlier fight and are left out; when the page holds no such
  * start, every conversation line of the page is kept up to the bound. The input order does not matter.
+ *
+ * A generated reply of `replies` stands right after the last line of the step it answers, whose sequence it carries. `language` is the
+ * language of this page, in which a reply still being made is announced.
  */
-export function transcript(journal: readonly JournalEntry[] | null): TranscriptLine[] {
+export function transcript(journal: readonly JournalEntry[] | null, replies: readonly CombatReply[] = [], language = 'en'): TranscriptLine[] {
   const ordered = [...(journal ?? [])].sort((a, b) => a.sequence - b.sequence);
   const start = ordered.map((entry) => entry.type).lastIndexOf('ENCOUNTER_STARTED');
-  return ordered.slice(start + 1).flatMap((entry): TranscriptLine[] => {
+  const lines = ordered.slice(start + 1).flatMap((entry): TranscriptLine[] => {
     const kind = CONVERSATION[entry.type];
-    return kind === undefined ? [] : [{ sequence: entry.sequence, kind, statement: entry.statement }];
-  }).slice(-MAX_LINES);
+    return kind === undefined ? [] : [{ key: `event:${entry.sequence}`, sequence: entry.sequence, kind, statement: entry.statement }];
+  });
+  // The sort is stable, so a reply comes after the journal line that has the same sequence.
+  return [...lines, ...replies.map((reply) => replyLine(reply, language))].sort((a, b) => a.sequence - b.sequence).slice(-MAX_LINES);
+}
+
+/** The line of one reply. Its key stays the same when a pending reply is shown, so the log announces the new text in place. */
+function replyLine(reply: CombatReply, language: string): TranscriptLine {
+  const base = { key: `reply:${reply.sequence}`, sequence: reply.sequence };
+  if (reply.state === 'pending') return { ...base, kind: 'answering', statement: replyPendingMessage(participantName(reply.name)), locale: language };
+  const statement = reply.speech === null ? `${reply.name} · ${reply.narration}`
+    : `${replySpeechMessage(reply.name, reply.speech)}${reply.narration === null ? '' : ` ${reply.narration}`}`;
+  return { ...base, kind: 'voice', statement, locale: reply.locale ?? language };
 }
 
 /** The participants other than the player the conversation can name: those still in the fight or that surrendered. */
@@ -88,11 +115,12 @@ export function knownRecipients(fight: CombatEncounter): string[] {
         <!-- The log role sits on a wrapper: an ordered list may not carry it (axe aria-allowed-role, seen in the live fight). -->
         <div class="lines" role="log" aria-live="polite" tabindex="0" aria-labelledby="combat-chat-lines-title" [attr.lang]="journalLocale()" data-chat-lines>
           <ol>
-            @for (line of lines(); track line.sequence) {
-              <li [attr.data-line-kind]="line.kind"><strong>{{ kindText(line.kind) }}</strong> · {{ line.statement }}</li>
+            @for (line of lines(); track line.key) {
+              <li [attr.data-line-kind]="line.kind"><strong>{{ kindText(line.kind) }}</strong> · <span [attr.lang]="line.locale ?? null">{{ line.statement }}</span></li>
             }
           </ol>
         </div>
+        @if (voiced()) { <p class="muted" data-chat-voice-note>{{ t.voiceNote }}</p> }
         @if (lines().length === 0) { <p class="muted" data-chat-empty>{{ t.noTranscript }}</p> }
 
         <label for="combat-chat-recipient">{{ t.recipientLabel }}</label>
@@ -194,7 +222,8 @@ export class CombatChat {
   /** The player started a new review or backed out, so the host forgets the last refusal. */
   readonly dismissed = output<void>();
 
-  private readonly numbers = new Intl.NumberFormat(inject(LOCALE_ID), { maximumFractionDigits: 0 });
+  private readonly locale = inject(LOCALE_ID);
+  private readonly numbers = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 0 });
   private readonly drafts = inject(CombatDraftStore);
   readonly t = combatLabels();
   readonly maxText = MAX_SPEECH_TEXT;
@@ -208,7 +237,9 @@ export class CombatChat {
   /** The last choice confirmed here, so a committed answer can be recognized and its draft cleared. */
   private submitted: { readonly choice: TacticalChoice; readonly revision: number } | null = null;
 
-  readonly lines = computed(() => transcript(this.journal()));
+  readonly lines = computed(() => transcript(this.journal(), this.view()?.replies ?? [], this.locale.startsWith('it') ? 'it' : 'en'));
+  /** Whether a generated line is on screen, which the note below the transcript explains. */
+  readonly voiced = computed(() => this.lines().some((line) => line.kind === 'voice'));
   readonly recipients = computed(() => { const fight = this.fight(); return fight === null ? [] : knownRecipients(fight); });
   /**
    * The draft of the shown fight: the one held here, otherwise the one the device kept from before a reload or reconnect. The device

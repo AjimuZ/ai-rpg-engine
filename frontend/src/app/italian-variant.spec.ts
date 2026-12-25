@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1100);
+    expect(CATALOG.size).toBe(1105);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -681,7 +681,8 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     const { fixtures } = modules;
     const server = new fixtures.CampaignServer();
     server.resumeBody = fixtures.resumeCard({ fight: true });
-    server.encounterBody = fixtures.encounterBody();
+    server.encounterBody = fixtures.encounterBody({ replies: [
+      fixtures.combatReply(11, { state: 'shown', locale: 'it', name: 'Sentinella', speech: 'Vattene.' }), fixtures.combatReply(12)] });
     configure(server);
     const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
     const root = fixture.nativeElement as HTMLElement;
@@ -704,6 +705,14 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(text('[data-reaction="parry"]')).toContain(message('combat.policyHealth', { value: '50' }));
     expect([...englishLeftovers(panel), ...englishText(panel)]).toEqual([]);
     expect(accessibilityProblems(panel)).toEqual([]);
+    // Generated replies (P12.4-C.2) are attributed and explained in Italian too.
+    const chat = root.querySelector('[data-chat]')!;
+    const line = (kind: string) => normalize(chat.querySelector(`[data-line-kind="${kind}"]`)?.textContent ?? '');
+    expect(line('voice')).toBe(`${message('combat.kindVoice')} · ${message('combat.replySpeech', { speaker: 'Sentinella', speech: 'Vattene.' })}`);
+    expect(line('answering')).toContain(message('combat.replyPending', { speaker: 'sentry' }));
+    expect(normalize(chat.querySelector('[data-chat-voice-note]')?.textContent ?? '')).toBe(message('combat.voiceNote'));
+    expect([...englishLeftovers(chat), ...englishText(chat)]).toEqual([]);
+    expect(accessibilityProblems(chat)).toEqual([]);
   });
 
   it('renders the in-game help with the reviewed Italian wording and no English leftovers', /** P15.3-B.4. */ async () => {

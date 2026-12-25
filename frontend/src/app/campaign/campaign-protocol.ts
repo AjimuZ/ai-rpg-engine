@@ -1009,10 +1009,28 @@ export interface EncounterOffer {
   readonly openingTargets: readonly string[];
 }
 /**
- * The combat projection at one committed revision; `encounter` is null outside a fight, and `offers` names the encounters the player
- * may start now. Offers are always empty during a fight.
+ * One generated reply of an addressed participant (P12.4-C.2, ADR 0069), which agrees to nothing. `sequence` is the last event of the
+ * step it answers. A `pending` one is still being made and has no line; a `shown` one has its language and at least one line.
  */
-export interface CombatView { readonly stateRevision: number; readonly encounter: CombatEncounter | null; readonly offers: readonly EncounterOffer[] }
+export interface CombatReply {
+  readonly sequence: number;
+  readonly participantId: string;
+  readonly name: string;
+  readonly state: 'shown' | 'pending';
+  readonly locale: 'en' | 'it' | null;
+  readonly speech: string | null;
+  readonly narration: string | null;
+}
+/**
+ * The combat projection at one committed revision; `encounter` is null outside a fight, and `offers` names the encounters the player
+ * may start now. Offers are always empty during a fight, and `replies` outside one.
+ */
+export interface CombatView {
+  readonly stateRevision: number;
+  readonly encounter: CombatEncounter | null;
+  readonly offers: readonly EncounterOffer[];
+  readonly replies: readonly CombatReply[];
+}
 
 /** Read an array of bounded identifiers. */
 function identifiers(source: Record<string, unknown>, field: string): string[] {
@@ -1126,14 +1144,31 @@ export function parseEncounterOffers(value: unknown): EncounterOffer[] {
   });
 }
 
+/** Longest line of a reply in UTF-16 units; the server keeps each within 300 characters. */
+const MAX_REPLY_LINE = 600;
+
+/** Read the generated replies of a fight. An absent member is an empty list, as an older server would send. */
+function parseCombatReplies(value: unknown): CombatReply[] {
+  if (value === undefined || value === null) return [];
+  return rowsOf({ replies: value }, 'replies').map((row): CombatReply => {
+    const state = choice(row, 'state', ['shown', 'pending'] as const);
+    const speech = optionalToken(row, 'speech', MAX_REPLY_LINE);
+    const narration = optionalToken(row, 'narration', MAX_REPLY_LINE);
+    const locale = row['locale'] === null || row['locale'] === undefined ? null : choice(row, 'locale', ['en', 'it'] as const);
+    if (state === 'shown' ? locale === null || (speech === null && narration === null) : locale !== null || speech !== null || narration !== null) invalid('replies');
+    return { sequence: count(row, 'sequence'), participantId: token(row, 'participantId', 200), name: token(row, 'name', 240), state, locale, speech, narration };
+  });
+}
+
 /**
- * Validate a combat projection body against the route's scope (docs/13 "P12.1-A combat projection", P13.2-B offers).
+ * Validate a combat projection body against the route's scope (docs/13 "P12.1-A combat projection", P13.2-B offers,
+ * P12.4-C.2 replies).
  *
  * @param value decoded JSON body of the encounter endpoint
  * @param adventureId adventure requested by the route
  * @param campaignId campaign requested by the route
  * @throws CampaignProtocolError `invalid` for a foreign scope, an unknown enumeration, an oversized list, an offer during a fight,
- *         a repeated offer or an opening target the offer does not allow
+ *         a repeated offer, an opening target the offer does not allow, or a reply outside a fight or without its line
  */
 export function parseCombatView(value: unknown, adventureId: string, campaignId: string): CombatView {
   const source = record(value, 'encounter');
@@ -1142,7 +1177,11 @@ export function parseCombatView(value: unknown, adventureId: string, campaignId:
   const stateRevision = count(scope, 'stateRevision');
   const offers = parseEncounterOffers(source['offers']);
   if (new Set(offers.map((offer) => offer.templateId)).size !== offers.length) invalid('offers');
-  if (source['encounter'] === null || source['encounter'] === undefined) return { stateRevision, encounter: null, offers };
+  const replies = parseCombatReplies(source['replies']);
+  if (source['encounter'] === null || source['encounter'] === undefined) {
+    if (replies.length > 0) invalid('replies');
+    return { stateRevision, encounter: null, offers, replies };
+  }
   if (offers.length > 0) invalid('offers');
   const fight = record(source['encounter'], 'encounter');
   const player = record(fight['player'], 'player');
@@ -1154,6 +1193,7 @@ export function parseCombatView(value: unknown, adventureId: string, campaignId:
   return {
     stateRevision,
     offers,
+    replies,
     encounter: {
       encounterId: uuid(fight, 'encounterId'), phase: choice(fight, 'phase', COMBAT_PHASES), round: count(fight, 'round'), roundCap: count(fight, 'roundCap'),
       acting, actionPoints, actionPointsPerActivation: count(fight, 'actionPointsPerActivation'), playerDecision,

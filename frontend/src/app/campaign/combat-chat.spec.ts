@@ -2,6 +2,7 @@
  * Combat chat (P12.2-B): speech and offer-answer validation against the projection, the public transcript, and the chat's review
  * before anything is sent. Writing, choosing a recipient and filling a quick reply never send, and a refusal keeps the draft.
  * P12.5-B adds the explicit settlement of a decided fight (with its retry under one identity) and the draft kept on the device.
+ * P12.4-C.2 adds the generated replies of an addressed participant: their place, their label and the bounded wait for one.
  */
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -10,10 +11,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
-import { CombatEncounter, JournalEntry, parseCombatView } from './campaign-protocol';
+import { CampaignProtocolError, CombatEncounter, CombatReply, JournalEntry, parseCombatView } from './campaign-protocol';
+import { COMBAT_REPLY_POLL_MS, MAX_REPLY_READS } from './campaign-view';
 import { resolveChoice, tacticalEntries } from './combat-actions';
 import { transcript } from './combat-chat';
-import { ADVENTURE, CAMPAIGN, CampaignServer, encounterBody, json, MemoryStore, operation, OP1, OP2, panelsBody, resumeCard, syncProvider } from './fixtures';
+import { ADVENTURE, CAMPAIGN, CampaignServer, combatReply, encounterBody, json, MemoryStore, operation, OP1, OP2, panelsBody, resumeCard, syncProvider } from './fixtures';
 
 /** The fixture fight parsed as the page parses it, optionally changed first. */
 function fight(change: (body: Record<string, any>) => void = () => undefined, offer = false): CombatEncounter {
@@ -81,6 +83,39 @@ describe('Combat chat rules', /** Speech and answers are validated like every ot
     expect(transcript(long).length).toBe(40);
     expect(transcript(long)[39].sequence).toBe(60);
   });
+
+  /** The replies of a fight's body as the page reads them. */
+  const replies = (...bodies: object[]): readonly CombatReply[] => parseCombatView(encounterBody({ replies: bodies }), ADVENTURE, CAMPAIGN).replies;
+  const shown = { state: 'shown', locale: 'it', name: 'The sentry' };
+
+  it('puts a generated reply right after the step it answers, attributed by the server', /** Never after a later step. */ () => {
+    const journal = [entry(12, 'COMBAT_SPEECH'), entry(9, 'NEGOTIATION_RESPONDED'), entry(7, 'COMBAT_SPEECH'), entry(6, 'ENCOUNTER_STARTED')];
+    const lines = transcript(journal, replies(combatReply(8, { ...shown, speech: 'Go away.', narration: 'The blade stays up.' }),
+      combatReply(9, { ...shown, narration: 'It shakes its head.' }), combatReply(12)));
+    expect(lines.map((line) => [line.sequence, line.kind])).toEqual([[7, 'said'], [8, 'voice'], [9, 'reply'], [9, 'voice'], [12, 'said'], [12, 'answering']]);
+    expect(lines[1].statement).toBe('The sentry: “Go away.” The blade stays up.');
+    expect(lines[3].statement).toBe('The sentry · It shakes its head.');
+    // A reply has its own language, and one still being made speaks the page's.
+    expect([lines[0].locale, lines[1].locale, lines[5].locale]).toEqual([undefined, 'it', 'en']);
+    expect(new Set(lines.map((line) => line.key)).size).toBe(6);
+  });
+
+  it.each<[string, () => unknown]>([
+    ['a shown reply without a line', () => encounterBody({ replies: [combatReply(8, shown)] })],
+    ['a shown reply without a language', () => encounterBody({ replies: [combatReply(8, { state: 'shown', speech: 'Go.' })] })],
+    ['a pending reply with a line', () => encounterBody({ replies: [combatReply(8, { speech: 'Go.' })] })],
+    ['an unknown state', () => encounterBody({ replies: [combatReply(8, { state: 'silent' })] })],
+    ['an overlong line', () => encounterBody({ replies: [combatReply(8, { ...shown, speech: 'x'.repeat(601) })] })],
+    ['a reply outside a fight', () => ({ ...encounterBody({ none: true }), replies: [combatReply(8)] })],
+  ])('refuses %s', /** One broken reply rejects the whole projection. */ (_name, body) => {
+    expect(() => parseCombatView(body(), ADVENTURE, CAMPAIGN)).toThrow(CampaignProtocolError);
+  });
+
+  it('reads a projection without replies, as an older server sends it', /** An absent member is an empty list. */ () => {
+    const body = JSON.parse(JSON.stringify(encounterBody())) as Record<string, unknown>;
+    delete body['replies'];
+    expect(parseCombatView(body, ADVENTURE, CAMPAIGN).replies).toEqual([]);
+  });
 });
 
 describe('Settlement rules', /** The one choice of a decided fight is built only from a decided projection. */ () => {
@@ -130,7 +165,7 @@ describe('Combat chat in the playthrough view', /** Draft first, review next, se
   /** The device storage, shared by the page loads of one test so a reload sees what the first load kept. */
   let device: MemoryStore;
   const providers = () => [provideRouter(routes), { provide: LIBRARY_FETCH, useValue: server.fetch },
-    { provide: STORY_DRAFT_STORAGE, useValue: device }, syncProvider(new MemoryStore())];
+    { provide: STORY_DRAFT_STORAGE, useValue: device }, syncProvider(new MemoryStore()), { provide: COMBAT_REPLY_POLL_MS, useValue: 20 }];
   beforeEach(/** Fresh server and router per test, in a fight with a short conversation. */ () => {
     device = new MemoryStore();
     server = new CampaignServer();
@@ -145,8 +180,8 @@ describe('Combat chat in the playthrough view', /** Draft first, review next, se
   });
   afterEach(/** Destroying the fixture aborts the long-poll follower. */ () => TestBed.resetTestingModule());
 
-  async function settle(harness: RouterTestingHarness, ready: () => boolean): Promise<void> {
-    for (let attempt = 0; attempt < 80 && !ready(); attempt++) {
+  async function settle(harness: RouterTestingHarness, ready: () => boolean, attempts = 80): Promise<void> {
+    for (let attempt = 0; attempt < attempts && !ready(); attempt++) {
       await new Promise((accept) => setTimeout(accept, 0));
       await harness.fixture.whenStable();
     }
@@ -193,6 +228,60 @@ describe('Combat chat in the playthrough view', /** Draft first, review next, se
     const log = root.querySelector('[data-chat-lines]')!;
     expect([log.localName, log.getAttribute('role'), log.querySelectorAll(':scope > ol').length]).toEqual(['div', 'log', 1]);
     expect(server.commands).toEqual([]);
+  });
+
+  const fightReads = () => server.calls.filter((url) => url.includes('/encounter?')).length;
+
+  it('waits for a reply without blocking play, then shows it as text with its note', /** The draft survives every re-read. */ async () => {
+    server.encounterBody = encounterBody({ replies: [combatReply(11)] });
+    const { harness, root } = await open();
+    await settle(harness, () => root.querySelector('[data-line-kind="answering"]') !== null);
+    expect(text(root, '[data-line-kind="answering"]')).toContain('sentry is answering. You can keep playing');
+    expect(root.querySelector('[data-chat-voice-note]')).toBeNull();
+    await choose(harness, root, 'sentry');
+    await write(harness, root, 'Think about it');
+    expect((root.querySelector('[data-chat-review]') as HTMLButtonElement).disabled).toBe(false);
+
+    server.encounterBody = encounterBody({ replies: [combatReply(11, { state: 'shown', locale: 'it', name: 'Sentinella', speech: '<i>Mai.</i>' })] });
+    await settle(harness, () => root.querySelector('[data-line-kind="voice"]') !== null);
+    // It stands after the words it answers and before the next event, and markup in it stays visible text.
+    expect([...root.querySelectorAll('[data-chat-lines] li')].map((li) => li.getAttribute('data-line-kind'))).toEqual(['said', 'voice', 'reply']);
+    expect(text(root, '[data-line-kind="voice"]')).toBe('Reacts · Sentinella: “<i>Mai.</i>”');
+    expect(root.querySelector('[data-line-kind="voice"] i')).toBeNull();
+    expect(root.querySelector('[data-line-kind="voice"] span')!.getAttribute('lang')).toBe('it');
+    expect(text(root, '[data-chat-voice-note]')).toContain('written by AI');
+    expect(words(root)).toBe('Think about it');
+    const settled = fightReads();
+    await new Promise((accept) => setTimeout(accept, 60));
+    expect(fightReads()).toBe(settled);
+    expect(server.commands).toEqual([]);
+  });
+
+  it('gives up on a reply that never comes and drops the pending line', /** A bounded number of reads. */ async () => {
+    TestBed.overrideProvider(COMBAT_REPLY_POLL_MS, { useValue: 0 });
+    server.encounterBody = encounterBody({ replies: [combatReply(11)] });
+    const { harness, root } = await open();
+    await settle(harness, () => fightReads() === MAX_REPLY_READS + 1 && root.querySelector('[data-line-kind="answering"]') === null, 600);
+    await new Promise((accept) => setTimeout(accept, 10));
+    expect(fightReads()).toBe(MAX_REPLY_READS + 1);
+    expect(root.querySelector('[data-error]')).toBeNull();
+    expect(root.querySelectorAll('[data-chat-lines] li')).toHaveLength(2);
+  });
+
+  it('never shows a reply read at another revision', /** The stream follower reads a newer state. */ async () => {
+    server.encounterBody = encounterBody({ replies: [combatReply(11)] });
+    const { harness, root } = await open();
+    await settle(harness, () => root.querySelector('[data-line-kind="answering"]') !== null);
+    const later = JSON.parse(JSON.stringify(encounterBody({ replies: [combatReply(11, { state: 'shown', locale: 'en', speech: 'Later.' })] }))) as Record<string, any>;
+    later['scope']['stateRevision'] = 3;
+    server.encounterBody = later;
+    const before = fightReads();
+    await settle(harness, () => fightReads() > before);
+    await tick(harness);
+    expect(root.textContent).not.toContain('Later.');
+    const stopped = fightReads();
+    await new Promise((accept) => setTimeout(accept, 60));
+    expect(fightReads()).toBe(stopped);
   });
 
   it('never invents a recipient and says why the words cannot be reviewed yet', /** Ambiguous text is not sent. */ async () => {

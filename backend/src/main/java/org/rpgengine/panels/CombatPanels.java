@@ -52,6 +52,10 @@ import tools.jackson.databind.json.JsonMapper;
  * any display text. Offers are empty during a fight, under a starting decision the engine cannot answer, and when the pinned
  * content cannot be loaded.
  *
+ * <p><b>Replies (P12.4-C.2, ADR 0069).</b> During a fight the projection also carries the lines a runtime wrote for an addressed
+ * participant ({@link Reply}), and the replies still being made for the present revision. They are presentation only. Why nobody
+ * answered, which runtime wrote a line and any row of another fight or of a state before a recovery are never shown.
+ *
  * <p><b>Consistency and writes.</b> The scope is authorized and every row is read in one read-only repeatable-read snapshot,
  * so the whole projection describes the {@link Scope#stateRevision} it names. Reading it never advances time, writes a row,
  * draws a die or starts work; it lists candidates and offers, it does not submit one.
@@ -60,6 +64,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class CombatPanels {
     /** Most assessment events read for one encounter; a larger history fails closed rather than presenting a partial truth. */
     static final int MAX_ASSESSMENTS = 1000;
+    /** Most replies shown for one fight, the newest ones; the client's transcript has the same bound. */
+    static final int MAX_REPLIES = 40;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final JdbcTemplate jdbc;
@@ -120,12 +126,27 @@ public class CombatPanels {
         var fight = EncounterWriter.active(jdbc, campaign);
         if (fight.isEmpty()) {
             var offers = EncounterOffers.offered(jdbc, campaign, content).stream().map(CombatPanels::offer).toList();
-            return new CombatPanel(scope, (String) row[0], null, offers);
+            return new CombatPanel(scope, (String) row[0], null, offers, List.of());
         }
         EncounterState state = EncounterWriter.state(jdbc, campaign)
                 .orElseThrow(() -> new IllegalStateException("active encounter unreadable in the panel snapshot"));
         return new CombatPanel(scope, (String) row[0], encounter(fight.get().templateId(), state,
-                assessed(campaign, state)), List.of());
+                assessed(campaign, state)), List.of(), replies(campaign, state.id()));
+    }
+
+    /**
+     * The replies of one fight, oldest first: every shown one, and an open one only at the present revision, because a later
+     * step ends the use of a reply that is still being made. Rows of a state before a recovery do not count.
+     */
+    private List<Reply> replies(UUID campaign, UUID encounter) {
+        return jdbc.query("select r.after_sequence, r.participant_id, r.speaker_name, r.status, r.locale, r.speech, r.narration "
+                + "from combat_reply r join campaign c on c.id = r.campaign_id and c.recovery_generation = r.campaign_generation "
+                + "where r.campaign_id = ? and r.encounter_id = ? and (r.status = 'SHOWN' or (r.status in ('QUEUED', 'RUNNING') "
+                + "and r.committed_revision = c.state_revision)) order by r.after_sequence desc limit ?", (row, index) -> {
+                    boolean shown = "SHOWN".equals(row.getString(4));
+                    return new Reply(row.getLong(1), row.getString(2), shown ? row.getString(3) : row.getString(2),
+                            shown ? "shown" : "pending", row.getString(5), row.getString(6), row.getString(7));
+                }, campaign, encounter, MAX_REPLIES).reversed();
     }
 
     /**
@@ -265,8 +286,25 @@ public class CombatPanels {
      * @param encounter the active fight, or null without one
      * @param offers encounters the player may start now with {@code ENGAGE}, in template ID order; always empty during a fight
      *        (P13.2-B)
+     * @param replies generated replies of the active fight in the order of the steps they answer; empty outside a fight
+     *        (P12.4-C.2)
      */
-    public record CombatPanel(Scope scope, String mode, Encounter encounter, List<Offer> offers) {
+    public record CombatPanel(Scope scope, String mode, Encounter encounter, List<Offer> offers, List<Reply> replies) {
+    }
+
+    /**
+     * One generated reply of an addressed participant. It agrees to nothing and no rule reads it.
+     *
+     * @param sequence last event of the step it answers; a transcript shows it right after that event
+     * @param participantId participant who was addressed
+     * @param name the speaker's public name, or the participant ID while the reply is pending
+     * @param state {@code shown}, or {@code pending} while it is being made for the present revision
+     * @param locale language of the lines; null while pending
+     * @param speech plain words of the participant, or null
+     * @param narration plain sentence about the participant, or null; a shown reply has at least one of the two
+     */
+    public record Reply(long sequence, String participantId, String name, String state, String locale, String speech,
+            String narration) {
     }
 
     /**

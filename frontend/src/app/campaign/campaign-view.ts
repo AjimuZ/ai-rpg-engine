@@ -15,11 +15,12 @@
  * button to the person who spoke last ({@link CampaignPlaythrough.sendReply}, P17.3-B), a named combat action the player reviewed
  * and confirmed in the combat panel ({@link CampaignPlaythrough.send}, P12.2-A) and the start of an offered fight confirmed in the
  * offers list ({@link CampaignPlaythrough.engage}, P13.2-B), plus a request for a runtime image that the player starts with its button
- * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. The stream/status reads go through
+ * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. A question to the help section ({@link CampaignGuide}, P15.3-B) and the
+ * ask for a prepared fight ({@link PreparedFight}, P13.2-C.7) change none either. The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
  * EN↔IT reload resumes without duplicating or dropping deliveries.
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, LOCALE_ID, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, InjectionToken, input, LOCALE_ID, signal, untracked } from '@angular/core';
 import { PreviewState } from '../preview/preview-state';
 import { StoryInputState } from '../preview/story-input-state';
 import { CampaignProtocolError, CampaignView, CombatView, isPending, JournalEntry, OperationView, PlayPanels, ResumeCard } from './campaign-protocol';
@@ -51,6 +52,13 @@ const BASE_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 30_000;
 /** Minimum spacing between successful idle polls, protecting the server if a hold ends early. */
 const IDLE_PAUSE_MS = 1_000;
+
+/** Most re-reads of a fight while a reply is pending; with the default interval they outlast the longest reply budget. */
+export const MAX_REPLY_READS = 30;
+/** Delay between those re-reads; tests shorten it. */
+export const COMBAT_REPLY_POLL_MS = new InjectionToken<number>('Combat reply poll interval', {
+  providedIn: 'root', factory: /** Prompt enough for a conversation without loading the engine. */ () => 2_000,
+});
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
@@ -222,6 +230,9 @@ export class CampaignPlaythrough {
   readonly lookingForFights = signal(false);
   /** The preparation of a fight for the shown revision (P13.2-C.7); empty until the player looks for fights. */
   readonly fightPlan = new PreparedFight();
+  private readonly replyPollMs = inject(COMBAT_REPLY_POLL_MS);
+  /** Counts the watches for a pending reply, so an older one stops when a newer one starts. */
+  private replyWatch = 0;
   /** True while one confirmed tactical action is on its way; a second confirmation is refused meanwhile. */
   readonly sending = signal(false);
   /** Stable code of the last refused or lost tactical submission, or null. */
@@ -359,8 +370,10 @@ export class CampaignPlaythrough {
           this.panels.set(panels);
           // The combat projection is read only during a fight, so a playthrough without one issues no extra request; outside a
           // fight its offers are read only when the player asks for them (lookForFights, P13.2-B).
-          this.combat.set(card.inFight ? await this.transport.encounter(scope, signal) : null);
+          const combat = card.inFight ? await this.transport.encounter(scope, signal) : null;
+          this.combat.set(combat);
           this.fightPlan.clear();
+          if (combat !== null) void this.watchReplies(scope, signal, combat);
           this.moodKnown.set(true);
           // Artwork is decoration: a failed or invalid listing shows the built-in icons and never stops the playthrough.
           try { this.artwork.set(new ArtworkIndex(await this.transport.artwork(scope, signal), scope)); } catch { if (signal.aborted) return; this.artwork.set(null); }
@@ -466,6 +479,28 @@ export class CampaignPlaythrough {
     const view = this.combat();
     if (run === undefined || view === null || view.encounter !== null || this.sending()) return;
     if (await this.fightPlan.ask(this.scope(), view.stateRevision, run.signal) && !run.signal.aborted) this.refresh();
+  }
+
+  /**
+   * Re-read the fight while an addressed participant's reply is being made (P12.4-C.2), for at most {@link MAX_REPLY_READS} reads. Only
+   * the same revision replaces what is shown, so the player's draft and review stay; a newer one is left to the stream follower. When
+   * the page gives up, the pending line goes away: nobody answers, and nothing else changes.
+   */
+  private async watchReplies(scope: CampaignScope, signal: AbortSignal, first: CombatView): Promise<void> {
+    const watch = ++this.replyWatch;
+    const current = () => !signal.aborted && watch === this.replyWatch && this.combat()?.stateRevision === first.stateRevision;
+    const waiting = (view: CombatView) => view.replies.some((reply) => reply.state === 'pending');
+    let shown = first;
+    for (let reads = 0; reads < MAX_REPLY_READS && waiting(shown); reads++) {
+      await pause(this.replyPollMs, signal);
+      if (!current()) return;
+      let next: CombatView;
+      try { next = await this.transport.encounter(scope, signal); } catch { break; }
+      if (!current() || next.encounter === null || next.stateRevision !== first.stateRevision) return;
+      shown = next;
+      this.combat.set(shown);
+    }
+    if (current() && waiting(shown)) this.combat.set({ ...shown, replies: shown.replies.filter((reply) => reply.state !== 'pending') });
   }
 
   /**

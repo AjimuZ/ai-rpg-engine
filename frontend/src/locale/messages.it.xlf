@@ -9073,5 +9073,50 @@
       <target>Inizia lo scontro preparato <ph id="0" equiv="fight" disp="templateId"/></target>
       </segment>
     </unit>
+    <unit id="combat.voiceNote">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:89</note>
+      </notes>
+      <segment>
+        <source>Lines marked “Reacts” are written by AI. They agree to nothing and change nothing.</source>
+      <target>Le righe indicate con “Reagisce” sono scritte dall’IA. Non concordano nulla e non cambiano nulla.</target>
+      </segment>
+    </unit>
+    <unit id="combat.kindVoice">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:221</note>
+      </notes>
+      <segment>
+        <source>Reacts</source>
+      <target>Reagisce</target>
+      </segment>
+    </unit>
+    <unit id="combat.kindAnswering">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:222</note>
+      </notes>
+      <segment>
+        <source>Answering</source>
+      <target>Risposta in corso</target>
+      </segment>
+    </unit>
+    <unit id="combat.replyPending">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:228</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="speaker" disp="speaker"/> is answering. You can keep playing; if you act first, the answer is left out.</source>
+      <target><ph id="0" equiv="speaker" disp="speaker"/> sta rispondendo. Puoi continuare a giocare: se agisci prima, la risposta viene omessa.</target>
+      </segment>
+    </unit>
+    <unit id="combat.replySpeech">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:233</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="speaker" disp="speaker"/>: “<ph id="1" equiv="speech" disp="speech"/>”</source>
+      <target><ph id="0" equiv="speaker" disp="speaker"/>: «<ph id="1" equiv="speech" disp="speech"/>»</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

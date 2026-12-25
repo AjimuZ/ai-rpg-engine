@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Answers in the combat conversation (P12.4-C.2), 25 December 2026
+
+- When you speak to someone in a fight, their answer can now appear in the conversation, right after your words. You never wait for it:
+  if you act first, the answer is left out ([details](docs/13-api-and-ui.md#p122-b-combat-chat)).
+- These lines are marked "Reacts" and are written by AI. They agree to nothing and change nothing; only the rules decide the fight.
+- This is off by default, and the packaged installation has no setting for it yet.
+- Checked: compiler front ends analysed the engine and the types of the page without building them; the repository checks pass. Not
+  checked: the new tests were not executed, no database ran the query, and no browser showed an answer.
+
 ## Unreleased — Ask for a prepared fight (P13.2-C.7), 25 December 2026
 
 - When fights can be started where you are, you can ask the game to prepare one that suits how you are now. It chooses who takes part

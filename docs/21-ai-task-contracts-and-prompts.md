@@ -599,8 +599,8 @@ words the notice since P12.3-B.3, and no browser has shown it. The scheduler's t
 ## 15d. Implemented: knowledge-scoped combat replies (P12.4-B)
 
 **Status (14 November 2026): implemented and tested against `ScriptedTaskPort`. Since P12.4-C.1 (25 December 2026, tests written
-and not executed) `CombatReplyService` calls it after a commit when the owner enables it; it is off by default, and no page shows a
-reply yet.** The decisions are [ADR 0039](adr/0039-a-character-voice-role-for-combat-replies.md) and
+and not executed) `CombatReplyService` calls it after a commit when the owner enables it, and since P12.4-C.2 the combat chat shows the
+reply; it is off by default.** The decisions are [ADR 0039](adr/0039-a-character-voice-role-for-combat-replies.md) and
 [ADR 0069](adr/0069-a-runtime-assists-a-fight-without-deciding-it.md).
 
 **Context (`CombatReplyContext.of(binding, state, speakerId, name, heard, outcome, beliefs, glossary, secrets)`).** It is

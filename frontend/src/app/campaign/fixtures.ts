@@ -89,13 +89,14 @@ export function state(options: { fallback?: boolean; locale?: string; situation?
  * Combat projection body (P12.1) as the backend writes it: round 2 of a fight at the player's own decision, two zones and a
  * blocked tower, a hostile sentry whose defenses the player assessed in round 1, an ally, and one candidate of each family
  * including disabled ones. `verdict` shows the fight decided and waiting for settlement; `none` is the body outside a fight, which
- * with `offers` names the two encounters of {@link offeredEncounters} (P13.2-B). A fight's body always has empty offers.
+ * with `offers` names the two encounters of {@link offeredEncounters} (P13.2-B). A fight's body always has empty offers. `replies` are
+ * its generated replies (P12.4-C.2), see {@link combatReply}.
  */
-export function encounterBody(options: { verdict?: boolean; none?: boolean; offer?: boolean; offers?: boolean } = {}) {
+export function encounterBody(options: { verdict?: boolean; none?: boolean; offer?: boolean; offers?: boolean; replies?: readonly object[] } = {}) {
   const scope = { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision: 2 };
-  if (options.none) return { scope, mode: 'EXPLORATION', encounter: null, offers: options.offers ? offeredEncounters() : [] };
+  if (options.none) return { scope, mode: 'EXPLORATION', encounter: null, offers: options.offers ? offeredEncounters() : [], replies: [] };
   const decided = options.verdict === true;
-  return { scope, mode: 'ENCOUNTER', offers: [], encounter: {
+  return { scope, mode: 'ENCOUNTER', offers: [], replies: options.replies ?? [], encounter: {
     encounterId: OP2, templateId: 'gate-fight', phase: decided ? 'OUTCOME_PENDING' : 'AWAITING_ACTION', round: 2, roundCap: 8,
     acting: decided ? null : 'player', actionPoints: decided ? null : 2, actionPointsPerActivation: 3, playerDecision: !decided,
     initiative: [{ rank: 0, participantId: 'player', initiative: 14 }, { rank: 1, participantId: 'sentry', initiative: 9 }, { rank: 2, participantId: 'scout', initiative: 7 }],
@@ -151,6 +152,11 @@ export function planBody(state: string, change: object = {}): Record<string, any
   const offer = { ...offeredEncounters()[0], participants: [{ participantId: 'raider', side: 'hostile', zone: 'gate' }], openingTargets: [] };
   return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, capability: 'enabled', state,
     planId: state === 'ready' ? PLAN : null, offer: state === 'ready' ? offer : null, ...change };
+}
+
+/** One generated reply of the sentry (P12.4-C.2) to the step whose last event is `sequence`; without `change` it is still pending. */
+export function combatReply(sequence: number, change: object = {}): object {
+  return { sequence, participantId: 'sentry', name: 'sentry', state: 'pending', locale: null, speech: null, narration: null, ...change };
 }
 
 /** Resume card body (P09.5); `paused` adds a missing-content diagnosis, `awaiting` one owed narration, `fight` an active encounter. */

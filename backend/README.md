@@ -1693,6 +1693,9 @@ transaction; an exception is logged by class and changes nothing. `combatai/Comb
 The decision is [ADR 0069](../docs/adr/0069-a-runtime-assists-a-fight-without-deciding-it.md); what the speaker is given and every code are in
 [docs/21 section 15d](../docs/21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b).
 
+`CombatPanels` reads the stored lines for the chat (P12.4-C.2): the shown ones of the fight and a pending one of the present revision.
+It never reads `cause`, `detail` or the runtime, and it does not depend on `combatai`.
+
 Tests, not executed: `CombatReplyServiceTest` (11, real PostgreSQL and a scripted runtime), one new case each in
 `CharacterBeliefsTest`, `CombatReplyContractTest` and `CampaignRestoresTest`, and the extended `CombatAiSettingsTest`,
 `SchedulerBoundaryTest` and `EngineApplicationTest`.

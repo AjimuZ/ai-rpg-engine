@@ -16,7 +16,8 @@
  * read-only way: initiative, action points, zones, public standings and conditions, the player's own values, defenses known
  * only from public assessments, objectives, legal candidates with costs and targets, and the verdict awaiting settlement.
  * Since P13.2-B it also names, outside a fight, the authored encounters the player may start now, chosen by the
- * {@code ENGAGE} admission gates themselves and limited to what entry reveals.
+ * {@code ENGAGE} admission gates themselves and limited to what entry reveals. Since P12.4-C.2 it carries the replies a runtime
+ * wrote for an addressed participant of the active fight, read from their table and never requested here.
  *
  * <p>Since P13.6-F the player panels also carry, in content that declares them, the player's level, points and priced
  * choices and the lots a defeated opponent left at the player's location ({@link org.rpgengine.panels.GrowthPanels}).

@@ -639,6 +639,13 @@ nothing and submits nothing. The playthrough page reads it since P12.1-B
 ([combat panel](#p121-b-combat-panel)). Since P13.2-B the body also has `offers`, the encounters the player may start, always
 empty during a fight ([offered fights](#p132-b-starting-an-offered-fight)).
 
+Since P12.4-C.2 the body also has `replies`, the generated replies of the active fight, empty outside one. Each has `sequence` (the
+last event of the step it answers), `participantId`, `name`, `state`, `locale`, `speech` and `narration` (plain text, at least one of
+the two). A reply with the state `shown` has its lines. One with the state `pending` is still being made for the present revision, and its
+`locale`, `speech` and `narration` are null. At most the newest 40 are returned, oldest first. Why nobody answered and which runtime
+wrote a line are never returned. The projection only reads them; [combat section
+7.1](11-combat-system.md#71-dialogue-and-scene-changing-intent-during-combat) tells when one is made.
+
 ### P12.1-B combat panel
 
 `CombatPanel` (`frontend/src/app/campaign/combat-panel.ts`) renders the projection above; `parseCombatView` validates it
@@ -719,8 +726,13 @@ is tied to its encounter: another fight starts with an empty draft.
   `INTERACTION_ATTEMPTED`, `NEGOTIATION_RESPONDED`, `OFFER_ANSWERED`, `SOCIAL_CHECK_RESOLVED`, `OFFER_LAPSED`,
   `PARTICIPANT_SURRENDERED`), oldest first, at most 40. Each line is the server's own sentence, which names who spoke or answered,
   preceded by a text label (Said, Attempt, Reply, Decision, Result), so roles do not depend on color. The log is a focusable,
-  labelled, polite live region in the journal's language. The backend generates no reply yet (P12.4): a "Reply" is the rule-driven
-  response of a recipient to a social action, and nothing is invented by the page.
+  labelled, polite live region in the journal's language. A "Reply" is the rule-driven response of a recipient to a social action, and
+  nothing is invented by the page.
+- **Generated replies (P12.4-C.2; types analysed, not built, not run).** With the owner's setting on, the line of an addressed
+  participant stands right after the step it answers, with the label "Reacts" and the name the server gives. A note below the log says
+  that such lines are written by AI, agree to nothing and change nothing. While a reply is being made the log says who is answering, and
+  the page re-reads the fight every two seconds, at most 30 times. If the player acts first or no reply comes, that line goes away.
+  The draft and an open review stay through every re-read.
 - **Recipient.** A selector of the known participants other than the player that are active or have surrendered, shown with their
   side. Nobody is chosen by default and a recipient is never inferred from the words. Speech is accepted only for the projection's
   speech recipients, otherwise the draft is refused with a reason.
