@@ -21,8 +21,17 @@ ROOT = Path(__file__).resolve().parents[2]
 TEXT_SLOTS = ("LIGHT", "STANDARD", "DELIBERATE")
 SLOT_SETTINGS = {f"ENGINE_INFERENCE_SLOTS_{slot}_{part}"
                  for slot in TEXT_SLOTS for part in ("MODEL", "EFFORT", "ALTERNATIVES")}
-# Everything compose.yaml passes to the engine for narration (ADR 0059). The owner's .env may set each name.
-NARRATION_SETTINGS = {"ENGINE_INFERENCE_CODEX_TRANSPORT"} | SLOT_SETTINGS
+# Everything compose.yaml passes to the engine for narration (ADR 0059). The owner's .env may set each name but the
+# runtime's, which comes from NARRATION_RUNTIME.
+NARRATION_SETTINGS = {"ENGINE_INFERENCE_CODEX_TRANSPORT", "ENGINE_INFERENCE_RUNTIME"} | SLOT_SETTINGS
+# What compose.claude.yaml gives the engine when .env does not name a sign-in mode (ADR 0020). The slots are emptied
+# because the lines of .env name models of the other runtime.
+CLAUDE_SETTINGS = {
+    "ENGINE_INFERENCE_RUNTIME": "claude",
+    "ENGINE_INFERENCE_CODEX_TRANSPORT": "disabled",
+    "ENGINE_INFERENCE_CLAUDE_AUTH_MODE": "subscription",
+    **dict.fromkeys(SLOT_SETTINGS, ""),
+}
 # The launcher's hardware profile on one line, for the model advice (docs/34 section 5).
 PROFILE_SETTING = "ENGINE_INFERENCE_HARDWARE_PROFILE"
 # What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
@@ -66,18 +75,21 @@ class ComposeTest(unittest.TestCase):
     """Validate Compose's resolved configuration; unsafe service boundaries fail."""
 
     def configure(self, *profiles: str, overlay: bool = False, images: bool = False, hosted: bool = False,
-                  settings: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+                  claude: bool = False, settings: dict[str, str] | None = None) -> subprocess.CompletedProcess:
         """Run `compose config` for exactly these profiles and return the finished process.
 
         With `overlay`, `compose.models.yaml` is merged after `compose.yaml`, as
         `./start.sh --with-models` does; `images` then adds `compose.images.yaml`, as with
         `--with-images`, and `hosted` adds `compose.gateway.yaml` last, as with `--with-api`.
+        `claude` merges `compose.claude.yaml` before all of them, for the second narration runtime.
         Host selections are cleared so that only tracked inputs decide the
         result, and `settings` then exports the named variables, which Compose prefers to the
         environment file.
         """
         selection = [argument for profile in profiles for argument in ("--profile", profile)]
         files = ["--file", str(ROOT / "compose.yaml")]
+        if claude:
+            files += ["--file", str(ROOT / "compose.claude.yaml")]
         if overlay:
             files += ["--file", str(ROOT / "compose.models.yaml")]
         if images:
@@ -89,6 +101,7 @@ class ComposeTest(unittest.TestCase):
                                        "GATEWAY_DESTINATIONS_FILE", "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
                                        "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", PROFILE_SETTING,
                                        "OPENAI_COMPATIBLE_DIALECT", "OPENAI_IMAGE_QUALITY",
+                                       "NARRATION_RUNTIME", "CLAUDE_AUTH_MODE", "CLAUDE_KEYS_DIR", *CLAUDE_SETTINGS,
                                        *NARRATION_SETTINGS, *IMAGE_SETTINGS, *MODEL_SETTINGS, *GATEWAY_SETTINGS}}
         environment.update(settings or {})
         return subprocess.run(
@@ -98,14 +111,15 @@ class ComposeTest(unittest.TestCase):
         )
 
     def render(self, *profiles: str, overlay: bool = False, images: bool = False, hosted: bool = False,
-               settings: dict[str, str] | None = None) -> dict:
+               claude: bool = False, settings: dict[str, str] | None = None) -> dict:
         """Return the resolved configuration of `configure`; fail if Compose refuses it.
 
         With `images`, the GPU budget that the launcher computes is IMAGE_BUDGET unless `settings` names one.
         """
         if images:
             settings = {"ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": IMAGE_BUDGET, **(settings or {})}
-        result = self.configure(*profiles, overlay=overlay, images=images, hosted=hosted, settings=settings)
+        result = self.configure(*profiles, overlay=overlay, images=images, hosted=hosted, claude=claude,
+                                settings=settings)
         self.assertEqual(0, result.returncode, result.stderr)
         return json.loads(result.stdout)
 
@@ -192,6 +206,116 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual({"type": "tmpfs", "device": "tmpfs",
                           "o": "uid=10001,gid=10001,mode=0700"}, ipc)
 
+    def test_second_runtime_runs_only_under_its_profile(self) -> None:
+        """Selecting the profile adds one service and three volumes, and changes no other service."""
+        selected = self.render("claude")
+        self.assertNotIn("claude", self.config["services"])
+        self.assertEqual(set(self.config["services"]) | {"claude"}, set(selected["services"]))
+        self.assertEqual(["claude"], selected["services"]["claude"]["profiles"])
+        self.assertEqual(self.config["services"], {name: service for name, service in selected["services"].items()
+                                                   if name != "claude"})
+        self.assertEqual({"claude_account", "claude_workspace", "claude_ipc"},
+                         set(selected["volumes"]) - set(self.config["volumes"]))
+        self.assertEqual(self.config["networks"], selected["networks"])
+
+    def test_second_runtime_boundaries(self) -> None:
+        """Require the container profile of the first runtime, private volumes and a key that is a read-only file."""
+        selected = self.render("claude", "models", "images", "gateway", "model-fetch")
+        runtime = selected["services"]["claude"]
+        self.assertEqual((ROOT / "docker/claude-runtime").as_posix(), Path(runtime["build"]["context"]).as_posix())
+        self.assertFalse(runtime["build"].get("args"), "neither a key nor another client may come in through the build")
+        dockerfile = (ROOT / "docker/claude-runtime/Dockerfile").read_text(encoding="utf-8")
+        version = re.search(r"^ARG CLIENT_VERSION=(\S+)$", dockerfile, re.M).group(1)
+        self.assertEqual(f"rpg-engine/claude-runtime:{version}", runtime["image"])
+        self.assertEqual("linux/amd64", runtime["platform"])
+        self.assertFalse(runtime.get("ports"))
+        self.assertNotIn("network_mode", runtime)
+        self.assertEqual({"inference"}, set(runtime["networks"]))
+        self.assertNotIn("inference", selected["services"]["engine"]["networks"])
+        for absent in ("secrets", "env_file", "command", "entrypoint", "depends_on"):
+            self.assertFalse(runtime.get(absent), absent)
+        # Two names, neither of which its own start guard refuses; the key itself is never a variable.
+        self.assertEqual({"SUPERVISOR_AUTH_MODE": "subscription",
+                          "SUPERVISOR_API_KEY_FILE": "/run/secrets/claude/api-key"}, runtime["environment"])
+        self.assertEqual("10001:10001", runtime["user"])
+        self.assertIs(True, runtime["init"])
+        self.assertTrue(runtime["read_only"])
+        self.assertEqual(["ALL"], runtime["cap_drop"])
+        self.assertIn("no-new-privileges:true", runtime["security_opt"])
+        self.assertEqual("30s", runtime["stop_grace_period"])
+        mounts = {mount["target"]: mount for mount in runtime["volumes"]}
+        key = mounts.pop("/run/secrets/claude")
+        self.assertEqual({"/var/lib/runtime/home": "claude_account", "/var/lib/runtime/workspace": "claude_workspace",
+                          "/run/claude-ipc": "claude_ipc"}, {target: mount["source"] for target, mount in mounts.items()})
+        self.assertTrue(all(mount["type"] == "volume" for mount in mounts.values()))
+        self.assertEqual(("bind", True), (key["type"], key["read_only"]))
+        self.assertTrue(Path(key["source"]).as_posix().endswith("/.local/secrets/claude"), key["source"])
+        self.assertIs(False, self.model_bind_creates_host_path(key, "claude"))
+        self.assertEqual({"/run/claude-schemas:uid=10001,gid=10001,mode=0700", "/tmp:exec,mode=1777"},
+                         set(runtime["tmpfs"]))
+        self.assertEqual(self.config["volumes"]["runtime_ipc"]["driver_opts"],
+                         selected["volumes"]["claude_ipc"]["driver_opts"])
+        # The paths are the ones the server uses, and no other service sees the account or the key.
+        server = (ROOT / "docker/claude-runtime/runtime_server.py").read_text(encoding="utf-8")
+        for path in ("/run/claude-ipc/runtime.sock", "/run/claude-schemas", "/var/lib/runtime/home",
+                     "/var/lib/runtime/workspace"):
+            self.assertIn(f'Path("{path}")', server)
+        for name, service in selected["services"].items():
+            if name != "claude":
+                sources = {Path(str(mount.get("source"))).as_posix() for mount in service.get("volumes") or []}
+                self.assertFalse({"claude_account", "claude_workspace", "claude_ipc"} & sources, name)
+                self.assertFalse(any("/.local/secrets/claude" in source for source in sources), name)
+
+    def test_the_claude_overlay_replaces_the_runtime_and_nothing_else(self) -> None:
+        """The engine waits for and talks to one runtime; the other does not start, and no slot keeps its models."""
+        baseline = self.render("claude")
+        selected = self.render("claude", claude=True)
+        self.assertEqual({"engine", "postgres", "claude"}, set(selected["services"]))
+        before, engine = baseline["services"]["engine"], selected["services"]["engine"]
+        # Compose versions render an empty value as "" or null; the engine reads both as unassigned.
+        self.assertEqual({**{name: value or "" for name, value in before["environment"].items()}, **CLAUDE_SETTINGS},
+                         {name: value or "" for name, value in engine["environment"].items()})
+        self.assertEqual({"postgres", "claude"}, set(engine["depends_on"]))
+        self.assertTrue(all(value["condition"] == "service_healthy" for value in engine["depends_on"].values()))
+        added = [mount for mount in engine["volumes"] if mount not in before["volumes"]]
+        self.assertEqual(len(before["volumes"]) + 1, len(engine["volumes"]))
+        self.assertEqual([("volume", "claude_ipc", "/run/claude-ipc", True)],
+                         [(mount["type"], mount["source"], mount["target"], mount.get("read_only")) for mount in added])
+        changed = {"environment", "depends_on", "volumes"}
+        self.assertEqual({key: value for key, value in before.items() if key not in changed},
+                         {key: value for key, value in engine.items() if key not in changed})
+        for name in ("postgres", "claude"):
+            self.assertEqual(baseline["services"][name], selected["services"][name])
+        packaged = (ROOT / "backend/src/main/resources/application-packaged.properties").read_text(encoding="utf-8")
+        self.assertIn("\nengine.inference.claude.socket-path=/run/claude-ipc/runtime.sock", packaged)
+
+    def test_the_claude_overlay_cannot_be_half_undone_by_the_environment_file(self) -> None:
+        """Only the sign-in mode is the owner's to set, and it reaches the engine and the runtime alike."""
+        settings = {"NARRATION_RUNTIME": "codex", "CLAUDE_AUTH_MODE": "api-key",
+                    **dict.fromkeys(CLAUDE_SETTINGS, "other")}
+        services = self.render("claude", claude=True, settings=settings)["services"]
+        environment = services["engine"]["environment"]
+        self.assertEqual({**CLAUDE_SETTINGS, "ENGINE_INFERENCE_CLAUDE_AUTH_MODE": "api-key"},
+                         {name: environment[name] or "" for name in CLAUDE_SETTINGS})
+        self.assertEqual("api-key", services["claude"]["environment"]["SUPERVISOR_AUTH_MODE"])
+
+    def test_the_setting_without_the_overlay_leaves_a_contradiction_that_the_engine_refuses(self) -> None:
+        """`docker compose up` by hand with claude in .env must not run the engine beside the other runtime."""
+        environment = self.render(settings={"NARRATION_RUNTIME": "claude"})["services"]["engine"]["environment"]
+        self.assertEqual(("claude", "unix"), (environment["ENGINE_INFERENCE_RUNTIME"],
+                                              environment["ENGINE_INFERENCE_CODEX_TRANSPORT"]))
+        selection = (ROOT / "backend/src/main/java/org/rpgengine/inference/SelectedRuntime.java").read_text(encoding="utf-8")
+        self.assertIn('" is claude, so " + TRANSPORT + " must be disabled"', selection)
+
+    def test_the_claude_overlay_combines_with_every_optional_service(self) -> None:
+        """All overlays together give the engine the settings of each, and still start one narration runtime."""
+        selected = self.render("claude", "models", "images", "gateway", claude=True, overlay=True, images=True, hosted=True)
+        self.assertEqual({"engine", "postgres", "claude", "models", "image-worker", "models-download", "gateway"},
+                         set(selected["services"]))
+        environment = selected["services"]["engine"]["environment"]
+        for name, value in {**CLAUDE_SETTINGS, **GATEWAY_SETTINGS, **IMAGE_SETTINGS, **MODEL_SETTINGS}.items():
+            self.assertEqual(value, environment[name] or "", name)
+
     def test_model_server_runs_only_under_its_profile(self) -> None:
         """Selecting the profile adds the server and the downloads, and changes no other service."""
         selected = self.render("models")
@@ -211,6 +335,7 @@ class ComposeTest(unittest.TestCase):
                           "ENGINE_PRESENTATION_IMAGES_ENABLED", PROFILE_SETTING, *NARRATION_SETTINGS},
                          set(environment))
         self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
+        self.assertEqual("codex", environment["ENGINE_INFERENCE_RUNTIME"])
         self.assertEqual("false", environment["ENGINE_PRESENTATION_IMAGES_ENABLED"])
         text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         for name in ("ENGINE_INFERENCE_LOCAL_URL", "ENGINE_INFERENCE_IMAGE_WORKER_URL", "ENGINE_INFERENCE_ADMISSION_",

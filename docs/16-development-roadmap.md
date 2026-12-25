@@ -8574,6 +8574,21 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       one assertion pair for the Codex adapter, and the two types in the neutral list of `InferenceBoundaryTest`.
     - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
       tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run.
+  - 2026-12-25 P20.2-D (code written, rendered, not started; the P20.2 task is not done): the Compose service of the
+    second runtime.
+    - Delivered: the service `claude` behind the profile `claude`, with its own account, workspace and socket volumes, the
+      container profile of the first runtime and a read-only key directory; the overlay `compose.claude.yaml`, which
+      selects the runtime for the engine and replaces `codex`; and `ENGINE_INFERENCE_RUNTIME` in `compose.yaml`, read
+      from `NARRATION_RUNTIME`.
+    - Decided: the overlay empties the nine startup slot lines, because `.env` names models of the other runtime and the
+      engine would refuse every task with them. The owner assigns the slots in Settings.
+    - Tests written: six cases in `test_compose.py`, and the new variable in the case for the default engine.
+    - Checked: Compose 5.8.1 rendered the default, the profile, the overlay, both sign-in modes and all overlays
+      together, and a script compared the results: without the profile nothing but the new variable differs, and the
+      overlay changes only the engine's environment, dependencies and mounts. `python -B
+      tools/repository_checks/checks.py all` reported 0 findings.
+    - Not checked: no test has run, the image was never built and no service was started. Compose 2.x was not tried.
+    - Remaining: the launcher's `--runtime`, sign-in and status for this runtime (P20.2), then its evidence.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
   - 2026-12-25 P20.3-A (code written, not run; the P20.3 task is not done): the adapter behind the neutral task port.
     - Delivered: the package `org.rpgengine.inference.claude`, selected by `engine.inference.runtime=claude`. It speaks

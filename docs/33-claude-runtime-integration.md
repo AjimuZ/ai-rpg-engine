@@ -2,7 +2,7 @@
 
 ## 1. Status and scope
 
-**Design specification, partly qualified on fixtures.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime. The runtime image (section 4.1) and the engine's adapter (section 4.2) are written, but neither has been built or run, no deployment file starts them yet, and the client has passed no compatibility gate with a live account. P20.1-A pinned the client (2.1.323) and P20.1-B proved its isolation profile on fixtures. P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 as a runtime-probe script, and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. Package P20 still has to package, adapt and verify the runtime. Until then the engine must not call `claude` supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
+**Design specification, partly qualified on fixtures.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime. The runtime image (section 4.1), the engine's adapter (section 4.2) and the Compose service (section 4.3) are written, but nothing has been built or run, the launcher cannot select them yet, and the client has passed no compatibility gate with a live account. P20.1-A pinned the client (2.1.323) and P20.1-B proved its isolation profile on fixtures. P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 as a runtime-probe script, and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. Package P20 still has to package, adapt and verify the runtime. Until then the engine must not call `claude` supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
 
 This document covers only what differs from Codex. Everything else is shared and defined elsewhere:
 
@@ -169,6 +169,18 @@ Before the first task of an engine process the adapter sends `purge`, because no
 | Anything else | `FAILED` `unclassified` |
 
 The adapter logs fixed sentences only, and no text of the client reaches a result, a log or a status.
+
+### 4.3 Packaged service (P20.2-D)
+
+Written on 25 December 2026. The Compose files were rendered with Compose 5.8.1; no service was started and no image was built.
+
+The service `claude` of [`compose.yaml`](../compose.yaml) runs the image of section 4.1 behind the profile `claude`. The overlay [`compose.claude.yaml`](../compose.claude.yaml) must be merged with it. It selects the runtime for the engine, mounts the socket volume in the engine read-only, makes the engine wait for `claude` instead of `codex`, and keeps `codex` from starting.
+
+- **Container.** UID 10001, read-only root, no capabilities, `no-new-privileges`, an init, and the `inference` network only, which neither the engine nor PostgreSQL joins. `/run/claude-schemas` is a private tmpfs. `/tmp` is a tmpfs that allows execution, because the client may unpack helpers there. The platform is fixed to `linux/amd64`.
+- **Volumes.** `claude_account` (the client's home), `claude_workspace` and `claude_ipc`, a memory-only volume that holds the socket. They are separate from the other runtime's, so a switch keeps both sign-ins.
+- **Sign-in mode.** `CLAUDE_AUTH_MODE` (`subscription` or `api-key`) reaches the engine and the container alike. The key is the file `api-key` in `.local/secrets/claude`, mounted read-only. The directory must exist, and no variable, argument or image holds the key.
+- **Slots.** The overlay empties the nine slot lines that `.env` gives the engine, because they name models of the other runtime. Text slots start unassigned until the owner assigns them in Settings. A saved assignment to the backend `codex` is unavailable while `claude` is selected.
+- **By hand.** `NARRATION_RUNTIME=claude` without the overlay leaves the other runtime's transport set, and the engine refuses to start.
 
 ## 5. Authentication, billing and terms
 

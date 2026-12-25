@@ -1,0 +1,30 @@
+# Overlay for the second narration runtime (P20.2, ADR 0020, docs/33), together with `--profile claude`.
+# It points the engine at the `claude` service of compose.yaml and keeps `codex` from starting, so exactly
+# one agent runtime runs. A plain start never reads this file.
+# The engine refuses NARRATION_RUNTIME=claude without this overlay, because the other transport is still set.
+services:
+  engine:
+    environment:
+      ENGINE_INFERENCE_RUNTIME: claude
+      ENGINE_INFERENCE_CODEX_TRANSPORT: disabled
+      ENGINE_INFERENCE_CLAUDE_AUTH_MODE: ${CLAUDE_AUTH_MODE:-subscription}
+      # The slot lines of .env name models of the other runtime. Emptied, every text slot starts
+      # unassigned until the owner assigns it in Settings > Models; a saved assignment still wins.
+      ENGINE_INFERENCE_SLOTS_LIGHT_MODEL: ""
+      ENGINE_INFERENCE_SLOTS_LIGHT_EFFORT: ""
+      ENGINE_INFERENCE_SLOTS_LIGHT_ALTERNATIVES: ""
+      ENGINE_INFERENCE_SLOTS_STANDARD_MODEL: ""
+      ENGINE_INFERENCE_SLOTS_STANDARD_EFFORT: ""
+      ENGINE_INFERENCE_SLOTS_STANDARD_ALTERNATIVES: ""
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_MODEL: ""
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_EFFORT: ""
+      ENGINE_INFERENCE_SLOTS_DELIBERATE_ALTERNATIVES: ""
+    volumes:
+      # Read-only filesystem access permits socket connections, not replacement.
+      - claude_ipc:/run/claude-ipc:ro
+    # Replaces the whole map: the one of compose.yaml waits for `codex`, which does not start here.
+    depends_on: !override
+      postgres: {condition: service_healthy}
+      claude: {condition: service_healthy}
+  codex:
+    profiles: [codex]

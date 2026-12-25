@@ -1066,8 +1066,9 @@ detected, and the executable jar is packaged. See
 `engine.inference.runtime=claude`. It keeps the same boundary rules, implements the same port and
 speaks protocol 1 of the runtime's container over a private Unix socket. Readiness reasons, result
 codes and holds are in
-[docs/33 section 4.2](../docs/33-claude-runtime-integration.md#42-engine-adapter-p203-a). No
-deployment file starts that container yet, and the runtime is not supported.
+[docs/33 section 4.2](../docs/33-claude-runtime-integration.md#42-engine-adapter-p203-a).
+`compose.claude.yaml` configures the packaged engine for it (docs/33 section 4.3). The runtime is
+not supported.
 
 | Property (`engine.inference.claude.`) | Default | Meaning |
 | --- | --- | --- |

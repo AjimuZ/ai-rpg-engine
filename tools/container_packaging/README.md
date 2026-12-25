@@ -36,6 +36,9 @@ same way: the rendering gains exactly the image and admission settings and is re
 launcher cases cover the budget computed from the card, the refusals before any Compose call, the warnings, and that the
 launcher's sizes equal the overlay's defaults and cover the catalog's estimates. Neither starts a container.
 `compose.gateway.yaml` (P21.3-E.6) is checked the same way: three new engine variables and the switch for images.
+`compose.claude.yaml` (P20.2-D) is checked the same way for the second narration runtime: the engine waits for it alone,
+mounts its socket volume read-only and gets no slot assignment, the first runtime does not start, and no other service
+sees its account volume or its key. These six cases have not been run.
 `test_gateway_key_launcher.py` (P21.3-E.6) runs `--models key` and `--models budget` in a temporary copy and reads the
 written files back with the gateway's own parser. Its key is random, and every run proves that no output and no Docker
 call held it. It needs no Docker. These cases have not been run.

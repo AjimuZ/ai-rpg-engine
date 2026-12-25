@@ -38,6 +38,9 @@ services:
       ENGINE_HTTP_OWNER_ID: ${ENGINE_HTTP_OWNER_ID:-}
       ENGINE_HTTP_ORIGIN: ${ENGINE_HTTP_ORIGIN:-http://127.0.0.1:8080}
       ENGINE_PROVISIONING_ENABLED: "true"
+      # Which narration runtime serves (ADR 0020). For `claude` the overlay compose.claude.yaml must be
+      # merged too: with this value alone the engine refuses to start, so a stack never runs half switched.
+      ENGINE_INFERENCE_RUNTIME: ${NARRATION_RUNTIME:-codex}
       # Narration through the owner's signed-in runtime (ADR 0059, docs/06). `unix` is the packaged
       # socket; before sign-in the adapter waits and reports that sign-in is required. A blank value
       # would stop the engine, so an empty setting falls back to `unix`; `disabled` runs without narration.
@@ -142,6 +145,56 @@ services:
     healthcheck:
       # Presence proves a listener only, never account or inference readiness.
       test: [CMD, test, -S, /tmp/codex-daemon-10001/bd2fc4d5dd4ec410275f7d5460680ca9c0ce1ef1b48e49b182f350ff18153681]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+  # Second narration runtime (P20.2, docs/33). Only `--profile claude` selects or builds it, together with
+  # the overlay compose.claude.yaml, which keeps `codex` from starting. The engine reaches it over the
+  # socket volume alone: they share no network, and it receives no database secret or route.
+  claude:
+    build:
+      context: ./docker/claude-runtime
+    image: rpg-engine/claude-runtime:2.1.323
+    profiles: [claude]
+    # The unmodified client is pinned for this platform only (ADR 0009).
+    platform: linux/amd64
+    # Helper processes that the client leaves behind are reaped by the init.
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      SUPERVISOR_AUTH_MODE: ${CLAUDE_AUTH_MODE:-subscription}
+      SUPERVISOR_API_KEY_FILE: /run/secrets/claude/api-key
+    # Inference/sign-in egress is required; this network never reaches postgres.
+    networks: [inference]
+    volumes:
+      # Account state is private to this service; the engine mounts IPC only.
+      - claude_account:/var/lib/runtime/home
+      - claude_workspace:/var/lib/runtime/workspace
+      - claude_ipc:/run/claude-ipc
+      # Holds at most one file, `api-key`, and only in api-key mode: in subscription mode a key file
+      # stops the start. A missing directory must fail, not appear empty and root-owned.
+      - type: bind
+        source: ${CLAUDE_KEYS_DIR:-./.local/secrets/claude}
+        target: /run/secrets/claude
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs:
+      - /run/claude-schemas:uid=10001,gid=10001,mode=0700
+      # The client may unpack bundled helpers here and run them (P20.1-C).
+      - /tmp:exec,mode=1777
+    healthcheck:
+      # This is process availability only, never a sign-in or an answering account.
+      test: [CMD, python, -I, -B, /opt/claude-runtime/runtime_server.py, --health]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -418,10 +471,15 @@ volumes:
   gateway_state: {}
   # Only the control socket/lock live here. No account or campaign state at rest.
   runtime_ipc:
-    driver_opts:
+    driver_opts: &private-socket-volume
       type: tmpfs
       device: tmpfs
       o: uid=10001,gid=10001,mode=0700
+  # The same three for the service `claude`; Compose creates them only with its profile.
+  claude_account: {}
+  claude_workspace: {}
+  claude_ipc:
+    driver_opts: *private-socket-volume
 
 secrets:
   # Local Compose file secrets are read-only binds, not an encrypted secret store.
