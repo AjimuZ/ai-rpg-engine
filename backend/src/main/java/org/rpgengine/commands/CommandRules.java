@@ -71,7 +71,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       range (since P11.2, because a fight whose initiative total cannot be stored could never start) and Health above
  *       its minimum, no encounter of the campaign is active, and an opening strike is declared only when the template's
  *       policy allows
- *       one and it names a hostile participant. Every refusal shares {@code ENCOUNTER_UNAVAILABLE}.</li>
+ *       one and it names a hostile participant. Since P13.2-C.5 a named prepared fight must also be one of this campaign for
+ *       that template, made at its present revision and recovery generation ({@link EncounterPlans#enterable}). Every refusal
+ *       shares {@code ENCOUNTER_UNAVAILABLE}, so a stale plan reads like one that never existed.</li>
  *   <li><b>Tactical intentions (P11.2, P11.3)</b> — the campaign's active encounter must exist and its player participant
  *       must be the acting player; {@link TacticalRules} then decides turn, movement, addressing, speech allowance,
  *       declared-action eligibility, attack reach, the Guard action, abilities, prevention, reaction policies, answers to an
@@ -556,9 +558,9 @@ final class CommandRules {
 
         /**
          * Entry needs the named template here, a profile over the player's own vocabulary, a standing player and no
-         * active encounter; an opening strike also needs a policy that allows one and a hostile target. Template
-         * existence, location, vocabulary and target share one category, so a refusal does not confirm that an
-         * encounter exists elsewhere.
+         * active encounter; an opening strike also needs a policy that allows one and a hostile target, and a prepared
+         * fight must be enterable now and belong to the named template. Template existence, location, vocabulary, target
+         * and plan share one category, so a refusal does not confirm that an encounter exists elsewhere.
          */
         void engage(TypedCommand.Engage engage) {
             var combat = catalog().combat();
@@ -598,6 +600,11 @@ final class CommandRules {
                         || target.side() != EncounterTemplate.Side.HOSTILE) {
                     throw fail(OperationAdmissionFailure.Kind.ENCOUNTER_UNAVAILABLE);
                 }
+            }
+            // Checked again inside the commit, before the revision advances, so both checks see the plan's own revision.
+            if (engage.planId() != null && EncounterPlans.enterable(jdbc, campaign, engage.planId())
+                    .filter(plan -> plan.template().equals(template.id())).isEmpty()) {
+                throw fail(OperationAdmissionFailure.Kind.ENCOUNTER_UNAVAILABLE);
             }
         }
 

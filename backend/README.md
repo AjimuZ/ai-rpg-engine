@@ -1739,7 +1739,7 @@ The decision is [ADR 0043](../docs/adr/0043-planned-encounters-are-frozen-once-a
 
 Tests: `EncounterFeasibilityTest` (6) and `EncounterAdmissionTest` (4).
 
-Limits: only encounter preparation (P13.2-C.4) calls the admission, and no command enters its result yet. `ENGAGE` and the offers of authored
+Limits: only encounter preparation (P13.2-C.4) calls the admission. A plain `ENGAGE` and the offers of authored
 templates are not checked. Reinforcement phases do not exist in pack data, so no phase is validated. No migration, route or
 command changed.
 
@@ -1768,7 +1768,12 @@ it was made for. The record and the table check the same rules. The decision is
 
 Tests: `EncounterPlansTest` (4) and one case of `CampaignRestoresTest`, both written and analysed, not run.
 
-Limits: no command enters a plan yet.
+`ENGAGE` with a `planId` enters one (P13.2-C.5). `CommandRules` accepts only an `enterable` plan of the named template, at
+admission and again inside the commit. `LocalActionResolver` composes `Plan.fight`, freezes it under `Plan.encounter` with the facts
+of the prepare transaction, and refuses with `ENCOUNTER_UNAVAILABLE` when the definition hash is not the plan's, which ends the
+operation as `REJECTED`. The plan's identity stays in the internal receipt details.
+
+Tests of entry: `EncounterCommandsTest` (4 new cases) and `TypedCommandTest` (1 new case), written and analysed, not run.
 
 ### Preparing a fight in the background (P13.2-C.4)
 
@@ -1802,7 +1807,7 @@ Limits: no command enters a plan yet.
 Tests: `EncounterPlanningTest` (7), against PostgreSQL with a scripted runtime, and `EncounterPlanSettingsTest` (3).
 `SchedulerBoundaryTest` also covers the service. They were written and analysed, not run.
 
-Limits: no route or page asks for a preparation, and no command enters a plan. Compose has no variable for these settings.
+Limits: no route or page asks for a preparation or shows one. Compose has no variable for these settings.
 
 ### Challenge rewards and loot ownership (P13.4-A)
 

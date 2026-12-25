@@ -5328,6 +5328,15 @@ this update. No combat runtime/browser result is claimed.
     - **Not checked.** Nothing was built. The new `EncounterPlanningTest` (7) and `EncounterPlanSettingsTest` (3) and the changed
       `SchedulerBoundaryTest` were not executed, and no runtime was asked for a composition. No route, page or command uses
       the service yet, and Compose has no variable for it.
+  - P13.2-C.5 (25 December 2026; analysed by a compiler front end, not built, not run): the player's `ENGAGE` can enter a prepared
+    fight.
+    - **Delivered.** An optional `planId` in `ENGAGE`, its rule, and the entry that composes and freezes the plan's fight again and
+      starts it only when the definition is the admitted one ([docs/07](07-turn-protocol.md#p111-encounter-entry), ADR 0065). The two
+      earlier payloads and their stored hashes do not change.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built. Four new cases of `EncounterCommandsTest` and one of `TypedCommandTest` were not executed.
+      No route or page shows a prepared fight yet, so a player cannot name one from the interface.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).

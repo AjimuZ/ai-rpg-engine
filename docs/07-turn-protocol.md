@@ -358,7 +358,7 @@ slot where the opening strike resolves are pinned rules, never payload fields.
 
 | Type | Exact payload | Rule (category `ENCOUNTER_UNAVAILABLE` on failure) |
 | --- | --- | --- |
-| `ENGAGE` | `encounterId` (1..256 characters) and optionally `openingStrike` (1..128 characters); no other field | The pinned template exists, its location is the player's current location and its pack is the player's vocabulary pack; the player has every role attribute the pack's combat profile maps, each an integer in the supported role range 0..6, and Health above its minimum; no encounter of the campaign is active; an opening strike needs a policy other than `forbidden` and names a hostile participant |
+| `ENGAGE` | `encounterId` (1..256 characters) and optionally either `openingStrike` (1..128 characters) or, since P13.2-C.5, `planId` (canonical UUID); no other field | The pinned template exists, its location is the player's current location and its pack is the player's vocabulary pack; the player has every role attribute the pack's combat profile maps, each an integer in the supported role range 0..6, and Health above its minimum; no encounter of the campaign is active; an opening strike needs a policy other than `forbidden` and names a hostile participant; a named plan belongs to this campaign and this template, has a fight and was made at the present revision and recovery generation |
 
 In encounter mode the common semantic gate refuses every exploration intention, `ENGAGE` included, with
 `MODE_ILLEGAL` before these rules run. The commit freezes the encounter (`FrozenEncounter`: canonical profile
@@ -368,6 +368,13 @@ openingPolicy, openingStrike?, participants: [{id, side, zone}]}. It takes no wo
 changes no pool or item. The receipt gains `encounter` {encounterId, templateId, phase, zone, openingPolicy,
 openingStrike} only for an entry. The opening strike is stored as `PENDING` and resolved once by P11.3.
 A plan that enters encounter mode without an encounter, or a second active encounter, rolls the commit back.
+
+With `planId` the player enters a prepared fight
+([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)). Entry composes the plan's opponents and
+zones from the pinned template again, freezes the fight from current facts under the identity the plan reserved, and compares the
+definition's hash with the admitted one. A difference ends the admitted operation as `REJECTED` and starts no fight. A stale plan
+is refused exactly like one that never existed. The event and the receipt are those of any entry; the plan's identity is kept only
+in the internal receipt details. The two earlier payload shapes keep their canonical bytes.
 
 ### P11.2 tactical intentions
 

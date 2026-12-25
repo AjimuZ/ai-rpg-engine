@@ -733,7 +733,7 @@ notice is produced.
 
 **Not proven.**
 
-- Caller: since P13.2-C.4 `EncounterPlanning` (off by default); no command enters its plan. The contract itself never decides
+- Caller: since P13.2-C.4 `EncounterPlanning` (off by default); since P13.2-C.5 `ENGAGE` can enter its plan. The contract itself never decides
   eligibility, assembles the context from a campaign, freezes a composed encounter or stores the
   decision. Authored templates entered with `ENGAGE` are still not budget-checked.
 - No live model output was evaluated.

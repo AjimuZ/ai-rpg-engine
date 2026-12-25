@@ -146,7 +146,13 @@ public sealed interface TypedCommand
                     yield new Rest(text(payload.get("restId"), 256));
                 }
                 case "ENGAGE" -> {
-                    // The opening strike is optional: its key is either absent or names a participant.
+                    // The opening strike is optional: its key is either absent or names a participant. A prepared fight was
+                    // admitted without one, so a plan and a strike never travel together.
+                    if (payload.containsKey("planId")) {
+                        fields(payload, "encounterId", "planId");
+                        yield new Engage(text(payload.get("encounterId"), 256), null,
+                                CampaignCommandJson.uuid(payload.get("planId")));
+                    }
                     if (payload.containsKey("openingStrike")) {
                         fields(payload, "encounterId", "openingStrike");
                         yield new Engage(text(payload.get("encounterId"), 256), text(payload.get("openingStrike"), 128));
@@ -659,19 +665,33 @@ public sealed interface TypedCommand
      * zones, profile, objectives and the slot at which the opening strike resolves come from pinned rules;
      * entry itself resolves no attack.
      *
+     * <p>Since P13.2-C.5 the intention can instead name a prepared fight of that template (ADR 0065). It carries the plan's
+     * identity and nothing of its content: the roster, zones and definition come from the stored plan and the pinned template.
+     *
      * @param encounterId canonical encounter template ID
      * @param openingStrike hostile participant ID of the opening attack, or null when entry carries none
+     * @param planId prepared fight to enter, or null to enter the template as authored; never beside an opening strike
      */
-    record Engage(String encounterId, String openingStrike) implements TypedCommand {
-        /** Require a bounded template identity and, when present, a bounded participant identity. */
+    record Engage(String encounterId, String openingStrike, UUID planId) implements TypedCommand {
+        /** Require a bounded template identity and, when present, a bounded participant identity; refuse a strike with a plan. */
         public Engage {
             encounterId = text(encounterId, 256);
             openingStrike = openingStrike == null ? null : text(openingStrike, 128);
+            if (openingStrike != null && planId != null) {
+                throw invalid();
+            }
+        }
+        /** Entry of an encounter as authored, the shape used before prepared fights. */
+        public Engage(String encounterId, String openingStrike) {
+            this(encounterId, openingStrike, null);
         }
         /** @return the fixed entry identifier */
         public String type() { return "ENGAGE"; }
-        /** @return the template field and, only when declared, the opening strike target */
+        /** @return the template field and, only when declared, the opening strike target or the prepared fight */
         public Map<String, Object> payload() {
+            if (planId != null) {
+                return Map.of("encounterId", encounterId, "planId", planId.toString());
+            }
             return openingStrike == null ? Map.of("encounterId", encounterId)
                     : Map.of("encounterId", encounterId, "openingStrike", openingStrike);
         }

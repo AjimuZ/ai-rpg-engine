@@ -37,6 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  * encounter beside the event that announces it. Since P11.2 a tactical intention reads the active encounter's
  * tactical state in the same prepare transaction, and its commit writes the scheduler's progress.
  *
+ * <p>Since P13.2-C.5 an {@code ENGAGE} that names a prepared fight reads its stored plan in the prepare transaction, and the
+ * resolver enters that fight only when it still freezes to the definition the plan was admitted with (ADR 0065).
+ *
  * <p>Since P10.2 the same pipeline executes the item commands: the prepare step also reads every
  * participant's item stacks, and the commit applies the resolved {@link org.rpgengine.inventory.ItemPlan}.
  *
@@ -211,8 +214,12 @@ public class CommandExecutionService {
                     : intent.command() instanceof TypedCommand.Wait
                             || intent.command() instanceof TypedCommand.SettleEncounter
                     ? content.optional(pinned.getValue()) : content.require(pinned.getValue());
-            return new Prepared(context, catalog, snapshot(jdbc, campaign, player, participants, catalog, operation,
-                    intent.command()));
+            var facts = snapshot(jdbc, campaign, player, participants, catalog, operation, intent.command());
+            if (intent.command() instanceof TypedCommand.Engage engage && engage.planId() != null) {
+                facts = facts.withPlan(EncounterPlans.enterable(jdbc, campaign, engage.planId()).orElseThrow(
+                        () -> new IllegalStateException("validated entry has no prepared fight")));
+            }
+            return new Prepared(context, catalog, facts);
         } catch (OperationAdmissionFailure rejected) {
             journal.transitionTo(OperationStatus.REJECTED, now);
             MutationLeaseService.releaseHeld(jdbc, campaign, operation, token);

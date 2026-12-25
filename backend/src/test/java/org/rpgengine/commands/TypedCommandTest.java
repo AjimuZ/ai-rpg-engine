@@ -32,7 +32,8 @@ class TypedCommandTest {
                         List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 5))),
                 new TypedCommand.AcceptQuest("survey"), new TypedCommand.SuspendQuest("dep#survey"),
                 new TypedCommand.ResumeQuest("quest.main:1"), new TypedCommand.Rest("night"),
-                new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"))) {
+                new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"),
+                new TypedCommand.Engage("dep#ambush", null, UUID.randomUUID()))) {
             byte[] canonical = CommandCanonicalForm.encode(command.type(), 3, command.payload(), 32_768);
             assertEquals(command, TypedCommand.decode(canonical));
             assertThrows(UnsupportedOperationException.class, () -> command.payload().put("patch", "bad"));
@@ -253,6 +254,23 @@ class TypedCommandTest {
         assertEquals(Map.of("encounterId", "ambush"), new TypedCommand.Engage("ambush", null).payload());
         assertEquals(Map.of("encounterId", "ambush", "openingStrike", "raider"),
                 new TypedCommand.Engage("ambush", "raider").payload());
+    }
+
+    /** A prepared fight is named by its identity alone, never beside an opening strike or with any of its content (P13.2-C.5). */
+    @Test
+    void aPreparedFightIsNamedByIdentityAlone() {
+        String plan = "00000000-0000-4000-8000-0000000000f1";
+        assertEquals(Map.of("encounterId", "ambush", "planId", plan),
+                new TypedCommand.Engage("ambush", null, UUID.fromString(plan)).payload());
+        assertInvalid("ENGAGE", Map.of("planId", plan));
+        assertInvalid("ENGAGE", Map.of("encounterId", "ambush", "planId", "not-a-plan"));
+        assertInvalid("ENGAGE", Map.of("encounterId", "ambush", "planId", plan.toUpperCase(java.util.Locale.ROOT)));
+        assertInvalid("ENGAGE", Map.of("encounterId", "ambush", "planId", 7));
+        assertInvalid("ENGAGE", Map.of("encounterId", "ambush", "planId", plan, "openingStrike", "raider"));
+        assertInvalid("ENGAGE", Map.of("encounterId", "ambush", "planId", plan, "placements", List.of()));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.Engage("ambush", "raider", UUID.fromString(plan)));
+        // An earlier entry keeps its canonical bytes, so a stored payload hash still matches a retry.
+        assertEquals(new TypedCommand.Engage("ambush", "raider"), new TypedCommand.Engage("ambush", "raider", null));
     }
 
     /**

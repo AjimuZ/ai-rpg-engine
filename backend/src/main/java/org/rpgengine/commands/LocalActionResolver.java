@@ -88,7 +88,9 @@ import tools.jackson.databind.node.ObjectNode;
  * player's committed facts into a {@link FrozenEncounter} whose identity derives from the operation, announces it
  * with one public {@code ENCOUNTER_STARTED} event and moves the campaign into encounter mode. Entry takes no world
  * time, draws no die and changes no pool: a declared opening strike is only recorded, to be resolved once at the
- * slot the template's opening policy allows (P11.3).
+ * slot the template's opening policy allows (P11.3). A prepared fight (P13.2-C.5, ADR 0065) is entered the same way from the
+ * composition its plan names, under the identity the plan reserved, and only when the frozen definition has the hash the plan
+ * was admitted with.
  *
  * <p>Tactical intentions (P11.2): the {@link TypedCommand.Tactical} commands are resolved by the pure
  * {@link CombatScheduler} over the {@link EncounterState} read under the campaign lock, never over pinned
@@ -225,12 +227,29 @@ final class LocalActionResolver {
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
      * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
+     * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth, EncounterPlans.Plan plan) {
+        /** Snapshot without a prepared fight, the shape used before P13.2-C.5. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, growth, null);
+        }
+
+        /** @return the same facts with the prepared fight an entry names */
+        Snapshot withPlan(EncounterPlans.Plan named) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, growth, named);
+        }
+
         /** Snapshot without advancement facts, the shape used before P13.6-C. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -1104,17 +1123,30 @@ final class LocalActionResolver {
          * the player's vocabulary, the player has the mapped attributes and a standing Health pool, and the opening
          * target is lawful; a contradiction is a resolver failure. The single public event lists the observable
          * roster (every participant is observable in P11.1; concealed participants need registered concealment).
+         *
+         * @throws OperationAdmissionFailure when a prepared fight no longer freezes to the definition it was admitted with
          */
         private void engage(TypedCommand.Engage engage, CommandRuleCatalog catalog) {
-            var template = catalog.combat().templates().get(engage.encounterId());
-            if (template == null) {
+            var authored = catalog.combat().templates().get(engage.encounterId());
+            if (authored == null) {
                 throw new IllegalStateException("validated encounter is missing from the pinned catalog");
             }
+            var plan = snapshot.plan();
+            if ((plan == null) != (engage.planId() == null)) {
+                throw new IllegalStateException("a prepared fight and the entry that names it belong together");
+            }
+            var template = plan == null ? authored : plan.fight(authored);
             // The same derivation encounter planning uses, so a prepared fight reads the player as entry does (P13.2-C.2).
             var facts = EntryFacts.of(snapshot, catalog, template.pack());
-            // Deterministic identity: a retried resolution of this operation freezes the same encounter.
-            UUID id = UUID.nameUUIDFromBytes((snapshot.operationId() + "/encounter").getBytes(StandardCharsets.UTF_8));
+            // Deterministic identity: a retried resolution of this operation freezes the same encounter, and a prepared fight
+            // keeps the identity its definition was hashed with.
+            UUID id = plan != null ? plan.encounter()
+                    : UUID.nameUUIDFromBytes((snapshot.operationId() + "/encounter").getBytes(StandardCharsets.UTF_8));
             var frozen = facts.freeze(id, template, engage.openingStrike(), catalog.combat().library());
+            if (plan != null && !frozen.definitionHash().equals(plan.definitionHash())) {
+                // Another engine version may freeze differently: refuse rather than start a fight nobody admitted.
+                throw new OperationAdmissionFailure(OperationAdmissionFailure.Kind.ENCOUNTER_UNAVAILABLE);
+            }
             mode = CampaignMode.ENCOUNTER;
             var announced = payload().put("actorId", snapshot.player().toString()).put("encounterId", id.toString())
                     .put("templateId", template.id()).put("location", template.location())
@@ -1132,6 +1164,10 @@ final class LocalActionResolver {
             var line = details.putObject("encounter");
             line.put("encounterId", id.toString());
             line.put("templateId", template.id());
+            if (plan != null) {
+                // Internal only: the receipt copies named members, and this is not one of them.
+                line.put("planId", plan.id().toString());
+            }
             line.put("phase", "ENTERING");
             line.put("zone", template.playerZone());
             line.put("profileHash", facts.profile().hash());

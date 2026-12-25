@@ -21,9 +21,12 @@ import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.characters.ArmoryPack;
+import org.rpgengine.combat.EncounterDifficulty;
+import org.rpgengine.combat.EncounterOption.Placement;
 import org.rpgengine.combat.EncounterPack;
 import org.rpgengine.combat.EncounterPhase;
 import org.rpgengine.combat.EncounterWriter;
+import org.rpgengine.combat.FrozenEncounter;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
@@ -35,6 +38,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -51,6 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
 class EncounterCommandsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private CommandExecutionService executions;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -75,7 +80,7 @@ class EncounterCommandsTest {
     /** Remove disposable rows, preserving production constraints. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
+        jdbc.execute("truncate encounter_plan, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
@@ -229,6 +234,92 @@ class EncounterCommandsTest {
                 + "where participant_id = 'player'", String.class));
     }
 
+    /**
+     * A prepared composition is entered under the plan's identity with the opponents and zones it names, and the stored
+     * definition is the admitted one. The receipt says what any entry says; only the internal details name the plan.
+     */
+    @Test
+    void aPreparedFightIsEnteredAsItWasAdmitted() {
+        var plan = prepared("trail-ambush", List.of(new Placement("raider", "entry")));
+        var command = new TypedCommand.Engage("trail-ambush", null, plan.id());
+        var envelope = envelope(command);
+        var entered = executions.execute(owner, adventure, campaign, envelope);
+        assertEquals(OperationStatus.COMMITTED, entered.operation().status());
+        var stored = EncounterWriter.active(jdbc, campaign).orElseThrow();
+        assertEquals(plan.encounter(), stored.id());
+        assertEquals(plan.definitionHash(), stored.definitionHash());
+        assertEquals("entry", jdbc.queryForObject("select zone_id from encounter_participant where participant_id = 'raider'",
+                String.class), "the template places the raider in the yard");
+        var receipt = (Map<?, ?>) entered.receipt().get("encounter");
+        assertEquals(plan.encounter().toString(), receipt.get("encounterId"));
+        assertEquals("trail-ambush", receipt.get("templateId"));
+        assertEquals(java.util.Set.of("encounterId", "templateId", "phase", "zone", "openingPolicy", "openingStrike"),
+                receipt.keySet());
+        assertEquals(plan.id().toString(), jdbc.queryForObject("select receipt::jsonb #>> '{details,encounter,planId}' "
+                + "from operation_journal", String.class));
+        assertEquals("entry", JSON.readTree(jdbc.queryForObject("select payload::text from campaign_event", String.class))
+                .path("participants").get(0).path("zone").asString());
+
+        // The revision moved on, so the plan is spent; a retry of the same request still replays.
+        assertEquals(java.util.Optional.empty(), EncounterPlans.enterable(jdbc, campaign, plan.id()));
+        var again = executions.execute(owner, adventure, campaign, envelope);
+        assertTrue(again.replayed());
+        assertEquals(entered.receipt(), again.receipt());
+        assertEquals(1, jdbc.queryForObject("select count(*) from encounter", Integer.class));
+    }
+
+    /** A plan that kept the authored template enters that template, and the very same fight as a plain entry but for its identity. */
+    @Test
+    void aPreparedAuthoredFightIsTheTemplate() {
+        var plan = prepared("trail-ambush", null);
+        execute(new TypedCommand.Engage("trail-ambush", null, plan.id()));
+        assertEquals("yard", jdbc.queryForObject("select zone_id from encounter_participant where participant_id = 'raider'",
+                String.class));
+        assertEquals(plan.definitionHash(), EncounterWriter.active(jdbc, campaign).orElseThrow().definitionHash());
+    }
+
+    /**
+     * Every plan that is not this campaign's fight of this template at this revision is refused with the one entry category and
+     * writes nothing: an unknown one, one of another campaign, one without a fight, one for another template and a stale one.
+     */
+    @Test
+    void aPlanThatDoesNotApplyIsRefused() {
+        var unavailable = OperationAdmissionFailure.Kind.ENCOUNTER_UNAVAILABLE;
+        rejects(unavailable, new TypedCommand.Engage("trail-ambush", null, UUID.randomUUID()));
+        var plan = prepared("trail-ambush", null);
+        rejects(unavailable, new TypedCommand.Engage("toll-parley", null, plan.id()));
+        rejects(unavailable, new TypedCommand.Engage("dragon-lair", null, plan.id()));
+        var foreign = store(new EncounterPlans.Plan(UUID.randomUUID(), UUID.randomUUID(), 0, 0, UUID.randomUUID(),
+                plan.snapshotHash(), plan.difficulty(), plan.outcome(), plan.cause(), plan.detail(), UUID.randomUUID(),
+                plan.template(), null, plan.threatCost(), plan.definitionHash()));
+        rejects(unavailable, new TypedCommand.Engage("trail-ambush", null, foreign.id()));
+        var none = store(new EncounterPlans.Plan(UUID.randomUUID(), campaign, 0, 0, UUID.randomUUID(), null, plan.difficulty(),
+                EncounterPlans.Outcome.NONE, "PROPOSAL_INVALID", "no-fitting-roster", null, null, null, null, null));
+        rejects(unavailable, new TypedCommand.Engage("trail-ambush", null, none.id()));
+        execute(new TypedCommand.Wait(60));
+        rejects(unavailable, new TypedCommand.Engage("trail-ambush", null, plan.id()));
+        assertEquals(0, jdbc.queryForObject("select count(*) from encounter", Integer.class));
+    }
+
+    /**
+     * A plan whose definition this engine no longer freezes to is refused after admission: the operation ends REJECTED, no fight
+     * starts and the campaign stays free for the next command.
+     */
+    @Test
+    void aPlanThatNoLongerFreezesTheSameStartsNoFight() {
+        var plan = prepared("trail-ambush", null);
+        var altered = store(new EncounterPlans.Plan(UUID.randomUUID(), campaign, 0, 0, UUID.randomUUID(), plan.snapshotHash(),
+                plan.difficulty(), plan.outcome(), plan.cause(), plan.detail(), UUID.randomUUID(), plan.template(), null,
+                plan.threatCost(), "c".repeat(64)));
+        var refused = executions.execute(owner, adventure, campaign,
+                envelope(new TypedCommand.Engage("trail-ambush", null, altered.id())));
+        assertEquals(OperationStatus.REJECTED, refused.operation().status());
+        assertNull(refused.receipt());
+        assertEquals(0L, state("state_revision"));
+        assertEquals(0, jdbc.queryForObject("select count(*) from encounter", Integer.class));
+        execute(new TypedCommand.Engage("trail-ambush", null, plan.id()));
+    }
+
     /** The database keeps one active encounter, its frozen facts and the lifecycle, whatever the writer. */
     @Test
     void theDatabaseGuardsTheFrozenEncounter() {
@@ -297,6 +388,37 @@ class EncounterCommandsTest {
         campaign = created.campaignId();
         player = created.actorId();
         revision = 0;
+    }
+
+    /**
+     * Store the plan preparation would make for one template now: the composed fight frozen with the same facts entry reads.
+     *
+     * @param placements chosen opponents and zones, or null for the template as authored
+     */
+    private EncounterPlans.Plan prepared(String template, List<Placement> placements) {
+        var content = catalogs.pinned(owner, adventure, campaign);
+        var reading = new TransactionTemplate(manager);
+        reading.setReadOnly(true);
+        reading.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var facts = reading.execute(status -> EncounterPlanningFacts.read(jdbc, campaign, content,
+                EncounterDifficulty.STANDARD)).orElseThrow();
+        var option = facts.options().stream().filter(offered -> offered.template().id().equals(template)).findFirst()
+                .orElseThrow();
+        UUID encounter = UUID.randomUUID();
+        var fight = placements == null ? option.template() : option.compose(placements);
+        String hash = FrozenEncounter.freeze(encounter, fight, facts.profile(), facts.entry(), null, facts.library(),
+                facts.available(), facts.recipes()).definitionHash();
+        boolean proposed = placements != null;
+        return store(new EncounterPlans.Plan(UUID.randomUUID(), campaign, 0, revision, UUID.randomUUID(),
+                facts.snapshot().hash(), EncounterDifficulty.STANDARD,
+                proposed ? EncounterPlans.Outcome.PROPOSED : EncounterPlans.Outcome.AUTHORED,
+                proposed ? null : "PROVIDER_UNAVAILABLE", proposed ? null : "runtime-unavailable", encounter, template,
+                placements, 8, hash));
+    }
+
+    private EncounterPlans.Plan store(EncounterPlans.Plan plan) {
+        EncounterPlans.insert(jdbc, plan);
+        return plan;
     }
 
     private CommandExecutionService.Execution execute(TypedCommand command) {
