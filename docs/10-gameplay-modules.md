@@ -127,11 +127,16 @@ A person may love, like, dislike or refuse items, or everything with a tag. The 
 can count for one of these only. A gift that is refused stays with the player. All gifts of a day share one pace. A `limit` counts what moved the value the
 same way.
 
+**What the player sees (P22.7-C; written, not built, not run; [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)).** The page lists the
+people the character has dealt with: what the bond has become, whether something stands between the two, whether the person travels along, up to
+three latest reasons in words, and the tastes discovered. Everything is as it was at the last meeting, so what somebody far away thinks by now is not
+shown. The narrator is told the same about the people present. A scene that begins a stage is set apart from ordinary questions.
+
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 
 Limits:
 
-- No view, panel or narration context shows these values yet, so they are hidden from every audience. What the player reads is a stage when it begins, and how a gift is taken; no page keeps either yet (P22.7-C, P22.9).
+- The values, dimensions, thresholds and limits are shown to nobody. The page lists at most 100 people, and a page of their own for each person waits for the book (P22.9).
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.
 

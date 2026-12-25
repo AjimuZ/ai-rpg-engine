@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,6 +21,7 @@ import org.rpgengine.commands.TypedCommand;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.narration.BondView;
 import org.rpgengine.narration.EventStatements;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
@@ -37,8 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The player panels and journal of one campaign (P10.5): clock, character sheet, conditions, resources,
- * abilities, inventory with worn equipment, discovered quests, discoveries and promises, and the history
- * of public events, all at one committed state revision.
+ * abilities, inventory with worn equipment, discovered quests, discoveries and promises, bonds with people (P22.7-C), and the
+ * history of public events, all at one committed state revision.
  *
  * <p><b>Consistency.</b> Every canonical row is read in one read-only repeatable-read snapshot after the
  * owner, adventure and campaign scope is authorized, so a panel can never mix two revisions. The pinned
@@ -55,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
  * log only and are worded by {@link EventStatements} in the campaign's narrative language, so internal
  * events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
  * loaded the panels still show numbers and identifiers but no names or quests, and report
- * {@link Panels#contentAvailable()} as false.
+ * {@link Panels#contentAvailable()} as false. Bonds are what {@link BondView} lets the player know.
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
  * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page and examines at most
@@ -165,7 +167,7 @@ public class PlayPanels {
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), Knowledge.EMPTY, journal);
+                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal);
         }
         Object[] row = players.getFirst();
         UUID player = (UUID) row[0];
@@ -229,7 +231,28 @@ public class PlayPanels {
         }
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
                 inventory, equipment, quests(campaign, content, locale, revision),
-                knowledge(campaign, player, revision, content), journal);
+                knowledge(campaign, player, revision, content), bonds(campaign, player, content, locale), journal);
+    }
+
+    /** The bonds the player knows of; without loadable content nothing says what a stored bond means, so none is listed. */
+    private List<Bond> bonds(UUID campaign, UUID player, PanelContent content, SupportedLocale locale) {
+        if (content == null) {
+            return List.of();
+        }
+        var bonds = BondView.all(jdbc, campaign, player, content.bonds());
+        var names = KnownNames.of(jdbc, campaign, player, bonds.stream().map(bond -> bond.standing().person()).toList());
+        return bonds.stream().map(bond -> {
+            var standing = bond.standing();
+            var stage = standing.stage() == null ? null : new Text(standing.stage().name(), standing.stage().locale(),
+                    !standing.stage().locale().equals(locale.tag()));
+            return new Bond(standing.person(), names.get(standing.person()), standing.companion(), stage, standing.strained(),
+                    bond.reasons().stream().map(reason -> new BondReason(reason.cause().token(),
+                            reason.effect().name().toLowerCase(Locale.ROOT), reason.quest(), reason.quest() == null ? null
+                                    : definitionName(content, locale, reason.quest()),
+                            Clock.of(WorldClock.read(reason.worldSeconds())))).toList(),
+                    bond.tastes().stream().map(taste -> new Taste(taste.item(), definitionName(content, locale, taste.item()),
+                            taste.taste().token())).toList());
+        }).toList();
     }
 
     /**
@@ -495,6 +518,33 @@ public class PlayPanels {
         static final Knowledge EMPTY = new Knowledge(0, List.of(), 0, List.of());
     }
 
+    /**
+     * The bond between the player's character and somebody, as of the last time the two dealt with each other (P22.7-C).
+     *
+     * @param name what the player calls the person
+     * @param companion whether the person travels along now
+     * @param stage the author's name for what the bond has become, or null while no stage has begun
+     * @param strained whether something stands between the two since that stage
+     * @param reasons what changed it lately, newest first
+     * @param tastes what the person was seen to think of a gift
+     */
+    public record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained, List<BondReason> reasons,
+            List<Taste> tastes) { }
+
+    /**
+     * Something that changed a bond, in kind and never as an amount.
+     *
+     * @param cause {@code spoken-to}, {@code gift}, {@code trade}, {@code promise-kept}, {@code promise-broken}, {@code quest-ended},
+     *        {@code encounter-ended} or {@code deed}
+     * @param effect {@code better}, {@code worse} or {@code mixed}
+     * @param questId the quest that ended, or null
+     * @param clock when something like it last did
+     */
+    public record BondReason(String cause, String effect, String questId, Text questName, Clock clock) { }
+
+    /** How the person takes an item: {@code loved}, {@code liked}, {@code disliked} or {@code refuses}. */
+    public record Taste(String itemId, Text name, String taste) { }
+
     /** One worded public event with the in-world time it happened. */
     public record Entry(long sequence, String type, long stateRevision, Clock clock, String statement) { }
 
@@ -509,10 +559,12 @@ public class PlayPanels {
      * @param contentAvailable false when the pinned content could not be loaded (no names, no quests)
      * @param clock current world time
      * @param character the player character, or null for a legacy campaign without one
+     * @param bonds bonds there is something to tell about, companions first; empty for a campaign without relationship rules
      */
     public record Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
             List<Resource> resources, List<Condition> conditions, List<Ability> abilities,
-            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, Journal journal) { }
+            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds,
+            Journal journal) { }
 
     /** Uniform missing, foreign or mismatched scope signal; retains no identities or diagnostics. */
     public static final class ScopeUnavailable extends RuntimeException {

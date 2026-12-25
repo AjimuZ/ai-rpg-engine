@@ -8947,8 +8947,25 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, and migration V48 against a database.
     - **Left open.** The days between stages are first values. A tag that no item has is not reported. No page keeps a stage or a taste.
       Neither sample declares a bond yet.
-    - **Next.** P22.7-C: what the player sees of a bond, in words and with reasons, and what the narrator is told. The romance module waits
-      for the owner's decision ([docs/17](17-risks-and-open-decisions.md)).
+    - **Next.** P22.7-C.
+  - P22.7-C, what the player sees, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The page has a section "Bonds" with the stage, the strain, who travels along, up to three reasons in words and the tastes
+      discovered ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). Everything is as of the last time the two dealt with each
+      other, so a quest that ends elsewhere does not betray what somebody far away thinks. The narrator is told the same about the people
+      present, from the same reader, and a person who answers knows their own bond. A scene that deepens a bond is set apart from questions.
+    - **Found while writing.** A hidden person who saw a deed and decided to come along was recorded as noticed by the player's character. The page
+      would have listed somebody the player had never seen. Fixed, with a test.
+    - **Different from the design.** The reason does not quote what was done ("you kept your word to Mara"); it names the kind of thing and its
+      direction. The policy labels of the narrator and of the people change, which renews their sessions.
+    - Tests (new and changed, not executed): `BondViewTest`, `RelationshipWorldTest`, `RelationshipRulesTest`, `EpisodesTest`,
+      `SceneCardTest`, `PlayPanelsTest`, `campaign-panels.spec.ts` and `campaign-actions.spec.ts`. The recorded panel replies of the shared
+      transcript gained an empty `bonds` by hand, in both copies.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 837 sources, and it does not
+      read SQL; the type check of the page reports the same 66 missing-library diagnostics as before; the 786 messages of the page and the 1,040
+      units of the Italian catalog agree; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the new queries against a database, and the page in a browser.
+    - **Left open.** Nobody begins a scene themselves yet (P22.11). People have no page of their own (P22.9). Neither sample declares a bond.
+    - **Next.** The romance module waits for the owner's decision ([docs/17](17-risks-and-open-decisions.md)). The rest of P22.7 is written.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and

@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.narration.SceneCard.Bond;
 import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneCard.Promise;
 import org.rpgengine.narration.SceneCard.Scene;
@@ -26,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *   <li>a person is present only when the player's character perceived them in the commit being narrated. The commit wrote that
  *       observation with the rule that admits speech, so somebody concealed, gone or only reported by others is absent;</li>
  *   <li>a promise is one the player is party to, with a person present, and still open;</li>
+ *   <li>a bond is one with a person present, as {@link BondView} lets the player know it (P22.7-C);</li>
  *   <li>a quest is active, not secret, has an objective still open and a public title;</li>
  *   <li>every authored text is public text of the pinned pack, read through {@link SceneTexts}.</li>
  * </ul>
@@ -83,8 +85,26 @@ final class SceneReader {
         return new Scene(locale, moment.playerName(), moment.worldSeconds(),
                 content == null ? null : content.text(locale, here, "/name"),
                 content == null ? null : content.text(locale, here, "/description"), people, promises,
+                content == null ? List.of() : bonds(moment, content, people),
                 content == null ? List.of() : quests(moment, content),
                 content == null ? List.of() : conditions(moment, content));
+    }
+
+    /** What is between the player and the people present, in their order; a bond with nothing to say yet is left out. */
+    private List<Bond> bonds(Moment moment, SceneTexts.Content content, List<Person> people) {
+        var standings = new HashMap<UUID, BondView.Standing>();
+        BondView.of(jdbc, moment.campaign(), moment.player(), content.bonds(), people.stream().map(Person::actorId).toList())
+                .forEach(standing -> standings.put(standing.person(), standing));
+        var bonds = new ArrayList<Bond>();
+        for (Person person : people) {
+            var standing = standings.get(person.actorId());
+            String stage = standing == null || standing.stage() == null ? null : SceneCard.line(standing.stage().name());
+            if (standing != null && (stage != null || standing.companion())) {
+                bonds.add(new Bond(person.actorId(), person.name(), standing.companion(), stage == null ? null
+                        : new Text(stage, SupportedLocale.fromTag(standing.stage().locale())), standing.strained()));
+            }
+        }
+        return bonds;
     }
 
     /** Everyone the player perceived here in the narrated commit, sorted by what the player calls them. */

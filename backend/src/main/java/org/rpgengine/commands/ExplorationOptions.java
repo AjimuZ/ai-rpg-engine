@@ -74,8 +74,9 @@ public final class ExplorationOptions {
      * @param topicId topic ID local to that person's definition
      * @param ask the question the author wrote
      * @param locale language of the question, which is the pack's own where a translation is missing
+     * @param deepens whether it is a scene that begins a new stage of the bond with the person, which happens once (P22.7-C)
      */
-    public record Topic(UUID actorId, String topicId, String ask, String locale) { }
+    public record Topic(UUID actorId, String topicId, String ask, String locale, boolean deepens) { }
 
     /**
      * That a listed person can be promised something now (P22.5-C). A promise on the character's word is always among it.
@@ -410,7 +411,7 @@ public final class ExplorationOptions {
                         .filter(fact -> !pending.contains(fact.ref())).map(fact -> held.get(fact.ref()))
                         .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
                     var ask = entry.topic().ask().get(locale);
-                    return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
+                    return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale(), entry.topic().deepens() != null);
                 }).toList();
     }
 

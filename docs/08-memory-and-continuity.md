@@ -322,7 +322,8 @@ Decisions and limits:
 - A `character` context has no history and no witnessed events. Since P15.1-A its knowledge
   section includes the sightings a witness NPC recorded or was told, because they are that NPC's
   own last known locations. Witnessed events and history are still absent.
-- P15.1-B relationship values (`relationship_change`) are in no view or summary yet. The stance of a person who
+- P15.1-B relationship values (`relationship_change`) are in no knowledge view or summary. Since P22.7-C the page and the narrator's scene card say in
+  words what follows from them, as of the last meeting ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). The stance of a person who
   answers (P22.6-C) and what they remember of joining or leaving (P22.6-B) follow from them, and the operational checkpoint snapshot does not include them. A
   companion's location is an ordinary `actor` row.
 - P15.2-B faction clock values (`faction_clock_change`) are in no context, view or summary either,

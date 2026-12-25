@@ -22,7 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the player may know; nothing here decides visibility.
  *
  * <p><b>Order.</b> The place, the world day and part of the day, up to {@value #MAX_PEOPLE} people, up to
- * {@value #MAX_PROMISES} promises, up to {@value #MAX_QUESTS} quests, the player's conditions.
+ * {@value #MAX_PROMISES} promises, what is between the player and up to {@value #MAX_PEOPLE} people present, up to
+ * {@value #MAX_QUESTS} quests, the player's conditions.
  *
  * <p><b>Budget.</b> All facts together take at most {@value #MAX_BYTES} UTF-8 bytes as rendered, which the application's
  * estimator counts as 1,200 tokens. The short facts are placed first, in that order; then how the people speak (P22.4, ADR
@@ -131,6 +132,18 @@ final class SceneCard {
     }
 
     /**
+     * What is between the player and somebody present (P22.7-C).
+     *
+     * @param actorId the person
+     * @param name name shown to the player
+     * @param companion whether the person travels along
+     * @param stage the author's name for what the bond has become, or null while no stage has begun
+     * @param strained whether something stands between the two since then
+     */
+    record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained) {
+    }
+
+    /**
      * Everything one card may state, already filtered for the player.
      *
      * @param locale language of the narration
@@ -140,15 +153,23 @@ final class SceneCard {
      * @param placeDescription its public description, or null
      * @param people people present, the ones that matter most first
      * @param promises open promises with people present, the most pressing first
+     * @param bonds bonds with people present, in the order of the people
      * @param quests public titles of the quests under way
      * @param conditions public names of the player's conditions
      */
     record Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription,
-            List<Person> people, List<Promise> promises, List<Text> quests, List<Text> conditions) {
+            List<Person> people, List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions) {
+        /** Without bonds, the shape used before P22.7-C. */
+        Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription, List<Person> people,
+                List<Promise> promises, List<Text> quests, List<Text> conditions) {
+            this(locale, player, worldSeconds, place, placeDescription, people, promises, List.of(), quests, conditions);
+        }
+
         /** Freeze the lists. */
         Scene {
             people = List.copyOf(people);
             promises = List.copyOf(promises);
+            bonds = List.copyOf(bonds);
             quests = List.copyOf(quests);
             conditions = List.copyOf(conditions);
         }
@@ -225,6 +246,10 @@ final class SceneCard {
                     null));
         }
         index = 0;
+        for (Bond bond : scene.bonds().stream().limit(MAX_PEOPLE).toList()) {
+            lines.add(new Line("scene.bond." + ++index, bond(bond, shorten(scene.player(), MAX_LABEL), locale), null, null));
+        }
+        index = 0;
         for (Text quest : scene.quests().stream().limit(MAX_QUESTS).toList()) {
             lines.add(new Line("scene.quest." + ++index, (it ? "Missione in corso" : "Quest under way")
                     + labelled(quest, locale), null, null));
@@ -258,6 +283,18 @@ final class SceneCard {
         String lines = voice.lines().stream().filter(line -> line.locale() == locale && line.value().length() <= MAX_LINE)
                 .limit(MAX_LINES).map(line -> "“" + line.value() + "”").collect(Collectors.joining(" "));
         return lines.isEmpty() ? told.toString() : told.append(it ? " Parla così: " : " Talks like this: ").append(lines).toString();
+    }
+
+    /** What is between the player and one person. */
+    private static String bond(Bond bond, String player, SupportedLocale locale) {
+        boolean it = locale == SupportedLocale.IT;
+        String name = shorten(bond.name(), MAX_LABEL);
+        String told = bond.stage() == null ? "" : (it ? "Tra " + player + " e " + name : "Between " + player + " and " + name)
+                + labelled(bond.stage(), locale) + (!bond.strained() ? "" : it ? " Ora qualcosa si è messo di mezzo."
+                        : " Now something stands between them.");
+        String along = !bond.companion() ? "" : it ? name + " è in viaggio con " + player + "."
+                : name + " travels with " + player + ".";
+        return told.isEmpty() || along.isEmpty() ? told + along : told + " " + along;
     }
 
     /** The day as a number and the hour as a part of the day; see the class description for why. */

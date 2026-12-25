@@ -149,6 +149,8 @@ class PlayPanelsTest {
         assertEquals("Visit the grove.", survey.at("/summary/text").asText());
         assertEquals(0, survey.get("objectives").size(), "objectives appear once the quest is accepted");
         assertTrue(survey.get("outcome").isNull());
+        // The pack declares no relationship rules, so there are no bonds.
+        assertTrue(panels.get("bonds").isArray() && panels.get("bonds").isEmpty());
     }
 
     /** Each command's result appears in the panels at the revision it committed, and nowhere else. */

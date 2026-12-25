@@ -611,6 +611,9 @@ const MAX_PANEL_ROWS = 1000;
 /** Most journal entries one page can hold, and most discoveries or promises listed. */
 const MAX_JOURNAL_PAGE = 100;
 const MAX_KNOWLEDGE_ROWS = 100;
+/** Most bonds listed, and most tastes of one person. */
+const MAX_BOND_ROWS = 100;
+const MAX_TASTE_ROWS = 64;
 /** Quest statuses and outcome kinds the panels know (docs/10 section 5). */
 export const QUEST_STATUSES = ['available', 'active', 'suspended', 'completed', 'failed'] as const;
 export type QuestStatusName = (typeof QUEST_STATUSES)[number];
@@ -689,6 +692,33 @@ export interface PanelPromise {
   /** The quest of a promise kept by completing one, else null. */
   readonly questId: string | null;
 }
+/** What can change a bond, as the server names it (P22.7-C). */
+const BOND_CAUSES = ['spoken-to', 'gift', 'trade', 'promise-kept', 'promise-broken', 'quest-ended', 'encounter-ended', 'deed'] as const;
+const BOND_EFFECTS = ['better', 'worse', 'mixed'] as const;
+/** How somebody takes a gift, from the best to the worst. */
+export const TASTES = ['loved', 'liked', 'disliked', 'refuses'] as const;
+export interface PanelBondReason {
+  readonly cause: (typeof BOND_CAUSES)[number];
+  readonly effect: (typeof BOND_EFFECTS)[number];
+  /** The quest whose end it was, else null. */
+  readonly questId: string | null;
+  readonly questName: PanelText | null;
+  readonly clock: PanelClock;
+}
+export interface PanelTaste { readonly itemId: string; readonly name: PanelText | null; readonly taste: (typeof TASTES)[number] }
+/** The bond with somebody as of the last time the player's character dealt with them; never a number. */
+export interface PanelBond {
+  readonly actorId: string;
+  readonly name: string;
+  /** Whether the person travels along now. */
+  readonly companion: boolean;
+  /** The author's name for what the bond has become, or null while it has not become anything yet. */
+  readonly stage: PanelText | null;
+  readonly strained: boolean;
+  /** What changed it lately, newest first. */
+  readonly reasons: readonly PanelBondReason[];
+  readonly tastes: readonly PanelTaste[];
+}
 /** One worded public event; the statement is in the campaign's narrative language. */
 export interface JournalEntry { readonly sequence: number; readonly type: string; readonly stateRevision: number; readonly clock: PanelClock; readonly statement: string }
 
@@ -712,6 +742,8 @@ export interface PlayPanels {
   readonly discoveries: readonly PanelDiscovery[];
   readonly promisesTotal: number;
   readonly promises: readonly PanelPromise[];
+  /** Companions first, then whoever the character dealt with last; empty for an adventure without bonds. */
+  readonly bonds: readonly PanelBond[];
   readonly journal: readonly JournalEntry[];
   /** Cursor for the next older journal page, or null when the oldest event is listed. */
   readonly nextBefore: number | null;
@@ -804,6 +836,23 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
       termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), dueWorldTime: (due as number | null | undefined) ?? null, overdue: flag(row, 'overdue'),
       keptBy, questId };
   });
+  const bonds = rows('bonds', MAX_BOND_ROWS).map((row): PanelBond => {
+    const stage = panelText(row, 'stage');
+    const strained = flag(row, 'strained');
+    if (strained && stage === null) invalid('strained');
+    return { actorId: uuid(row, 'actorId'), name: token(row, 'name', 200), companion: flag(row, 'companion'), stage, strained,
+      reasons: list(row, 'reasons', 3).map((entry): PanelBondReason => {
+        const item = record(entry, 'reasons');
+        const cause = choice(item, 'cause', BOND_CAUSES);
+        const questId = optionalToken(item, 'questId', 256);
+        if ((cause === 'quest-ended') !== (questId !== null)) invalid('questId');
+        return { cause, effect: choice(item, 'effect', BOND_EFFECTS), questId, questName: panelText(item, 'questName'), clock: panelClock(item['clock'], 'clock') };
+      }),
+      tastes: list(row, 'tastes', MAX_TASTE_ROWS).map((entry): PanelTaste => {
+        const item = record(entry, 'tastes');
+        return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), taste: choice(item, 'taste', TASTES) };
+      }) };
+  });
   const discoveriesTotal = count(knowledge, 'discoveriesTotal');
   const promisesTotal = count(knowledge, 'promisesTotal');
   if (discoveries.length > discoveriesTotal || promises.length > promisesTotal) invalid('knowledge');
@@ -841,7 +890,7 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
         } : null,
       };
     }),
-    discoveriesTotal, discoveries, promisesTotal, promises,
+    discoveriesTotal, discoveries, promisesTotal, promises, bonds,
     journal: entries,
     nextBefore: (next as number | null | undefined) ?? null,
   };

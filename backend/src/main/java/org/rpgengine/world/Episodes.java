@@ -266,7 +266,9 @@ public final class Episodes {
                 boolean there = people.get(person).here() || !ends(moment.kind());
                 var role = there ? Role.TARGET : Role.TOLD;
                 var kind = bonds.getOrDefault(new Bond(person, moment.sequence()), moment.kind());
-                own.add(new Row(person, moment.sequence(), role, kind, there, kind.pinned(role)));
+                // What happens openly is dealt with face to face; the rest is noticed only in somebody who is seen (P22.7-C).
+                own.add(new Row(person, moment.sequence(), role, kind, there && (moment.open() || perceived.contains(person)),
+                        kind.pinned(role)));
             }
             if (moment.open()) {
                 present.stream().filter(person -> !named.contains(person) && !bonds.containsKey(new Bond(person, moment.sequence())))

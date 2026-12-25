@@ -47,8 +47,9 @@ public class ActionLists {
      * @param actorId the person
      * @param topicId topic to name in the speech command
      * @param ask the question in the campaign's language, or in the pack's own where a translation is missing
+     * @param deepens whether it is a scene that begins a new stage of the bond with the person (P22.7-C)
      */
-    public record Topic(UUID actorId, String topicId, PackGlossaries.LocalizedName ask) { }
+    public record Topic(UUID actorId, String topicId, PackGlossaries.LocalizedName ask, boolean deepens) { }
 
     /**
      * That a listed person can be promised something now, on the character's word at least (P22.5-C).
@@ -198,7 +199,7 @@ public class ActionLists {
                         name(adventure, head, place.destinationId()), place.travelSeconds())).toList(),
                 options.people().stream().map(ActionLists::person).toList(),
                 options.topics().stream().map(topic -> new Topic(topic.actorId(), topic.topicId(), new PackGlossaries.LocalizedName(
-                        topic.ask(), topic.locale(), !topic.locale().equals(locale)))).toList(),
+                        topic.ask(), topic.locale(), !topic.locale().equals(locale)), topic.deepens())).toList(),
                 options.pledges().stream().map(pledge -> new Pledge(pledge.actorId(), pledge.comingBack(), pledge.quests(),
                         pledge.maxSeconds())).toList(),
                 options.promises().stream().map(open -> new Promise(open.commitmentId(), open.actorId(), open.owed(), open.words(),

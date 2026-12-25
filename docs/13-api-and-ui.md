@@ -525,6 +525,14 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`, and since P22.5-C `keptBy` and `questId`), newest first, at most
   100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return` or `quest` for a promise the player
   owes, with the quest in `questId`, and null for every other entry and while the pinned content cannot be loaded.
+- `bonds` (P22.7-C, [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md); written, not built, not run): the people the
+  character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
+  (what the player calls them), `companion`, `stage` (the author's name in the language it began in, or null), `strained` (only with a
+  stage), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
+  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
+  `quest-ended` only, and `clock`. A taste has `itemId`, `name` and `taste` (`loved`, `liked`, `disliked`, `refuses`). All of it is as of the
+  last time the two dealt with each other. Values and dimensions are never sent. Empty without relationship rules and while the pinned content
+  cannot be loaded. The player export holds the same list.
 - `journal`: `entries` (`sequence`, `type`, `stateRevision`, the `clock` reading and a `statement` worded by the
   deterministic event statements in the narrative language), newest first, and `nextBefore`, the cursor for the next
   older page or null at the oldest event. A cursor is a sequence number of an append-only log, so an old cursor keeps
@@ -744,7 +752,7 @@ this order:
 - `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives. Here and in every
   other answer for the player, `name` is what the player's character calls the person: a public label until the name is learned
   (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
-- `topics` (`actorId`, `topicId`, `ask`; P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)): what a listed person can
+- `topics` (`actorId`, `topicId`, `ask`, and since P22.7-C `deepens`, true for a scene that begins a stage of the bond and can be played once; P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)): what a listed person can
   be asked about now and still has something new to say about, at most 64, by person and then in the author's order. `ask` is the
   question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer. Since P22.5-B a topic may ask for
   rumors ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)); it is listed while that person has heard one the player has not,

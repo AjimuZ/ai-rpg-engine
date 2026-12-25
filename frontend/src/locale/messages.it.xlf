@@ -3612,6 +3612,141 @@
       <target>È mantenuta quando completi la missione: <ph id="0" equiv="quest" disp="quest"/></target>
       </segment>
     </unit>
+    <unit id="campaign.panels.bondBetter">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:380</note>
+      </notes>
+      <segment>
+        <source>Brought you closer: <ph id="0" equiv="what" disp="what"/></source>
+      <target>Vi ha avvicinati: <ph id="0" equiv="what" disp="what"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondWorse">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:381</note>
+      </notes>
+      <segment>
+        <source>Drove you apart: <ph id="0" equiv="what" disp="what"/></source>
+      <target>Vi ha allontanati: <ph id="0" equiv="what" disp="what"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondMixed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:382</note>
+      </notes>
+      <segment>
+        <source>Did both good and harm: <ph id="0" equiv="what" disp="what"/></source>
+      <target>Ha fatto bene e male insieme: <ph id="0" equiv="what" disp="what"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondTalk">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:388</note>
+      </notes>
+      <segment>
+        <source>talking together</source>
+      <target>parlare insieme</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondGift">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:389</note>
+      </notes>
+      <segment>
+        <source>something you gave</source>
+      <target>qualcosa che hai dato</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondTrade">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:390</note>
+      </notes>
+      <segment>
+        <source>a trade</source>
+      <target>uno scambio</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondPromiseKept">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:391</note>
+      </notes>
+      <segment>
+        <source>a promise you kept</source>
+      <target>una promessa che hai mantenuto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondPromiseBroken">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:392</note>
+      </notes>
+      <segment>
+        <source>a promise you broke</source>
+      <target>una promessa che hai infranto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondFight">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:393</note>
+      </notes>
+      <segment>
+        <source>how a fight ended</source>
+      <target>com’è finito uno scontro</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondDeed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:394</note>
+      </notes>
+      <segment>
+        <source>what they saw you do</source>
+      <target>ciò che ti ha visto fare</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondQuest">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:395</note>
+      </notes>
+      <segment>
+        <source>how the quest “<ph id="0" equiv="quest" disp="quest"/>” ended</source>
+      <target>com’è finita la missione “<ph id="0" equiv="quest" disp="quest"/>”</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.tasteLoved">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:403</note>
+      </notes>
+      <segment>
+        <source>Loves</source>
+      <target>Adora</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.tasteLiked">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:404</note>
+      </notes>
+      <segment>
+        <source>Likes</source>
+      <target>Gradisce</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.tasteDisliked">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:405</note>
+      </notes>
+      <segment>
+        <source>Dislikes</source>
+      <target>Non gradisce</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.tasteRefuses">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:406</note>
+      </notes>
+      <segment>
+        <source>Does not accept</source>
+      <target>Non accetta</target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.heardFrom">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:334</note>
@@ -3794,7 +3929,7 @@
     </unit>
     <unit id="campaign.panels.credits">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:203</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:229</note>
       </notes>
       <segment>
         <source>Artwork credits</source>
@@ -3803,7 +3938,7 @@
     </unit>
     <unit id="campaign.panels.noCredits">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:204</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:230</note>
       </notes>
       <segment>
         <source>No artwork is credited here. Items without artwork show a built-in icon.</source>
@@ -3812,7 +3947,7 @@
     </unit>
     <unit id="campaign.panels.gallery">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:187</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:213</note>
       </notes>
       <segment>
         <source>Scenes, maps, portraits and interface art</source>
@@ -3821,7 +3956,7 @@
     </unit>
     <unit id="campaign.panels.galleryScene">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:244</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:270</note>
       </notes>
       <segment>
         <source>Scenes</source>
@@ -3830,7 +3965,7 @@
     </unit>
     <unit id="campaign.panels.galleryMap">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:245</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:271</note>
       </notes>
       <segment>
         <source>Maps</source>
@@ -3839,7 +3974,7 @@
     </unit>
     <unit id="campaign.panels.galleryPortrait">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:246</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:272</note>
       </notes>
       <segment>
         <source>Portraits</source>
@@ -3848,7 +3983,7 @@
     </unit>
     <unit id="campaign.panels.galleryUi">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:247</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:273</note>
       </notes>
       <segment>
         <source>Interface art</source>
@@ -3918,6 +4053,42 @@
       <target>Nessuna promessa aperta.</target>
       </segment>
     </unit>
+    <unit id="campaign.panels.bonds">
+      <notes>
+        <note category="location">src/app/campaign/campaign-panels.ts:187</note>
+      </notes>
+      <segment>
+        <source>Bonds</source>
+      <target>Legami</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondsHelp">
+      <notes>
+        <note category="location">src/app/campaign/campaign-panels.ts:188</note>
+      </notes>
+      <segment>
+        <source>Each one as it was when you last dealt with that person.</source>
+      <target>Ciascuno com’era l’ultima volta che hai avuto a che fare con quella persona.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondCompanion">
+      <notes>
+        <note category="location">src/app/campaign/campaign-panels.ts:193</note>
+      </notes>
+      <segment>
+        <source>Travels with you</source>
+      <target>È in viaggio con te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondStrained">
+      <notes>
+        <note category="location">src/app/campaign/campaign-panels.ts:194</note>
+      </notes>
+      <segment>
+        <source>Something stands between you now.</source>
+      <target>Ora qualcosa si è messo tra voi.</target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.history">
       <notes>
         <note category="location">src/app/campaign/campaign-panels.ts:171,172</note>
@@ -3947,7 +4118,7 @@
     </unit>
     <unit id="campaign.panels.rewards">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:237</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:263</note>
       </notes>
       <segment>
         <source>Reward</source>
@@ -6488,7 +6659,7 @@
     </unit>
     <unit id="campaign.reply.unsaid">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:353</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:360</note>
       </notes>
       <segment>
         <source>These words were not said. They are still here, and you can send them again.</source>
@@ -6614,7 +6785,7 @@
     </unit>
     <unit id="campaign.actions.undecided">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:360</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:367</note>
       </notes>
       <segment>
         <source>Your words have arrived, but the engine has not finished with them. Confirm again in a moment to see whether they were said. They are never said twice.</source>
@@ -6866,7 +7037,7 @@
     </unit>
     <unit id="campaign.actions.sayTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:164</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:171</note>
       </notes>
       <segment>
         <source>Talk to someone here</source>
@@ -6875,7 +7046,7 @@
     </unit>
     <unit id="campaign.actions.promiseTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:166</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:173</note>
       </notes>
       <segment>
         <source>Make a promise</source>
@@ -6884,7 +7055,7 @@
     </unit>
     <unit id="campaign.actions.promisesTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:169</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:176</note>
       </notes>
       <segment>
         <source>Promises with someone here</source>
@@ -6893,7 +7064,7 @@
     </unit>
     <unit id="campaign.actions.sayNeedsDraft">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:159</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:166</note>
       </notes>
       <segment>
         <source>Write your words in the box above first, then choose who hears them.</source>
@@ -6902,7 +7073,7 @@
     </unit>
     <unit id="campaign.actions.travelTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:170</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:177</note>
       </notes>
       <segment>
         <source>Go somewhere</source>
@@ -6911,7 +7082,7 @@
     </unit>
     <unit id="campaign.actions.questTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:173</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:180</note>
       </notes>
       <segment>
         <source>Quests</source>
@@ -6920,7 +7091,7 @@
     </unit>
     <unit id="campaign.actions.abilityTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:176</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:183</note>
       </notes>
       <segment>
         <source>Abilities</source>
@@ -6929,7 +7100,7 @@
     </unit>
     <unit id="campaign.actions.itemTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:179</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:186</note>
       </notes>
       <segment>
         <source>Your items</source>
@@ -6938,7 +7109,7 @@
     </unit>
     <unit id="campaign.actions.timeTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:180</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:187</note>
       </notes>
       <segment>
         <source>Let time pass</source>
@@ -6947,16 +7118,34 @@
     </unit>
     <unit id="campaign.actions.askTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:161</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:170</note>
       </notes>
       <segment>
         <source>Ask about something</source>
       <target>Chiedi qualcosa</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.momentTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:168</note>
+      </notes>
+      <segment>
+        <source>A moment with someone here</source>
+      <target>Un momento con qualcuno qui</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.moment">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:169</note>
+      </notes>
+      <segment>
+        <source>This changes what you are to each other. It happens only once.</source>
+      <target>Cambia ciò che c’è tra voi. Accade una volta sola.</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.ask">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:193</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:200</note>
       </notes>
       <segment>
         <source>Ask <ph id="0" equiv="name" disp="name"/>: “<ph id="1" equiv="question" disp="ask"/>”</source>
@@ -6965,7 +7154,7 @@
     </unit>
     <unit id="campaign.actions.sayTo">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:191</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:198</note>
       </notes>
       <segment>
         <source>Say it to <ph id="0" equiv="name" disp="name"/></source>
@@ -6974,7 +7163,7 @@
     </unit>
     <unit id="campaign.actions.words">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:201</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:208</note>
       </notes>
       <segment>
         <source>You say to <ph id="0" equiv="name" disp="name"/>:</source>
@@ -6983,7 +7172,7 @@
     </unit>
     <unit id="campaign.actions.promising">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:205</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:212</note>
       </notes>
       <segment>
         <source>You promise <ph id="0" equiv="name" disp="name"/>:</source>
@@ -6992,7 +7181,7 @@
     </unit>
     <unit id="campaign.actions.keeping">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:211</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:218</note>
       </notes>
       <segment>
         <source>You tell <ph id="0" equiv="name" disp="name"/> that this promise is kept:</source>
@@ -7001,7 +7190,7 @@
     </unit>
     <unit id="campaign.actions.askingRelease">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:212</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:219</note>
       </notes>
       <segment>
         <source>You ask <ph id="0" equiv="name" disp="name"/> to let you off this promise:</source>
@@ -7010,7 +7199,7 @@
     </unit>
     <unit id="campaign.actions.givingRelease">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:213</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:220</note>
       </notes>
       <segment>
         <source>You let <ph id="0" equiv="name" disp="name"/> off this promise:</source>
@@ -7019,7 +7208,7 @@
     </unit>
     <unit id="campaign.actions.giveTo">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:225</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:232</note>
       </notes>
       <segment>
         <source>Give <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/> to <ph id="2" equiv="name" disp="name"/></source>
@@ -7028,7 +7217,7 @@
     </unit>
     <unit id="campaign.actions.yourself">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:242</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:249</note>
       </notes>
       <segment>
         <source>yourself</source>
@@ -7037,7 +7226,7 @@
     </unit>
     <unit id="campaign.actions.useOn">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:246</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:253</note>
       </notes>
       <segment>
         <source>Use <ph id="0" equiv="name" disp="name"/> on <ph id="1" equiv="targets" disp="targets"/></source>
@@ -7046,7 +7235,7 @@
     </unit>
     <unit id="campaign.actions.keepFact">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:258</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:265</note>
       </notes>
       <segment>
         <source>The game takes your word for it.</source>
@@ -7055,7 +7244,7 @@
     </unit>
     <unit id="campaign.actions.releaseFact">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:260</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:267</note>
       </notes>
       <segment>
         <source>The promise ends without being kept or broken.</source>
@@ -7064,7 +7253,7 @@
     </unit>
     <unit id="campaign.actions.restores">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:271</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:278</note>
       </notes>
       <segment>
         <source>Restores up to <ph id="0" equiv="amounts" disp="amounts"/>.</source>
@@ -7073,7 +7262,7 @@
     </unit>
     <unit id="campaign.actions.interruption">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:275</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:282</note>
       </notes>
       <segment>
         <source>Chance of being interrupted: <ph id="0" equiv="chance" disp="chance"/>. An interruption halves the rest.</source>
@@ -7082,7 +7271,7 @@
     </unit>
     <unit id="campaign.actions.keptByWord">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:284</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:291</note>
       </notes>
       <segment>
         <source>It is kept when you tell <ph id="0" equiv="name" disp="name"/> so in person.</source>
@@ -7091,7 +7280,7 @@
     </unit>
     <unit id="campaign.actions.keptByReturn">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:285</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:292</note>
       </notes>
       <segment>
         <source>It is kept when you have travelled and speak with <ph id="0" equiv="name" disp="name"/> again.</source>
@@ -7100,7 +7289,7 @@
     </unit>
     <unit id="campaign.actions.keptByQuest">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:286</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:293</note>
       </notes>
       <segment>
         <source>It is kept when you complete the quest, and broken if the quest fails.</source>
@@ -7109,7 +7298,7 @@
     </unit>
     <unit id="campaign.actions.promiseLate">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:289</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:296</note>
       </notes>
       <segment>
         <source>If it is not kept within <ph id="0" equiv="duration" disp="duration"/>, it is broken.</source>
@@ -7118,7 +7307,7 @@
     </unit>
     <unit id="campaign.actions.conditionWord">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:308</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:315</note>
       </notes>
       <segment>
         <source>Only my word</source>
@@ -7127,7 +7316,7 @@
     </unit>
     <unit id="campaign.actions.conditionReturn">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:309</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:316</note>
       </notes>
       <segment>
         <source>Coming back to <ph id="0" equiv="name" disp="name"/></source>
@@ -7136,7 +7325,7 @@
     </unit>
     <unit id="campaign.actions.conditionQuest">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:310</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:317</note>
       </notes>
       <segment>
         <source>Completing the quest: <ph id="0" equiv="quest" disp="quest"/></source>
@@ -7145,7 +7334,7 @@
     </unit>
     <unit id="campaign.actions.noDue">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:318</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:325</note>
       </notes>
       <segment>
         <source>No time limit</source>
@@ -7154,7 +7343,7 @@
     </unit>
     <unit id="campaign.actions.dueWithin">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:321</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:328</note>
       </notes>
       <segment>
         <source>Within <ph id="0" equiv="duration" disp="duration"/></source>
@@ -7163,7 +7352,7 @@
     </unit>
     <unit id="campaign.actions.needsTarget">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:329</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:336</note>
       </notes>
       <segment>
         <source>Choose who first.</source>
@@ -7172,7 +7361,7 @@
     </unit>
     <unit id="campaign.actions.promiseTooLong">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:333</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:340</note>
       </notes>
       <segment>
         <source>A promise can have at most <ph id="0" equiv="count" disp="count"/> characters. Shorten your draft, then choose again.</source>
@@ -7181,7 +7370,7 @@
     </unit>
     <unit id="campaign.actions.badWords">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:335</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:342</note>
       </notes>
       <segment>
         <source>These words cannot be sent. Edit your draft, then choose again.</source>
@@ -7190,7 +7379,7 @@
     </unit>
     <unit id="campaign.actions.quantity">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:342</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:349</note>
       </notes>
       <segment>
         <source>How many, from 1 to <ph id="0" equiv="count" disp="count"/></source>
@@ -7199,7 +7388,7 @@
     </unit>
     <unit id="campaign.actions.targetLimit">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:348</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:355</note>
       </notes>
       <segment>
         <source>You can choose up to <ph id="0" equiv="count" disp="count"/>.</source>
@@ -7208,7 +7397,7 @@
     </unit>
     <unit id="campaign.actions.lost">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:359</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:366</note>
       </notes>
       <segment>
         <source>The reply was lost, so the action may or may not have arrived. Confirm it again: the same request is repeated and nothing is counted twice.</source>

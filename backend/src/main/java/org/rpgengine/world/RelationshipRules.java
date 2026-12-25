@@ -130,6 +130,19 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         public String token() {
             return token;
         }
+
+        /**
+         * @param token how an event spells it, or null
+         * @return the taste, or null for any other spelling
+         */
+        public static Taste of(String token) {
+            for (Taste taste : values()) {
+                if (taste.token.equals(token)) {
+                    return taste;
+                }
+            }
+            return null;
+        }
     }
 
     /**
@@ -392,7 +405,8 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
      * has already checked bounds, references, uniqueness and the companion threshold, and that the pack enables the module.
      *
      * @param declared the definition's {@code relationship} value
-     * @return the rules, for a definition of the root pack; what deeds stand for and tastes are left out, because only a commit asks
+     * @return the rules without what deeds stand for and without tastes, because only a commit asks; what a cause names keeps the ID it
+     *         has in its own pack
      */
     public static RelationshipRules of(Map<?, ?> declared) {
         return of(declared, UnaryOperator.identity(), Map.of(), Map.of());
@@ -475,6 +489,17 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         }
         // Three times the part against one, with room for the rounding of an exact third.
         return Math.abs(strongest) * 3 < 1 - 1e-9 ? 0 : strongest > 0 ? 1 : -1;
+    }
+
+    /**
+     * Whether a change does the bond good (P22.7-C).
+     *
+     * @param dimension local identifier of a declared dimension
+     * @param delta signed change
+     * @return true when it moves the dimension the way kept promises and gifts do
+     */
+    public boolean good(String dimension, int delta) {
+        return delta > 0 != harmful(dimension);
     }
 
     /** @return whether what is good for the other person lowers the dimension; how an ending is meant is not known, so it does not count */

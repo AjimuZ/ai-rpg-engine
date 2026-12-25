@@ -139,6 +139,13 @@ function consumesMessage(use: ActionUse & { readonly consumes: boolean }): strin
   return use.consumes ? $localize`:@@campaign.actions.consumes:Uses one up.` : '';
 }
 
+/** The rows of the questions, either those that deepen a bond or the others. */
+function topicRows(listing: ActionListing, deepens: boolean, detail: Phrase = []): ActionRow[] {
+  return listing.topics.filter((topic) => topic.deepens === deepens).map((topic) => row(
+    { kind: 'ask', recipientActorId: topic.actorId, topicId: topic.topicId, text: topic.ask.text },
+    askLabel(personName(listing, topic.actorId), [{ text: topic.ask.text, lang: topic.ask.locale }]), detail));
+}
+
 /** The rows of the open promises with people here: saying that one is kept, where only the player can, and ending it by agreement. */
 function promiseRows(listing: ActionListing): ActionRow[] {
   return listing.promises.flatMap((open) => {
@@ -149,7 +156,7 @@ function promiseRows(listing: ActionListing): ActionRow[] {
 }
 
 /**
- * The groups of the list, in the order the page shows them: questions, talking, promising, open promises, places, quests, abilities,
+ * The groups of the list, in the order the page shows them: scenes that deepen a bond, questions, talking, promising, open promises, places, quests, abilities,
  * items, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
@@ -158,9 +165,9 @@ function promiseRows(listing: ActionListing): ActionRow[] {
 export function actionGroups(listing: ActionListing, draft: string, wording: ActionWording): ActionGroup[] {
   const note = draft.trim() !== '' ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`;
   const groups: ActionGroup[] = [
-    { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '',
-      rows: listing.topics.map((topic) => row({ kind: 'ask', recipientActorId: topic.actorId, topicId: topic.topicId, text: topic.ask.text },
-        askLabel(personName(listing, topic.actorId), [{ text: topic.ask.text, lang: topic.ask.locale }]))) },
+    { id: 'moment', title: $localize`:@@campaign.actions.momentTitle:A moment with someone here`, note: '',
+      rows: topicRows(listing, true, plain($localize`:@@campaign.actions.moment:This changes what you are to each other. It happens only once.`)) },
+    { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '', rows: topicRows(listing, false) },
     { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`, note,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
     { id: 'promise', title: $localize`:@@campaign.actions.promiseTitle:Make a promise`, note,

@@ -227,7 +227,8 @@ Since P22.6-B (V46) `actor_episode`, keyed by `(campaign_id, actor_id, event_seq
 (whether the player's character saw them there), `pinned`, `location_id` (null when unknown, always for `TOLD`), `episode_revision` and
 `episode_world_time`. Rows are immutable and copy nothing of the event. Triggers refuse an event of another revision, an event that is
 not `PUBLIC`, and anybody but a living NPC. The commit of a player's intention writes them last, when every rule of the world has moved
-people. No player projection reads them; the narrator's memories read who was there and noticed.
+people. The narrator's memories read who was there and noticed. Since P22.7-C the latest noticed `TARGET` row of a person also says up to which
+commit the player knows their bond ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)); no player projection shows the rows themselves.
 
 Since P15.1-B a companion's `actor.location_id` has a third writer. When the acting player's `ACTOR_MOVED` starts where
 the companion stands, the commit moves the companion to the same destination under its row version and bumps

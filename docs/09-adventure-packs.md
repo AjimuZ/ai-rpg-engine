@@ -364,6 +364,10 @@ back. When the value falls below what the latest stage asked for, the bond is st
 over its tags, and among tags `refuses` and `disliked` decide over `loved` and `liked`. What a person refuses stays with the player. Without
 causes for them, tastes change only what the player reads.
 
+Since P22.7-C the page lists for each person the player has dealt with the `name` of the stage, whether the bond is strained, up to three
+latest reasons and the tastes found out ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). It never shows a dimension, a value, a threshold,
+the id of a deed, or a taste nobody has found out. A topic with `deepens` is listed apart from the questions, as a moment that happens once.
+
 ```json
 "relationship": {
   "dimensions": [{"id": "trust", "min": -5, "max": 10}],

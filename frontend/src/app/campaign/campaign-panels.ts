@@ -1,8 +1,8 @@
 /**
  * Read-only panels and journal of one playthrough (P10.5, docs/13, "P10.5 panels and journal"): the world clock, the
  * character sheet with conditions, resources and abilities, the inventory with worn equipment, the
- * discovered quests with their objectives and outcome, what the player knows and has promised, and the
- * history of public events. Items carry a stable icon (P17.1-B): the campaign's artwork for the definition when it has
+ * discovered quests with their objectives and outcome, what the player knows and has promised, the bonds with people in
+ * words and never in numbers (P22.7-C), and the history of public events. Items carry a stable icon (P17.1-B): the campaign's artwork for the definition when it has
  * one, a neutral built-in icon otherwise, in a frame that follows the declared rarity tier and sits beside the written
  * tier name; the credits of the artwork in force are listed in their own section. Scene, map, portrait and interface
  * images in force (P17.1-C) are listed by category with a thumbnail and their stable subject reference.
@@ -17,10 +17,10 @@ import { UiIcon } from '../preview/ui-kit';
 import { ArtThumb } from './art-thumb';
 import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
-import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
+import { JournalEntry, PanelBond, PanelClock, PanelQuest, PanelTaste, PanelText, PlayPanels, TASTES } from './campaign-protocol';
 import {
-  attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
-  informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
+  attributeMessage, bondReasonMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
+  informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage, tasteMessage,
 } from './campaign-messages';
 import { PhraseText } from './phrase';
 
@@ -182,6 +182,32 @@ import { PhraseText } from './phrase';
           </ul>
         </section>
 
+        @if (current.bonds.length > 0) {
+          <section aria-labelledby="bonds-title" data-bonds>
+            <h4 id="bonds-title" i18n="@@campaign.panels.bonds">Bonds</h4>
+            <p class="muted" i18n="@@campaign.panels.bondsHelp">Each one as it was when you last dealt with that person.</p>
+            <ul class="quest-list">
+              @for (bond of current.bonds; track bond.actorId) {
+                <li [attr.data-bond]="bond.actorId">
+                  <p><strong>{{ bond.name }}</strong>@if (bond.stage; as stage) { · <span data-bond-stage [attr.lang]="stage.locale">{{ stage.text }}</span> }</p>
+                  @if (bond.companion) { <p data-companion i18n="@@campaign.panels.bondCompanion">Travels with you</p> }
+                  @if (bond.strained) { <p data-strained i18n="@@campaign.panels.bondStrained">Something stands between you now.</p> }
+                  @if (bond.reasons.length > 0) {
+                    <ul class="objectives">
+                      @for (reason of bond.reasons; track $index) {
+                        <li [attr.data-cause]="reason.cause" [attr.data-effect]="reason.effect"><app-phrase [runs]="reasonText(reason)" /> <span class="muted">({{ clock(reason) }})</span></li>
+                      }
+                    </ul>
+                  }
+                  @for (group of tastes(bond); track group.taste) {
+                    <p [attr.data-taste]="group.taste">{{ tasteText(group.taste) }}: @for (item of group.items; track item.itemId) {<span [attr.lang]="item.name?.locale ?? null">{{ name(item.name, item.itemId) }}</span>@if (!$last) {, }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         @if (gallery().length > 0) {
           <section aria-labelledby="gallery-title" data-gallery>
             <h4 id="gallery-title" i18n="@@campaign.panels.gallery">Scenes, maps, portraits and interface art</h4>
@@ -260,6 +286,13 @@ export class CampaignPanels {
   promiseText = promiseMessage;
   /** What keeps a promise the player owes. */
   keptBy = promiseConditionMessage;
+  reasonText = bondReasonMessage;
+  tasteText = tasteMessage;
+
+  /** The items of a bond's tastes by how the person takes them, the best first; a way nothing is taken in is left out. */
+  tastes(bond: PanelBond): readonly { readonly taste: PanelTaste['taste']; readonly items: readonly PanelTaste[] }[] {
+    return TASTES.map((taste) => ({ taste, items: bond.tastes.filter((item) => item.taste === taste) })).filter((group) => group.items.length > 0);
+  }
 
   /** Hash URL of the item definition's stable artwork, or null so the built-in icon is shown. */
   art(definitionId: string): string | null { return this.artwork()?.imageUrl('item', definitionId) ?? null; }

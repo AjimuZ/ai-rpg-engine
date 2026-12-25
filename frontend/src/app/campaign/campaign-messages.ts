@@ -11,8 +11,8 @@
  * compiled locale; identifiers such as resource keys and destinations stay literal.
  */
 import {
-  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelClock, PanelCondition, PanelDiscovery, PanelPromise,
-  PanelQuest, PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard,
+  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelClock, PanelCondition, PanelDiscovery,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard,
 } from './campaign-protocol';
 import { Phrase, plain, within } from './phrase';
 
@@ -371,6 +371,40 @@ export function promiseDueMessage(promise: PanelPromise, locale: string): string
   if (promise.dueWorldTime === null) return null;
   const clock = clockMessage(readClock(promise.dueWorldTime), locale);
   return promise.overdue ? $localize`:@@campaign.panels.overdue:Overdue since ${clock}:due:` : $localize`:@@campaign.panels.due:Due ${clock}:due:`;
+}
+
+/** Return what changed a bond and whether it did it good; a quest keeps the language of its name and falls back to its identifier. */
+export function bondReasonMessage(reason: PanelBondReason): Phrase {
+  const cause = bondCauseMessage(reason);
+  switch (reason.effect) {
+    case 'better': return within((what) => $localize`:@@campaign.panels.bondBetter:Brought you closer: ${what}:what:`, cause);
+    case 'worse': return within((what) => $localize`:@@campaign.panels.bondWorse:Drove you apart: ${what}:what:`, cause);
+    case 'mixed': return within((what) => $localize`:@@campaign.panels.bondMixed:Did both good and harm: ${what}:what:`, cause);
+  }
+}
+
+function bondCauseMessage(reason: PanelBondReason): Phrase {
+  switch (reason.cause) {
+    case 'spoken-to': return plain($localize`:@@campaign.panels.bondTalk:talking together`);
+    case 'gift': return plain($localize`:@@campaign.panels.bondGift:something you gave`);
+    case 'trade': return plain($localize`:@@campaign.panels.bondTrade:a trade`);
+    case 'promise-kept': return plain($localize`:@@campaign.panels.bondPromiseKept:a promise you kept`);
+    case 'promise-broken': return plain($localize`:@@campaign.panels.bondPromiseBroken:a promise you broke`);
+    case 'encounter-ended': return plain($localize`:@@campaign.panels.bondFight:how a fight ended`);
+    case 'deed': return plain($localize`:@@campaign.panels.bondDeed:what they saw you do`);
+    case 'quest-ended': return within((quest) => $localize`:@@campaign.panels.bondQuest:how the quest “${quest}:quest:” ended`,
+      [{ text: displayName(reason.questName, reason.questId ?? '?'), lang: reason.questName?.locale ?? null }]);
+  }
+}
+
+/** Return the label before the items somebody takes in one way. */
+export function tasteMessage(taste: PanelTaste['taste']): string {
+  switch (taste) {
+    case 'loved': return $localize`:@@campaign.panels.tasteLoved:Loves`;
+    case 'liked': return $localize`:@@campaign.panels.tasteLiked:Likes`;
+    case 'disliked': return $localize`:@@campaign.panels.tasteDisliked:Dislikes`;
+    case 'refuses': return $localize`:@@campaign.panels.tasteRefuses:Does not accept`;
+  }
 }
 
 /** Split world seconds into the calendar reading the server uses (86,400 seconds a day). */

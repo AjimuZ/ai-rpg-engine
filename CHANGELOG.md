@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — What somebody is to you (P22.7-C), 25 December 2026
+
+- The page has a new section, "Bonds": for each person you have dealt with, what the two of you have become, whether something stands between
+  you, who travels with you, what changed things lately, and what you found out they like. It uses words, never numbers.
+- It shows each bond as it was when you last dealt with that person. What somebody thinks by now, far away, you learn when you meet them.
+- A moment that changes what you are to each other is listed apart from ordinary questions, and the page says that it happens only once.
+- The narrator knows which of the people around you is a friend, with whom something is wrong, and who travels with you.
+- Somebody hidden who decides to come along no longer counts as seen by you.
+- The campaign panels and the player export have a new part, `bonds`, and a topic in the list of actions says `deepens`.
+- Checked: read; the static analysis of the 837 backend sources, which builds nothing and does not read SQL, reports no error; the type
+  check of the page reports nothing new; the repository checks pass. Not checked: the new tests were not executed, nothing was built, and no
+  browser showed the page.
+
 ## Unreleased — Bonds that become something more (P22.7-B), 25 December 2026
 
 - A bond can grow in stages. When somebody trusts you enough, you are offered a moment with them, such as a question you could not ask

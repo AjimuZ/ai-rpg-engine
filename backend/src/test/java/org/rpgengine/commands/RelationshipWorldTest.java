@@ -29,8 +29,13 @@ import org.rpgengine.content.PackStaging;
 import org.rpgengine.exports.CampaignExports;
 import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeView;
+import org.rpgengine.narration.CharacterReplyAssembler;
+import org.rpgengine.narration.NarrationContextAssembler;
+import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.preparation.QueryEpochs;
+import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.Relationships;
@@ -53,7 +58,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * records nothing, that the change crossing the threshold is marked JOINED, that a companion follows the player's
  * move instead of its schedule, and that reads change nothing. Since P22.7-A it also proves that what is repeated on one
  * day counts less and less, and that the end of a quest or of a fight changes a bond by its name or by the deed the author sees in
- * it; since P22.7-B, that a bond grows by scenes and is never taken back, and that a gift counts by how it is taken. The same pack without the module stores no relationship row, moves no companion and refuses the relationship field outright.
+ * it; since P22.7-B, that a bond grows by scenes and is never taken back, and that a gift counts by how it is taken; since P22.7-C, that
+ * the player and the narrator learn of a bond in words, and only what the player could have noticed. The same pack without the module stores no relationship row, moves no companion and refuses the relationship field outright.
  */
 @SpringBootTest
 class RelationshipWorldTest {
@@ -67,6 +73,9 @@ class RelationshipWorldTest {
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignExports exports;
     @Autowired private CampaignRestores restores;
+    @Autowired private PlayPanels panels;
+    @Autowired private NarrationContextAssembler narrator;
+    @Autowired private CharacterReplyAssembler replies;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -248,6 +257,34 @@ class RelationshipWorldTest {
         assertEquals(List.of("DEED care 3 0 3 JOINED"), causes(ranger));
         assertEquals("trailhead", location(guide));
         assertEquals(List.of("TOLD JOINED true -"), episodes());
+        // The player has never met the guide, so nothing says that the news reached them; the ranger was there (P22.7-C).
+        assertEquals(List.of("Ranger along [deed better] []"), bonds());
+    }
+
+    /**
+     * What changes a bond while the two are apart is not known to the player, or to the narrator, before they deal with the person again
+     * (P22.7-C).
+     */
+    @Test
+    void aBondIsKnownAsItWasWhenTheTwoLastMet() throws Exception {
+        start(judged(pack(fixture(), true, true)));
+        run(new TypedCommand.Wait(60));
+        assertEquals(List.of(), bonds());
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        assertEquals(List.of("NPC guide [spoken-to better] []"), bonds());
+
+        run(new TypedCommand.AcceptQuest("survey"));
+        run(new TypedCommand.Move("grove"));
+        assertEquals("QUEST_ENDED survey 4 2 6 JOINED", causes(guide).getLast());
+        assertEquals(List.of("Ranger along [deed better] []", "NPC guide [spoken-to better] []"), bonds());
+        assertEquals(List.of("Ranger travels with Player."), told());
+        run(new TypedCommand.Move("trailhead"));
+        assertEquals(List.of("Ranger along [deed better] []", "NPC guide [spoken-to better] []"), bonds());
+        assertEquals(List.of("Ranger travels with Player."), told());
+
+        run(new TypedCommand.Speak(guide, "I am back"));
+        assertEquals(List.of("NPC guide along [spoken-to better, quest-ended better survey] []", "Ranger along [deed better] []"), bonds());
+        assertEquals(List.of("NPC guide travels with Player.", "Ranger travels with Player."), told());
     }
 
     /** A companion who walks along sees what happens on arrival and judges it there. */
@@ -302,11 +339,14 @@ class RelationshipWorldTest {
         refused(road);
 
         run(new TypedCommand.Speak(guide, "Good morning"));
-        assertEquals(List.of("road"), offered());
+        assertEquals(List.of("road deepens"), offered());
         refused(debt);
         run(road);
         assertEquals(List.of("known Familiar faces en"), stages());
         assertEquals("TARGET DEEPENED true trailhead", episodes().getLast());
+        assertEquals(List.of("NPC guide \"Familiar faces\" [spoken-to better] []"), bonds());
+        assertEquals(List.of("Between Player and NPC guide: Familiar faces."), told());
+        assertEquals(List.of("Between Player and NPC guide: Familiar faces."), between(replies.assemble(latest()).orElseThrow().facts()));
         // The value for the next stage is there, but a bond takes its time.
         assertEquals(List.of("SPOKEN_TO - 5 0 5 -", "SPOKEN_TO - 3 5 8 -"), causes(guide));
         assertEquals(List.of(), offered());
@@ -314,7 +354,7 @@ class RelationshipWorldTest {
         refused(road);
 
         sleep();
-        assertEquals(List.of("debt"), offered());
+        assertEquals(List.of("debt deepens"), offered());
         run(debt);
         assertEquals(List.of("known Familiar faces en", "friend Trail friends en"), stages());
         assertEquals(List.of(), offered());
@@ -327,6 +367,8 @@ class RelationshipWorldTest {
         assertEquals(List.of(6, List.of("known", "friend")), List.of(standing.value(), List.copyOf(standing.reached())));
         // The value alone would still say nothing; what the two already were to each other does.
         assertEquals(-1, leaning());
+        assertEquals(List.of("NPC guide \"Trail friends\" strained [promise-broken worse, spoken-to better] []"), bonds());
+        assertEquals(List.of("Between Player and NPC guide: Trail friends. Now something stands between them."), told());
 
         var twice = assertThrows(DataAccessException.class, () -> jdbc.update("insert into campaign_event select "
                 + "(jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'sequence', e.sequence + 1000))).* from "
@@ -358,6 +400,8 @@ class RelationshipWorldTest {
                         campaign));
         assertEquals(List.of("berries 2", "knife 1"), jdbc.queryForList("select definition_id || ' ' || quantity from item_instance "
                 + "where campaign_id = ? and actor_id = ? order by definition_id", String.class, campaign, player));
+        // The player remembers what the guide thought of each thing, and nothing about the kit, which was nothing special (P22.7-C).
+        assertEquals(List.of("NPC guide [gift worse, gift better] [berries loved, whistle disliked, knife refuses]"), bonds());
 
         // The limit of eight has room for three more: what the whistle spoiled does not count against it.
         sleep();
@@ -365,6 +409,34 @@ class RelationshipWorldTest {
         give("berries");
         assertEquals(List.of("GIFT - 3 3 6 -"), causes(guide).subList(2, 3));
         assertEquals(3, causes(guide).size());
+    }
+
+    /**
+     * The bonds on the player's page: name, whether the person travels along, stage, strain, what changed it lately and the tastes
+     * discovered.
+     */
+    private List<String> bonds() {
+        return panels.read(owner, adventure, campaign, null, 1).bonds().stream().map(bond -> bond.name()
+                + (bond.companion() ? " along" : "") + (bond.stage() == null ? "" : " \"" + bond.stage().text() + "\"")
+                + (bond.strained() ? " strained" : "") + " " + bond.reasons().stream().map(reason -> reason.cause() + " " + reason.effect()
+                        + (reason.questId() == null ? "" : " " + reason.questId())).toList()
+                + " " + bond.tastes().stream().map(taste -> taste.itemId() + " " + taste.taste()).toList()).toList();
+    }
+
+    /** What the narrator is told about bonds in the latest commit. */
+    private List<String> told() {
+        return between(assertInstanceOf(NarrationContextAssembler.Assembly.Ready.class, narrator.assemble(latest())).context().facts());
+    }
+
+    private static List<String> between(List<PublicFact> facts) {
+        return facts.stream().filter(fact -> fact.id().startsWith("scene.bond.")).map(PublicFact::text).toList();
+    }
+
+    /** The narration of the latest commit, asked for the first time. */
+    private NarrationPort.Request latest() {
+        UUID operation = jdbc.queryForObject("select operation_id from campaign_event where campaign_id = ? order by sequence desc limit 1",
+                UUID.class, campaign);
+        return new NarrationPort.Request(adventure, campaign, operation, revision(), 1, UUID.randomUUID(), 0);
     }
 
     /** Offer the guide one of an item the player holds. */
@@ -389,14 +461,14 @@ class RelationshipWorldTest {
         return Relationships.leaning(jdbc, campaign, rules(), guide, player);
     }
 
-    /** The topics the player can choose now, read as the page reads them. */
+    /** The topics the player can choose now, read as the page reads them, and which of them deepen the bond. */
     private List<String> offered() {
         var content = catalogs.pinned(owner, adventure, campaign);
         var snapshot = new TransactionTemplate(manager);
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options().topics().stream()
-                .map(ExplorationOptions.Topic::topicId).toList();
+                .map(topic -> topic.topicId() + (topic.deepens() ? " deepens" : "")).toList();
     }
 
     /** A command that is not possible yet, or no longer, is refused and leaves nothing behind. */

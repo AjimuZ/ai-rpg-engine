@@ -17,7 +17,13 @@ export type QuestStep = (typeof QUEST_STEPS)[number];
 
 export interface ActionPerson { readonly actorId: string; readonly name: string }
 /** A question the pack lets the player ask a listed person, shown only while the answer is new. */
-export interface ActionTopic { readonly actorId: string; readonly topicId: string; readonly ask: PanelText }
+export interface ActionTopic {
+  readonly actorId: string;
+  readonly topicId: string;
+  readonly ask: PanelText;
+  /** Whether it is a scene that begins a new stage of the bond with the person; it can be played once (P22.7-C). */
+  readonly deepens: boolean;
+}
 /**
  * That a listed person can be promised something now: on the player's word always, to come back when `comingBack`, or to complete one of
  * the listed `quests`. `maxSeconds` is the longest time the promise may set, 0 when it can have none.
@@ -191,8 +197,9 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
     }),
     people: rows(source['people'], MAX_ROWS.people, 'people', person),
     topics: rows(source['topics'], MAX_ROWS.topics, 'topics', (entry) => {
-      const row = exact(entry, ['actorId', 'topicId', 'ask'], 'topic');
-      return { actorId: match(row['actorId'], UUID, 'actorId'), topicId: match(row['topicId'], DEFINITION, 'topicId'), ask: named(row['ask']) ?? invalid('ask') };
+      const row = exact(entry, ['actorId', 'topicId', 'ask', 'deepens'], 'topic');
+      return { actorId: match(row['actorId'], UUID, 'actorId'), topicId: match(row['topicId'], DEFINITION, 'topicId'), ask: named(row['ask']) ?? invalid('ask'),
+        deepens: flag(row['deepens'], 'deepens') };
     }),
     pledges: rows(source['pledges'], MAX_ROWS.pledges, 'pledges', (entry) => {
       const row = exact(entry, ['actorId', 'comingBack', 'quests', 'maxSeconds'], 'pledge');

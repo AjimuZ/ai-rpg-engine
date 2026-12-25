@@ -48,9 +48,9 @@ running.
 | --- | --- |
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
-| The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
+| The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
-| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B). Open: player view (P22.7-C) and consent (P22.7) |
+| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C). Open: consent (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
@@ -203,8 +203,11 @@ P22.7 arrive.
 **Pacing (P22.7-A; written, not executed; [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)).** Repeated acts
 count less: 100, 60, 30, then 0 percent of the declared change for the same cause and person within one world day (*start*). Each cause
 may also declare a limit. Quest endings, encounter outcomes and the deeds an author marks them with (mercy, cruelty, honesty) are
-causes, so bonds follow what the player does and not how often they say hello [W2]. Still open: a page shows words and
-reasons, not points: "Mara trusts you a little more: you kept your word."
+causes, so bonds follow what the player does and not how often they say hello [W2].
+
+**What the player sees (P22.7-C; written, not executed; [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)).** Words
+and reasons, not points: "Brought you closer: a promise you kept." The page shows a bond as it was when the two last dealt with each
+other, so it never reports what somebody far away thinks by now. The narrator is told the same about the people present.
 
 **Stages (P22.7-B; written, not executed; [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)).** An NPC may declare
 up to ten ordered stages, and the author's names for them say whether it is a friendship, a rivalry or a mentorship. Reaching the value

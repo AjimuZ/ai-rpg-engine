@@ -15,6 +15,7 @@ import org.rpgengine.world.RelationshipRules.Trigger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -188,5 +189,17 @@ class RelationshipRulesTest {
         assertEquals(-1, BOND.leaning(Map.of("resentment", 3)));
         assertEquals(1, BOND.leaning(Map.of("resentment", 3, "trust", 15)));
         assertEquals(-1, BOND.leaning(Map.of("resentment", 3, "trust", 10)));
+        assertTrue(BOND.good("trust", 1) && BOND.good("resentment", -1));
+        assertFalse(BOND.good("trust", -1) || BOND.good("resentment", 1));
+    }
+
+    /** A taste is read back as an event spells it. */
+    @Test
+    void readsATasteFromAnEvent() {
+        for (Taste taste : Taste.values()) {
+            assertEquals(taste, Taste.of(taste.token()));
+        }
+        assertNull(Taste.of("neutral"));
+        assertNull(Taste.of(null));
     }
 }

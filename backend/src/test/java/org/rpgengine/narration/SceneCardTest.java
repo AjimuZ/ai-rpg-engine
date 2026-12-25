@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.memory.TokenEstimator;
+import org.rpgengine.narration.SceneCard.Bond;
 import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneCard.Promise;
 import org.rpgengine.narration.SceneCard.Scene;
@@ -48,6 +49,25 @@ class SceneCardTest {
                 "scene.promise.1|Open promise of Mara to Aria: \"I will row you across.\".",
                 "scene.quest.1|Quest under way: Cross the Ford.", "scene.conditions|Conditions of Aria: Chilled, Dazed."),
                 rendered(scene));
+    }
+
+    /**
+     * What is between the player and somebody present follows the promises: what the bond has become, what stands in its way, and that the
+     * two travel together. No number is told (P22.7-C).
+     */
+    @Test
+    void tellsWhatIsBetweenThePlayerAndSomebodyPresent() {
+        var promise = List.of(new Promise(CommitmentKind.PROMISE, MARA, "Mara", ARIA, "Aria", en("I will row you across."), null));
+        var bonds = List.of(new Bond(MARA, "Mara", true, en("Trail friends"), true), new Bond(new UUID(0, 3), "Oswin", true, null, false),
+                new Bond(new UUID(0, 4), "Edda", false, it("Volti noti"), false));
+        assertEquals(List.of("scene.bond.1|Between Aria and Mara: Trail friends. Now something stands between them. Mara travels with Aria.",
+                "scene.bond.2|Oswin travels with Aria.", "scene.bond.3|Between Aria and Edda (text in Italian): Volti noti.",
+                "scene.quest.1|Quest under way: Cross the Ford."), rendered(new Scene(SupportedLocale.EN, "Aria", 0, null, null, List.of(),
+                        promise, bonds, List.of(en("Cross the Ford")), List.of())).subList(2, 6));
+        assertEquals(List.of("scene.bond.1|Tra Aria e Mara (testo in inglese): Trail friends. Ora qualcosa si è messo di mezzo. "
+                + "Mara è in viaggio con Aria.", "scene.bond.2|Oswin è in viaggio con Aria.", "scene.bond.3|Tra Aria e Edda: Volti noti."),
+                rendered(new Scene(SupportedLocale.IT, "Aria", 0, null, null, List.of(), List.of(), bonds, List.of(), List.of()))
+                        .subList(1, 4));
     }
 
     /** A captive is introduced as one, because anybody who is there can see it. */

@@ -110,7 +110,7 @@ class SceneTexts {
                 try {
                     CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
                     return new Loaded(new Content(QuestRules.from(snapshot), snapshot.root().localization(),
-                            spoken(snapshot.root())), new Hidden(minds(snapshot.root()), facts(snapshot)));
+                            spoken(snapshot.root()), BondView.rules(snapshot)), new Hidden(minds(snapshot.root()), facts(snapshot)));
                 } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
                     // Unsealed or changed bytes or an unavailable ruleset.
                     status.setRollbackOnly();
@@ -239,8 +239,10 @@ class SceneTexts {
      * @param quests quest rules of the whole pinned closure, which say what is secret
      * @param localization compiled text of the root pack
      * @param voices declared voices of the root pack by definition ID
+     * @param bonds relationship rules of the whole closure by canonical NPC definition ID, only for {@link BondView}
      */
-    record Content(QuestRules quests, PackLocalization localization, Map<String, Spoken> voices) {
+    record Content(QuestRules quests, PackLocalization localization, Map<String, Spoken> voices,
+            Map<String, RelationshipRules> bonds) {
         /**
          * Read how an NPC of the root pack speaks.
          *

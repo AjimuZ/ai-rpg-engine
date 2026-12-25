@@ -53,6 +53,7 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a question without words', changed('topics', { ask: null })],
     ['a question that says what it teaches', changed('topics', { statement: 'The stones were moved.' })],
     ['a question for somebody who is not listed', changed('topics', { actorId: OP1 })],
+    ['a question that does not say whether it deepens the bond', changed('topics', { deepens: undefined })],
     ['a pledge to somebody who is not listed', changed('pledges', { actorId: OP1 })],
     ['a pledge about a quest that is not listed', changed('pledges', { quests: ['shadow'] })],
     ['a pledge that says what the person thinks', changed('pledges', { trust: 5 })],
@@ -312,6 +313,15 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
       'Ask Trail keeper to let you off: “I will come back.”', 'Let Ines off: “I will mend the bridge.”']);
     expect(listed()).toBe(1);
     expect(server.commands).toEqual([]);
+  });
+
+  it('sets a scene that deepens a bond apart from the questions', /** It can be played once, so the player should notice it. */ async () => {
+    server.actionsBody = () => changed('topics', { deepens: true });
+    await open();
+    const rows = (group: string) => [...root.querySelectorAll(`[data-action-group="${group}"] li`)].map((entry) => entry.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows('moment')).toEqual(['Ask Ines: “Is there another way?” · This changes what you are to each other. It happens only once.']);
+    expect(rows('ask')).toEqual(['Ask Trail keeper: “Chi ha spostato le pietre?”']);
+    expect(root.querySelector('[data-action-group]')!.getAttribute('data-action-group')).toBe('moment');
   });
 
   it('reviews a journey first and sends it only when it is confirmed', /** Choosing is not acting. */ async () => {

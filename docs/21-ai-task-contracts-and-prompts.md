@@ -827,7 +827,7 @@ Written on 25 December 2026, not built and not run. The rules behind it are in
 - `listener`: the player's character. `stances`: two of `warm`, `plain`, `guarded` and `cold`, and `refusing` when the person has a
   boundary.
 - `heard`: one to eight public statements, the words first, then what they brought about.
-- `facts`: at most 48. `scene.*` as for the narrator, without quests, conditions and other people's voices; `bond.companion`;
+- `facts`: at most 48. `scene.*` as for the narrator, without quests, conditions, other people's voices and other people's bonds;
   `recent.*` for what the person said in the latest ten commits; `memory.*` for up to ten of their own memories within 1,500
   estimated tokens; `memory.more` when there are others and `memory.none` when there is none; up to four `belief.*` that the
   player's character has too or that everybody knows.

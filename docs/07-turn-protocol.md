@@ -1104,14 +1104,17 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v11`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v12`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
   `scene.*`: the place, the world day and part of the day, up to four people perceived in that
   commit with public role and description, up to four open promises with them, up to four quests
   under way, and the player's conditions. Since P22.4-A each of those people may also have a
-  voice ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). They
+  voice ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). Since P22.7-C
+  `scene.bond.*` says for each of them what the bond with the player's character has become, whether something
+  stands between the two, and whether they travel along, as the player knows it
+  ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). The facts
   take at most 1,200 estimated tokens, and descriptions are given up first. Goals, personas,
   authored facts, beliefs, hidden quests, concealed people and promises between others are never
   read. The addressed character and everybody perceived may speak, never the player's character and never

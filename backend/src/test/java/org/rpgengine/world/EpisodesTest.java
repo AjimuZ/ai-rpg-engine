@@ -149,6 +149,9 @@ class EpisodesTest {
                         Map.of(new Bond(OSWIN, 7), Kind.LEFT)));
         assertEquals(List.of(new Row(OSWIN, 9, Role.TOLD, Kind.JOINED, false, true)), Episodes.rows(List.of(),
                 Map.of(OSWIN, new Known(false, true)), List.of(MARA), Set.of(MARA), Map.of(new Bond(OSWIN, 9), Kind.JOINED)));
+        // Somebody hidden makes up their mind without being noticed (P22.7-C).
+        assertEquals(List.of(new Row(OSWIN, 9, Role.TARGET, Kind.JOINED, false, true)), Episodes.rows(List.of(), Map.of(OSWIN, HERE),
+                List.of(MARA, OSWIN), Set.of(MARA), Map.of(new Bond(OSWIN, 9), Kind.JOINED)));
     }
 
     /** One commit writes a bounded number of rows, and whom something happened to never gives way to who only saw it. */

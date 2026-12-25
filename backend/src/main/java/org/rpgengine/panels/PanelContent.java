@@ -10,8 +10,10 @@ import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
 import org.rpgengine.content.PackLocalization;
+import org.rpgengine.narration.BondView;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.world.RelationshipRules;
 
 /**
  * Detached view of one pinned pack closure for panels (P10.5): the quest rules and character rules
@@ -27,9 +29,10 @@ import org.rpgengine.quests.QuestRules;
  * @param characters rarity, equipment and ability facts of items, skills and conditions
  * @param localization compiled text of the root pack
  * @param ruleOwners definition that owns a nested name: {@code attributes/might} maps to its rule ID
+ * @param bonds relationship rules by canonical NPC definition ID, only to read what a stored bond means ({@link BondView})
  */
 record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLocalization localization,
-        Map<String, String> ruleOwners) {
+        Map<String, String> ruleOwners, Map<String, RelationshipRules> bonds) {
     /** Nested groups of a rule definition whose entries carry a localized name. */
     private static final java.util.List<String> GROUPS = java.util.List.of("attributes", "resources", "tiers");
 
@@ -39,6 +42,7 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
         Objects.requireNonNull(characters, "characters");
         Objects.requireNonNull(localization, "localization");
         ruleOwners = Map.copyOf(ruleOwners);
+        bonds = Map.copyOf(bonds);
     }
 
     /**
@@ -65,7 +69,8 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
                 }
             }
         }
-        return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners);
+        return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners,
+                BondView.rules(snapshot));
     }
 
     /**

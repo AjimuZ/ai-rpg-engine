@@ -7,8 +7,8 @@ import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
 import { CampaignProtocolError, parsePlayPanels } from './campaign-protocol';
-import { clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
-import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, panelsBody, syncProvider } from './fixtures';
+import { bondReasonMessage, clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
+import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, NEIGHBOUR, panelsBody, syncProvider } from './fixtures';
 
 /** Wait until the routed screen satisfies a predicate. */
 async function settle(harness: RouterTestingHarness, ready: () => boolean): Promise<void> {
@@ -34,6 +34,8 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     expect(panels.character?.attributes[0]).toEqual({ key: 'awareness', name: { text: 'Awareness', locale: 'en', fallback: false }, base: 3, effective: 1 });
     expect(panels.quests.map((quest) => quest.status)).toEqual(['active', 'completed']);
     expect(panels.quests[1].outcome?.rewards[0].quantity).toBe(5);
+    expect(panels.bonds.map((bond) => [bond.name, bond.companion, bond.stage?.text, bond.strained])).toEqual([['Ines', true, 'Amici di viaggio', true]]);
+    expect(panels.bonds[0].reasons.map((reason) => [reason.cause, reason.effect, reason.questId])).toEqual([['promise-broken', 'worse', null], ['quest-ended', 'better', 'gate']]);
     expect(panels.journal.map((entry) => entry.sequence)).toEqual([4, 3]);
     expect(panels.nextBefore).toBeNull();
   });
@@ -58,6 +60,14 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     ['more listed discoveries than the total', (body) => { body['knowledge']['discoveriesTotal'] = 0; }],
     ['an unknown condition of a promise', (body) => { body['knowledge']['promises'][0]['keptBy'] = 'hope'; }],
     ['a promise kept by an unnamed quest', (body) => { body['knowledge']['promises'][0]['questId'] = null; }],
+    ['a body without bonds', (body) => { delete body['bonds']; }],
+    ['an unknown cause of a bond', (body) => { body['bonds'][0]['reasons'][0]['cause'] = 'magic'; }],
+    ['an unknown effect on a bond', (body) => { body['bonds'][0]['reasons'][0]['effect'] = 'plus-3'; }],
+    ['the end of an unnamed quest', (body) => { body['bonds'][0]['reasons'][1]['questId'] = null; }],
+    ['a quest beside another cause', (body) => { body['bonds'][0]['reasons'][0]['questId'] = 'gate'; }],
+    ['more reasons than the server tells', (body) => { body['bonds'][0]['reasons'] = Array.from({ length: 4 }, () => body['bonds'][0]['reasons'][0]); }],
+    ['a strain on a bond that has not begun', (body) => { body['bonds'][0]['stage'] = null; }],
+    ['an unknown taste', (body) => { body['bonds'][0]['tastes'][0]['taste'] = 'neutral'; }],
     ['an unsupported text language', (body) => { body['quests'][0]['name']['locale'] = 'fr'; }],
     ['a non-object body', (body) => { for (const key of Object.keys(body)) delete body[key]; }],
   ])('refuses %s', /** One broken field rejects the whole body. */ (_name, change) => {
@@ -93,6 +103,20 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text({ keptBy: 'word', questId: null })).toBe('Kept when you tell Warden so in person');
     expect(text({ keptBy: 'return', questId: null })).toBe('Kept when you speak with Warden again after a journey');
     expect(text({ keptBy: null, questId: null })).toBe('');
+  });
+
+  it('says what changed a bond, without a number', /** The quest keeps the language of its name and falls back to its identifier. */ () => {
+    const reason = parsePlayPanels(panelsBody(), ADVENTURE, CAMPAIGN).bonds[0].reasons[1];
+    const text = (change: object) => bondReasonMessage({ ...reason, ...change }).map((run) => run.text).join('');
+    expect(bondReasonMessage({ ...reason, questName: { text: 'Accendi la porta', locale: 'it', fallback: true } })).toContainEqual({ text: 'Accendi la porta', lang: 'it' });
+    expect(text({ questName: null })).toBe('Brought you closer: how the quest “gate” ended');
+    const other = { questId: null, questName: null };
+    expect(text({ ...other, cause: 'spoken-to' })).toBe('Brought you closer: talking together');
+    expect(text({ ...other, cause: 'gift', effect: 'worse' })).toBe('Drove you apart: something you gave');
+    expect(text({ ...other, cause: 'trade', effect: 'mixed' })).toBe('Did both good and harm: a trade');
+    expect(text({ ...other, cause: 'promise-kept' })).toBe('Brought you closer: a promise you kept');
+    expect(text({ ...other, cause: 'encounter-ended' })).toBe('Brought you closer: how a fight ended');
+    expect(text({ ...other, cause: 'deed' })).toBe('Brought you closer: what they saw you do');
   });
 });
 
@@ -145,6 +169,25 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     // Reading the panels only issued GETs.
     expect(server.calls.some((url) => url.includes('/panels?'))).toBe(true);
     expect(server.calls.some((url) => url.includes('/commands'))).toBe(false);
+  });
+
+  it('shows a bond in words: what it has become, what stands in its way, why, and what the person likes', /** No number is shown. */ async () => {
+    const root = await open();
+    const bond = root.querySelector(`[data-bond="${NEIGHBOUR}"]`)!;
+    const text = (node: Element) => node.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text(bond.querySelector('p')!)).toBe('Ines · Amici di viaggio');
+    expect(bond.querySelector('[data-bond-stage]')!.getAttribute('lang')).toBe('it');
+    expect(bond.querySelector('[data-companion]')).not.toBeNull();
+    expect(text(bond.querySelector('[data-strained]')!)).toBe('Something stands between you now.');
+    expect([...bond.querySelectorAll('[data-cause]')].map(text)).toEqual(['Drove you apart: a promise you broke (Day 2, 01:00)',
+      'Brought you closer: how the quest “Light the Gate” ended (Day 1, 00:01)']);
+    // What the person loves comes first; an item without a public name keeps its identifier.
+    expect([...bond.querySelectorAll('[data-taste]')].map(text)).toEqual(['Loves: far:pack#pear', 'Dislikes: Coin']);
+  });
+
+  it('has no section for bonds while there are none', /** Most adventures declare none. */ async () => {
+    server.panelsBody = mutate((body) => { body['bonds'] = []; });
+    expect((await open()).querySelector('[data-bonds]')).toBeNull();
   });
 
   it('falls back to identifiers and says so when pack names are unavailable', /** Hidden names are never invented. */ async () => {

@@ -74,7 +74,7 @@ const LIVE = {
     inventory: [], equipment: [],
     quests: [{ id: 'crossing', name: english('Cross the Ford'), summary: english('Reach the far bank of the river.'), status: 'available',
       updatedRevision: 0, objectives: [{ id: 'reach', description: english('Reach the far bank.'), optional: false, satisfied: false }], outcome: null }],
-    knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] }, journal: { entries: [], nextBefore: null } },
+    knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] }, bonds: [], journal: { entries: [], nextBefore: null } },
 };
 
 /**
