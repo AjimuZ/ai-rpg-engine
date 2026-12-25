@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Growth, loot and a peddler in Lantern Ford (P13.6-H), 25 December 2026
+
+- The included adventure "Lantern Ford" now shows what characters can become. Settling the fight at the ford, reaching the far bank and a new
+  quest, "Keep the Lantern Lit", bring experience. Together they reach level two, and the new ability Second Wind can then be learned.
+- A raider you defeat leaves a cudgel behind. If you come to an agreement instead, you earn the same experience and the raider keeps it.
+- A peddler at the camp sells tea and a cloak and buys what you no longer need. You start with 20 ford marks.
+- Lantern Ford is now version 1.2.0. The next start adds it beside the version you have. Playthroughs that already exist stay as they are;
+  start a new one to see this. "Neon Alley" does not have any of it.
+- Checked: read; the adventure's files are valid JSON, the static analysis of the backend sources reports no error, and the repository checks
+  pass. Not checked: the adventure was not compiled by the engine, and the new tests were not executed.
+
 ## Unreleased — Romance, if you want it (P22.7, fourth part), 25 December 2026
 
 - An adventure can have adult characters who may fall in love with yours. It is off until you turn it on for a playthrough: "What you can

@@ -31,4 +31,19 @@
     {"id":"news","ask":"Who knows that I am here?","reveals":[{"nameOf":"ferry-keeper"},{"of":"ferry-keeper","fact":"remembers"}]},
     {"id":"rumors","ask":"Have you heard anything lately?","rumors":true}],
   "location":"far-bank","schedule":[{"from":"00:00","location":"far-bank"},{"from":"06:00","location":"ford-camp"},
-    {"from":"10:00","location":"far-bank"}]}}]}
+    {"from":"10:00","location":"far-bank"}]}},
+{"id":"odd-peddler","kind":"npc","data":{"name":"Wren","knownAs":"Peddler with the handcart","role":"Peddler",
+  "description":"A small person in a patched coat, beside a handcart hung with tin cups.",
+  "voice":{"manner":"Quick and cheerful. Every answer ends near a price.",
+    "avoid":"free, gift","address":"voi","lines":[
+      {"id":"greeting","text":"Look first, pay later. But do pay."},
+      {"id":"haggle","text":"That price already has tears in it."}]},
+  "persona":{"traits":["Remembers what everybody paid."],"values":["A deal stands once hands have met."],
+    "fears":["Rain on an open cart."],"never":["Never sells what is known to be stolen."]},
+  "boundaries":["Does not say who sold what."],
+  "facts":[{"id":"cudgel-sale","text":"The raider's cudgel came from the peddler's handcart, and the peddler would buy it back.","visibility":"secret"}],
+  "topics":[
+    {"id":"cudgel","ask":"Did you sell the raider that cudgel?","reveals":[{"fact":"cudgel-sale"}]}],
+  "location":"ford-camp",
+  "merchant":{"currency":"ford-mark","purse":60,"sellPercent":120,"buyPercent":50,
+    "stock":[{"item":"ember-tea","quantity":6},{"item":"cloak","quantity":1}]}}}]}

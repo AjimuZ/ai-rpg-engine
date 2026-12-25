@@ -34,6 +34,8 @@ import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.memory.ResumeCards;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.progression.Advancement;
+import org.rpgengine.progression.ProgressionStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -108,7 +110,7 @@ class FirstStartProvisioningTest {
         assertEquals(Set.of(fantasy, city), Set.copyOf(
                 jdbc.queryForList("select id from adventure_workspace where owner_id = ?", UUID.class, OWNER)));
         assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.1.0"),
-                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.1.0")),
+                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.2.0")),
                 jdbc.queryForList("select adventure_id, pack_id, pack_version from content_revision order by pack_id"));
         assertEquals(2, jdbc.queryForObject("select count(*) from content_revision_report", Integer.class),
                 "both revisions are sealed");
@@ -220,7 +222,7 @@ class FirstStartProvisioningTest {
                 .campaignId();
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, true)),
                 fantasy), provisioning.provision(OWNER));
-        assertEquals(List.of("0.9.0", "1.1.0"), jdbc.queryForList("select pack_version from content_revision where "
+        assertEquals(List.of("0.9.0", "1.2.0"), jdbc.queryForList("select pack_version from content_revision where "
                 + "adventure_id = ? order by pack_version", String.class, fantasy));
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
                 fantasy), provisioning.provision(OWNER));
@@ -233,7 +235,7 @@ class FirstStartProvisioningTest {
     /** An earlier image started on a newer installation adds nothing, and neither does the same version with other bytes. */
     @Test
     void anEqualOrLowerSampleIsNeverAdded() throws Exception {
-        for (String version : List.of("9.0.0", "1.1.0")) {
+        for (String version : List.of("9.0.0", "1.2.0")) {
             clear();
             UUID held = installed(version);
             var result = provisioning.provision(OWNER);
@@ -304,7 +306,7 @@ class FirstStartProvisioningTest {
         var pack = listing.packs().getFirst();
         assertEquals(jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
                 provisioned.workspaceId()), pack.contentRevisionId());
-        assertEquals(List.of("sample:lantern-ford", "1.1.0", "Lantern Ford", "en", "MIT"),
+        assertEquals(List.of("sample:lantern-ford", "1.2.0", "Lantern Ford", "en", "MIT"),
                 List.of(pack.packId(), pack.packVersion(), pack.title(), pack.sourceLocale(), pack.license()));
         assertEquals(List.of("Project contributors"), pack.authors());
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
@@ -354,7 +356,7 @@ class FirstStartProvisioningTest {
     /**
      * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card by
      * name from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00, and
-     * nobody has told the player his name (P22.4-B).
+     * nobody has told the player his name (P22.4-B). The peddler, who is at the camp too, has not been spoken to either.
      */
     @Test
     void thePeopleOfTheFirstSampleCanBeMet() {
@@ -369,7 +371,8 @@ class FirstStartProvisioningTest {
 
         long revision = send(campaign, 0, new TypedCommand.Speak(keeper, "Is the ferry running?")).operation()
                 .committedRevision();
-        assertEquals(List.of(new ResumeCards.PresentActor(keeper, "Mara")),
+        assertEquals(List.of(new ResumeCards.PresentActor(keeper, "Mara"),
+                new ResumeCards.PresentActor(CreatedNpcs.id(jdbc, campaign, "odd-peddler"), "Peddler with the handcart")),
                 resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors());
         assertEquals(List.of(), knowledge.forActor(campaign, cutter).lastKnown());
 
@@ -380,8 +383,68 @@ class FirstStartProvisioningTest {
                 List.of(told.getFirst().locationId(), told.getFirst().acquisition(), told.getFirst().informantId()));
         send(campaign, revision, new TypedCommand.Wait(2 * 3600));
         assertEquals("ford-camp", place(campaign, cutter), "the reed cutter is at the camp from 06:00");
-        assertEquals(Set.of("Mara", "Man with the reed knife"), resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors()
-                .stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
+        assertEquals(Set.of("Mara", "Man with the reed knife", "Peddler with the handcart"),
+                resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors().stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
+    }
+
+    /**
+     * The peddler of the first sample trades with a new playthrough (P13.6-H): a tea costs four of the twenty marks the player
+     * starts with, the sword is bought back at half its value, and only what the peddler holds changes hands.
+     */
+    @Test
+    void theFirstSampleHasAShop() {
+        UUID campaign = playthrough(provisioning.provision(OWNER).workspaceId(), "Tea by the ford");
+        UUID player = player(campaign);
+        UUID peddler = CreatedNpcs.id(jdbc, campaign, "odd-peddler");
+        assertEquals(List.of(20, 60, 6, 1), List.of(held(campaign, player, "ford-mark"), held(campaign, peddler, "ford-mark"),
+                held(campaign, peddler, "ember-tea"), held(campaign, peddler, "cloak")));
+
+        var bought = send(campaign, 0, new TypedCommand.BuyItems(peddler,
+                List.of(new TypedCommand.TradeItems.Line(item(campaign, peddler, "ember-tea"), 1))));
+        assertEquals(List.of(16, 64, 1), List.of(held(campaign, player, "ford-mark"), held(campaign, peddler, "ford-mark"),
+                held(campaign, player, "ember-tea")));
+        UUID sword = item(campaign, player, "sword");
+        var bared = send(campaign, bought.operation().committedRevision(), new TypedCommand.UnequipItem(sword));
+        send(campaign, bared.operation().committedRevision(),
+                new TypedCommand.SellItems(peddler, List.of(new TypedCommand.TradeItems.Line(sword, 1))));
+        assertEquals(List.of(31, 49, 1), List.of(held(campaign, player, "ford-mark"), held(campaign, peddler, "ford-mark"),
+                held(campaign, peddler, "sword")));
+    }
+
+    /**
+     * The first sample alone reaches level two (P13.6-H): the agreement at the ford, the crossing and the night beside the lantern
+     * pay 35 experience each. The raider still stands after an agreement, so it leaves nothing. The point of the new level buys
+     * the ability the sample offers, which works at once.
+     */
+    @Test
+    void theFirstSampleReachesTheSecondLevel() {
+        var fight = parley(provisioning.provision(OWNER).workspaceId());
+        UUID campaign = fight.campaign();
+        UUID player = player(campaign);
+        var offered = send(campaign, fight.revision(), new TypedCommand.Interact("offer-passage", "raider"));
+        var offer = (Map<?, ?>) ((Map<?, ?>) combat(offered).get("options")).get("offer");
+        var accepted = send(campaign, offered.operation().committedRevision(),
+                new TypedCommand.AnswerOffer((String) offer.get("offerId"), "accept"));
+        var last = send(campaign, accepted.operation().committedRevision(),
+                new TypedCommand.SettleEncounter(EncounterWriter.state(jdbc, campaign).orElseThrow().id()));
+        assertEquals(new Advancement.Standing(35, 1, 0, 0), standing(campaign, player));
+        assertEquals(List.of(), panels(campaign).loot(), "the raider still stands");
+
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.AcceptQuest("crossing"));
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.AcceptQuest("camp-watch"));
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.Move("far-bank"));
+        assertEquals(new Advancement.Standing(70, 1, 0, 0), standing(campaign, player));
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.Wait(4 * 3600));
+        assertEquals(70, standing(campaign, player).xp(), "four hours are not eight");
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.Wait(4 * 3600));
+        assertEquals(new Advancement.Standing(105, 2, 1, 1), standing(campaign, player));
+
+        last = send(campaign, last.operation().committedRevision(), new TypedCommand.AdvanceCharacter("ability", "second-wind"));
+        assertEquals(new Advancement.Standing(105, 2, 0, 1), standing(campaign, player));
+        var before = panels(campaign).resources().getFirst();
+        assertEquals(14, before.maximum(), "a level raises the pool of 12 by two");
+        send(campaign, last.operation().committedRevision(), new TypedCommand.UseAbility("second-wind", List.of()));
+        assertEquals(Math.min(before.maximum(), before.current() + 3), panels(campaign).resources().getFirst().current());
     }
 
     /** The people of the second sample are described in Italian, and the technician takes a break at the stop at 04:00. */
@@ -412,22 +475,9 @@ class FirstStartProvisioningTest {
     @Test
     void theProvisionedEncounterEndsInANegotiatedSettlement() {
         var provisioned = provisioning.provision(OWNER);
-        UUID revisionId = jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
-                provisioned.workspaceId());
-        UUID campaign = null;
-        long revision = 0;
-        for (int attempt = 0; attempt < 5 && campaign == null; attempt++) {
-            var created = creation.create(OWNER, provisioned.workspaceId(), new CampaignCreationService.Request(
-                    UUID.randomUUID(), revisionId, "Parley " + attempt, SupportedLocale.EN,
-                    new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null)));
-            var engaged = send(created.campaignId(), 0, new TypedCommand.Engage("ford-ambush", null));
-            var rolled = send(created.campaignId(), engaged.operation().committedRevision(), new TypedCommand.RollInitiative());
-            revision = rolled.operation().committedRevision();
-            if ("AWAITING_ACTION".equals(combat(rolled).get("phase"))) {
-                campaign = created.campaignId();
-            }
-        }
-        assertTrue(campaign != null, "the raider ended five fights before the player's first decision");
+        var fight = parley(provisioned.workspaceId());
+        UUID campaign = fight.campaign();
+        long revision = fight.revision();
 
         var offered = send(campaign, revision, new TypedCommand.Interact("offer-passage", "raider"));
         revision = offered.operation().committedRevision();
@@ -466,6 +516,55 @@ class FirstStartProvisioningTest {
                 + "and event_type = 'ENCOUNTER_SETTLED'", Integer.class, campaign));
         assertEquals(1, jdbc.queryForObject("select count(*) from campaign_event where campaign_id = ? "
                 + "and event_type = 'OFFER_ANSWERED'", Integer.class, campaign));
+        // An agreement earns the challenge the sample declares, once however often its settlement is asked for (P13.6-H).
+        assertEquals(List.of("challenge:ford-ambush"), jdbc.queryForList("select source_key from reward_settlement "
+                + "where campaign_id = ?", String.class, campaign));
+        assertEquals(new Advancement.Standing(35, 1, 0, 0), standing(campaign, player(campaign)));
+    }
+
+    /** A playthrough that stands at the player's first decision of the ford ambush. */
+    private record Parley(UUID campaign, long revision) { }
+
+    /** Enter the ford ambush, again when the raider ends the fight before the player can decide anything. */
+    private Parley parley(UUID workspace) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            UUID campaign = playthrough(workspace, "Parley " + attempt);
+            var engaged = send(campaign, 0, new TypedCommand.Engage("ford-ambush", null));
+            var rolled = send(campaign, engaged.operation().committedRevision(), new TypedCommand.RollInitiative());
+            if ("AWAITING_ACTION".equals(combat(rolled).get("phase"))) {
+                return new Parley(campaign, rolled.operation().committedRevision());
+            }
+        }
+        throw new AssertionError("the raider ended five fights before the player's first decision");
+    }
+
+    /** A new playthrough of the only revision of a workspace with the ready-made scout. */
+    private UUID playthrough(UUID workspace, String title) {
+        return creation.create(OWNER, workspace, new CampaignCreationService.Request(UUID.randomUUID(),
+                jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class, workspace), title,
+                SupportedLocale.EN, new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null))).campaignId();
+    }
+
+    private PlayPanels.Panels panels(UUID campaign) {
+        return playPanels.read(OWNER, FirstStartProvisioning.sampleWorkspace(OWNER), campaign, null, 20);
+    }
+
+    private UUID player(UUID campaign) {
+        return panels(campaign).character().actorId();
+    }
+
+    private Advancement.Standing standing(UUID campaign, UUID player) {
+        return ProgressionStore.read(jdbc, campaign, player).orElseThrow().standing();
+    }
+
+    private UUID item(UUID campaign, UUID holder, String definition) {
+        return jdbc.queryForObject("select id from item_instance where campaign_id = ? and actor_id = ? and definition_id = ? "
+                + "order by id limit 1", UUID.class, campaign, holder, definition);
+    }
+
+    private int held(UUID campaign, UUID holder, String definition) {
+        return jdbc.queryForObject("select coalesce(sum(quantity), 0) from item_instance where campaign_id = ? and actor_id = ? "
+                + "and definition_id = ?", Integer.class, campaign, holder, definition);
     }
 
     /** @return where an actor really is */

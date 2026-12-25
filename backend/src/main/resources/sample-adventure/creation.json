@@ -4,5 +4,5 @@
   "archetypes":[{"id":"scout","name":"Scout","attributes":{"awareness":2,"might":2},
     "skills":{"fieldwork":1,"bladework":2}}],
   "startingItems":[{"item":"kit","quantity":1},{"item":"sword","quantity":1,"equipped":true},
-    {"item":"cloak","quantity":1,"equipped":true}],
+    {"item":"cloak","quantity":1,"equipped":true},{"item":"ford-mark","quantity":20}],
   "startingAbilities":["steady"]}}]}

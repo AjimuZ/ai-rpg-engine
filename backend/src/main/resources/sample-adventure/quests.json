@@ -3,4 +3,9 @@
   "initialStatus":"available",
   "objectives":[{"id":"reach","description":"Reach the far bank.","when":{"visited":"far-bank"}}],
   "outcomes":[{"id":"crossed","kind":"success","when":{"objective":{"quest":"crossing","id":"reach"}},
-    "settlement":{"consequences":["The far bank is now known."]}}]}}]}
+    "settlement":{"consequences":["The far bank is now known."],"xp":"major"}}]}},
+{"id":"camp-watch","kind":"quest","data":{"name":"Keep the Lantern Lit","summary":"Look after the lantern of the ford until eight hours have passed since you arrived.",
+  "initialStatus":"available",
+  "objectives":[{"id":"eight-hours","description":"Let eight hours pass since your arrival.","when":{"ge":[{"worldTime":"hours"},8]}}],
+  "outcomes":[{"id":"kept","kind":"success","when":{"objective":{"quest":"camp-watch","id":"eight-hours"}},
+    "settlement":{"consequences":["The lantern of the ford burned through the night."],"xp":"major"}}]}}]}

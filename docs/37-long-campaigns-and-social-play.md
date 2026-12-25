@@ -46,7 +46,7 @@ running.
 
 | Blocker | State |
 | --- | --- |
-| A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
+| A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |

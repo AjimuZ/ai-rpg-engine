@@ -147,7 +147,8 @@ class RuntimeImageRequestsTest {
         var listing = requests.list(OWNER, adventure, campaign).orElseThrow();
         assertEquals(Capability.ENABLED, listing.capability());
         assertEquals(List.of("scene:ford-camp:Ford Camp:MISSING", "portrait:" + keeper + ":Old Bram:MISSING",
-                "item:cloak:Cloak:MISSING", "item:kit:Trail Kit:MISSING", "item:sword:Sword:READY"),
+                "item:cloak:Cloak:MISSING", "item:ford-mark:Ford Mark:MISSING", "item:kit:Trail Kit:MISSING",
+                "item:sword:Sword:READY"),
                 listing.subjects().stream().map(RuntimeImageRequestsTest::line).toList(),
                 "the hidden NPC, the far bank and items the player does not carry are not listed");
 
@@ -360,7 +361,10 @@ class RuntimeImageRequestsTest {
                 .filter(item -> item.category().wire().equals(category)).findFirst().orElseThrow();
     }
 
-    /** The bundled sample with its people replaced by a public ferry keeper and a hidden watcher, both at the ford camp. */
+    /**
+     * The bundled sample with its people replaced by a public ferry keeper and a hidden watcher, both at the ford camp. The facts
+     * of its places go too, because their rumors name the people that are no longer there.
+     */
     private static Map<String, byte[]> pack() throws Exception {
         var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(RuntimeImageRequestsTest.class.getResource("/sample-adventure").toURI())).files());
@@ -369,6 +373,12 @@ class RuntimeImageRequestsTest {
                         "description", "A broad man in an oilskin coat.", "location", "ford-camp")),
                 Map.of("id", "stranger", "kind", "npc", "data", Map.of("name", "Hooded figure", "role",
                         "Hooded watcher", "description", SECRET + ".", "knowledge", "secret", "location", "ford-camp"))))));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> places = JSON.readValue(files.get("locations.json"), Map.class);
+        for (Object place : (List<?>) places.get("definitions")) {
+            ((Map<?, ?>) ((Map<?, ?>) place).get("data")).remove("facts");
+        }
+        files.put("locations.json", JSON.writeValueAsBytes(places));
         return files;
     }
 

@@ -6,4 +6,12 @@
   "tags":["weapon"],"rarity":"ordinary","appearance":{"id":"sword.steel","summary":"A plain steel sword."}}},
 {"id":"cloak","kind":"item","data":{"value":15,"name":"Cloak","description":"Wool.","itemType":"armor","slot":"body","rarity":"ordinary",
   "combat":{"armor":1},
-  "appearance":{"id":"cloak.wool","summary":"A grey wool cloak."}}}]}
+  "appearance":{"id":"cloak.wool","summary":"A grey wool cloak."}}},
+{"id":"cudgel","kind":"item","data":{"value":4,"name":"Cudgel","description":"Heavy wood, bound with cord.","itemType":"weapon","slot":"main-hand","hands":1,
+  "combat":{"attack":{"attribute":"force","skill":"bladework","damage":{"count":1,"sides":4}}},
+  "tags":["weapon"],"rarity":"ordinary","appearance":{"id":"cudgel.wood","summary":"A short wooden cudgel."}}},
+{"id":"ember-tea","kind":"item","data":{"value":3,"name":"Ember Tea","description":"Hot, bitter and good for tired legs.","itemType":"consumable","maxStack":5,
+  "use":{"target":{"policy":"self"},"effects":[{"type":"modifyResource","resource":"vigor","amount":1}]},
+  "rarity":"ordinary","appearance":{"id":"ember-tea.flask","summary":"A small stoppered flask of dark red tea."}}},
+{"id":"ford-mark","kind":"item","data":{"value":1,"name":"Ford Mark","description":"The money people use along the river.","itemType":"treasure","maxStack":999,
+  "rarity":"ordinary","appearance":{"id":"ford-mark.copper","summary":"A small copper disc with a lantern stamped on it."}}}]}

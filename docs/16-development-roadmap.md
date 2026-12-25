@@ -5908,6 +5908,22 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** The type analysis of all frontend sources and specs reports no error, and
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader.
+  - P13.6-H, growth, loot and a shop in Lantern Ford, 25 December 2026 (written, analysed, not built and not run).
+    - **Why.** Growth, loot and trade were written, but no included adventure declared any of them, so nobody could see them
+      without importing a pack.
+    - **Growth.** `ford-ambush` is a major challenge, `crossing` a major milestone, and the new quest `camp-watch` (eight hours since
+      the arrival) another one: 105 experience, just above level two. The definition `traveler-growth` offers `second-wind`, which
+      needs what the ready-made scout already has.
+    - **Loot.** The raider carries a `cudgel`. An agreement pays the challenge and leaves nothing, because the raider still stands.
+    - **Shop.** A third resident, `odd-peddler` (Wren), sells six teas and a cloak at 120 percent and buys at 50, with 60 `ford-mark`.
+      A new character starts with 20. The peddler is at the camp, where the player starts.
+    - **Version.** Lantern Ford is 1.2.0: `main` already holds 1.1.0 with other bytes, and an installation started from it would
+      never receive a change under the same number (ADR 0071). Neon Alley is unchanged.
+    - **Repaired.** `RuntimeImageRequestsTest` replaced the sample's people but kept the rumors that name them, which the compiler
+      refuses since P22.5-B. It now drops the facts of the places too.
+    - **Tests (not executed).** `SampleBalanceTest#theFordSampleDeclaresGrowthLootAndAShop`; in `FirstStartProvisioningTest`, the way to
+      level two and the new ability, a purchase and a sale, and the settled challenge of the agreement.
+    - **Not checked.** That the pack compiles, every test, and the balance of the prices with a player.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 
@@ -8042,6 +8058,7 @@ this update. No combat runtime/browser result is claimed.
       (`ShopOffers.forSale`). The image belongs to the item definition, so the shop, the inventory and the equipment share it.
     - Tests written, not executed: one case in `RuntimeImageRequestsTest`.
     - Checked: a Java compiler front end analysed all sources without errors; the repository checks. Not built, not run.
+  - P17.1-D.7 (25 December 2026). Partial: Lantern Ford has a peddler, recorded with its growth and loot under P13.6-H.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

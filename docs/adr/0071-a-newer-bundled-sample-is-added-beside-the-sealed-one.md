@@ -47,3 +47,5 @@ campaign pins the revision it was created from.
 
 `FirstStartProvisioningTest` (`aNewerSampleIsAddedBesideTheEarlierOne`, `anEqualOrLowerSampleIsNeverAdded`) and
 `PackDiagnosticsTest#tellsAnUpdateFromTheRegisteredVersions`. Written, not executed; no installation was updated.
+
+Since P13.6-H (25 December 2026) Lantern Ford is 1.2.0, the first change that follows decision 4 after 1.1.0.

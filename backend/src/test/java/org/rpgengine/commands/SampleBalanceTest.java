@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,11 @@ import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.PackCompiler;
 import org.rpgengine.content.PackParser;
 import org.rpgengine.content.PackStaging;
+import org.rpgengine.inventory.MerchantRules;
+import org.rpgengine.progression.Advancement;
+import org.rpgengine.progression.ChallengeRewards;
+import org.rpgengine.progression.EncounterLoot;
+import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.rules.RestRules;
 
 /**
@@ -32,6 +38,27 @@ class SampleBalanceTest {
         var pack = compile("/sample-adventure");
         verify(pack, "vigor", "steady", "far-bank", "dry-path-fire",
                 Map.of("force", "might", "finesse", "awareness", "insight", "awareness", "resolve", "might"));
+    }
+
+    /**
+     * The fantasy sample shows growth, loot and a shop (P13.6-H): the fight and both quests are worth 35 experience, together just
+     * above the 100 of level two; the raider leaves its cudgel; and one resident sells tea and a cloak for the marks a new
+     * character starts with.
+     */
+    @Test
+    void theFordSampleDeclaresGrowthLootAndAShop() throws Exception {
+        var catalog = CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(compile("/sample-adventure")));
+        var progression = catalog.progression();
+        assertEquals(Map.of("sample:lantern-ford", new ProgressionRules.Growth(Advancement.Profile.DEFAULT, "vigor", null,
+                Set.of("fieldwork", "bladework"), Set.of("second-wind"))), progression.growth());
+        var major = ChallengeRewards.Magnitude.MAJOR;
+        assertEquals(Map.of("ford-ambush", new ChallengeRewards.Source("ford-ambush", major)), progression.challenges());
+        assertEquals(Map.of("ford-ambush", List.of(new EncounterLoot.Holding("raider-cudgel", "raider", "cudgel", 1, true))),
+                progression.holdings());
+        assertEquals(new ProgressionRules.QuestReward(major, null), progression.quest("crossing", "crossed"));
+        assertEquals(new ProgressionRules.QuestReward(major, null), progression.quest("camp-watch", "kept"));
+        assertEquals(2, Advancement.Profile.DEFAULT.levelFor(3L * major.xp()));
+        assertEquals(Map.of("odd-peddler", new MerchantRules("ford-mark", 1, 999, 120, 50)), catalog.merchants());
     }
 
     /**
