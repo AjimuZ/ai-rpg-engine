@@ -249,7 +249,8 @@ class ComposeTest(unittest.TestCase):
                           "/run/claude-ipc": "claude_ipc"}, {target: mount["source"] for target, mount in mounts.items()})
         self.assertTrue(all(mount["type"] == "volume" for mount in mounts.values()))
         self.assertEqual(("bind", True), (key["type"], key["read_only"]))
-        self.assertTrue(Path(key["source"]).as_posix().endswith("/.local/secrets/claude"), key["source"])
+        # Without a setting it is the empty directory: a stored key must not reach a subscription runtime.
+        self.assertTrue(Path(key["source"]).as_posix().endswith("/.local/claude-no-key"), key["source"])
         self.assertIs(False, self.model_bind_creates_host_path(key, "claude"))
         self.assertEqual({"/run/claude-schemas:uid=10001,gid=10001,mode=0700", "/tmp:exec,mode=1777"},
                          set(runtime["tmpfs"]))
@@ -264,7 +265,7 @@ class ComposeTest(unittest.TestCase):
             if name != "claude":
                 sources = {Path(str(mount.get("source"))).as_posix() for mount in service.get("volumes") or []}
                 self.assertFalse({"claude_account", "claude_workspace", "claude_ipc"} & sources, name)
-                self.assertFalse(any("/.local/secrets/claude" in source for source in sources), name)
+                self.assertFalse(any("claude" in source.rsplit("/", 1)[-1] for source in sources), name)
 
     def test_the_claude_overlay_replaces_the_runtime_and_nothing_else(self) -> None:
         """The engine waits for and talks to one runtime; the other does not start, and no slot keeps its models."""

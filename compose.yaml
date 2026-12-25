@@ -181,10 +181,11 @@ services:
       - claude_account:/var/lib/runtime/home
       - claude_workspace:/var/lib/runtime/workspace
       - claude_ipc:/run/claude-ipc
-      # Holds at most one file, `api-key`, and only in api-key mode: in subscription mode a key file
-      # stops the start. A missing directory must fail, not appear empty and root-owned.
+      # An empty directory by default, because a key file stops the start in subscription mode. In
+      # api-key mode start.sh names .local/secrets/claude here, whose only file is `api-key`. A missing
+      # directory must fail, not appear empty and root-owned.
       - type: bind
-        source: ${CLAUDE_KEYS_DIR:-./.local/secrets/claude}
+        source: ${CLAUDE_KEYS_DIR:-./.local/claude-no-key}
         target: /run/secrets/claude
         read_only: true
         bind: {create_host_path: false}

@@ -20,7 +20,8 @@ no message said why.
    `gpt-6-luna` at `low` as an approved alternative, the only pair that has completed a live turn in this project.
 3. **The engine itself still has no default model.** Without the lines a slot stays unassigned. An assignment saved in
    Settings > Models wins over them.
-4. **An existing `.env` is never rewritten.** The launcher prints the three assignments before the build, tells an older
+4. **An existing `.env` is never rewritten.** (Since P20.2-E, `./start.sh --runtime` sets its own two lines there, and
+   nothing else does.) The launcher prints the three assignments before the build, tells an older
    installation how to assign its slots, and warns about a half-assigned slot, which stops the engine.
 
 ## Alternatives

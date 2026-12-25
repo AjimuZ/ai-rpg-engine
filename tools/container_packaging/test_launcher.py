@@ -52,7 +52,8 @@ def run_bash(*args: str, cwd: Path, extra_env: dict | None = None) -> subprocess
     # Keep launcher state out of any inherited installation, its text slots included.
     env = {name: value for name, value in os.environ.items()
            if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR", "MODELS_USER",
-                           "GATEWAY_DESTINATIONS_FILE", "GATEWAY_KEYS_DIR"}
+                           "GATEWAY_DESTINATIONS_FILE", "GATEWAY_KEYS_DIR", "NARRATION_RUNTIME", "CLAUDE_AUTH_MODE",
+                           "CLAUDE_KEYS_DIR"}
            and not name.startswith("ENGINE_INFERENCE_")}
     if extra_env:
         env.update(extra_env)
@@ -164,7 +165,7 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         result = run_bash(str(LAUNCHER), "--help", cwd=Path(tempfile.gettempdir()))
         self.assertEqual(0, result.returncode, result.stderr)
         for command in ("--check", "--login", "--status", "--logs", "--stop", "--with-models", "--with-images", "--with-api",
-                        "--models key set", "--models budget", "--help"):
+                        "--models key set", "--models budget", "--runtime codex", "--runtime claude", "--help"):
             self.assertIn(command, result.stdout)
         self.assertIn("https://learn.chatgpt.com/docs/auth", result.stdout)
         for args in (["--bogus"], ["--stop", "extra"], ["--status", "x"]):
@@ -180,7 +181,7 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         declared = {name.strip() for names in re.findall(r"^\s+profiles: \[([^\]]+)\]$", compose, re.M)
                     for name in names.split(",")}
-        self.assertLessEqual({"models", "gateway", *ONE_OFF_PROFILES}, declared)
+        self.assertLessEqual({"claude", "models", "gateway", *ONE_OFF_PROFILES}, declared)
         with tempfile.TemporaryDirectory(prefix="launcher stop ") as tmp:
             copy = Path(tmp)
             for name in ("start.sh", "compose.yaml"):

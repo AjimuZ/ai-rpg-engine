@@ -39,6 +39,10 @@ launcher's sizes equal the overlay's defaults and cover the catalog's estimates.
 `compose.claude.yaml` (P20.2-D) is checked the same way for the second narration runtime: the engine waits for it alone,
 mounts its socket volume read-only and gets no slot assignment, the first runtime does not start, and no other service
 sees its account volume or its key. These six cases have not been run.
+`test_runtime_launcher.py` (P20.2-E) runs `--runtime` and, with the second runtime selected, the start, sign-in, status, check
+and log commands in a temporary copy with the same kind of stand-in. It checks the notice, the two changed lines of `.env`, the
+order of the Compose calls, which key directory a container would mount, and that a random fixture key never reaches the output or a
+Docker call. It has not been run.
 `test_gateway_key_launcher.py` (P21.3-E.6) runs `--models key` and `--models budget` in a temporary copy and reads the
 written files back with the gateway's own parser. Its key is random, and every run proves that no output and no Docker
 call held it. It needs no Docker. These cases have not been run.

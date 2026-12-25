@@ -24,7 +24,7 @@ Operations: `status`, `run`, `retire` and `purge`. Response lines are `KIND SPAC
 kinds `status`, `event`, `exit`, `done` and `refused`. The last line of each operation is one of the
 kinds other than `event`, and the connection is closed after it.
 
-Commands: `serve` (default), `--health`, `signin-state`, `login` and `purge`.
+Commands: `serve` (default), `--health`, `signin-state`, `login`, `logout` and `purge`.
 Exit status: 0 done or stopped by SIGTERM; 1 a failing `--health`; 2 bad usage; 65 a purge left
 something; 78 a refused configuration.
 
@@ -849,22 +849,31 @@ def command_health(layout: Layout) -> int:
 
 
 def command_signin_state(layout: Layout) -> int:
-    """Print the sign-in state as one word; the client's own output is never shown."""
-    sign_in = SignIn(layout)
-    sign_in.refresh()
-    print(sign_in.read()[0])
+    """Print the sign-in state as one word; the client's own output is never shown.
+
+    A running server is asked for the state it knows, because a client started here would use the
+    account's files beside a task. Only without a server does this start one.
+    """
+    answer = request(layout, "status", 2.0)
+    if answer is None:
+        sign_in = SignIn(layout)
+        sign_in.refresh()
+        state: object = sign_in.read()[0]
+    else:
+        state = answer[1].get("signIn")
+    print(state if isinstance(state, str) and state in SIGNIN_WORDS else "unknown")
     return 0
 
 
-def command_login(layout: Layout, environment: Mapping[str, str]) -> int:
-    """Hand the terminal to the client's own sign-in; return only when that must not start."""
+def command_account(layout: Layout, environment: Mapping[str, str], action: str) -> int:
+    """Hand the terminal to the client's own `auth login` or `auth logout`; return only when that must not start."""
     refused = guard(layout, environment)
     if not refused and layout.mode == "api-key":
         refused = ["no-sign-in-in-api-key-mode"]
     if refused:
         return refuse_start(refused)
     os.chdir(layout.workspace)
-    os.execve(layout.client, [layout.client, "auth", "login"], client_environment(layout.home))
+    os.execve(layout.client, [layout.client, "auth", action], client_environment(layout.home))
 
 
 def command_purge(layout: Layout) -> int:
@@ -890,10 +899,12 @@ def main(arguments: list[str], environment: Mapping[str, str]) -> int:
     layout = Layout.packaged(environment)
     commands = {"serve": lambda: command_serve(layout, environment), "--health": lambda: command_health(layout),
                 "signin-state": lambda: command_signin_state(layout),
-                "login": lambda: command_login(layout, environment), "purge": lambda: command_purge(layout)}
+                "login": lambda: command_account(layout, environment, "login"),
+                "logout": lambda: command_account(layout, environment, "logout"),
+                "purge": lambda: command_purge(layout)}
     word = arguments[0] if arguments else "serve"
     if len(arguments) > 1 or word not in commands:
-        log("usage: serve | --health | signin-state | login | purge")
+        log("usage: serve | --health | signin-state | login | logout | purge")
         return 2
     return commands[word]()
 

@@ -8589,6 +8589,23 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       tools/repository_checks/checks.py all` reported 0 findings.
     - Not checked: no test has run, the image was never built and no service was started. Compose 2.x was not tried.
     - Remaining: the launcher's `--runtime`, sign-in and status for this runtime (P20.2), then its evidence.
+  - 2026-12-25 P20.2-E (code written, not run; the P20.2 task is not done): the launcher chooses the runtime.
+    - Delivered: `./start.sh --runtime codex|claude` with the notice and its recorded acceptance, both billing modes, the
+      hidden prompt for the key, the two lines of `.env` and the restart with the same optional services; `--login`,
+      `--status`, `--check`, `--logs` and `--stop` for the selected runtime; and the deletion of the conversations when the
+      owner leaves it. The runtime image gains `logout`, and `signin-state` asks the running server. Steps are in docs/33
+      section 4.4.
+    - Decided: the key directory is mounted only with API-key billing, so a stored key never stops a subscription
+      runtime; the default of `CLAUDE_KEYS_DIR` is an empty directory. The acceptance is forgotten when the owner leaves
+      the runtime, so the notice appears again on the way back.
+    - Tests written: `test_runtime_launcher.py` (21 cases), one case in `test_claude_runtime.py` and one extended there,
+      and changed assertions in `test_launcher.py` and `test_compose.py`. Since P20.2-D `test_launcher.py` would have
+      failed, because `--stop` did not name the new profile; it does now.
+    - Checked: `bash -n` on the launcher, a type analysis of the server, a Python parse of the tests, Compose 5.8.1
+      renderings of both billing modes, and `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - Not checked: no test has run and no service was started. The sign-in without a terminal, the client's `auth
+      logout` and the whole switch on a real installation are unproven.
+    - Remaining: evidence from the built image and the extension of QA-28.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
   - 2026-12-25 P20.3-A (code written, not run; the P20.3 task is not done): the adapter behind the neutral task port.
     - Delivered: the package `org.rpgengine.inference.claude`, selected by `engine.inference.runtime=claude`. It speaks

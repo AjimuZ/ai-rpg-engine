@@ -6,7 +6,9 @@
 # health-based readiness, and offer sign-in, status, log and stop commands.
 #
 # Usage: ./start.sh [--check | --login | --status | --logs [SERVICE] [--no-follow]
-#                    | --stop | --models profile [--gpu-check]
+#                    | --stop | --runtime codex
+#                    | --runtime claude [--subscription | --api-key] [--accept-notice]
+#                    | --models profile [--gpu-check]
 #                    | --models fetch [--accept-license ID[,ID...]] ID...
 #                    | --models advise | --models list [ID...] | --models verify [ID...]
 #                    | --models remove [--confirm-remove ID[,ID...]] ID...
@@ -73,6 +75,12 @@ readonly IMAGES_OVERLAY="compose.images.yaml"
 # Overlay that gives the engine the gateway's address, and with it the hosted backends (docs/34
 # section 12). It is merged only by `--with-api`, because each request to one may cost money.
 readonly GATEWAY_OVERLAY="compose.gateway.yaml"
+# Overlay that makes the engine use the second narration runtime instead of the first (docs/33 section
+# 4.3). It is merged only while NARRATION_RUNTIME names that runtime, and always before the others.
+readonly CLAUDE_OVERLAY="compose.claude.yaml"
+readonly CLAUDE_TERMS_URL="https://code.claude.com/docs/en/legal-and-compliance"
+# Raise it when the notice says something new: the owner then accepts it again.
+readonly CLAUDE_NOTICE_VERSION=1
 # GPU MiB the desktop held on the reference host before a load: one sample, not a rule.
 readonly DESKTOP_RESERVE_MIB=1313
 # Admission sizes for a local image, calculated and never measured. compose.images.yaml repeats
@@ -111,11 +119,21 @@ readonly GATEWAY_DIR="$STATE_DIR/gateway"
 readonly GATEWAY_FILE="$GATEWAY_DIR/destinations.json"
 readonly GATEWAY_PARTS_DIR="$GATEWAY_DIR/destinations.d"
 readonly GATEWAY_KEY_DIR="$SECRET_DIR/gateway"
+# The notice the owner accepted for the second runtime. While it has content that runtime was chosen and
+# not left yet, so a switch away still has conversations to delete.
+readonly CLAUDE_ACK_FILE="$STATE_DIR/claude-acknowledged"
+# The key of API-key billing, and the empty directory mounted in its place for subscription billing,
+# where the runtime refuses to start beside a key.
+readonly CLAUDE_KEY_DIR="$SECRET_DIR/claude"
+readonly CLAUDE_NO_KEY_DIR="$STATE_DIR/claude-no-key"
 
 # Filled in by resolve_config / identity helpers.
 APP_PORT_VALUE=""
 SECRET_FILE=""
 PROJECT=""
+# The selected narration runtime, which is also the name of its service, and the billing of the second one.
+RUNTIME=codex
+CLAUDE_AUTH=subscription
 # Extra Compose arguments chosen by a start option, or by the logs of an optional service;
 # empty otherwise, so the default selection and configuration are exactly compose.yaml's.
 COMPOSE_SELECTION=()
@@ -166,10 +184,23 @@ Usage: ./start.sh [COMMAND]
   --status      Show service health, storage readiness and gameplay readiness.
   --logs [SERVICE] [--no-follow]
                 Show the last 200 redacted log lines, then follow. SERVICE is
-                engine, postgres, codex, models, image-worker, models-download or
-                gateway.
+                engine, postgres, codex, claude, models, image-worker,
+                models-download or gateway.
   --stop        Stop and remove this installation's containers and networks.
                 Volumes (database, content, assets, runtime account) are kept.
+  --runtime codex
+  --runtime claude [--subscription | --api-key] [--accept-notice]
+                Choose which signed-in runtime narrates, and restart a running
+                installation with it. codex is the default. claude runs the
+                unmodified Claude Code client and is experimental: read the notice
+                it shows (billing, data, terms) and confirm it. --subscription
+                uses your own plan and needs --login; --api-key asks for a Console
+                key at a hidden prompt, and every task is then billed. Without
+                either the earlier choice stays, at first --subscription. Without a
+                terminal, --accept-notice records a confirmation already given.
+                Only one runtime runs, each keeps its own sign-in, and saved
+                adventures do not change. Afterwards assign the text slots in
+                Settings > Models.
   --models profile [--gpu-check]
                 Write the hardware profile .local/hardware.json for the model
                 advisor (GPU memory from the NVIDIA driver tool, RAM, disk,
@@ -233,6 +264,8 @@ Sign-in: gameplay needs the owner's runtime account. Run ./start.sh --login and
 open the displayed link. Device-code login must be enabled in the account's
 security settings (managed workspaces: an administrator must allow it); see
 https://learn.chatgpt.com/docs/auth. The launcher never changes account settings.
+After --runtime claude, --login opens that client's own sign-in instead: open the
+link, then paste the code it gives you.
 
 Exit status: 0 success, 1 failure, 2 usage error, 3 (--status) storage ready
 but gameplay not ready.
@@ -286,9 +319,11 @@ config_value() {
 
 # slot_summary NAME - startup assignment of one text slot (LIGHT, STANDARD or
 # DELIBERATE): "model/effort", "unassigned", or "incomplete" when only part of the
-# slot's lines is set, which the engine refuses at startup.
+# slot's lines is set, which the engine refuses at startup. With the second runtime the
+# overlay empties the lines, which name models of the first.
 slot_summary() {
     local model effort alternatives
+    if [ "$RUNTIME" = claude ]; then printf 'unassigned'; return 0; fi
     model="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_MODEL" "")"
     effort="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_EFFORT" "")"
     alternatives="$(config_value "ENGINE_INFERENCE_SLOTS_${1}_ALTERNATIVES" "")"
@@ -311,13 +346,13 @@ tail_one() { sed -n '$p'; }
 compose() { docker compose --file compose.yaml "${COMPOSE_SELECTION[@]}" "$@"; }
 
 # redact_stream - filter stdin to stdout, masking credential-shaped text and the
-# exact values of the database password and the gateway's keys. Defence in depth:
+# exact values of the database password and every stored API key. Defence in depth:
 # services should not log secrets, but diagnostics shown to the owner must never
 # be the place they leak.
 redact_stream() {
     local secret line file
     local -a secrets=()
-    for file in "$SECRET_FILE" "$(config_value GATEWAY_KEYS_DIR "$GATEWAY_KEY_DIR")"/*; do
+    for file in "$SECRET_FILE" "$CLAUDE_KEY_DIR/api-key" "$(config_value GATEWAY_KEYS_DIR "$GATEWAY_KEY_DIR")"/*; do
         [ -f "$file" ] || continue
         # Builtin read: the value never appears in a process argument list.
         secret="$(<"$file")" || secret=""
@@ -355,7 +390,7 @@ LOGIN_RESTORE=0
 restore_runtime() {
     [ "$LOGIN_RESTORE" -eq 1 ] || return 0
     LOGIN_RESTORE=0
-    compose up --detach --no-build --wait --wait-timeout 120 codex >/dev/null 2>&1
+    compose up --detach --no-build --wait --wait-timeout 120 "$RUNTIME" >/dev/null 2>&1
 }
 
 # on_login_interrupt - Ctrl+C / termination during --login: remove the one-off
@@ -412,8 +447,8 @@ check_docker() {
 # --- Configuration -------------------------------------------------------------
 
 # resolve_config - read and validate the effective settings used by the launcher
-# (APP_PORT and the secret file location). Exits on invalid values. Only paths
-# and labels are handled here; no secret value is read.
+# (APP_PORT, the secret file location and the narration runtime). Exits on invalid
+# values. Only paths and labels are handled here; no secret value is read.
 resolve_config() {
     APP_PORT_VALUE="$(config_value APP_PORT 8080)"
     case "$APP_PORT_VALUE" in
@@ -433,6 +468,85 @@ resolve_config() {
             fi
             ;;
     esac
+    resolve_runtime
+}
+
+# resolve_runtime - set RUNTIME and CLAUDE_AUTH from the settings (ADR 0020). Exits on any value the
+# engine would refuse; the billing is checked only where it is used.
+resolve_runtime() {
+    RUNTIME="$(config_value NARRATION_RUNTIME codex)"
+    case "$RUNTIME" in
+        codex | claude) ;;
+        *) die "NARRATION_RUNTIME must be codex or claude; ./start.sh --runtime with one of them corrects it in .env." ;;
+    esac
+    CLAUDE_AUTH="$(config_value CLAUDE_AUTH_MODE subscription)"
+    [ "$RUNTIME" = claude ] || return 0
+    case "$CLAUDE_AUTH" in
+        subscription | api-key) ;;
+        *) die "CLAUDE_AUTH_MODE must be subscription or api-key; ./start.sh --runtime claude with --subscription or --api-key corrects it in .env." ;;
+    esac
+}
+
+# select_runtime - add what the second runtime needs to every later Compose call; nothing for the first,
+# so its calls are compose.yaml alone. Call it before the options that add their own overlays. The key
+# reaches the container only with API-key billing.
+select_runtime() {
+    [ "$RUNTIME" = claude ] || return 0
+    [ -f "$CLAUDE_OVERLAY" ] || die "$CLAUDE_OVERLAY is missing; the claude runtime needs the file from the checkout."
+    if [ "$CLAUDE_AUTH" = api-key ]; then
+        export CLAUDE_KEYS_DIR="./$CLAUDE_KEY_DIR"
+    else
+        export CLAUDE_KEYS_DIR="./$CLAUDE_NO_KEY_DIR"
+    fi
+    COMPOSE_SELECTION+=(--file "$CLAUDE_OVERLAY" --profile claude)
+}
+
+# report_runtime - name the selected runtime, and the billing of the second one.
+report_runtime() {
+    if [ "$RUNTIME" = claude ]; then
+        info "narration runtime: claude (experimental, $CLAUDE_AUTH)"
+    else
+        info "narration runtime: codex"
+    fi
+}
+
+# claude_acknowledgement AUTH - print the line that records an accepted notice for one kind of billing.
+claude_acknowledgement() { printf 'notice=%s mode=%s' "$CLAUDE_NOTICE_VERSION" "$1"; }
+
+# claude_is_acknowledged AUTH - succeed when the owner accepted the current notice for this billing.
+claude_is_acknowledged() {
+    [ -f "$CLAUDE_ACK_FILE" ] && [ "$(head -n 1 "$CLAUDE_ACK_FILE" | tr -d '\r')" = "$(claude_acknowledgement "$1")" ]
+}
+
+# claude_problem - print why the selected second runtime may not start yet; nothing when it may, or when
+# the first one is selected. A setting written by hand must not skip the notice.
+claude_problem() {
+    [ "$RUNTIME" = claude ] || return 0
+    if ! claude_is_acknowledged "$CLAUDE_AUTH"; then
+        printf 'you have not accepted its notice for %s billing' "$CLAUDE_AUTH"
+    elif [ "$CLAUDE_AUTH" = api-key ] && [ ! -s "$CLAUDE_KEY_DIR/api-key" ]; then
+        printf 'no API key is stored for it'
+    fi
+}
+
+# require_claude_ready - fail when the selected second runtime may not start yet; otherwise make the
+# directories it mounts. Nothing happens while the first runtime is selected.
+require_claude_ready() {
+    [ "$RUNTIME" = claude ] || return 0
+    local problem
+    problem="$(claude_problem)"
+    [ -z "$problem" ] ||
+        die "the claude runtime cannot start: $problem. Run ./start.sh --runtime claude, or ./start.sh --runtime codex to go back."
+    create_claude_directories
+}
+
+# create_claude_directories - make the two directories, one of which the second runtime mounts. Its
+# container reads them as another user, hence the modes; .local/secrets keeps other accounts out.
+create_claude_directories() {
+    (umask 077 && mkdir -p -- "$SECRET_DIR") || die "could not create $SECRET_DIR."
+    (umask 022 && mkdir -p -- "$CLAUDE_KEY_DIR" "$CLAUDE_NO_KEY_DIR") || die "could not create the directories of the claude runtime."
+    chmod 700 -- "$SECRET_DIR" 2>/dev/null || true
+    chmod 755 -- "$CLAUDE_KEY_DIR" "$CLAUDE_NO_KEY_DIR" 2>/dev/null || true
 }
 
 # load_identity - set PROJECT from the stored installation id without creating
@@ -524,8 +638,9 @@ require_random_source() {
 }
 
 # ensure_env_file - create the ignored .env from the sanitized example when it
-# does not exist. Existing owner values are never touched. The copy contains no
-# credentials; the database password lives in a separate private file.
+# does not exist. An existing file is left alone; only --runtime changes its own two
+# lines there. The copy contains no credentials; the database password lives in a
+# separate private file.
 ensure_env_file() {
     [ -f .env ] && return 0
     [ -f .env.example ] || die ".env.example is missing from the checkout; restore it from version control."
@@ -632,13 +747,22 @@ wait_ready() {
     return 1
 }
 
-# runtime_signin_state - print "signed-in", "signed-out" or "unknown" using the
-# runtime's own `login status` command inside the running runtime container.
-# Only the classification leaves this function: account files are never read
-# here and the command's text is not echoed (it could name an account).
+# runtime_signin_state - print "signed-in", "signed-out", "unsupported" or "unknown", or
+# "api-key" for the second runtime with a key, using the selected runtime's own status
+# command inside its running container. Only the classification leaves this function:
+# account files are never read here and the command's text is not echoed (it could name
+# an account).
 runtime_signin_state() {
     local output
-    if ! service_running codex; then printf 'unknown'; return 0; fi
+    if ! service_running "$RUNTIME"; then printf 'unknown'; return 0; fi
+    if [ "$RUNTIME" = claude ]; then
+        output="$(compose exec -T claude python -I -B /opt/claude-runtime/runtime_server.py signin-state 2>/dev/null | tr -d '\r')" || output=""
+        case "$output" in
+            signed-in | signed-out | unsupported | api-key) printf '%s' "$output" ;;
+            *) printf 'unknown' ;;
+        esac
+        return 0
+    fi
     if output="$(compose exec -T codex /usr/local/bin/codex "${LOGIN_ARGS[@]}" login status 2>&1)"; then
         case "$output" in
             *ChatGPT*) printf 'signed-in' ;;
@@ -661,9 +785,12 @@ report_gameplay() {
     state="$(runtime_signin_state)"
     case "$state" in
         signed-in) info "runtime account: signed in" ;;
+        api-key) info "runtime account: API key present (billed per token; not verified)" ;;
         signed-out)
             info "runtime account: NOT signed in. Run ./start.sh --login to sign in."
-            info "device-code login must be enabled in your account security settings: $AUTH_DOC_URL"
+            if [ "$RUNTIME" = codex ]; then
+                info "device-code login must be enabled in your account security settings: $AUTH_DOC_URL"
+            fi
             ;;
         unsupported) info "runtime account: signed in with an unsupported method; run ./start.sh --login to use the supported account flow." ;;
         *) info "runtime account: state unknown (runtime not running or not answering)." ;;
@@ -673,15 +800,20 @@ report_gameplay() {
         return 0
     fi
     info "gameplay: NOT ready (health group answered $code). Saved data stays available; narration may be unavailable."
-    if [ "$state" = "signed-in" ]; then
-        info "the account is signed in: check that every text slot has a model in Settings > Models (or in .env), then allow the runtime a few seconds."
-    fi
+    case "$RUNTIME $state" in
+        'codex signed-in')
+            info "the account is signed in: check that every text slot has a model in Settings > Models (or in .env), then allow the runtime a few seconds."
+            ;;
+        'claude signed-in' | 'claude api-key')
+            info "check that every text slot is assigned to claude in Settings > Models, then allow the runtime a few seconds."
+            ;;
+    esac
     return 1
 }
 
 # report_text_slots - print which model each text slot has at startup (names only).
-# An existing .env is never rewritten, so an installation older than the slot lines
-# is told how to assign its slots.
+# The slot lines of an existing .env are never rewritten, so an installation older than
+# them is told how to assign its slots.
 report_text_slots() {
     local light standard deliberate
     light="$(slot_summary LIGHT)"
@@ -690,7 +822,11 @@ report_text_slots() {
     info "text slots at startup: light=$light, standard=$standard, deliberate=$deliberate (Settings > Models overrides them)"
     case " $light $standard $deliberate " in
         ' unassigned unassigned unassigned ')
-            info "no text slot is assigned at startup: assign them in Settings > Models, or copy the slot lines of .env.example into .env"
+            if [ "$RUNTIME" = claude ]; then
+                info "the slot lines of .env name models of codex and are not used: assign each text slot to claude in Settings > Models"
+            else
+                info "no text slot is assigned at startup: assign them in Settings > Models, or copy the slot lines of .env.example into .env"
+            fi
             ;;
         *' incomplete '*)
             warn "an incomplete text slot stops the engine at startup: in .env, set both its MODEL and EFFORT lines, or empty its three lines."
@@ -782,10 +918,13 @@ cmd_start() {
     ensure_env_file
     # .env may have just been created; re-read settings from it.
     resolve_config
+    report_runtime
+    require_claude_ready
     ensure_secret
     ensure_owner
     export_hardware_profile
     # Selected before the first Compose call, so every call of this start sees the same project.
+    select_runtime
     if [ "$with_models" -eq 1 ]; then
         [ -f "$MODELS_OVERLAY" ] || die "$MODELS_OVERLAY is missing; --with-models needs the file from the checkout."
         # The model directory must exist; an empty one starts a server that lists nothing.
@@ -813,8 +952,12 @@ cmd_start() {
     info "building images (cached layers are reused; the first build downloads dependencies and can take several minutes)"
     compose build || die "the image build failed; see the build output above. Rerunning reuses cached layers."
     info "starting services"
+    stop_other_runtime
     if ! compose up --detach --no-build --wait --wait-timeout "$WAIT_TIMEOUT"; then
         diagnostics
+        if [ "$RUNTIME" = claude ]; then
+            info "./start.sh --logs claude shows whether the claude runtime refused to start, and why. ./start.sh --runtime codex goes back."
+        fi
         if [ "$with_models" -eq 1 ]; then
             info "the model server needs an NVIDIA GPU visible to containers: ./start.sh --models profile --gpu-check tests it. A plain ./start.sh starts without the model server."
         fi
@@ -887,6 +1030,11 @@ cmd_check() {
         [ -r /dev/urandom ] || { warn "no /dev/urandom: provision $SECRET_FILE manually"; failed=1; }
     fi
     report_gateway_files
+    report_runtime
+    local problem
+    problem="$(claude_problem)"
+    if [ -n "$problem" ]; then warn "the claude runtime cannot start: $problem (run ./start.sh --runtime claude)"; failed=1; fi
+    select_runtime
     if [ -n "$PROJECT" ] && service_running engine; then
         info "port $APP_PORT_VALUE: in use by this installation's engine"
     elif port_is_busy "$APP_PORT_VALUE"; then
@@ -912,6 +1060,8 @@ cmd_status() {
         exit 1
     fi
     info "installation: $PROJECT"
+    report_runtime
+    select_runtime
     service_table || true
     if ! service_running engine; then
         info "engine is not running. Run ./start.sh to start."
@@ -938,6 +1088,7 @@ cmd_logs() {
             --no-follow) follow=0 ;;
             engine | postgres | codex) service="$arg" ;;
             # Compose knows an optional service only while its profile is selected.
+            claude) service="$arg"; COMPOSE_SELECTION=(--profile claude) ;;
             models) service="$arg"; COMPOSE_SELECTION=(--profile models) ;;
             image-worker) service="$arg"; COMPOSE_SELECTION=(--profile images) ;;
             # In both local profiles; either one makes it known.
@@ -950,6 +1101,7 @@ cmd_logs() {
     check_docker
     resolve_config
     load_identity || die "not installed: run ./start.sh first."
+    [ -n "$service" ] || select_runtime
     local -a args=(logs --no-color --tail "$LOG_TAIL")
     [ "$follow" -eq 1 ] && args+=(--follow)
     [ -n "$service" ] && args+=("$service")
@@ -971,16 +1123,17 @@ cmd_stop() {
         return 0
     fi
     info "stopping $PROJECT (volumes are preserved)"
-    # The profiles are named so a selected model server, image worker, model download and gateway
-    # stop too: left running, the first two would keep their GPU memory, the third its egress
-    # network and the fourth its keys in memory and its egress network, and each would block
-    # removal of the network it shares.
-    compose --profile models --profile images --profile gateway down --timeout 35 || die "stopping failed; run 'docker compose -p $PROJECT ps' to inspect. Data is not affected."
+    # The profiles are named so a selected second runtime, model server, image worker, model download
+    # and gateway stop too. Left running, the runtime and the gateway would keep their credentials and
+    # their egress network, the model server and the image worker their GPU memory, and each would
+    # block removal of the network it shares.
+    compose --profile claude --profile models --profile images --profile gateway down --timeout 35 || die "stopping failed; run 'docker compose -p $PROJECT ps' to inspect. Data is not affected."
     info "stopped. Run ./start.sh to start again; campaigns and the runtime account are kept."
 }
 
-# cmd_login - sign in the isolated runtime with the supported ChatGPT device-code
-# flow, storing state only in this project's runtime account volume.
+# cmd_login - sign in the selected isolated runtime. The second one has its own flow
+# (login_claude); the rest is the first one's supported ChatGPT device-code flow, which
+# stores state only in this project's runtime account volume.
 # Safety: the runtime service is stopped first so only one process uses the
 # account volume, then restarted if it was running. Credentials are written by
 # the runtime inside its volume; this script never reads or copies them.
@@ -992,6 +1145,7 @@ cmd_login() {
     ensure_env_file
     resolve_config
     ensure_secret
+    if [ "$RUNTIME" = claude ]; then login_claude; return; fi
     info "building the runtime image (cached layers are reused)"
     compose build codex || die "the runtime image build failed; see the output above."
     local was_running=0
@@ -1026,6 +1180,240 @@ cmd_login() {
     fi
     info "runtime account: signed in. Live inference was not exercised."
     info "run ./start.sh to start (or ./start.sh --status to check readiness)."
+}
+
+# --- Narration runtime selection (P20.2-E, ADR 0020) ---------------------------
+#
+# `./start.sh --runtime` changes two lines of .env and restarts a running installation. Exactly one
+# runtime runs. The engine notices the change at its next start, records it and opens new AI sessions;
+# campaign data and the sign-in of the runtime left behind stay as they are (docs/33 section 4.4).
+
+# login_claude - sign in the second runtime through the unmodified client's own flow, in a one-off
+# container of its service. The client stores the credentials in its volume; this script never sees
+# them. The caller has read the configuration and made the installation's private files.
+login_claude() {
+    local was_running=0 status=0 state=""
+    local -a terminal=(-T)
+    [ "$CLAUDE_AUTH" = subscription ] ||
+        die "API-key billing has no sign-in: the runtime uses the key in $CLAUDE_KEY_DIR/api-key. ./start.sh --runtime claude --subscription uses your plan instead."
+    require_claude_ready
+    select_runtime
+    info "building the runtime image (cached layers are reused; the first build downloads the client)"
+    compose build claude || die "the runtime image build failed; see the output above."
+    if service_running claude; then
+        was_running=1
+        LOGIN_RESTORE=1
+        info "pausing the runtime service so only one process uses the account volume"
+        compose stop --timeout 35 claude || die "could not stop the runtime service."
+    fi
+    info "open the link shown below in your browser and sign in, then paste the code you get here and press Enter."
+    # The pasted code needs stdin, which `compose run` keeps attached. It gets a terminal only where one
+    # can be handed over: Git Bash cannot give its own to docker.exe.
+    if stdin_is_terminal && ! command -v cygpath >/dev/null 2>&1; then terminal=(); fi
+    LOGIN_CONTAINER="${PROJECT}-claude-login"
+    trap on_login_interrupt INT TERM
+    compose run --rm --no-deps "${terminal[@]}" --name "$LOGIN_CONTAINER" claude login || status=$?
+    if [ "$status" -eq 0 ]; then
+        state="$(compose run --rm --no-deps -T --name "$LOGIN_CONTAINER" claude signin-state 2>/dev/null | tr -d '\r')" || state=""
+    fi
+    if [ "$was_running" -eq 1 ]; then
+        info "restarting the runtime service"
+        restore_runtime || warn "the runtime service did not restart; run ./start.sh."
+    fi
+    if [ "$state" != signed-in ]; then
+        info "if the code could not be pasted here, run this in another terminal (on Windows: PowerShell), in this directory, and then ./start.sh:"
+        info "  docker compose --project-name $PROJECT --file compose.yaml --file $CLAUDE_OVERLAY --profile claude run --rm --no-deps claude login"
+        die "sign-in did not complete (exit $status, state '${state:-not read}')."
+    fi
+    info "runtime account: signed in. Live inference was not exercised."
+    info "run ./start.sh to start (or ./start.sh --status to check readiness)."
+}
+
+# stop_other_runtime - stop the runtime that is not selected, right before the start of the other one.
+# An installation that never chose the second runtime makes no Docker call here.
+stop_other_runtime() {
+    local -a selected=("${COMPOSE_SELECTION[@]}")
+    if [ "$RUNTIME" = claude ]; then
+        COMPOSE_SELECTION=()
+        compose rm --stop --force codex >/dev/null 2>&1 ||
+            die "could not stop the codex runtime; run ./start.sh --stop, then ./start.sh."
+        COMPOSE_SELECTION=("${selected[@]}")
+    elif [ -s "$CLAUDE_ACK_FILE" ]; then
+        leave_claude
+    fi
+}
+
+# claude_once COMMAND - run one command of the second runtime's image in a container of its own, after
+# stopping the service, so that nothing else uses the account volume. It gets no key. Does nothing,
+# and succeeds, when the runtime never ran here. Returns the command's status.
+claude_once() {
+    local status=0
+    local -a selected=("${COMPOSE_SELECTION[@]}")
+    docker volume inspect "${PROJECT}_claude_account" >/dev/null 2>&1 || return 0
+    create_claude_directories
+    COMPOSE_SELECTION=(--profile claude)
+    compose rm --stop --force claude >/dev/null 2>&1 ||
+        die "could not stop the claude runtime; run ./start.sh --stop, then the command again."
+    CLAUDE_AUTH_MODE=subscription CLAUDE_KEYS_DIR="./$CLAUDE_NO_KEY_DIR" compose run --rm --no-deps -T claude "$1" || status=$?
+    COMPOSE_SELECTION=("${selected[@]}")
+    return "$status"
+}
+
+# leave_claude - stop the second runtime and delete the conversations it keeps. Then the accepted notice
+# is forgotten, so choosing the runtime again shows it again. The sign-in and a stored key stay. A
+# failed deletion only warns; the notice then stays, and with it the next start tries again.
+leave_claude() {
+    info "stopping the claude runtime and deleting the conversations it keeps"
+    if claude_once purge; then
+        : >"$CLAUDE_ACK_FILE"
+    else
+        warn "the conversations of the claude runtime were not all deleted; the next ./start.sh tries again. They stay in the volume ${PROJECT}_claude_account."
+    fi
+}
+
+# claude_notice AUTH - print what the owner accepts before the first task (docs/33 section 5).
+claude_notice() {
+    cat <<EOF
+
+Claude Code runtime - EXPERIMENTAL, not a supported mode of this engine yet.
+
+  Client:   the unmodified Claude Code published by Anthropic, in a pinned version that the
+            build downloads and verifies.
+EOF
+    if [ "$1" = api-key ]; then
+        cat <<EOF
+  Billing:  your own Console API key; every task is billed per token. Set a spending limit in
+            the Console. A subscription sign-in stored by this runtime is signed out first.
+EOF
+    else
+        cat <<EOF
+  Billing:  your own Claude plan; its limits assume ordinary individual use. Turn off extra
+            usage in your account: the engine sees it only after the first billed answer.
+EOF
+    fi
+    cat <<EOF
+  Data:     the campaign context of each task is sent to Anthropic. Retention and training
+            follow your account settings.
+  Terms:    $CLAUDE_TERMS_URL
+            You are responsible for checking that your account's terms permit this use.
+  Slots:    a text slot assigned to codex stops working until you assign it to claude in
+            Settings > Models.
+
+EOF
+}
+
+# accept_claude AUTH ACCEPTED - show the notice and require an exact "yes" on a terminal, or ACCEPTED=1.
+# An acceptance already recorded for this billing is enough. With API-key billing and no stored key,
+# ask for one and leave it in GATEWAY_KEY. Writes nothing; every refusal exits before any change.
+accept_claude() {
+    local answer=""
+    if ! claude_is_acknowledged "$1"; then
+        claude_notice "$1"
+        if [ "$2" -eq 1 ]; then
+            info "notice accepted by --accept-notice"
+        else
+            stdin_is_terminal ||
+                die "no confirmation and no terminal to ask on. After reading the notice above, add --accept-notice. Nothing was changed."
+            printf 'start.sh: type yes to use this runtime with %s billing: ' "$1"
+            IFS= read -r answer || true
+            [ "${answer%$'\r'}" = yes ] || die "the notice was not accepted. Nothing was changed."
+        fi
+    fi
+    if [ "$1" = api-key ] && [ ! -s "$CLAUDE_KEY_DIR/api-key" ]; then
+        read_gateway_key "the claude runtime"
+        # The runtime reads at most this much, a line end included.
+        [ "${#GATEWAY_KEY}" -le 511 ] || die "the key has an impossible length; copy it again. Nothing was changed."
+    fi
+}
+
+# refuse_exported NAME VALUE - fail when the shell exports another value of a setting, because that one
+# would win over the line about to be written.
+refuse_exported() {
+    case "${!1:-}" in
+        '' | "$2") ;;
+        *) die "$1 is set in this shell and wins over .env. Unset it and run the command again. Nothing was changed." ;;
+    esac
+}
+
+# set_env_value NAME VALUE - set one line of .env in place, or add it. The text of every other line stays.
+# VALUE is one of this script's own words, so it needs no quoting.
+set_env_value() {
+    local content
+    content="$(<.env)" || die "could not read .env. Nothing was changed."
+    if grep -qE "^[[:space:]]*$1=" <<<"$content"; then
+        content="$(sed -E "s/^[[:space:]]*$1=.*\$/$1=$2/" <<<"$content")"
+    else
+        content+=$'\n'"$1=$2"
+    fi
+    printf '%s\n' "$content" >.env || die "could not write .env; check that its lines are complete."
+    [ "$(config_value "$1" "")" = "$2" ] || die ".env does not hold $1=$2 after the change; correct it by hand."
+}
+
+# cmd_runtime NAME [--subscription | --api-key] [--accept-notice] - choose the narration runtime, and
+# restart a running installation with the same optional services. Nothing changes before the notice and
+# the key are accepted. A setting this script refuses elsewhere can be corrected here.
+cmd_runtime() {
+    local name="${1:-}" mode="" accepted=0 valid=1 option
+    local engine=0 models=0 images=0 api=0
+    [ "$#" -eq 0 ] || shift
+    case "$name" in codex | claude) ;; *) valid=0 ;; esac
+    for option in "$@"; do
+        case "$name $option $mode" in
+            'claude --subscription ' | 'claude --api-key ') mode="${option#--}" ;;
+            'claude --accept-notice '*) accepted=1 ;;
+            *) valid=0 ;;
+        esac
+    done
+    if [ "$valid" -eq 0 ]; then
+        echo "start.sh: --runtime needs codex, or claude with --subscription or --api-key and --accept-notice. A key is never given on the command line." >&2
+        usage >&2
+        exit 2
+    fi
+    refuse_exported NARRATION_RUNTIME "$name"
+    require_utilities
+    check_docker
+    if [ "$name" = claude ]; then
+        [ -f "$CLAUDE_OVERLAY" ] || die "$CLAUDE_OVERLAY is missing; the claude runtime needs the file from the checkout."
+        [ -n "$mode" ] || mode="$(config_value CLAUDE_AUTH_MODE subscription)"
+        [ "$mode" = api-key ] || mode=subscription
+        refuse_exported CLAUDE_AUTH_MODE "$mode"
+        accept_claude "$mode" "$accepted"
+    fi
+    ensure_identity
+    ensure_env_file
+    # The key, the setting and the acceptance belong together.
+    trap '' INT TERM
+    if [ "$name" = claude ]; then
+        create_claude_directories
+        if [ -n "$GATEWAY_KEY" ]; then
+            write_gateway_file "$CLAUDE_KEY_DIR/api-key" "$GATEWAY_KEY"
+            GATEWAY_KEY=""
+            info "stored the key in $CLAUDE_KEY_DIR/api-key, a private file that is not encrypted. Delete that file to erase or replace the key."
+        fi
+        set_env_value CLAUDE_AUTH_MODE "$mode"
+        (umask 077 && printf '%s\n' "$(claude_acknowledgement "$mode")" >"$CLAUDE_ACK_FILE") || die "could not write $CLAUDE_ACK_FILE."
+    fi
+    set_env_value NARRATION_RUNTIME "$name"
+    trap - INT TERM
+    info "the narration runtime is now $name (NARRATION_RUNTIME in .env)"
+    COMPOSE_SELECTION=(--profile models --profile images --profile gateway)
+    if service_running engine; then engine=1; fi
+    if service_running models; then models=1; fi
+    if service_running image-worker; then images=1; fi
+    if service_running gateway; then api=1; fi
+    COMPOSE_SELECTION=()
+    if [ "$mode" = api-key ]; then
+        claude_once logout ||
+            warn "the client did not confirm a sign-out. If a subscription sign-in is still stored, the runtime refuses to start with a key, and ./start.sh --logs claude says so."
+    fi
+    if [ "$engine" -eq 1 ]; then
+        info "restarting the installation with it"
+        cmd_start "$models" "$images" "$api"
+        return
+    fi
+    if [ "$name" = codex ] && [ -s "$CLAUDE_ACK_FILE" ]; then leave_claude; fi
+    if [ "$mode" = subscription ]; then info "if you have not signed in to it yet, run ./start.sh --login"; fi
+    info "run ./start.sh to start"
 }
 
 # --- Model hardware profile (P21.1) -------------------------------------------
@@ -2110,6 +2498,7 @@ main() {
         --status) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_status ;;
         --logs) shift; cmd_logs "$@" ;;
         --stop) [ "$#" -eq 1 ] || { usage >&2; exit 2; }; cmd_stop ;;
+        --runtime) shift; cmd_runtime "$@" ;;
         --models) shift; cmd_models "$@" ;;
         --help | -h) usage ;;
         *) echo "start.sh: unknown argument '$command'" >&2; usage >&2; exit 2 ;;

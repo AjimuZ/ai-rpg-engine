@@ -213,11 +213,12 @@ class GuardTest(RuntimeCase):
             self.assertTrue(server.pinned_client(self.layout))
 
     def test_api_key_mode_has_no_sign_in_command(self) -> None:
-        """The client's sign-in is never started beside a key."""
+        """The client's sign-in and sign-out are never started beside a key."""
         key = self.write("keys/api-key", SENTINEL)
-        with mock.patch.object(server.os, "execve") as started:
-            self.assertEqual(78, server.command_login(self.layout_with("api-key", key), {}))
-        started.assert_not_called()
+        for action in ("login", "logout"):
+            with self.subTest(action=action), mock.patch.object(server.os, "execve") as started:
+                self.assertEqual(78, server.command_account(self.layout_with("api-key", key), {}, action))
+                started.assert_not_called()
 
 
 class HeaderTest(unittest.TestCase):
@@ -569,6 +570,13 @@ class RelayTest(RuntimeCase):
         self.assertEqual("status", kind)
         self.assertEqual({"v": 1, "client": VERSION, "authMode": "subscription", "signIn": "signed-in", "loginExpiresAt": None,
                           "busy": False, "pairs": list(server.qualified_pairs(self.layout.pairs))}, body)
+
+    def test_the_sign_in_command_prints_what_the_running_server_knows(self) -> None:
+        """No second client starts beside the server."""
+        with mock.patch("builtins.print") as printed, mock.patch.object(server, "SignIn") as started:
+            self.assertEqual(0, server.command_signin_state(self.layout))
+        printed.assert_any_call("signed-in")
+        started.assert_not_called()
 
     def test_retire_and_purge_delete_transcripts_through_the_real_supervisor(self) -> None:
         """Retiring twice is not an error, and only names that are session identifiers are touched."""

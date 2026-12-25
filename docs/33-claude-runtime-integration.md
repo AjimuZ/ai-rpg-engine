@@ -124,7 +124,7 @@ The image ([`docker/claude-runtime`](../docker/claude-runtime/Dockerfile)) holds
 - `signIn` is one word: `signed-in`, `signed-out`, `unsupported` (another sign-in method than the subscription's), `api-key` or `unknown`. It comes from the client's `auth status` command, is refreshed once a minute and after a failed authentication, and is never refreshed beside a task.
 - `pairs` are the `ready` pairs of section 8, from `qualified-pairs.txt` in the image.
 
-The same file is the image's command line: `serve` (default), `--health`, `signin-state` (prints the word above), `login` (hands the terminal to the client's own `auth login`) and `purge`. The start guard of section 5 runs before `serve` and `login`. It prints one fixed word per reason and exits 78: `auth-mode`, `environment`, `api-key-in-subscription-mode`, `login-in-api-key-mode`, `api-key-file`, `profile`, `home-settings`, `home-extensions`, `home-servers`, `workspace` or `client-version`. It is a deny list, because the files the client keeps for itself are known only from P20.1-C. Whether a real sign-in writes a file that the guard then refuses is unproven.
+The same file is the image's command line: `serve` (default), `--health`, `signin-state` (prints the word above, from the running server when there is one), `login` and `logout` (hand the terminal to the client's own `auth login` or `auth logout`) and `purge`. The start guard of section 5 runs before `serve`, `login` and `logout`. It prints one fixed word per reason and exits 78: `auth-mode`, `environment`, `api-key-in-subscription-mode`, `login-in-api-key-mode`, `api-key-file`, `profile`, `home-settings`, `home-extensions`, `home-servers`, `workspace` or `client-version`. It is a deny list, because the files the client keeps for itself are known only from P20.1-C. Whether a real sign-in writes a file that the guard then refuses is unproven.
 
 ### 4.2 Engine adapter (P20.3-A)
 
@@ -178,9 +178,28 @@ The service `claude` of [`compose.yaml`](../compose.yaml) runs the image of sect
 
 - **Container.** UID 10001, read-only root, no capabilities, `no-new-privileges`, an init, and the `inference` network only, which neither the engine nor PostgreSQL joins. `/run/claude-schemas` is a private tmpfs. `/tmp` is a tmpfs that allows execution, because the client may unpack helpers there. The platform is fixed to `linux/amd64`.
 - **Volumes.** `claude_account` (the client's home), `claude_workspace` and `claude_ipc`, a memory-only volume that holds the socket. They are separate from the other runtime's, so a switch keeps both sign-ins.
-- **Sign-in mode.** `CLAUDE_AUTH_MODE` (`subscription` or `api-key`) reaches the engine and the container alike. The key is the file `api-key` in `.local/secrets/claude`, mounted read-only. The directory must exist, and no variable, argument or image holds the key.
+- **Sign-in mode.** `CLAUDE_AUTH_MODE` (`subscription` or `api-key`) reaches the engine and the container alike. The key is the file `api-key` in `.local/secrets/claude`. That directory is mounted read-only in api-key mode only. Otherwise the empty `.local/claude-no-key` takes its place, so a stored key does not stop a subscription runtime. `CLAUDE_KEYS_DIR` names the mounted directory. It must exist: the launcher makes both, and a start by hand needs them made first. No variable, argument or image holds the key.
 - **Slots.** The overlay empties the nine slot lines that `.env` gives the engine, because they name models of the other runtime. Text slots start unassigned until the owner assigns them in Settings. A saved assignment to the backend `codex` is unavailable while `claude` is selected.
 - **By hand.** `NARRATION_RUNTIME=claude` without the overlay leaves the other runtime's transport set, and the engine refuses to start.
+
+### 4.4 Choosing it with the launcher (P20.2-E)
+
+Written on 25 December 2026. Its tests exist and have not been run, and no sign-in was made through it.
+
+```text
+./start.sh --runtime claude [--subscription | --api-key] [--accept-notice]
+./start.sh --runtime codex
+```
+
+1. **Notice.** The command prints the billing mode, the data flow, the terms link and the experimental status, and needs the exact answer `yes`, or `--accept-notice` without a terminal. The acceptance is one line in `.local/claude-acknowledged`, valid for one billing mode and one version of the text. Without it, `./start.sh`, `--login` and `--check` refuse the runtime, also when the setting was written by hand.
+2. **Billing.** `--subscription` is the first choice; without an option the earlier one stays. `--api-key` uses the stored key, or asks for one at a hidden prompt and writes `.local/secrets/claude/api-key`, a private file that is not encrypted. To replace or erase the key, delete that file. Before the key is used the client's own `auth logout` runs, because the start guard refuses a key beside a stored sign-in. Whether that removes every trace the guard looks for is unproven; if not, the runtime refuses to start and says so in its log.
+3. **Setting.** `NARRATION_RUNTIME` and `CLAUDE_AUTH_MODE` are set in `.env`, whose other lines keep their text. A different value exported in the shell would win over the file, so the command refuses it.
+4. **Restart.** An installation whose engine runs is started again with the optional services it had: the build comes first, then the runtime that is not selected stops, then the start. Otherwise `./start.sh` does it later.
+5. **Leaving.** Choosing `codex` stops the service, deletes the conversations with `purge` and forgets the acceptance. The sign-in and the key stay. A failed deletion does not prevent the switch, and the next start tries again.
+
+`./start.sh --login` builds the image, pauses the service and runs the client's sign-in in a one-off container; the owner opens the link and pastes the code. It succeeds only when the runtime then reports `signed-in`. In Git Bash the container gets no terminal, because `docker.exe` cannot use that one. Whether the client accepts the pasted code without a terminal is unproven, so a failed sign-in prints the same command for PowerShell. `--status` shows the runtime, its billing mode and the sign-in word of section 4.1; with a key it says that the key is present and not verified. `--logs claude` shows the service's log.
+
+The three text slots start unassigned (section 4.3). Assign them in Settings → Models.
 
 ## 5. Authentication, billing and terms
 
@@ -194,7 +213,7 @@ Rules that hold in both modes:
 - The engine, launcher and backend never read, copy, log, display, transmit or provision credentials, and they do not provision long-lived tokens. The sign-in command of the launcher only runs Anthropic's flow in a one-off runtime container.
 - **Startup guard.** The runtime refuses to start when credentials of the other kind are present. In subscription mode this covers `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, cloud-provider variables and Anthropic profiles. In API-key mode it covers a stored subscription login. It also refuses to start when the home directory holds settings, instructions, hooks, skills, agents, plugins or MCP files. Only the credential file and engine-managed session state may exist. The guard is the engine's own check and does not modify or restrict the client's built-in authentication methods. The P20.1-C probe supervisor already applies the credential part to each task. In API-key mode it refuses a stored login, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`. In subscription mode it refuses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and a present key file (exit 66, fixture `check_refusals`). Its `env -i` drops cloud-provider variables and profiles. The home-directory check, and the refusal at runtime start as well as per task, are in the runtime's server since P20.2-B (section 4.1).
 - **Terms review.** Before Claude is called supported, the owner reviews the [Consumer](https://www.anthropic.com/legal/consumer-terms) or [Commercial](https://www.anthropic.com/legal/commercial-terms) terms for the chosen mode and records the outcome in [the risk register](17-risks-and-open-decisions.md). The documentation does not decide whether a use is permitted.
-- **First selection.** The owner acknowledges the billing mode, plan limits, data handling and terms link before the first Claude task.
+- **First selection.** The owner acknowledges the billing mode, plan limits, data handling and terms link before the first Claude task (section 4.4, step 1).
 - **Naming.** Documentation and the interface may state in plain text that the engine runs Claude Code. They must not use Anthropic names or logos in the product name or suggest endorsement ([publication](18-github-publication.md)).
 
 ## 6. Sessions, interruption and recovery

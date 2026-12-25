@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Choose the narration runtime, Claude as an experiment (P20.2-E), 25 December 2026
+
+- `./start.sh --runtime claude` makes the engine narrate with the unmodified Claude Code client and your own account instead of Codex.
+  It first shows what that means for billing, your data and the terms, and asks you to type `yes`. `./start.sh --runtime codex` goes
+  back ([details](docs/33-claude-runtime-integration.md#44-choosing-it-with-the-launcher-p202-e)).
+- `--subscription` uses your plan, and `./start.sh --login` then signs you in. `--api-key` asks for a Console key at a hidden prompt,
+  and every task is billed.
+- Codex stays the default, and an installation that never uses the option starts exactly as before. Only one of the two runs. Your
+  adventures do not change, but you must assign the text slots again in Settings → Models.
+- `--check`, `--status` and `--logs` know the selected runtime.
+- This is an experiment, not a supported mode.
+- Checked: shell syntax, rendered Compose files and the repository checks. Not checked: the new tests were not executed, the image was
+  never built, and nobody signed in or played with it.
+
 ## Unreleased — The engine reports levels, choices and loot (P13.6-F), 25 December 2026
 
 - The panels of a playthrough now report your level, the experience the next level needs, your unspent points and every choice with
