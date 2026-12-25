@@ -52,6 +52,8 @@ public final class ScriptedModelServer implements AutoCloseable {
     private volatile int readsBeforeLoaded;
     private volatile String modelListBody;
     private volatile int modelListStatus = 200;
+    private final List<String> modelListPaths = Collections.synchronizedList(new ArrayList<>());
+    private volatile Runnable rescan = () -> { };
 
     /**
      * Start on a free loopback port.
@@ -108,6 +110,18 @@ public final class ScriptedModelServer implements AutoCloseable {
         modelListBody = body;
     }
 
+    /** Run {@code action} when the model list is asked to read its directory again, before it answers. */
+    public void onRescan(Runnable action) {
+        rescan = action;
+    }
+
+    /** @return a copy of the model list request paths with their queries, oldest first */
+    public List<String> modelListPaths() {
+        synchronized (modelListPaths) {
+            return List.copyOf(modelListPaths);
+        }
+    }
+
     /** Script the next request of a route ({@code load}, {@code unload}, {@code save} or {@code restore}). */
     public ScriptedModelServer controlAnswers(String route, int status, String body) {
         controlQueue(route).add(exchange -> respond(exchange, status, body));
@@ -146,6 +160,11 @@ public final class ScriptedModelServer implements AutoCloseable {
     }
 
     private void modelList(HttpExchange exchange) {
+        String path = exchange.getRequestURI().toString();
+        modelListPaths.add(path);
+        if (path.equals("/models?reload=1")) {
+            rescan.run();
+        }
         if (modelListBody != null) {
             respond(exchange, modelListStatus, modelListBody);
             return;

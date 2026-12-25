@@ -326,6 +326,38 @@ which calls the functions of `--models fetch`, so the rules for files, transport
 Tests, none executed: `test_model_downloads.py` (15 cases), one case in `test_model_fetch.py`, and new or changed cases in
 `test_compose.py`, `test_launcher.py` and `test_model_fetch_launcher.py`.
 
+### P21.3-F.10 download routes
+
+Implemented on 25 December 2026. Analysed by a compiler front end, not built, not run. The owner's browser reaches the
+[download service](#p213-f9-download-service) only through these engine routes, which have the admission rules of every
+`/api/v1/models/` route.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/v1/models/downloads` | `200` `{"service", "freeBytes", "models", "job"}` |
+| `POST /api/v1/models/downloads` | `{"model", "license"}`; `202` `{"job"}` |
+| `POST /api/v1/models/downloads/cancel` | `{}`; `202` `{"job"}` |
+
+- **`service`.** `not-configured` when the start has no local backend, `unreachable` when the service gave no usable answer, else
+  `ready`. Unless it is `ready`, `freeBytes`, `job` and the state of every model are null, and the catalog is still listed.
+- **`models`.** All entries in catalog order: `id`, `kind` (`text` or `image`), `name`, `state` (as the service gives it, or null for a
+  model that it does not name), `bytes` (all files), `license` (`id`, `class`, `url`), `source`, `attribution` and `notes`.
+- **`job`.** As the service gives it. A job with an unknown state, a malformed name or numbers that do not fit together makes the whole
+  answer unusable.
+- **Refusals.** `400 MODEL_DOWNLOAD_INVALID`; `404 MODEL_DOWNLOAD_UNKNOWN_MODEL`; `409 MODEL_DOWNLOAD_LICENSE_CHANGED`,
+  `_BUSY`, `_INSTALLED`, `_FILE_CONFLICT` or `_NOT_RUNNING`; `503 MODEL_DOWNLOAD_UNAVAILABLE`. After a 503 the request may still
+  have been accepted; a read shows it.
+- **License.** The engine compares the license ID with its own catalog before it asks the service, which compares it again.
+- **Client.** `engine.inference.model-downloads.url` installs it. It follows no redirect, uses no proxy, waits at most 10 seconds and
+  reads at most 256 KiB, with a declared length.
+- **New files.** llama.cpp lists its directory at its start and again only when it is asked. The first read that sees a completed
+  text model makes the local adapter ask with `GET /models?reload=1` before its next catalog read, so the model can be assigned
+  without a restart. By the documentation of the pinned build this unloads a running model only when its file was changed or
+  removed; that was not tested. The image worker looks at its directory at every question. If nobody reads the route after a download, the model is listed at the next start.
+
+Tests, none executed: new `DownloadClientTest` and `ModelDownloadControllerTest`; one new case each in `InferenceBoundaryTest`,
+`SlotRoutingTaskPortTest`, `LocalTaskAdapterTest` and `ModelSettingsHttpTest`.
+
 ## 6. Freedom, probes and hard limits
 
 - **Open by default.** The owner may drop any GGUF or safetensors file into the model directory, name a Hugging Face file with its hash, point to a compatible endpoint, or enter an API key. The engine runs the readiness probe, shows the result, records the hash as "trust on first use" when none is pinned, and labels the model unverified.

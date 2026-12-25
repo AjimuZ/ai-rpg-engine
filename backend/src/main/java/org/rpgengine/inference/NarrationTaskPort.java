@@ -98,6 +98,17 @@ public interface NarrationTaskPort {
     }
 
     /**
+     * Tell a backend that the owner's model files changed, so that {@link #listsModel} and {@link #availableModels} name a
+     * new model soon afterwards. It returns at once and promises nothing: a backend without a directory of models, or one
+     * that cannot answer now, ignores it.
+     *
+     * @param backend protocol adapter name
+     */
+    default void refreshModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
+    }
+
+    /**
      * Ask a backend now whether it can serve a model, for a check the owner requested. Unlike the methods above it
      * may block, within the time limits of the adapter, so it is never called on a dispatcher's path.
      *

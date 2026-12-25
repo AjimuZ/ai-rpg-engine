@@ -1,7 +1,7 @@
 # ADR 0063: The owner can download local models in the application
 
-- Status: Accepted (24 December 2026, owner request); read, not run. The download service is implemented in P21.3-F.9. The
-  engine's routes (P21.3-F.10) and the page (P21.3-F.11) follow
+- Status: Accepted (24 December 2026, owner request); not run. The download service (P21.3-F.9) and the engine's routes
+  (P21.3-F.10) are implemented. The page (P21.3-F.11) follows
 - Amends: [ADR 0021](0021-inference-backends-and-model-selection.md), which knew only the launcher as a way to fetch weights
 
 ## Context

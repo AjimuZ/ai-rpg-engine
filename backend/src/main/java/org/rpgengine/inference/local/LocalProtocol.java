@@ -40,6 +40,8 @@ final class LocalProtocol {
     static final List<String> OFFERED_EFFORTS = List.of(NO_THINKING, "low", "medium", "high");
     /** Router routes that list, load and unload models. */
     static final String CONTROL_MODELS_PATH = "/models";
+    /** The router's list after it has read its directory again. It unloads only a model whose file changed or is gone. */
+    static final String RESCAN_PATH = CONTROL_MODELS_PATH + "?reload=1";
     static final String CONTROL_LOAD_PATH = "/models/load";
     static final String CONTROL_UNLOAD_PATH = "/models/unload";
     private static final String CONTROL_MALFORMED = "control-malformed";

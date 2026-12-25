@@ -2380,6 +2380,12 @@ results are in [docs/34 section 5](../docs/34-inference-backends-and-model-selec
 shows it at `GET /api/v1/models/advice`, with the installed files and the models each backend offers
 ([docs/34, P21.3-F.4](../docs/34-inference-backends-and-model-selection.md#p213-f4-advice-route)).
 
+`engine.inference.model-downloads.url` (unset by default; `http://models-download:8080` for the packaged service) installs
+`org.rpgengine.inference.downloads` (P21.3-F.10), the client of the service that downloads catalog models. The neutral port is
+`ModelDownloads`, and `slots.ModelDownloadController` serves the owner's routes
+([docs/34, P21.3-F.10](../docs/34-inference-backends-and-model-selection.md#p213-f10-download-routes)). `DownloadClientTest`
+uses a scripted loopback server and downloads nothing.
+
 - `ModelCatalogTest`: the bundled catalog's pins and every rejection rule.
 - `HardwareProfileTest`: the six fixtures under `src/test/resources/inference/hardware-profiles/`,
   which `tools/container_packaging/test_hardware_profile.py` keeps byte-identical to the

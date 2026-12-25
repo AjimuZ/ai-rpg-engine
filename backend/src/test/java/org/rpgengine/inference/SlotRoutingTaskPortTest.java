@@ -27,6 +27,7 @@ class SlotRoutingTaskPortTest {
         List<ModelOffer> offers;
         BackendCheck verdict;
         final List<String> checks = new ArrayList<>();
+        final List<String> refreshed = new ArrayList<>();
         final List<TaskRequest> requests = new ArrayList<>();
         final List<UUID> retired = new ArrayList<>();
         final List<String> references = new ArrayList<>();
@@ -60,6 +61,11 @@ class SlotRoutingTaskPortTest {
         @Override
         public Optional<List<ModelOffer>> availableModels(String backend) {
             return backend.equals(runtime) ? Optional.ofNullable(offers) : Optional.empty();
+        }
+
+        @Override
+        public void refreshModels(String backend) {
+            refreshed.add(backend);
         }
 
         @Override
@@ -205,6 +211,15 @@ class SlotRoutingTaskPortTest {
         assertThat(port.availableModels("local")).hasValue(local.offers);
         assertThat(port.availableModels("codex")).as("the adapter does not know").isEmpty();
         assertThat(port.availableModels("claude")).as("not installed").isEmpty();
+    }
+
+    @Test
+    void aRefreshReachesTheAdapterOfThatBackendOnly() {
+        var port = port();
+        port.refreshModels("local");
+        port.refreshModels("claude");
+        assertThat(local.refreshed).containsExactly("local");
+        assertThat(codex.refreshed).isEmpty();
     }
 
     @Test

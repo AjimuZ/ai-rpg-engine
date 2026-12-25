@@ -112,6 +112,8 @@ final class LocalTaskAdapter implements NarrationTaskPort, SmartLifecycle {
     private HttpClient client;
     // Replaced whole by the dispatcher and read by probes on other threads, hence volatile.
     private volatile Set<String> catalog = Set.of();
+    // Set by any thread and taken by the dispatcher before its next catalog read.
+    private volatile boolean filesChanged;
     private long backoffMillis;
     private long nextCheck;
 
@@ -213,6 +215,15 @@ final class LocalTaskAdapter implements NarrationTaskPort, SmartLifecycle {
                 .map(model -> new ModelOffer(model, LocalProtocol.OFFERED_EFFORTS, LocalProtocol.NO_THINKING)).toList());
     }
 
+    /** The dispatcher asks the server to read its directory again and then reads the list, between two tasks. */
+    @Override
+    public void refreshModels(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        if (backend.equals(RUNTIME)) {
+            filesChanged = true;
+        }
+    }
+
     // ---------------------------------------------------------------- lifecycle
 
     /** Start the dispatcher; tasks queue until the first catalog read ends. */
@@ -276,7 +287,11 @@ final class LocalTaskAdapter implements NarrationTaskPort, SmartLifecycle {
     private void dispatch() {
         try {
             while (!stopping) {
-                if (System.nanoTime() - nextCheck >= 0) {
+                if (filesChanged || System.nanoTime() - nextCheck >= 0) {
+                    if (filesChanged) {
+                        filesChanged = false;
+                        rescan();
+                    }
                     String problem = refreshCatalog();
                     if (problem != null) {
                         unavailable(problem);
@@ -358,31 +373,52 @@ final class LocalTaskAdapter implements NarrationTaskPort, SmartLifecycle {
      * @return null on success, otherwise the fixed reason the server cannot be used now
      */
     private String refreshCatalog() throws InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(settings.uri(LocalProtocol.MODELS_PATH))
-                .timeout(settings.requestTimeout()).GET().build();
+        try {
+            HttpResponse<byte[]> response = get(LocalProtocol.MODELS_PATH);
+            if (response == null) {
+                return "stopping";
+            }
+            if (response.statusCode() == 503) {
+                return "model-server-starting";
+            }
+            if (response.statusCode() != 200) {
+                return "model-server-error";
+            }
+            catalog = LocalProtocol.parseModels(json, response.body());
+            return null;
+        } catch (ExecutionException failed) {
+            return "runtime-unreachable";
+        } catch (LocalProtocol.Refused refused) {
+            return refused.code();
+        }
+    }
+
+    /**
+     * Make a router list the files it did not have at its start. The answer is not needed: a server without this route, or
+     * one that is away, shows it in the catalog read that follows.
+     */
+    private void rescan() throws InterruptedException {
+        try {
+            get(LocalProtocol.RESCAN_PATH);
+        } catch (ExecutionException unanswered) {
+            // The catalog read that follows reports a server that cannot be reached.
+        }
+    }
+
+    /** @return the whole answer to one read, or null when the adapter stops first */
+    private HttpResponse<byte[]> get(String path) throws InterruptedException, ExecutionException {
+        HttpRequest request = HttpRequest.newBuilder(settings.uri(path)).timeout(settings.requestTimeout()).GET().build();
         CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request,
                 info -> new BoundedBody(LocalProtocol.MAX_RESPONSE_BYTES));
         try {
             while (!stopping) {
                 try {
-                    HttpResponse<byte[]> response = pending.get(POLL_SLICE_NANOS, TimeUnit.NANOSECONDS);
-                    if (response.statusCode() == 503) {
-                        return "model-server-starting";
-                    }
-                    if (response.statusCode() != 200) {
-                        return "model-server-error";
-                    }
-                    catalog = LocalProtocol.parseModels(json, response.body());
-                    return null;
+                    return pending.get(POLL_SLICE_NANOS, TimeUnit.NANOSECONDS);
                 } catch (TimeoutException slice) {
-                    continue;
-                } catch (ExecutionException failed) {
-                    return "runtime-unreachable";
-                } catch (LocalProtocol.Refused refused) {
-                    return refused.code();
+                    // Look at the stop flag and wait on.
                 }
             }
-            return "stopping";
+            return null;
         } finally {
             pending.cancel(true);
         }

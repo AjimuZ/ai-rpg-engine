@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
  * Enforces the P08.1 boundary: no Codex-specific type leaks into domain or application code.
  * Only the adapter package may name its own types, the adapter depends on nothing of the engine
  * except the neutral port package, every adapter type is package-private, and the neutral API
- * exposes only JDK and neutral types. The local (P21.3-B), hosted (P21.3-E.3) and image adapters keep the same rules.
+ * exposes only JDK and neutral types. The local (P21.3-B), hosted (P21.3-E.3) and image adapters and the client of the
+ * download service (P21.3-F.10) keep the same rules.
  */
 class InferenceBoundaryTest {
     static final Path MAIN = Path.of("src/main/java/org/rpgengine");
@@ -160,6 +161,31 @@ class InferenceBoundaryTest {
     }
 
     @Test
+    void theDownloadClientKeepsTheSameBoundary() throws Exception {
+        Path downloads = MAIN.resolve("inference/downloads");
+        List<String> violations = new ArrayList<>();
+        for (Path source : sources(MAIN)) {
+            if (!source.startsWith(downloads) && Files.readString(source).contains("org.rpgengine.inference.downloads")) {
+                violations.add(source + ": imports the client's package");
+            }
+        }
+        for (Path source : sources(downloads)) {
+            String name = source.getFileName().toString().replace(".java", "");
+            Matcher matcher = IMPORT.matcher(Files.readString(source));
+            while (matcher.find()) {
+                if (!matcher.group(1).matches("org\\.rpgengine\\.inference\\.[A-Z]\\w*(\\.\\w+)*")) {
+                    violations.add(name + " -> " + matcher.group(1));
+                }
+            }
+            if (!name.equals("package-info")
+                    && Modifier.isPublic(Class.forName("org.rpgengine.inference.downloads." + name).getModifiers())) {
+                violations.add(name + " is public");
+            }
+        }
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
     void neutralApiUsesOnlyJdkAndNeutralTypes() {
         List<Class<?>> api = List.of(NarrationTaskPort.class, TaskHandle.class, TaskRequest.class, TaskResult.class,
                 TaskResult.Provenance.class, RuntimeStatus.class, SlotAssignments.class, EffectiveSettings.class,
@@ -168,7 +194,8 @@ class InferenceBoundaryTest {
                 ImageHandle.class, ImageRequest.class, ImageResult.class, ImageProvenance.class, ImageModelControl.class,
                 ImageServerFacts.class, ModelOffer.class, BackendCheck.class, ImageAssignments.class,
                 ImageAssignments.Assignment.class, HostedDestinations.class, HostedDestinations.Destination.class,
-                HostedDestinations.Usage.class);
+                HostedDestinations.Usage.class, ModelDownloads.class, ModelDownloads.Job.class, ModelDownloads.Status.class,
+                ModelDownloads.Outcome.class);
         List<String> foreign = new ArrayList<>();
         for (Class<?> type : api) {
             List<Class<?>> used = new ArrayList<>();

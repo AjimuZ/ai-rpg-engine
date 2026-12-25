@@ -264,6 +264,24 @@ class ModelSettingsHttpTest {
         }
     }
 
+    @Test
+    void theDownloadsNeedAdmissionAndStayOffWithoutTheirService() throws Exception {
+        String start = "{\"model\":\"no-such-model\",\"license\":\"mit\"}";
+        assertThat(exchange("GET", "/api/v1/models/downloads", "", "").status()).isEqualTo(403);
+        assertThat(exchange("POST", "/api/v1/models/downloads", start, "Origin: http://127.0.0.1:8080\r\n"
+                + "Content-Type: application/json\r\nCookie: " + cookie + "\r\n").status()).isEqualTo(403);
+        assertThat(exchange("POST", "/api/v1/models/downloads/cancel", "{}", "Content-Type: application/json\r\n").status())
+                .isEqualTo(403);
+
+        var reply = exchange("GET", "/api/v1/models/downloads", "", headers());
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode body = json.readTree(reply.body());
+        assertThat(body.get("service").asText()).isEqualTo("not-configured");
+        assertThat(body.get("models")).isNotEmpty();
+        assertThat(exchange("POST", "/api/v1/models/downloads", start, headers()).status()).isEqualTo(404);
+        assertThat(exchange("POST", "/api/v1/models/downloads/cancel", "{}", headers()).status()).isEqualTo(503);
+    }
+
     private String headers() {
         return "Origin: http://127.0.0.1:8080\r\nContent-Type: application/json\r\nCookie: " + cookie
                 + "\r\nX-CSRF-Token: " + csrf + "\r\n";
