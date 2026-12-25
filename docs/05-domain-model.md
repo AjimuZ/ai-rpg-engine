@@ -409,6 +409,12 @@ withdrawal changes only the player's zone, never a status. Since P11.5-C.3
 row then stays as history, inactive, and the campaign returns to `EXPLORATION` in the same commit. Still no column stores the outcome:
 the public `ENCOUNTER_SETTLED` event records it with the final standings and the effects that ended.
 
+`encounter_plan` (V41, [ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)) holds one immutable
+row per finished encounter preparation: a composition the runtime proposed, an authored template unchanged, or no fight. It is not
+canonical world state. A plan names its template, the chosen opponents with their zones, the identity the fight will have and the
+hash of the admitted definition, and it is usable only at the campaign revision and recovery generation it was made for. Its cause,
+diagnostic code, difficulty and threat cost are private. Nothing writes a plan yet.
+
 Since P11.2 (V23, [ADR 0029](adr/0029-initiative-rounds-activations-and-bounded-combat-dialogue.md)) the
 encounter row also holds the tactical cursor: `actor_cursor` (initiative rank of the acting participant) and
 `action_points` (its remaining points), both set exactly while an activation is in progress, `speech_used`

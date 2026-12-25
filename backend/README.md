@@ -1744,6 +1744,18 @@ Test: `EncounterPlanningFactsTest` (6), against PostgreSQL. It was written and a
 
 Limits: nothing in play calls the reader yet. The player is the only actor, and every opponent is costed at level 1.
 
+### Stored encounter plans (P13.2-C.3)
+
+`commands/EncounterPlans` reads and writes `encounter_plan` (V41), one immutable row per finished preparation: `PROPOSED` with
+the chosen opponents and zones, `AUTHORED` for a template used unchanged, or `NONE`. `insert` joins the transaction that ends the
+job, `ofJob` finds a job's plan, and `enterable` returns a plan only for its own campaign at the revision and recovery generation
+it was made for. The record and the table check the same rules. The decision is
+[ADR 0065](../docs/adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md).
+
+Tests: `EncounterPlansTest` (4) and one case of `CampaignRestoresTest`, both written and analysed, not run.
+
+Limits: nothing writes or enters a plan yet.
+
 ### Challenge rewards and loot ownership (P13.4-A)
 
 `progression/ChallengeRewards.plan(recipient, settled, claims)` takes the recipient's settled source keys and a list of

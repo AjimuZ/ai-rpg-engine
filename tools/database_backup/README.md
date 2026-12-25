@@ -314,6 +314,13 @@ model or prompt. Both are dumped whole, and a restore needs no retirement step: 
 setting with the restored record and writes the difference as a change. The tool was updated for schema 40;
 `test_backup.py` was not run in the session that added it, and no live V40 dump/restore rehearsal has been run.
 
+V41 scope (P13.2-C.3) adds `encounter_plan`, one immutable row per finished encounter preparation: the template and
+opponents of a prepared fight, or the fact that none suited the player, with the revision and recovery generation it was
+made for, two hashes and a private diagnostic code. It holds no prompt and no text a runtime wrote. The table has no foreign
+key and is dumped whole. A restore needs no retirement step: the recovery-generation bump makes every restored plan unusable.
+The tool was updated for schema 41; `test_backup.py` was not run in the session that added it, and no live V41 dump/restore
+rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

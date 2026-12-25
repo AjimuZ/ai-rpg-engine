@@ -5296,6 +5296,16 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** Nothing was built. The new `EncounterPlanningFactsTest` (6) and the new `EncounterAdmissionTest` case
       were not executed, and neither was `EncounterCommandsTest`, which must pass unchanged. Nothing in play calls the reader.
+  - P13.2-C.3 (25 December 2026; analysed by a compiler front end, not built, not run): a prepared fight has a place to be
+    kept ([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)).
+    - **Delivered.** Migration V41 `encounter_plan` and `commands/EncounterPlans` (insert, the plan of a job, the plan a command
+      may enter now). A plan holds the template, the opponents with their zones and the hash of the admitted definition, never
+      the definition or any runtime text. `CampaignRestores` skips plans, and the backup tool covers schema 41.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** The migration was not applied to a database. The new `EncounterPlansTest` (4), the new
+      `CampaignRestoresTest` case, the changed `EngineApplicationTest` and the backup tool's tests were not executed, and no
+      dump/restore rehearsal was run. Nothing writes a plan yet.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).

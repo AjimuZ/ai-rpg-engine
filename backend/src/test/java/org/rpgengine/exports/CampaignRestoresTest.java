@@ -116,7 +116,7 @@ class CampaignRestoresTest {
     /** Remove disposable rows. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate asset_association, managed_asset, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate encounter_plan, asset_association, managed_asset, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
@@ -331,6 +331,19 @@ class CampaignRestoresTest {
         refused(Code.FORMAT, destination, edited(exported, root -> ((ObjectNode) root).put("assets", "none")),
                 Identities.FRESH);
         assertEquals(counts, counts(), "a refused restore wrote a row");
+    }
+
+    /** A prepared fight is part of the owner's full export, and no copy receives it: it could never be entered there. */
+    @Test
+    void aPreparedFightIsExportedButNotRestored() throws Exception {
+        jdbc.update("insert into encounter_plan (id, campaign_id, campaign_generation, source_revision, job_id, difficulty, "
+                + "outcome, cause, detail, created_at) values (gen_random_uuid(), ?, 0, 0, gen_random_uuid(), 'standard', "
+                + "'NONE', 'PROVIDER_UNAVAILABLE', 'runtime-unavailable', now())", campaign);
+        CampaignExports.Export export = exports.export(OWNER, source, campaign, Audience.FULL_OWNER);
+        assertEquals(1, JSON.readTree(export.text()).at("/tables/encounter_plan").size());
+        UUID copy = restores.restore(OWNER, destination, export.document(), export.sha256(), Identities.FRESH).campaignId();
+        assertEquals(List.of(campaign), jdbc.queryForList("select campaign_id from encounter_plan", UUID.class),
+                "only the source keeps its plan, and " + copy + " has none");
     }
 
     /** Kept identities restore exactly into a clean installation whose only change is the destination. */

@@ -80,9 +80,10 @@ public class CampaignRestores {
     /**
      * Exported tables deliberately not restored: scheduler work and charges of the source process, and its runtime
      * image jobs (P17.6-D), whose open rows would otherwise be resumed for a copy that never asked for them. The
-     * accepted images themselves travel as associations and bytes.
+     * accepted images themselves travel as associations and bytes. Prepared fights (P13.2-C.3) stay behind as well: each
+     * is good only for the recovery generation it was made in, which no restored campaign has.
      */
-    public static final Set<String> NOT_RESTORED = Set.of("inference_task", "runtime_image_job");
+    public static final Set<String> NOT_RESTORED = Set.of("inference_task", "runtime_image_job", "encounter_plan");
     /** Most distinct asset byte entries a document may carry. */
     private static final int MAX_ASSETS = 5_000;
     private static final String INVALIDATIONS = "memory_invalidation";
