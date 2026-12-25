@@ -63,7 +63,7 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
 
   it('tells what an action changed in the growth of the character and what it obtained', /** P13.6-G: only what happened has a sentence. */ () => {
     const plain = parseReceipt(receipt(2));
-    expect(['advancement', 'obtained'].filter((member) => member in plain)).toEqual([]);
+    expect(['advancement', 'items'].filter((member) => member in plain)).toEqual([]);
     const added = (extra: Record<string, unknown>) => {
       const before = receiptLines(plain, 'en');
       return receiptLines(parseReceipt({ ...receipt(2), ...extra }), 'en').filter((line) => !before.includes(line));
@@ -75,9 +75,12 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     expect(added({ advancement: { ...growth, gained: 0, fromLevel: 5, trainingPoints: 0, changes: [{ kind: 'skill', id: 'fieldwork', from: 2, to: 3 }] } }))
       .toEqual(['Improved fieldwork: 2 → 3.', 'Points to spend: 0 training, 1 attribute.']);
     expect(added({ advancement: { ...growth, gained: 0, fromLevel: 5, changes: [{ kind: 'ability', id: 'rally', from: 0, to: 1 }] } })[0]).toBe('Learned: rally.');
-    // Only units that newly entered the inventory are told; the other kinds, known or not, stay as silent as before.
-    expect(added({ items: [{ kind: 'CREATED', definitionId: 'coin', quantity: 12 }, { kind: 'CONSUMED', definitionId: 'potion', itemInstanceId: 'x', quantity: 1 },
-      { kind: 'LATER', definitionId: 'gem', quantity: 1 }] })).toEqual(['Obtained: 12 × coin.']);
+    // Every kind of item line has its sentence, in the order it happened (P17.1-D.5); a kind of a newer server stays silent.
+    const items = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'LATER', 'EQUIPPED', 'UNEQUIPPED']
+      .map((kind) => ({ kind, definitionId: 'coin', itemInstanceId: 'x', quantity: 1200 }));
+    expect(added({ items })).toEqual(['Obtained: 1,200 × coin.', 'Received: 1,200 × coin.', 'Given: 1,200 × coin.', 'Used up: 1,200 × coin.',
+      'Equipped: coin.', 'Taken off: coin.']);
+    expect(added({ items: [items[4]] })).toEqual([]);
     for (const broken of [{ advancement: null }, { advancement: { ...growth, level: -1 } }, { advancement: { ...growth, changes: [{ kind: 'talent', id: 'x', from: 0, to: 1 }] } },
       { items: [{ kind: 'CREATED', definitionId: 'coin' }] }, { items: {} }]) {
       expect(() => parseReceipt({ ...receipt(2), ...broken }), JSON.stringify(broken)).toThrow();

@@ -174,9 +174,17 @@ export interface PublicReceipt {
   readonly tacticNotice?: TacticNotice;
   /** Present only when the action changed the player's growth. */
   readonly advancement?: ReceiptAdvancement;
-  /** Units that newly entered the player's inventory, such as a reward or a claimed lot; present only when there are some. */
-  readonly obtained?: readonly { readonly definitionId: string; readonly quantity: number }[];
+  /** What happened to the player's own items, in the order it happened; present only when something did. */
+  readonly items?: readonly ReceiptItem[];
 }
+
+/**
+ * What a receipt says of the player's items: units that newly exist (a reward, a claimed lot), units that came from somebody or went to
+ * somebody, units used up, and one item put on or taken off.
+ */
+export const RECEIPT_ITEM_KINDS = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'EQUIPPED', 'UNEQUIPPED'] as const;
+/** One line about items; a purchase has one for the goods and one for the money. */
+export interface ReceiptItem { readonly kind: (typeof RECEIPT_ITEM_KINDS)[number]; readonly definitionId: string; readonly quantity: number }
 
 /** Read the growth part of a receipt. */
 function receiptAdvancement(value: unknown): ReceiptAdvancement {
@@ -191,10 +199,12 @@ function receiptAdvancement(value: unknown): ReceiptAdvancement {
   };
 }
 
-/** Read the units a receipt created for the player. Units moved, worn or consumed are other kinds, which no sentence needs yet. */
-function receiptObtained(rows: unknown[]): { definitionId: string; quantity: number }[] {
-  return rows.map((entry) => record(entry, 'items')).filter((row) => token(row, 'kind') === 'CREATED')
-    .map((row) => ({ definitionId: token(row, 'definitionId', 260), quantity: count(row, 'quantity') }));
+/** Read the item lines of a receipt. A kind this page does not know, such as one of a newer server, is left out and never an error. */
+function receiptItems(rows: unknown[]): ReceiptItem[] {
+  return rows.map((entry) => record(entry, 'items')).flatMap((row): ReceiptItem[] => {
+    const kind = RECEIPT_ITEM_KINDS.find((known) => known === token(row, 'kind'));
+    return kind === undefined ? [] : [{ kind, definitionId: token(row, 'definitionId', 260), quantity: count(row, 'quantity') }];
+  });
 }
 
 /** Return the known notice code of a combat receipt; anything else, a newer code included, is no notice and never an error. */
@@ -210,7 +220,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
   const source = record(value, 'receipt');
   const optionalList = (field: string): unknown[] => field in source ? list(source, field, 64) : [];
   const notice = tacticNotice(source['combat']);
-  const obtained = 'items' in source ? receiptObtained(list(source, 'items', MAX_PANEL_ROWS)) : [];
+  const items = 'items' in source ? receiptItems(list(source, 'items', MAX_PANEL_ROWS)) : [];
   return {
     stateRevision: count(source, 'stateRevision'),
     firstEventSequence: count(source, 'firstEventSequence'),
@@ -241,7 +251,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
     }),
     ...(notice === undefined ? {} : { tacticNotice: notice }),
     ...('advancement' in source ? { advancement: receiptAdvancement(source['advancement']) } : {}),
-    ...(obtained.length === 0 ? {} : { obtained }),
+    ...(items.length === 0 ? {} : { items }),
   };
 }
 

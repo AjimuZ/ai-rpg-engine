@@ -12,7 +12,7 @@
  * in memory by {@link CueState} (ordered, deduplicated by delivery identity and never persisted, so a
  * reload does not replay them). The narration an operation published is read by identity and kept in memory too
  * ({@link CampaignSession.readNarration}, P17.3-B). There are exactly three writes: {@link CampaignTransport.submit}, called after an explicit
- * confirmation of a previewed tactical or exploration action (P12.2-A, P08.8-C) or the Send button (P17.3-B), {@link CampaignTransport.create}, called only when the player
+ * confirmation of a previewed tactical or exploration action (P12.2-A, P08.8-C), a purchase or a sale (P17.1-D.5) or the Send button (P17.3-B), {@link CampaignTransport.create}, called only when the player
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
  * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Two more POSTs
  * change nothing in the playthrough: a question to the help section ({@link CampaignTransport.askGuide}, P15.3-B) and the ask for a
@@ -27,6 +27,7 @@ import {
 } from './campaign-protocol';
 import { GuideReply, GuideView, parseGuideReply, parseGuideView } from './campaign-guide-protocol';
 import { EncounterPlan, parseEncounterPlan } from './encounter-plan-protocol';
+import { parseShops, ShopView } from './shop-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
@@ -222,6 +223,12 @@ export class CampaignTransport {
   async askGuide(scope: CampaignScope, question: string, signal: AbortSignal): Promise<GuideReply> {
     return parseGuideReply(await this.ask(`/api/v1/campaigns/${scope.campaignId}/guide?adventureId=${scope.adventureId}`, { question }, signal),
       scope.adventureId, scope.campaignId);
+  }
+
+  /** Read the merchants the player can deal with now and their goods (P17.1-D.5); reading it buys nothing and takes no time in the story. */
+  async shops(scope: CampaignScope, signal: AbortSignal): Promise<ShopView> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/shops?adventureId=${scope.adventureId}`, signal);
+    return parseShops(body, scope.adventureId, scope.campaignId);
   }
 
   /** Read where the preparation of a fight stands at the present revision (P13.2-C.6). Reading it never asks for one. */

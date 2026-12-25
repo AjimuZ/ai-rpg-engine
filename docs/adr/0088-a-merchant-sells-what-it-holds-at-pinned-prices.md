@@ -1,7 +1,7 @@
 # ADR 0088: A merchant sells what it holds, at prices the pack fixes
 
-- Status: Accepted (25 December 2026). Goods and money are implemented in P17.1-D.2, buying and selling in P17.1-D.3; the shop screen
-  follows
+- Status: Accepted (25 December 2026). Goods and money are implemented in P17.1-D.2, buying and selling in P17.1-D.3, the
+  list of shops in P17.1-D.4 and the shop section of the page in P17.1-D.5. Written, not built and not run
 - Extends [ADR 0070](0070-a-campaign-starts-with-the-npcs-of-its-packs.md): a merchant now starts with belongings. Follows
   [ADR 0024](0024-atomic-item-commands-and-source-linked-creation.md): items change hands only through one checked item plan.
 

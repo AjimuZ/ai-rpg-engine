@@ -112,8 +112,10 @@ The actions list of the playthrough screen (P08.8-C) adds 42 `campaign.actions.*
 `campaign.view.composerHelp`, which made 969 units, with the same single author pass and no independent review.
 The questions one can ask (P22.5-A) add `campaign.actions.askTitle` and `campaign.actions.ask`, and who told a statement adds
 `campaign.panels.toldBy` and `campaign.panels.heardFrom`, which made 990 units, under the same terms.
-Promises, lives, bonds and the book (P22.5-C to P22.9) made 1088. The joined catalog now holds 1307 units, each with a single
+Promises, lives, bonds and the book (P22.5-C to P22.9) made 1088. The joined catalog then held 1307 units, each with a single
 author pass and no independent review.
+The shops (P17.1-D.5) add 21 `shop.*` messages, `campaign.resume.lookForShops`, two `campaign.command.*` and five
+`campaign.receipt.*`, so the catalog now holds 1336 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

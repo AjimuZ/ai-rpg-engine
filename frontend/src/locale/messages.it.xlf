@@ -10911,5 +10911,266 @@
       <target>Al momento il libro non si può leggere. La partita continua come prima.</target>
       </segment>
     </unit>
+    <unit id="shop.title">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:16</note>
+      </notes>
+      <segment>
+        <source>Trade</source>
+      <target>Commercio</target>
+      </segment>
+    </unit>
+    <unit id="shop.help">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:17</note>
+      </notes>
+      <segment>
+        <source>Choosing an item only opens a review. Nothing is bought or sold until you confirm it.</source>
+      <target>Scegliere un oggetto apre solo un riepilogo. Non compri né vendi nulla finché non confermi.</target>
+      </segment>
+    </unit>
+    <unit id="shop.none">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:18</note>
+      </notes>
+      <segment>
+        <source>Nobody here buys or sells anything.</source>
+      <target>Qui nessuno compra o vende.</target>
+      </segment>
+    </unit>
+    <unit id="shop.forSale">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:19</note>
+      </notes>
+      <segment>
+        <source>For sale</source>
+      <target>In vendita</target>
+      </segment>
+    </unit>
+    <unit id="shop.nothingForSale">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:20</note>
+      </notes>
+      <segment>
+        <source>Nothing for sale.</source>
+      <target>Niente in vendita.</target>
+      </segment>
+    </unit>
+    <unit id="shop.wouldBuy">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:21</note>
+      </notes>
+      <segment>
+        <source>Your items they would buy</source>
+      <target>Tuoi oggetti che comprerebbe</target>
+      </segment>
+    </unit>
+    <unit id="shop.nothingToSell">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:22</note>
+      </notes>
+      <segment>
+        <source>You have nothing they would buy. Items you are wearing are not listed.</source>
+      <target>Non hai nulla che comprerebbe. Gli oggetti indossati non sono elencati.</target>
+      </segment>
+    </unit>
+    <unit id="shop.quantity">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:23</note>
+      </notes>
+      <segment>
+        <source>How many</source>
+      <target>Quanti</target>
+      </segment>
+    </unit>
+    <unit id="shop.buy">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:33</note>
+      </notes>
+      <segment>
+        <source>Buy</source>
+      <target>Compra</target>
+      </segment>
+    </unit>
+    <unit id="shop.sell">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:33</note>
+      </notes>
+      <segment>
+        <source>Sell</source>
+      <target>Vendi</target>
+      </segment>
+    </unit>
+    <unit id="shop.amount">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:38</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="amount" disp="amount"/> <ph id="1" equiv="currency" disp="currency"/></source>
+      <target><ph id="0" equiv="amount" disp="amount"/> <ph id="1" equiv="currency" disp="currency"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.wallet">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:42</note>
+      </notes>
+      <segment>
+        <source>You have: <ph id="0" equiv="money" disp="amount"/></source>
+      <target>Possiedi: <ph id="0" equiv="money" disp="amount"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.purse">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:44</note>
+      </notes>
+      <segment>
+        <source>They can pay: <ph id="0" equiv="money" disp="amount"/></source>
+      <target>Può pagare: <ph id="0" equiv="money" disp="amount"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.price">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:46</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="money" disp="amount"/> each</source>
+      <target><ph id="0" equiv="money" disp="amount"/> per unità</target>
+      </segment>
+    </unit>
+    <unit id="shop.pay">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:49</note>
+      </notes>
+      <segment>
+        <source>You pay: <ph id="0" equiv="money" disp="amount"/></source>
+      <target>Paghi: <ph id="0" equiv="money" disp="amount"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.receive">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:49</note>
+      </notes>
+      <segment>
+        <source>You receive: <ph id="0" equiv="money" disp="amount"/></source>
+      <target>Ricevi: <ph id="0" equiv="money" disp="amount"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.after">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:51</note>
+      </notes>
+      <segment>
+        <source>Afterwards you have: <ph id="0" equiv="money" disp="amount"/></source>
+      <target>Dopo avrai: <ph id="0" equiv="money" disp="amount"/></target>
+      </segment>
+    </unit>
+    <unit id="shop.partial">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:55</note>
+      </notes>
+      <segment>
+        <source>Showing <ph id="0" equiv="shown" disp="shown"/> of <ph id="1" equiv="total" disp="total"/> entries.</source>
+      <target>Mostrate <ph id="0" equiv="shown" disp="shown"/> voci su <ph id="1" equiv="total" disp="total"/>.</target>
+      </segment>
+    </unit>
+    <unit id="shop.refusedQuantity">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:61</note>
+      </notes>
+      <segment>
+        <source>Choose a whole number between 1 and <ph id="0" equiv="maximum" disp="maximum"/>.</source>
+      <target>Scegli un numero intero tra 1 e <ph id="0" equiv="maximum" disp="maximum"/>.</target>
+      </segment>
+    </unit>
+    <unit id="shop.refusedWallet">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:62</note>
+      </notes>
+      <segment>
+        <source>You do not have enough money for that.</source>
+      <target>Non hai abbastanza denaro.</target>
+      </segment>
+    </unit>
+    <unit id="shop.refusedPurse">
+      <notes>
+        <note category="location">src/app/campaign/shop-messages.ts:63</note>
+      </notes>
+      <segment>
+        <source>They do not have enough money for that.</source>
+      <target>Chi compra non ha abbastanza denaro.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.buyItems">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:145</note>
+      </notes>
+      <segment>
+        <source>Buy items</source>
+      <target>Compra oggetti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.sellItems">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:146</note>
+      </notes>
+      <segment>
+        <source>Sell items</source>
+      <target>Vendi oggetti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.received">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:213</note>
+      </notes>
+      <segment>
+        <source>Received: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
+      <target>Ricevuto: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.given">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:214</note>
+      </notes>
+      <segment>
+        <source>Given: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
+      <target>Ceduto: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.consumed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:215</note>
+      </notes>
+      <segment>
+        <source>Used up: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
+      <target>Consumato: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.equipped">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:216</note>
+      </notes>
+      <segment>
+        <source>Equipped: <ph id="0" equiv="item" disp="item"/>.</source>
+      <target>Equipaggiato: <ph id="0" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.unequipped">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:217</note>
+      </notes>
+      <segment>
+        <source>Taken off: <ph id="0" equiv="item" disp="item"/>.</source>
+      <target>Tolto: <ph id="0" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.resume.lookForShops">
+      <notes>
+        <note category="location">src/app/campaign/campaign-view.ts:157</note>
+      </notes>
+      <segment>
+        <source>See who trades here</source>
+      <target>Guarda chi commercia qui</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

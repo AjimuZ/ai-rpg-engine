@@ -652,7 +652,8 @@ the panels and renders each member that is present:
 - **Fight or pause.** Growth stays readable without buttons, and one sentence says when the choices return.
 
 The receipt gains sentences for `advancement` (experience, a new level, what was improved or learned, the points left) and for
-`items` of kind `CREATED`. The other item kinds still have no sentence. A receipt names definitions by identifier.
+`items` of kind `CREATED`. P17.1-D.5 adds one for every other kind: received, given, used up, equipped and taken off. A receipt names
+definitions by identifier.
 
 ### P22.9 in-game book
 
@@ -703,6 +704,21 @@ it, it is not held captive, and no fight goes on. Each shop has:
 
 Worn things, the money itself and goods without a price of at least one unit are on neither side. The percentages, what the pack says
 about the merchant otherwise, and what a person holds who trades nothing are never returned. Reading writes nothing.
+
+##### On the page (P17.1-D.5)
+
+Written on 25 December 2026; the types were analysed, nothing was built and no browser showed it. The resume card has "See who trades
+here" outside a fight and unless the playthrough is paused. The page reads `/shops` only then, and again with every newer revision while
+somebody trades there. `app-shop-offers` shows each merchant:
+
+- **Money and goods.** What the player has, what the merchant can pay, and the two lists. A ware has the picture it has in the
+  inventory, or the built-in icon, its rarity in words, the quantity and the price of one unit. The text-focused layout draws no image.
+- **Review first.** "Buy" or "Sell" opens a review under the ware. The player chooses how many and reads the total and the money left.
+  Only its confirm button sends `BUY_ITEMS` or `SELL_ITEMS`, for one stack, without a price. A number that is not possible or too little
+  money has a sentence and no confirmation.
+- **After sending.** A newer revision discards the review. A refusal has a sentence in this section. A lost reply is retried with the same
+  request identity, so nothing is paid twice.
+- **Strict reading.** `shop-protocol.ts` refuses a reply with an unknown or missing field, a price below one or the same stack twice.
 
 ### P12.1-A combat projection
 

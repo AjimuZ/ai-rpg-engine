@@ -524,7 +524,8 @@ the playthrough with `CREATION_CONTENT_UNSUPPORTED`.
 
 A new playthrough gives the NPC its stock and its purse as ordinary items, split into stacks of the item's `maxStack`. Nothing is
 refilled: what the merchant has sold is gone, and it pays with the money it holds. The player deals with it through `BUY_ITEMS` and
-`SELL_ITEMS` ([docs/07](07-turn-protocol.md#p102-item-intentions)). No screen offers them yet.
+`SELL_ITEMS` ([docs/07](07-turn-protocol.md#p102-item-intentions)), which the page offers in its
+[shop section](13-api-and-ui.md#p171-d4-shops).
 
 Example:
 

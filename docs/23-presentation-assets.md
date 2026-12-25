@@ -372,7 +372,8 @@ variants are not made. A full-owner export carries the bytes of the images its a
 array (base64, one entry per hash), and a restore stores them back under the same SHA-256 after checking digest, media
 admission and that an association names each one; authored pack artwork is not repeated because a restore matches the sealed
 pack revision by content hash. Packaged-browser evidence and gaps are in the [roadmap](16-development-roadmap.md) entry
-P17.1-C; no shop icon exists yet (P17.1-D).
+P17.1-C. The shop section of the page (P17.1-D.5; written, not built, not run) looks an item's picture up by the same reference as the
+inventory and the equipment, so a ware looks the same before and after it is bought.
 
 Use a neutral category icon/portrait and visible pending/error state until art is available. Save, purchase, dialogue and combat must remain usable during failure, quota exhaustion, offline periods or policy disablement. Allow explicit retry/change-art actions with budget visibility; do not reroll art on every inspection.
 

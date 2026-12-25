@@ -7977,6 +7977,19 @@ this update. No combat runtime/browser result is claimed.
       the public names. A merchant whose name is not known yet is called by its label.
     - Tests written, not executed: `ShopPanelsTest` (4, on PostgreSQL and HTTP).
     - Checked: a Java compiler front end analysed all sources without errors; the repository checks. Not built, not run.
+  - P17.1-D.5 (25 December 2026). Partial: the page shows the shops. The P17.1 box stays unchecked: no test ran, no browser showed the
+    section, and a ware without a picture cannot get one from the shop yet.
+    - Delivered. (1) "See who trades here" and `app-shop-offers` ([docs/13](13-api-and-ui.md#p171-d4-shops)): money, goods with picture,
+      rarity in words, quantity and unit price, and a review with the total before anything is sent. (2) The pure `shop-trade.ts` builds
+      `BUY_ITEMS` and `SELL_ITEMS` for one listed stack, without a price. (3) A receipt has a sentence for every kind of item line, so a
+      purchase tells what was received and what was paid.
+    - Left out. One confirmation exchanges one stack, although the commands take up to 32 lines. No filter or search: a list ends at 200
+      wares and says so. No sample adventure has a merchant yet.
+    - Catalog: 29 messages with one author pass in Italian; 1336 units.
+    - Tests written, not executed: `shop-trade.spec.ts` (23), `shop-offers.spec.ts` (19), one Italian case, and the item sentences in
+      `campaign-messages.spec.ts` and `italian-variant.spec.ts`.
+    - Checked: the type analysis of all frontend sources and specs reports no error; the repository checks. Not checked: the template
+      compiler, a real build, every spec, a browser and a screen reader.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

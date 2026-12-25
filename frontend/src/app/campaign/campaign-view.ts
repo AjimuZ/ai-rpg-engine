@@ -16,7 +16,8 @@
  * and confirmed in the combat panel ({@link CampaignPlaythrough.send}, P12.2-A) and the start of an offered fight confirmed in the
  * offers list ({@link CampaignPlaythrough.engage}, P13.2-B), an exploration action the player reviewed and confirmed in the list of
  * what can be done here ({@link CampaignPlaythrough.act}, P08.8-C) and a growth choice or items left behind confirmed in their section
- * ({@link CampaignPlaythrough.decide}, P13.6-G), plus a request for a runtime image that the player starts with its button
+ * ({@link CampaignPlaythrough.decide}, P13.6-G) and a purchase or a sale confirmed in the list of a merchant
+ * ({@link CampaignPlaythrough.trade}, P17.1-D.5), plus a request for a runtime image that the player starts with its button
  * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. A question to the help section ({@link CampaignGuide}, P15.3-B) and the
  * ask for a prepared fight ({@link PreparedFight}, P13.2-C.7) change none either. The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
@@ -54,6 +55,9 @@ import { PreparedFight } from './encounter-plan';
 import { PlayerChoice, playerChoiceKey, resolvePlayerChoice } from './player-choices';
 import { PlayerChoicesPanel } from './player-choices-panel';
 import { pause } from './pause';
+import { ShopOffers } from './shop-offers';
+import { ShopView } from './shop-protocol';
+import { resolveTrade, TradeChoice, tradeKey } from './shop-trade';
 import { MusicPanel } from '../music/music-panel';
 import { DEFAULT_MOOD_POLICY, moodOf } from '../music/music-mood';
 import { NO_PACK_MUSIC, PackMusic } from '../music/music-pack';
@@ -90,7 +94,7 @@ function decided(operation: OperationView): boolean {
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
   selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignActions, CampaignBook, CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, PlayerChoicesPanel, RuntimeArtwork],
+  imports: [CampaignActions, CampaignBook, CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, PlayerChoicesPanel, RuntimeArtwork, ShopOffers],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -148,7 +152,9 @@ function decided(operation: OperationView): boolean {
             <p class="muted" i18n="@@campaign.resume.readOnly">This summary is read from the last saved state; reading it does not advance time.</p>
             @if (!card.inFight && !card.mutationPaused) {
               <p><button type="button" data-look-for-fights [disabled]="lookingForFights() || sending()" (click)="lookForFights()"
-                i18n="@@campaign.resume.lookForFights">Look for fights you can start here</button></p>
+                i18n="@@campaign.resume.lookForFights">Look for fights you can start here</button>
+                <button type="button" data-look-for-shops [disabled]="lookingForShops() || sending()" (click)="lookForShops()"
+                i18n="@@campaign.resume.lookForShops">See who trades here</button></p>
             }
           </section>
         }
@@ -159,6 +165,8 @@ function decided(operation: OperationView): boolean {
           <app-encounter-offers [view]="combat()" [sending]="sending()" [problem]="problem()" [plan]="fightPlan.plan()" [planProgress]="fightPlan.progress()"
             (planRequested)="prepareFight()" (confirmed)="engage($event)" (dismissed)="problem.set(null)" />
         }
+        <app-shop-offers [view]="shops()" [artwork]="shownArtwork()" [sending]="sending()" [problem]="shopProblem()"
+          (confirmed)="trade($event)" (dismissed)="shopProblem.set(null)" />
         <app-player-choices [panels]="panels()" [locked]="choicesLocked()" [sending]="sending()" [problem]="choiceProblem()"
           (confirmed)="decide($event)" (dismissed)="choiceProblem.set(null)" />
         <app-campaign-panels [panels]="panels()" [artwork]="shownArtwork()" [older]="older()" [nextBefore]="cursor()" [loadingOlder]="loadingOlder()" (olderRequested)="loadOlder()" />
@@ -278,6 +286,12 @@ export class CampaignPlaythrough {
   readonly lookingForFights = signal(false);
   /** The preparation of a fight for the shown revision (P13.2-C.7); empty until the player looks for fights. */
   readonly fightPlan = new PreparedFight();
+  /** The shops of the shown revision (P17.1-D.5); null until the player asks who trades here, and during a fight or a pause. */
+  readonly shops = signal<ShopView | null>(null);
+  /** True while the player's own request for the shops is being read. */
+  readonly lookingForShops = signal(false);
+  /** Whether the shops are read again with a newer revision: from the player's request until nobody trades here any more. */
+  private shopsWanted = false;
   private readonly replyPollMs = inject(COMBAT_REPLY_POLL_MS);
   /** Counts the watches for a pending reply, so an older one stops when a newer one starts. */
   private replyWatch = 0;
@@ -308,6 +322,8 @@ export class CampaignPlaythrough {
   readonly reads = signal(0);
   /** Stable code of the last refused or lost decision on growth or items (P13.6-G), or null; kept apart from the other two lines. */
   readonly choiceProblem = signal<string | null>(null);
+  /** Stable code of the last refused or lost purchase or sale (P17.1-D.5), or null; kept apart from the other lines. */
+  readonly shopProblem = signal<string | null>(null);
   /** Quick replies the player dismissed; their identities belong to one narration, so the list never needs resetting. */
   private readonly dismissed = signal<readonly string[]>([]);
   /** Attributed passages of the published narration of this playthrough, oldest first. */
@@ -420,6 +436,7 @@ export class CampaignPlaythrough {
     this.moodKnown.set(false);
     this.combat.set(null);
     this.fightPlan.clear();
+    this.shops.set(null);
     this.older.set([]);
     this.cursor.set(null);
     this.failure.set('');
@@ -432,6 +449,8 @@ export class CampaignPlaythrough {
       this.speech.set(null);
       this.choiceProblem.set(null);
       this.actionProblem.set(null);
+      this.shopProblem.set(null);
+      this.shopsWanted = false;
       // The listing belongs to the scope's pinned pack revision: a refresh of the same scope keeps it, a new scope reads its own.
       this.packMusic.set(null);
     }
@@ -471,6 +490,8 @@ export class CampaignPlaythrough {
           if (combat !== null) void this.watchReplies(scope, signal, combat);
           this.moodKnown.set(true);
           this.reads.update((count) => count + 1);
+          await this.readShopsAgain(scope, signal, card);
+          if (signal.aborted) return;
           // Artwork is decoration: a failed or invalid listing shows the built-in icons and never stops the playthrough.
           try { this.artwork.set(new ArtworkIndex(await this.transport.artwork(scope, signal), scope)); } catch { if (signal.aborted) return; this.artwork.set(null); }
           // The music policy belongs to the sealed pack revision the campaign pins, so one read per scope is enough. Music is
@@ -564,6 +585,42 @@ export class CampaignPlaythrough {
       if (run.signal.aborted) return;
       this.failure.set(campaignErrorMessage(error instanceof CampaignProtocolError ? error.code : null));
     } finally { this.lookingForFights.set(false); }
+  }
+
+  /**
+   * Read who trades here (P17.1-D.5), only because the player asked. It buys nothing and takes no time in the story. A reply of another
+   * revision means the playthrough moved on, so the whole view is re-read. A failure keeps what is shown and reports the usual
+   * localized error. While somebody trades here the list is read again with every newer revision, so it is right after a purchase.
+   */
+  async lookForShops(): Promise<void> {
+    const run = this.run;
+    const card = this.resume();
+    if (run === undefined || card === null || this.lookingForShops() || this.sending()) return;
+    this.lookingForShops.set(true);
+    try {
+      const view = await this.transport.shops(this.scope(), run.signal);
+      if (run.signal.aborted) return;
+      this.shopsWanted = view.shops.length > 0;
+      if (view.stateRevision !== card.stateRevision) { this.refresh(); return; }
+      this.shopProblem.set(null);
+      this.shops.set(view);
+    } catch (error) {
+      if (run.signal.aborted) return;
+      this.failure.set(campaignErrorMessage(error instanceof CampaignProtocolError ? error.code : null));
+    } finally { this.lookingForShops.set(false); }
+  }
+
+  /**
+   * Read the shops with a newer revision when the player had asked for them. A place where nobody trades ends that without a word, and
+   * a failed read only hides the list, because the button asks again; neither ever stops the playthrough.
+   */
+  private async readShopsAgain(scope: CampaignScope, signal: AbortSignal, card: ResumeCard): Promise<void> {
+    if (!this.shopsWanted || card.inFight || card.mutationPaused) return;
+    let view: ShopView | null = null;
+    try { view = await this.transport.shops(scope, signal); } catch { /* The list stays hidden. */ }
+    if (signal.aborted) return;
+    this.shopsWanted = view === null || view.shops.length > 0;
+    this.shops.set(view !== null && view.shops.length > 0 && view.stateRevision === card.stateRevision ? view : null);
   }
 
   /**
@@ -740,6 +797,19 @@ export class CampaignPlaythrough {
     const resolved = resolvePlayerChoice(panels, choice);
     if (!resolved.ok) { this.choiceProblem.set(resolved.refusal); return; }
     await this.dispatch(playerChoiceKey(choice), resolved.command, panels.stateRevision, { report: (code) => this.choiceProblem.set(code) });
+  }
+
+  /**
+   * Send one confirmed purchase or sale (P17.1-D.5). Runs only from the confirm button of the shops. The exchange is validated again
+   * against the newest list: a stack it does not hold, an impossible number or too little money sends nothing, and neither does a fight
+   * or a pause. The command names no price. A lost reply keeps the request identity, so confirming again cannot pay twice.
+   */
+  async trade(choice: TradeChoice): Promise<void> {
+    const view = this.shops();
+    if (this.sending() || this.run === undefined || view === null || this.choicesLocked()) return;
+    const resolved = resolveTrade(view, choice);
+    if (!resolved.ok) { this.shopProblem.set(resolved.refusal); return; }
+    await this.dispatch(tradeKey(choice), resolved.command, view.stateRevision, { report: (code) => this.shopProblem.set(code) });
   }
 
   /**

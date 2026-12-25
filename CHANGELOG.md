@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Trade on the page (P17.1-D.5), 25 December 2026
+
+- "See who trades here" on the page of a playthrough lists the merchants where you are: what they sell, which of your items they would
+  buy, the price of each, your money and theirs ([details](docs/13-api-and-ui.md#p171-d4-shops)).
+- You choose how many and read the total before you confirm. Nothing is bought or sold until then.
+- An item has the same picture in the shop as in your inventory.
+- The details of an action now also tell what you received, gave, used up, equipped and took off.
+- You see merchants only in adventures that have them. The included samples do not yet.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the section.
+
 ## Unreleased — Buy from merchants and sell to them (P17.1-D.3), 25 December 2026
 
 - The engine accepts two new commands: buy goods that a merchant holds, and sell it goods of your own
@@ -7,7 +18,7 @@
 - The prices come from the adventure only. The merchant pays with the money it holds, and what it has sold is gone.
 - A bought item is the same item the merchant held, so it keeps its picture. Buying something and selling it back never gains money.
 - The engine can list the merchants where you are, their goods and what they would buy, with prices
-  ([details](docs/13-api-and-ui.md#p171-d4-shops)). There is no shop screen yet; it is the next step.
+  ([details](docs/13-api-and-ui.md#p171-d4-shops)).
 - Checked: a compiler front end analysed the code without building it; the repository checks pass. Not checked: the new tests were not
   executed.
 

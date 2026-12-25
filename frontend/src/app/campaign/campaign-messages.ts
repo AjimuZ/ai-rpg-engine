@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelClock, PanelCondition, PanelDiscovery,
-  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ResumeCard,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard,
   TacticNotice,
 } from './campaign-protocol';
 import { Phrase, plain, within } from './phrase';
@@ -142,6 +142,8 @@ export function commandTypeLabel(commandType: string): string {
     case 'UNEQUIP_ITEM': return $localize`:@@campaign.command.unequipItem:Take off an item`;
     case 'TRANSFER_ITEM': return $localize`:@@campaign.command.transferItem:Give an item`;
     case 'TRADE_ITEMS': return $localize`:@@campaign.command.tradeItems:Trade items`;
+    case 'BUY_ITEMS': return $localize`:@@campaign.command.buyItems:Buy items`;
+    case 'SELL_ITEMS': return $localize`:@@campaign.command.sellItems:Sell items`;
     case 'ACCEPT_QUEST': return $localize`:@@campaign.command.acceptQuest:Accept a quest`;
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
@@ -202,6 +204,20 @@ function advancementLines(advancement: ReceiptAdvancement, format: (value: numbe
   return lines;
 }
 
+/** Return one sentence about the player's items; the item is named by its identifier, as the receipt does. */
+function itemLine(line: ReceiptItem, format: (value: number) => string): string {
+  const quantity = format(line.quantity);
+  const item = line.definitionId;
+  switch (line.kind) {
+    case 'CREATED': return $localize`:@@campaign.receipt.obtained:Obtained: ${quantity}:quantity: × ${item}:item:.`;
+    case 'RECEIVED': return $localize`:@@campaign.receipt.received:Received: ${quantity}:quantity: × ${item}:item:.`;
+    case 'GIVEN': return $localize`:@@campaign.receipt.given:Given: ${quantity}:quantity: × ${item}:item:.`;
+    case 'CONSUMED': return $localize`:@@campaign.receipt.consumed:Used up: ${quantity}:quantity: × ${item}:item:.`;
+    case 'EQUIPPED': return $localize`:@@campaign.receipt.equipped:Equipped: ${item}:item:.`;
+    case 'UNEQUIPPED': return $localize`:@@campaign.receipt.unequipped:Taken off: ${item}:item:.`;
+  }
+}
+
 /**
  * Describe a public receipt as an ordered list of localized sentences.
  *
@@ -237,11 +253,7 @@ export function receiptLines(receipt: PublicReceipt, locale: string): string[] {
     lines.push($localize`:@@campaign.receipt.resource:${key}:resource:: ${before}:before: → ${after}:after:`);
   }
   if (receipt.advancement !== undefined) lines.push(...advancementLines(receipt.advancement, format));
-  for (const unit of receipt.obtained ?? []) {
-    const quantity = format(unit.quantity);
-    const item = unit.definitionId;
-    lines.push($localize`:@@campaign.receipt.obtained:Obtained: ${quantity}:quantity: × ${item}:item:.`);
-  }
+  for (const line of receipt.items ?? []) lines.push(itemLine(line, format));
   for (const calculation of receipt.calculations) lines.push(calculationLine(calculation, format));
   for (const draw of receipt.randomDraws) {
     const ordinal = format(draw.ordinal);

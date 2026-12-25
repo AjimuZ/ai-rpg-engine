@@ -23,6 +23,26 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
+/** Identities of the shop fixture: the merchant and the stacks on both sides. */
+export const MERCHANT = '00000000-0000-4000-8000-0000000000d1';
+export const SHOP_POTIONS = '00000000-0000-4000-8000-0000000000d2';
+export const SHOP_SHIELD = '00000000-0000-4000-8000-0000000000d3';
+export const SHOP_CLOAK = '00000000-0000-4000-8000-0000000000d4';
+
+/**
+ * The shops at one revision (P17.1-D.4): a merchant whose money has an Italian name and who sells three potions and a shield the
+ * player cannot afford, and a cloak of the player that it would buy.
+ */
+export function shopsBody(change: { revision?: number; shop?: object; none?: boolean } = {}) {
+  const text = (value: string, locale = 'en') => ({ text: value, locale, fallback: locale !== 'en' });
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision: change.revision ?? 2 }, locale: 'en',
+    shops: change.none ? [] : [{ merchantActorId: MERCHANT, name: 'Peddler', currencyId: 'coin', currencyName: text('Moneta', 'it'), purse: 60, wallet: 1_040,
+      stock: [{ itemId: SHOP_POTIONS, definitionId: 'potion', name: text('Potion'), rarity: null, rarityName: null, quantity: 3, unitPrice: 12 },
+        { itemId: SHOP_SHIELD, definitionId: 'shield', name: null, rarity: 'rare', rarityName: text('Rare'), quantity: 1, unitPrice: 2_400 }], stockTotal: 2,
+      purchases: [{ itemId: SHOP_CLOAK, definitionId: 'cloak', name: text('Mantello', 'it'), rarity: 'rare', rarityName: text('Rare'), quantity: 2, unitPrice: 40 }],
+      purchasesTotal: 1, ...change.shop }] };
+}
+
 /** Help section of the campaign (P15.3-B); by default the built-in help in English with two topics. */
 export function guideBody(change: object = {}): object {
   return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, locale: 'en', mode: 'help', answers: 'disabled',
@@ -323,6 +343,8 @@ export class CampaignServer {
   readonly guideAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to a question; throwing a TypeError models a lost reply. */
   guideReply: () => Response | Promise<Response> = () => json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404);
+  /** Shops (P17.1-D.5), called on every read so a test can change them after a purchase; null answers 404, as without the route. */
+  shopsBody: (() => unknown) | null = null;
   /** Preparation of a fight (P13.2-C.7), called on every read; null answers 404, as for a server without the route. */
   planBody: (() => unknown) | null = null;
   /** Asks for a preparation received, as their decoded bodies in order. */
@@ -362,6 +384,9 @@ export class CampaignServer {
         try { return Promise.resolve(this.planReply()); } catch (error) { return Promise.reject(error); }
       }
       return Promise.resolve(this.planBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.planBody()));
+    }
+    if (url.includes('/shops?')) {
+      return Promise.resolve(this.shopsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.shopsBody()));
     }
     if (url.includes('/encounter?')) return Promise.resolve(json(this.encounterBody));
     if (url.includes('/panels?')) {

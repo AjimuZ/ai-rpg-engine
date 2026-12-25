@@ -2189,6 +2189,11 @@ can be claimed. P13.6-G (the same day) adds `player-choices.spec.ts` (18) and `p
 command per confirmation, only for a listed choice, and never in a fight or a pause. **None of these tests has been executed**, so
 QA-15 stays open.
 
+P17.1-D.2 to P17.1-D.5 (25 December 2026) add the shop part of QA-31. `ShopCommandsTest` (8) and `ShopPanelsTest` (4), both on
+PostgreSQL, buy and sell existing items at pinned prices and compare the listed price with the price paid. `shop-trade.spec.ts` (23) and
+`shop-offers.spec.ts` (19) check the page: one command per confirmation, no price in it, the same request after a lost reply, and the
+picture of the item definition. **None of these tests has been executed**, so QA-31 stays open.
+
 ## 4. Long-campaign evaluation
 
 Run at least one **500-turn seeded campaign scenario** with 25 forced context renewals, at least 20 encounters, 50 recurring entities, 30 delayed promises/clues, multiple quest outcomes, and administrative corrections affecting old summaries. The exact turn schedule is a test fixture, not a forced story for users.
