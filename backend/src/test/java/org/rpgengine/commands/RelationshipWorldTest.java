@@ -29,6 +29,7 @@ import org.rpgengine.content.PackStaging;
 import org.rpgengine.exports.CampaignExports;
 import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.inference.contract.CharacterStance;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.narration.CharacterReplyAssembler;
@@ -392,6 +393,9 @@ class RelationshipWorldTest {
         give("berries");
         give("knife");
         give("whistle");
+        // What the guide dislikes is no deed at all, so the berries are still the last thing the player did for them.
+        run(new TypedCommand.Speak(guide, "Not your kind of thing?"));
+        assertEquals(List.of(CharacterStance.WARM, CharacterStance.PLAIN), replies.assemble(latest()).orElseThrow().stances());
         give("kit");
         assertEquals(List.of("GIFT - 5 0 5 -", "GIFT - -2 5 3 -"), causes(guide));
         assertEquals(List.of("ITEM_TRANSFERRED loved", "GIFT_DECLINED -", "ITEM_TRANSFERRED disliked", "ITEM_TRANSFERRED -"),

@@ -87,7 +87,7 @@ const apiBodies = {
     dependencies: { status: 'AVAILABLE', mutationPaused: false, issues: [] }, continuity: { checkpoint: 'VALID', publicSummary: 'NONE' } },
   [`/api/v1/campaigns/${CAMP}/panels`]: { scope, locale: 'en', contentAvailable: true, clock: { seconds: 90000, day: 2, hour: 1, minute: 0, second: 0 },
     character: { actorId: OP, name: 'Mara', role: 'Surveyor', location: { id: 'trailhead', name: text('Lantern Shelter') }, attributes: [], skills: [], derived: [] },
-    resources: [], conditions: [], abilities: [], equipment: [], quests: [], knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] },
+    resources: [], conditions: [], abilities: [], equipment: [], quests: [], knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] }, bonds: [],
     inventory: [{ itemId: ITEM, definitionId: 'sword', name: text('Sword'), quantity: 1, rarity: 'ordinary', rarityName: text('Ordinary'), wornIn: null }],
     journal: { entries: [], nextBefore: null } },
   [`/api/v1/campaigns/${CAMP}/encounter`]: { scope, mode: 'EXPLORATION', encounter: null, offers: [] },

@@ -240,21 +240,21 @@ final class PersonalMemoryReader {
     /**
      * What the player's character last did to the person, in the last seven days: a gift or a promise the engine saw kept is good, a
      * broken promise is not. A promise that only the character says is kept counts for nothing (ADR 0079), and so does a gift the person
-     * did not like (P22.7-B).
+     * did not like (P22.7-B): the deed before it still counts, so nothing unwelcome makes a broken promise forgotten.
      *
      * @param moment the commit being answered
      * @param person who answers
      * @return 1, 0 or -1
      */
     int lastDeed(Moment moment, UUID person) {
-        return jdbc.queryForList("select e.event_type || coalesce(':' || (e.payload ->> 'reception'), '') from actor_episode p join campaign_event e on e.campaign_id = p.campaign_id and "
+        return jdbc.queryForList("select e.event_type from actor_episode p join campaign_event e on e.campaign_id = p.campaign_id and "
                 + "e.sequence = p.event_sequence where p.campaign_id = ? and p.actor_id = ? and p.role in ('TARGET', 'TOLD') and "
-                + "p.episode_world_time >= ? and (e.event_type = 'ITEM_TRANSFERRED' and e.payload ->> 'fromActorId' = ? or "
-                + "e.event_type in ('PROMISE_KEPT', 'PROMISE_BROKEN') and e.payload ->> 'debtorActorId' = ? and not (e.event_type = "
+                + "p.episode_world_time >= ? and (e.event_type = 'ITEM_TRANSFERRED' and e.payload ->> 'fromActorId' = ? and "
+                + "e.payload ->> 'reception' is distinct from 'disliked' or e.event_type in ('PROMISE_KEPT', 'PROMISE_BROKEN') and e.payload ->> 'debtorActorId' = ? and not (e.event_type = "
                 + "'PROMISE_KEPT' and e.payload ->> 'basis' = 'word')) order by p.event_sequence desc limit 1", String.class,
                 moment.campaign(), person, moment.worldSeconds() - FRESH_SECONDS, moment.player().toString(),
-                moment.player().toString()).stream().findFirst().map(type -> type.equals("PROMISE_BROKEN") ? -1
-                        : type.equals("ITEM_TRANSFERRED:disliked") ? 0 : 1).orElse(0);
+                moment.player().toString()).stream().findFirst().map(type -> type.equals("PROMISE_BROKEN") ? -1 : 1)
+                        .orElse(0);
     }
 
     /**

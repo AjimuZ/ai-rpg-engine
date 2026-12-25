@@ -8966,6 +8966,15 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, the new queries against a database, and the page in a browser.
     - **Left open.** Nobody begins a scene themselves yet (P22.11). People have no page of their own (P22.9). Neither sample declares a bond.
     - **Next.** The romance module waits for the owner's decision ([docs/17](17-risks-and-open-decisions.md)). The rest of P22.7 is written.
+  - P22.7, repairs after an independent review, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - Two defects are fixed. The scripted panels of the two browser journeys (`frontend/tools`) had no `bonds`, so the page would have refused
+      them and both journeys would have failed. A gift the person dislikes made the last real deed forgotten, a broken promise included; it
+      now counts for nothing, as documented, and `RelationshipWorldTest` has the case.
+    - One rule is now written down: two causes about the same quest or fight that move a dimension the same way share what their limits count
+      ([docs/09](09-adventure-packs.md)).
+    - **For whoever lets a hidden person be revealed.** Nothing does yet. The page would then show a deed that this person saw while hidden; those
+      reasons must be left out.
+    - Not proven: both journeys and the changed test were not run.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and

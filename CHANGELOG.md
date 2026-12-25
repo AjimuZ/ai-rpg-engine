@@ -8,6 +8,7 @@
 - A moment that changes what you are to each other is listed apart from ordinary questions, and the page says that it happens only once.
 - The narrator knows which of the people around you is a friend, with whom something is wrong, and who travels with you.
 - Somebody hidden who decides to come along no longer counts as seen by you.
+- A gift somebody dislikes no longer makes them forget a promise you broke, or something good you did.
 - The campaign panels and the player export have a new part, `bonds`, and a topic in the list of actions says `deepens`.
 - Checked: read; the static analysis of the 837 backend sources, which builds nothing and does not read SQL, reports no error; the type
   check of the page reports nothing new; the repository checks pass. Not checked: the new tests were not executed, nothing was built, and no
