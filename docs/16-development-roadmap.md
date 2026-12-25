@@ -6529,6 +6529,19 @@ this update. No combat runtime/browser result is claimed.
         is structural and no database run was made.
       - Paraphrased secrets and wording claiming an action was taken (human-rubric), and live model output.
       - `verify.sh full`, `verify.sh containers` and the frontend checks, which this session did not run.
+  - P15.3-B.1, built-in help and known facts, 25 December 2026 (written, analysed, not built and not run).
+    - **Topics.** `GuideHelp` loads ten explanations in both languages and refuses an incomplete document at startup.
+    - **Known facts.** `GuideKnowledge.facts` words what `PlayPanels` shows the player, with the stance of each discovery.
+      `match` finds at most five entries by folded words, without inference.
+    - **Settings.** `engine.guide.mode` (`off`, `help`, `ai`; default `help`), `slot` and `budget-seconds`. No code reads them yet.
+    - **Repository check.** `localization` also verifies that a screen text quoted by a topic is a unit of the interface catalog,
+      with the matching translation.
+    - **Tests (not executed).** `GuideSettingsTest` (3), `GuideHelpTest` (3), `GuideKnowledgeTest` (7) and two new cases in
+      `tools/repository_checks/test_checks.py`.
+    - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
+      `python -B tools/repository_checks/checks.py all` with 0 findings. The matching rules were tried on 24 questions with a
+      separate script.
+    - **Not checked.** A real build and every test. The Italian texts had one author pass and no independent review.
 - [x] P15.4 Add creative ability drafting, validation preview, explicit execution, learned recipes, and bounded high-power profiles.
   - P15.4-A (21 November 2026; partial, the box stays unchecked). This adds the draft and its validation preview as pure
     code in the new package `org.rpgengine.creative`. It adds no migration, route, command, pack field or page.

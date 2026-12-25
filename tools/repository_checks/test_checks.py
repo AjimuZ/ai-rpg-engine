@@ -7,6 +7,7 @@ passes the secret scan it tests. No network, account or environment secret is us
 A missing Git executable fails the tests rather than skipping them.
 """
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -413,6 +414,43 @@ class LocalizationCodeTest(unittest.TestCase):
         self.assertEqual(["%s:1: campaign controller is missing" % checks.CAMPAIGN_CONTROLLERS[0]], checks.check_localization(root))
 
 
+class GuideQuoteTest(unittest.TestCase):
+    """A screen text quoted by the in-game help must be one the interface shows, in both languages."""
+
+    CATALOG = ('<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0"><file><unit id="a"><segment>'
+               "<source>Look <x/>here</source><target>Guarda qui</target></segment></unit></file></xliff>")
+
+    def _repository(self, english: str, italian: str, catalog: str | None) -> Path:
+        """Build a minimal fixture repository under scratch with one topic and an optional catalog."""
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        root = Path(tempfile.mkdtemp(dir=SCRATCH))
+        self.addCleanup(shutil.rmtree, root, True)
+        topics = json.dumps({"topics": [{"id": "looking", "en": {"text": english}, "it": {"text": italian}}]})
+        for path, content in ((checks.GUIDE_TOPICS, topics), (checks.INTERFACE_CATALOG, catalog)):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            if content is not None:
+                (root / path).write_text(content, encoding="utf-8")
+        return root
+
+    def test_quotes_must_match_one_unit_in_both_languages(self) -> None:
+        """A quoted unit passes; another text, a wrong translation or a quote in one language only is reported."""
+        good = ("Press \u201cLook here\u201d.", "Premi \u201cGuarda qui\u201d.")
+        self.assertEqual([], checks.check_guide_quotes(self._repository(*good, self.CATALOG)))
+        self.assertEqual([], checks.check_guide_quotes(self._repository("Nothing quoted.", "Nulla.", self.CATALOG)))
+        for english, italian in (("Press \u201cLook there\u201d.", good[1]), (good[0], "Premi \u201cGuarda\u201d."),
+                                 (good[0], "Premi qui.")):
+            with self.subTest(english=english, italian=italian):
+                findings = checks.check_guide_quotes(self._repository(english, italian, self.CATALOG))
+                self.assertEqual(1, len(findings))
+                self.assertIn("topic looking quotes a screen text", findings[0])
+
+    def test_unreadable_files_cannot_disable_the_check(self) -> None:
+        """A missing or malformed catalog is itself reported."""
+        for catalog in (None, "<xliff"):
+            with self.subTest(catalog=catalog):
+                self.assertEqual(1, len(checks.check_guide_quotes(self._repository("a", "b", catalog))))
+
+
 class ContractCopyTest(unittest.TestCase):
     """Recorded protocol transcripts must be identical on the producer and consumer side."""
 
@@ -451,7 +489,8 @@ class ProjectTest(unittest.TestCase):
         """No secret, private path, broken link, workflow-policy or image-pin finding exists."""
         for name, check in [("secrets", checks.check_secrets), ("docs", checks.check_docs),
                             ("workflows", checks.check_workflows), ("images", checks.check_images),
-                            ("localization", checks.check_localization), ("contracts", checks.check_contracts)]:
+                            ("localization", checks.check_localization), ("guide", checks.check_guide_quotes),
+                            ("contracts", checks.check_contracts)]:
             with self.subTest(check=name):
                 self.assertEqual([], check(ROOT))
 

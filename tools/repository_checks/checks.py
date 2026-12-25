@@ -17,7 +17,8 @@ Six independent checks run against the files Git considers part of the project
 
 * ``localization``: verify that every public campaign/stream error code a backend
   controller can answer has a localized message in the browser interface, so a new
-  code cannot reach players as raw text or the generic fallback by omission.
+  code cannot reach players as raw text or the generic fallback by omission, and that
+  every screen text the in-game help quotes is one the interface shows.
 * ``contracts``: verify that each recorded real-server transcript the frontend specs
   replay is byte-identical to the golden file the backend test produces and compares,
   so the two suites cannot silently test different protocol versions.
@@ -33,11 +34,13 @@ scan with the marker ``secret-scan: allow`` (use only for documented placeholder
 
 from __future__ import annotations
 
+import json
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 import unicodedata
+import xml.etree.ElementTree as ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -568,6 +571,38 @@ def check_contracts(root: Path = ROOT) -> list[str]:
     return findings
 
 
+GUIDE_TOPICS = "backend/src/main/resources/guide-help/1/topics.json"
+INTERFACE_CATALOG = "frontend/src/locale/messages.it.xlf"
+XLIFF = "{urn:oasis:names:tc:xliff:document:2.0}"
+QUOTED = re.compile("\u201c([^\u201d]+)\u201d")
+
+
+def check_guide_quotes(root: Path = ROOT) -> list[str]:
+    """Return findings for a help topic that quotes a screen text the interface does not have.
+
+    The help (P15.3-B) names buttons and headings between typographic quotation marks. Each English quotation must be
+    the source of a unit of the interface catalog, and the Italian topic must quote a translation of that same unit at
+    the same position, so a renamed button cannot leave the help pointing at nothing. A missing or unreadable file is a
+    finding. Findings name the topic, not its text.
+    """
+    try:
+        topics = json.loads((root / GUIDE_TOPICS).read_text(encoding="utf-8"))["topics"]
+        units = ElementTree.parse(root / INTERFACE_CATALOG).iter(XLIFF + "segment")
+        translations: set[tuple[str, str]] = set()
+        for unit in units:
+            source, target = (unit.find(XLIFF + name) for name in ("source", "target"))
+            if source is not None and target is not None:
+                translations.add(("".join(source.itertext()), "".join(target.itertext())))
+        findings = []
+        for topic in topics:
+            english, italian = (QUOTED.findall(topic[locale]["text"]) for locale in ("en", "it"))
+            if len(english) != len(italian) or any(pair not in translations for pair in zip(english, italian)):
+                findings.append(f"{GUIDE_TOPICS}:1: topic {topic['id']} quotes a screen text the interface does not have")
+        return findings
+    except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError):
+        return [f"{GUIDE_TOPICS}:1: the help topics or the interface catalog cannot be read"]
+
+
 def main(argv: list[str]) -> int:
     """Run the selected checks, print findings and return the process exit status.
 
@@ -589,6 +624,7 @@ def main(argv: list[str]) -> int:
         findings.extend(check_images())
     if selected in {"localization", "all"}:
         findings.extend(check_localization())
+        findings.extend(check_guide_quotes())
     if selected in {"contracts", "all"}:
         findings.extend(check_contracts())
     for finding in findings:

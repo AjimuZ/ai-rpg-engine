@@ -185,6 +185,15 @@ Default behavior is reactive assistance. Advice cannot spend resources, complete
 
 Implemented since P15.3-A (contract only): the `guide` task kind in [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a). A persona answers in its own `character:guide:<persona>` session from the facts and offered actions its caller supplies. The answer has no field that can carry a command, a draft or a state change, and a suggestion is only the identity of an offered action. Not implemented: authored persona data in packs, a `guide` module switch, a caller, a panel, and ability-drafting assistance.
 
+Since P15.3-B.1 (written, not built and not run) the package `org.rpgengine.guide` holds the part of the help that needs no inference:
+
+- **Topics.** Ten reviewed explanations of how the game works, in English and Italian, in `guide-help/1/topics.json`. A repository check verifies that every screen text a topic quotes exists in the interface.
+- **Known facts.** The player's own panels, worded as entries: place, time, level, quests, discoveries, promises, resources, conditions, abilities, items and open loot. A discovery keeps the stance the character holds, so a rumor is never presented as a fact. The panels already leave out hidden quests and truth, so nothing hidden can be asked for.
+- **Matching.** A question finds at most five entries by its words, whatever their accents, case and endings. A question without a match gets no answer, and nothing is guessed.
+- **Settings.** `engine.guide.mode` is `off`, `help` (the default) or `ai`; `engine.guide.slot` and `engine.guide.budget-seconds` apply to written answers. Nothing reads these settings yet.
+
+No route or page offers the help yet.
+
 ## 11. Media and atmosphere
 
 Assets are registered by category: scene, map, portrait, item, UI, music, or effect. A new scene illustration does not replace the map. A portrait reference is not the current scene. Assets do not establish distances, new entities, or mechanical effects unless separately admitted as canonical data.
