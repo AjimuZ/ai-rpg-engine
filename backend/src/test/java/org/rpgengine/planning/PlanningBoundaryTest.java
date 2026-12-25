@@ -72,7 +72,7 @@ class PlanningBoundaryTest {
     void publicNarrationAndPresentationNeverReadPreparation() throws IOException {
         var leaks = new ArrayList<String>();
         for (Path source : sources()) {
-            if (within(source, "narration", "presentation")
+            if (within(source, "narration", "presentation", "intent")
                     && Files.readString(source).contains("org.rpgengine.preparation")) {
                 leaks.add(source.toString());
             }
@@ -80,6 +80,7 @@ class PlanningBoundaryTest {
         assertThat(leaks).isEmpty();
         // The scan must actually see the packages it guards.
         assertThat(sources()).anyMatch(source -> within(source, "narration"))
-                .anyMatch(source -> within(source, "presentation")).anyMatch(source -> within(source, "planning"));
+                .anyMatch(source -> within(source, "presentation")).anyMatch(source -> within(source, "intent"))
+                .anyMatch(source -> within(source, "planning"));
     }
 }

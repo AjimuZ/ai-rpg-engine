@@ -40,6 +40,18 @@ public record DisclosureGuard(List<String> markers) {
     }
 
     /**
+     * Leave out what the audience itself wrote. Words the player typed disclose nothing to the player, while a context refused
+     * because of them would confirm a secret.
+     *
+     * @param text the audience's own words, quoted by the context this guard belongs to
+     * @return a guard without the markers that occur in the text, ignoring case and whitespace runs
+     */
+    public DisclosureGuard without(String text) {
+        String folded = TextChecks.fold(text);
+        return new DisclosureGuard(markers.stream().filter(marker -> !folded.contains(TextChecks.fold(marker))).toList());
+    }
+
+    /**
      * @param text any text
      * @return true when a marker occurs in the text, ignoring case and whitespace runs
      */

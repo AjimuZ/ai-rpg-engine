@@ -2130,8 +2130,12 @@ are provisional. No route or page changed.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
+- Since P08.8-D the same package builds what an interpretation of typed words is told. `IntentContextAssembler` takes the listed
+  options, the place and the narration the player read last, and gives places and abilities short names, because a dependency's
+  definition ID is no valid contract reference; `IntentAliases` puts the real ones back. The phrases an output must not repeat
+  guard the task, without those the player typed. `IntentSettings` reads `engine.intent.*`. Nothing asks for an interpretation yet.
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `IntentContextAssemblerTest`, `IntentSettingsTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
 `EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)

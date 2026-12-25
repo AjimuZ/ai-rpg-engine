@@ -2527,6 +2527,20 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     - Verification (24 December 2026): read; analysed as described; type-checked as above without errors in the changed files;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a real build, every test, two real
       tabs, extraction parity of the catalog.
+  - P08.8-D, what an interpretation is told, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Context.** `IntentContextAssembler` builds the input of the P08.2 contract from the options the page lists, the place, and
+      the passages the player read last, in the campaign's language. An ability that cannot be used now is included, so that naming
+      it will get the engine's own reason; an area ability is not, because no target of it can be named.
+    - **Names.** Places and abilities travel as `d1`, `a1` and so on: a dependency's identity holds a `#`, which the contract
+      refuses. The proposal gets the real identity back.
+    - **Secrets.** What a holder keeps from the player guards the task and is never sent. A phrase the player typed leaves the guard
+      (`DisclosureGuard.without`), because refusing the task for it would confirm the secret.
+    - **Settings.** `engine.intent.*` (`IntentSettings`), described in `application.properties`.
+    - **Not connected.** No route or page uses this yet, and `interpretation` in the list of actions is still `disabled`.
+    - Tests (new, not executed): `IntentContextAssemblerTest` (9), `IntentSettingsTest` (3), `DisclosureGuardTest` (2).
+      `PlanningBoundaryTest` also keeps the package away from preparation records.
+    - Verification (25 December 2026): read; the static analysis described above reports no error;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build and every test.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
