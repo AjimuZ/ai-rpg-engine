@@ -39,6 +39,7 @@ import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
+import org.rpgengine.commands.CommandRuleCatalogs;
 import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
@@ -80,6 +81,7 @@ class RuntimeImageRequestsTest {
     @Autowired private CommandExecutionService executions;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -303,13 +305,46 @@ class RuntimeImageRequestsTest {
         assertEquals(1, port.requests.size());
     }
 
+    /**
+     * Goods for sale here can be asked for like carried ones (P17.1-D.6), described only by their public appearance and listed once, and
+     * nothing the merchant holds besides them. Elsewhere the same ware is refused like an unknown one. Listing them queues nothing.
+     */
+    @Test
+    void listsWhatAMerchantHereSells() throws Exception {
+        UUID market = new TransactionTemplate(manager).execute(status -> {
+            var workspace = AdventureWorkspace.create(OWNER, "Shop", "shop", SupportedLocale.EN, Instant.now());
+            entities.persist(workspace);
+            return workspace.getId();
+        });
+        UUID sealed = registry.register(market, new PackStaging(PackStaging.Limits.standard())
+                .archive(new ByteArrayInputStream(ArmoryPack.zip(ArmoryPack.shopFiles())))).revisionId();
+        UUID playthrough = creation.create(OWNER, market, new CampaignCreationService.Request(UUID.randomUUID(), sealed, "Shop",
+                SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null, null))).campaignId();
+        RuntimeImageRequests requests = requests(jobs(new Settings(true, 4, 12, Duration.ofHours(1), 1,
+                Duration.ofMinutes(5), Duration.ZERO)));
+        var items = requests.list(OWNER, market, playthrough).orElseThrow().subjects().stream()
+                .filter(subject -> subject.category() == AssetCategory.ITEM).map(Subject::subject).toList();
+        // The player wears a shield like the one for sale, so it is not listed twice.
+        assertEquals(List.of("cloak", "coin", "kit", "shield", "sword", "arrows", "potion"), items);
+        assertEquals(0, port.requests.size());
+        assertEquals(Admission.QUEUED, requests.request(OWNER, market, playthrough, AssetCategory.ITEM, "potion").orElseThrow()
+                .admission());
+        assertEquals("single object, centered on a plain background, A red vial.", port.requests.getFirst().prompt());
+
+        jdbc.update("update actor set location_id = 'grove', row_version = row_version + 1 where id = ?",
+                CreatedNpcs.id(jdbc, playthrough, "peddler"));
+        assertTrue(requests.request(OWNER, market, playthrough, AssetCategory.ITEM, "arrows").isEmpty());
+        assertFalse(requests.list(OWNER, market, playthrough).orElseThrow().subjects().stream()
+                .anyMatch(subject -> subject.subject().equals("arrows")));
+    }
+
     private RuntimeImageJobs jobs(Settings settings) {
         return new RuntimeImageJobs(jdbc, manager, assets, port, ImageAdmission.direct(), settings, Clock.systemUTC(),
                 null);
     }
 
     private RuntimeImageRequests requests(RuntimeImageJobs jobs) {
-        return new RuntimeImageRequests(jdbc, manager, registry, assets, jobs);
+        return new RuntimeImageRequests(jdbc, manager, registry, assets, jobs, catalogs);
     }
 
     private static String line(Subject subject) {

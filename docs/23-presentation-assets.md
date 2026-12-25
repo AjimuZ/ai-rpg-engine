@@ -255,7 +255,9 @@ while the job waits ends it `image-slot-changed`, unsent and uncharged ([docs/34
 - the scene of the current location;
 - the portrait of each actor the player saw there and has not since found absent (subject = actor ID, the story's portrait
   lookup);
-- the art of each carried item definition.
+- the art of each carried item definition;
+- since P17.1-D.6 (written, not built, not run), the art of each item definition that a merchant there sells to the player, at most 64
+  beyond the carried ones. Opening a shop still queues nothing: only the player's button asks for one image.
 
 Only definitions of the pinned root pack qualify, and a location or NPC with `knowledge: secret` never does. The server builds
 the appearance text from public fields only: a location's `description`, an NPC's `role` and `description`, an item's

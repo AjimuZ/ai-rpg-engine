@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,6 +13,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.rpgengine.commands.CommandRuleCatalogs;
+import org.rpgengine.commands.ShopOffers;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.Definition;
 import org.rpgengine.content.PackPresentation;
@@ -32,7 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>a subject is eligible only when the player sees it now: the scene of the player's current location, the
  *       portrait of an actor the player saw at that location and has not since found absent (the rule of the resume
- *       card), and the item of a definition the player carries. The definition must belong to the pinned root pack, and
+ *       card), and the item of a definition the player carries or a merchant at that location sells to the player now
+ *       (P17.1-D.6, {@link ShopOffers}). The definition must belong to the pinned root pack, and
  *       a location or NPC whose {@code knowledge} is {@code secret} is never eligible, even after a reveal, so its
  *       description never reaches a prompt. A category the pinned pack's {@code imageGeneration} policy does not
  *       declare {@code bounded} (P17.6-D) lists and accepts no subject;</li>
@@ -57,6 +61,8 @@ public class RuntimeImageRequests {
     public static final int MAX_PORTRAITS = 32;
     /** Most item subjects listed: distinct carried definitions. */
     public static final int MAX_ITEMS = 64;
+    /** Most further item subjects listed: distinct definitions for sale here that the player does not carry. */
+    public static final int MAX_WARES = 64;
     /** Failure code shown when a result was refused as stale (newer appearance, scene, pack revision or a restore). */
     public static final String STALE = "image-job-stale";
     /** Failure code shown in place of a backend code that is not a plain lowercase word list. */
@@ -70,6 +76,7 @@ public class RuntimeImageRequests {
     private final PackRegistry packs;
     private final ManagedAssets assets;
     private final RuntimeImageJobs jobs;
+    private final CommandRuleCatalogs catalogs;
     private final TransactionTemplate snapshot;
     private final TransactionTemplate loads;
     /** Public appearance text per sealed content revision; a revision is immutable, so it never needs invalidation. */
@@ -82,14 +89,16 @@ public class RuntimeImageRequests {
         }
     };
     /**
-     * Wire storage, the pinned pack registry, the art registry and the job service; a missing bean fails startup.
+     * Wire storage, the pinned pack registry, the art registry, the job service and the pinned rules that tell who trades; a missing
+     * bean fails startup.
      */
     public RuntimeImageRequests(JdbcTemplate jdbc, PlatformTransactionManager manager, PackRegistry packs,
-            ManagedAssets assets, RuntimeImageJobs jobs) {
+            ManagedAssets assets, RuntimeImageJobs jobs, CommandRuleCatalogs catalogs) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.packs = Objects.requireNonNull(packs, "packs");
         this.assets = Objects.requireNonNull(assets, "assets");
         this.jobs = Objects.requireNonNull(jobs, "jobs");
+        this.catalogs = Objects.requireNonNull(catalogs, "catalogs");
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -134,7 +143,7 @@ public class RuntimeImageRequests {
      *
      * @param capability whether a request can queue anything
      * @param budget the campaign's use of its generation budget
-     * @param subjects scene first, then portraits by label, then items by definition ID
+     * @param subjects scene first, then portraits by label, then carried items and then items for sale, each by definition ID
      */
     public record Listing(RuntimeImageJobs.Capability capability, RuntimeImageJobs.Budget budget, List<Subject> subjects) {
     }
@@ -260,6 +269,8 @@ public class RuntimeImageRequests {
             return Optional.empty();
         }
         Appearances appearances = appearances(adventure, revision);
+        // Who trades is decided by the pinned rules, which load in their own transaction; a pack without item art needs none.
+        var rules = appearances.bounded().contains(AssetCategory.ITEM) ? catalogs.pinned(owner, adventure, campaign) : null;
         return snapshot.execute(status -> {
             // The scope is authorized again inside the snapshot, so a list never mixes two owners or revisions.
             if (jdbc.queryForObject("select count(*) from campaign c join adventure_workspace w on w.id = c.adventure_id "
@@ -295,15 +306,18 @@ public class RuntimeImageRequests {
                             }
                         }, player, campaign, player, here, MAX_PORTRAITS);
             }
-            if (appearances.bounded().contains(AssetCategory.ITEM)) {
-                jdbc.query("select distinct definition_id from item_instance where campaign_id = ? and actor_id = ? "
-                        + "order by definition_id limit ?", rs -> {
-                            Text item = appearances.items().get(rs.getString(1));
-                            if (item != null) {
-                                found.add(new Eligible(AssetCategory.ITEM, rs.getString(1), item.label(),
-                                        item.appearance()));
-                            }
-                        }, campaign, player, MAX_ITEMS);
+            if (rules != null) {
+                var items = new LinkedHashSet<>(jdbc.queryForList("select distinct definition_id from item_instance where "
+                        + "campaign_id = ? and actor_id = ? order by definition_id limit ?", String.class, campaign, player, MAX_ITEMS));
+                // The shop names what is for sale, so a ware is not hidden from the player; the same definition is listed once.
+                ShopOffers.forSale(jdbc, campaign, ShopOffers.here(jdbc, campaign, rules), MAX_ITEMS + MAX_WARES).stream()
+                        .filter(ware -> !items.contains(ware)).limit(MAX_WARES).toList().forEach(items::add);
+                for (String definition : items) {
+                    Text item = appearances.items().get(definition);
+                    if (item != null) {
+                        found.add(new Eligible(AssetCategory.ITEM, definition, item.label(), item.appearance()));
+                    }
+                }
             }
             return Optional.<List<Eligible>>of(List.copyOf(found));
         });

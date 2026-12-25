@@ -5,7 +5,8 @@
 - "See who trades here" on the page of a playthrough lists the merchants where you are: what they sell, which of your items they would
   buy, the price of each, your money and theirs ([details](docs/13-api-and-ui.md#p171-d4-shops)).
 - You choose how many and read the total before you confirm. Nothing is bought or sold until then.
-- An item has the same picture in the shop as in your inventory.
+- An item has the same picture in the shop as in your inventory. If image generation is on, you can also ask for the picture of something
+  that is for sale where you are.
 - The details of an action now also tell what you received, gave, used up, equipped and took off.
 - You see merchants only in adventures that have them. The included samples do not yet.
 - Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new

@@ -38,8 +38,8 @@ export interface ImageRequests {
 /** The answer to one request: the job service's verdict and the subject's state afterwards. */
 export interface ImageAnswer { readonly admission: ImageAdmission; readonly subject: ImageSubject }
 
-/** Most subjects a listing may hold: one scene, 32 portraits and 64 items on the server. */
-const MAX_SUBJECTS = 97;
+/** Most subjects a listing may hold: one scene, 32 portraits, 64 carried items and 64 more for sale here on the server. */
+const MAX_SUBJECTS = 161;
 
 function invalid(field: string): never { throw new CampaignProtocolError('invalid', `Invalid artwork request field: ${field}`); }
 
