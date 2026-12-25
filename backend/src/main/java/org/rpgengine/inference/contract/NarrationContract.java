@@ -53,7 +53,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             of the scene as it stands after the events: use them to keep the place and the people consistent, \
             never tell one as something that has just happened, and leave out those the events do not need. \
             A fact whose id starts with recall. is a memory of an earlier day: it may be referred to as past, \
-            and only the player's character and the people it names know it. \
+            and only the player's character, whoever was spoken to or is part of the promise in it, and those it lists among \
+            the people present then know it: nobody else may show that they do. \
             A fact whose id ends with .voice says how that person speaks: let their words sound like that and never \
             repeat its sample lines word for word. \
             A person may stand under a description, such as "Ferry keeper", because the player's character does not know \

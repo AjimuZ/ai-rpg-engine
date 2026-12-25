@@ -1,0 +1,170 @@
+package org.rpgengine.world;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.rpgengine.world.Episodes.Bond;
+import org.rpgengine.world.Episodes.Kind;
+import org.rpgengine.world.Episodes.Known;
+import org.rpgengine.world.Episodes.Moment;
+import org.rpgengine.world.Episodes.Role;
+import org.rpgengine.world.Episodes.Row;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+/** Who remembers what of one commit (P22.6-B, ADR 0081). The player is the first identity, Mara the second and Oswin the third. */
+class EpisodesTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final UUID PLAYER = id(1);
+    private static final UUID MARA = id(2);
+    private static final UUID OSWIN = id(3);
+    private static final Known HERE = new Known(true, true);
+    private static final Known ELSEWHERE = new Known(false, true);
+
+    /** Construct the suite. */
+    EpisodesTest() { }
+
+    /** Every remembered event names its people, and only the end of a promise can pass unseen. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "SPEECH_DELIVERED|{'speakerActorId':1,'recipientActorId':2}|TALK|1 2|true",
+            "FACT_LEARNED|{'actorId':1,'informantActorId':2}|LESSON|2|true",
+            "RUMOR_HEARD|{'actorId':1,'informantActorId':2}|LESSON|2|true",
+            "ITEM_TRANSFERRED|{'fromActorId':1,'toActorId':2}|GIFT|1 2|true",
+            "ITEM_TRADED|{'actorId':1,'counterpartyActorId':2}|TRADE|1 2|true",
+            "ABILITY_USED|{'actorId':1,'targetActorIds':[2,3]}|DEED|2 3|true",
+            "ITEM_USED|{'actorId':1,'targetActorIds':[1]}|DEED|1|true",
+            "PROMISE_MADE|{'debtorActorId':1,'creditorActorId':2}|PROMISE_MADE|1 2|true",
+            "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'return'}|PROMISE_KEPT|1 2|true",
+            "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'quest'}|PROMISE_KEPT|1 2|false",
+            "PROMISE_BROKEN|{'debtorActorId':1,'creditorActorId':2,'cause':'late'}|PROMISE_BROKEN|1 2|false",
+            "PROMISE_RELEASED|{'debtorActorId':2,'creditorActorId':1}|PROMISE_RELEASED|1 2|true",
+            "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'dead'}|DIED|2|true",
+            "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'captive'}|TAKEN|2|true",
+            "LIFE_CHANGED|{'subjectActorId':2,'before':'captive','after':'active'}|FREED|2|true",
+            "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'away'}|WENT_AWAY|2|true",
+            "LIFE_CHANGED|{'subjectActorId':2,'before':'away','after':'active'}|CAME_BACK|2|true",
+            "ENCOUNTER_SETTLED|{'outcome':'victory'}|FIGHT||true"})
+    void readsWhatThereIsToRemember(String type, String payload, Kind kind, String people, boolean open) {
+        var named = people == null ? Set.<UUID>of() : Set.copyOf(List.of(people.split(" ")).stream()
+                .map(person -> id(Integer.parseInt(person))).toList());
+        assertEquals(new Moment(7, kind, named, open), read(type, payload));
+    }
+
+    /** Journeys, quests and the player's own things leave no memory in anybody. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTOR_MOVED", "TIME_PASSED", "NAME_LEARNED", "QUEST_COMPLETED", "ITEM_EQUIPPED", "STRIKE_RESOLVED"})
+    void leavesTheRestOut(String type) {
+        assertNull(read(type, "{'actorId':2,'targetActorIds':[2]}"));
+    }
+
+    /** A payload that says nothing usable gives nothing to remember, and never refuses the commit. */
+    @Test
+    void toleratesAnUnreadablePayload() {
+        assertEquals(new Moment(7, Kind.TALK, Set.of(), true), read("SPEECH_DELIVERED", "{'recipientActorId':'somebody'}"));
+        assertEquals(new Moment(7, Kind.DEED, Set.of(), true), read("ABILITY_USED", "{'targetActorIds':'2'}"));
+        assertNull(read("LIFE_CHANGED", "{'subjectActorId':2,'after':'asleep'}"));
+        assertNull(read("LIFE_CHANGED", "{'subjectActorId':2}"));
+    }
+
+    /** Who is spoken to takes part, who stands by sees it, and somebody hidden sees it without being noticed. */
+    @Test
+    void whoStandsByRemembersToo() {
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.TALK, true, false), new Row(OSWIN, 7, Role.WITNESS, Kind.TALK, true, false),
+                new Row(id(4), 7, Role.WITNESS, Kind.TALK, false, false)),
+                Episodes.rows(List.of(with(7, Kind.TALK, MARA)), Map.of(MARA, HERE), List.of(MARA, OSWIN, id(4)), Set.of(MARA, OSWIN),
+                        Map.of()));
+    }
+
+    /** What an event names but the world does not have alive remembers nothing, and what nobody alive took part in is no talk. */
+    @Test
+    void somebodyWhoIsNotAliveRemembersNothing() {
+        var moments = List.of(with(7, Kind.TALK, MARA), with(8, Kind.DEED), with(9, Kind.DIED, MARA), with(10, Kind.FIGHT));
+        assertEquals(List.of(new Row(OSWIN, 9, Role.WITNESS, Kind.DIED, true, true), new Row(OSWIN, 10, Role.WITNESS, Kind.FIGHT, true,
+                false)), Episodes.rows(moments, Map.of(), List.of(OSWIN), Set.of(OSWIN), Map.of()));
+    }
+
+    /** Words that taught or promised something are remembered as that, once, by each in their own role. */
+    @Test
+    void plainWordsGiveWayToWhatTheyDid() {
+        var moments = List.of(with(7, Kind.TALK, MARA), with(8, Kind.PROMISE_MADE, MARA));
+        assertEquals(List.of(new Row(MARA, 8, Role.TARGET, Kind.PROMISE_MADE, true, true),
+                new Row(OSWIN, 8, Role.WITNESS, Kind.PROMISE_MADE, true, false)),
+                Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN), Map.of()));
+        // Oswin's own part, a promise broken by the time, does not hide what he overheard.
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.TALK, true, false),
+                new Row(OSWIN, 8, Role.TARGET, Kind.PROMISE_BROKEN, true, true), new Row(OSWIN, 7, Role.WITNESS, Kind.TALK, true, false)),
+                Episodes.rows(List.of(with(7, Kind.TALK, MARA), new Moment(8, Kind.PROMISE_BROKEN, Set.of(PLAYER, OSWIN), false)),
+                        Map.of(MARA, HERE, OSWIN, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN), Map.of()));
+    }
+
+    /** The end of a promise reaches the other person wherever they are; who stands near the player does not see time run out. */
+    @Test
+    void theEndOfAPromiseReachesWhoIsElsewhere() {
+        assertEquals(List.of(new Row(MARA, 7, Role.TOLD, Kind.PROMISE_BROKEN, false, true)),
+                Episodes.rows(List.of(new Moment(7, Kind.PROMISE_BROKEN, Set.of(PLAYER, MARA), false)), Map.of(MARA, ELSEWHERE),
+                        List.of(OSWIN), Set.of(OSWIN), Map.of()));
+        // Somebody taken away in the same commit was there all the same.
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.TAKEN, true, true)),
+                Episodes.rows(List.of(with(7, Kind.TAKEN, MARA)), Map.of(MARA, ELSEWHERE), List.of(), Set.of(), Map.of()));
+    }
+
+    /** The first thing that happens to a person stays; what they only saw before, or were told, is no meeting. */
+    @Test
+    void theFirstMeetingIsPinned() {
+        var stranger = new Known(true, false);
+        var moments = List.of(with(7, Kind.TRADE, MARA), with(8, Kind.LESSON, MARA));
+        assertEquals(List.of(true, false), Episodes.rows(moments, Map.of(MARA, stranger), List.of(), Set.of(), Map.of()).stream()
+                .map(Row::pinned).toList());
+        assertEquals(List.of(false, false), Episodes.rows(moments, Map.of(MARA, HERE), List.of(), Set.of(), Map.of()).stream()
+                .map(Row::pinned).toList());
+        assertEquals(List.of(false), Episodes.rows(List.of(with(7, Kind.PROMISE_RELEASED, MARA)), Map.of(MARA, new Known(false, false)),
+                List.of(), Set.of(), Map.of()).stream().map(Row::pinned).toList());
+    }
+
+    /** What made somebody join or leave is remembered by them as that, and by others as what it was. */
+    @Test
+    void joiningAndLeavingReplaceTheirCause() {
+        var moments = List.of(with(7, Kind.GIFT, MARA));
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.JOINED, true, true), new Row(OSWIN, 7, Role.WITNESS, Kind.GIFT, true, false)),
+                Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN), Map.of(new Bond(MARA, 7),
+                        Kind.JOINED, new Bond(OSWIN, 7), Kind.LEFT, new Bond(MARA, 6), Kind.LEFT)));
+    }
+
+    /** One commit writes a bounded number of rows, and whom something happened to never gives way to who only saw it. */
+    @Test
+    void oneCommitIsBounded() {
+        var crowd = IntStream.range(10, 74).mapToObj(EpisodesTest::id).toList();
+        var moments = new ArrayList<Moment>();
+        for (int sequence = 1; sequence <= 5; sequence++) {
+            moments.add(with(sequence, Kind.GIFT, MARA));
+        }
+        var rows = Episodes.rows(moments, Map.of(MARA, HERE), crowd, Set.copyOf(crowd), Map.of());
+        assertEquals(Episodes.MAX_ROWS, rows.size());
+        assertEquals(5, rows.stream().filter(row -> row.person().equals(MARA)).count());
+    }
+
+    private static Moment with(long sequence, Kind kind, UUID... people) {
+        return new Moment(sequence, kind, Set.of(people), true);
+    }
+
+    /** Read an event whose payload names people by number and has single quotes. */
+    private static Moment read(String type, String payload) {
+        String named = payload.replaceAll("([:\\[,])(\\d)(?=[,}\\]])", "$1'00000000-0000-0000-0000-00000000000$2'");
+        return Episodes.moment(7, type, JSON.readTree(named.replace('\'', '"')));
+    }
+
+    private static UUID id(int number) {
+        return new UUID(0, number);
+    }
+}

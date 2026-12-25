@@ -8862,6 +8862,26 @@ old packs working unchanged, and ships in English and Italian.
       until its time is over. The page shows a person's fate only in "What you know" (P22.9). A defeat kills nobody (P22.12). The
       samples declare no life yet (P22.17). V45 is applied without V40–V42, like V43 and V44.
     - **Next.** P22.6-B: what each person remembers.
+  - P22.6-B, what each person remembers, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The commit of a player's intention records for each person of the world which of its public events they were part
+      of or saw ([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md), V46 `actor_episode`): role, kind, place, and
+      whether later memories may crowd it out. A promise that ends reaches the other person wherever they are. Without a row nobody
+      remembers, and older playthroughs get none for the past. A recalled scene now names up to three others who are present and were
+      there, and the instruction lets nobody else know it. The policy label is now version 10.
+    - **Found while writing.** Somebody hidden also sees what happens. Naming them later as having been there would have told the
+      player, so each row says whether the player's character noticed the person.
+    - **Differs from the design.** The bounded selection for one character's own context comes with the task that needs it (P22.6-C).
+      Confession and stated boundary become kinds with P22.7 and P22.11. An event the player did not see is remembered by nobody.
+    - Tests (new and changed, not executed): `EpisodesTest` and `EpisodesInPlayTest`; new cases in `RecallTest` and
+      `RelationshipWorldTest`; `EngineApplicationTest` expects the new table, and every suite that empties the database now empties it
+      too.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 816 sources, and it does not
+      read SQL; the offline checks of the backup tool, updated for V46, pass with one skipped, which needs symbolic links; `python -B
+      tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and V46, which was not applied to a database. Whether a model keeps to the instruction is not measured.
+    - **Left open.** Who came and went during a long wait is not recorded. Nobody tells others what they saw, except sightings and
+      rumors. V46 is applied without V40–V42, like V43 to V45.
+    - **Next.** P22.6-C: a person answers in their own voice.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
   with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a

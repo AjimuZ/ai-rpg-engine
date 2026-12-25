@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — People remember what they were part of or saw (P22.6-B), 25 December 2026
+
+- The game now records who was there when something happened: whom you spoke to, gave something to, traded with or made a promise to,
+  and who stood by. Somebody who was not there does not remember it.
+- When the narrator recalls an earlier scene, it is told which of the people around you were there, and that nobody else may show that
+  they know of it.
+- Somebody who was hidden remembers what they saw, but no text says that they were there.
+- Whoever you broke or kept a promise to learns how it ended, also when they were elsewhere.
+- Playthroughs that already exist start remembering from now on. Nothing is invented for what happened before.
+- Database migration V46 adds these memories. The backup tool expects V46 and refuses an older database.
+- Checked: read; the static analysis of the 816 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built
+  and the migration was not applied to a database.
+
 ## Unreleased — People can leave, be taken, come back or die (P22.6-A), 25 December 2026
 
 - What becomes of a person now follows from what you do and from time. If you are there you see it, and it stays in "What you know".

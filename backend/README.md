@@ -1825,12 +1825,15 @@ are provisional. No route or page changed.
   `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the
   world, and `world.LifeStatus` says who takes part in those rules. Visited places are now also recorded in packs without quests, as
   soon as a topic, a rumor or a life depends on them.
+- Since P22.6-B `world.Episodes` records at the end of each such commit who was part of its public events or saw them
+  ([ADR 0081](../docs/adr/0081-people-remember-what-they-were-part-of-or-saw.md)). `narration.RecallReader` reads from it who of the
+  people present was there in a recalled scene.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest` and `LivesInPlayTest`, written and not
-executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
+`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)
 

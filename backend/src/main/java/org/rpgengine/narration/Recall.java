@@ -68,6 +68,8 @@ final class Recall {
     /** The same two limits for every other scene, and for the best one when the longer form does not fit. */
     static final int SHORT_SAID = 80;
     static final int SHORT_TOLD = 140;
+    /** Most people a scene names as having been there. */
+    static final int MAX_THERE = 3;
     /** Start of a clue that is a person's identity; a stemmed word never contains a colon. */
     static final String PERSON = "person:";
     /** Identity of the fact that says more was found. */
@@ -322,11 +324,12 @@ final class Recall {
      *
      * @param day world day
      * @param listener whom the player spoke to, or null when the player did not speak
+     * @param there names of others who are present now and were there then, as they remember it themselves (P22.6-B)
      * @param said what the player said, by sentence
      * @param told what was told, by sentence; empty when the scene has no narration
      * @param toldIn language of what was told, or null without it
      */
-    record Scene(long day, String listener, List<Sentence> said, List<Sentence> told, SupportedLocale toldIn)
+    record Scene(long day, String listener, List<String> there, List<Sentence> said, List<Sentence> told, SupportedLocale toldIn)
             implements Memory {
     }
 
@@ -433,7 +436,7 @@ final class Recall {
         };
     }
 
-    /** What the player said and what was told then, quoted around the sentences that share most. */
+    /** What the player said, who else was there and what was told then, quoted around the sentences that share most. */
     private static String scene(Scene scene, SupportedLocale locale, String player, Worth worth, boolean full) {
         boolean it = locale == SupportedLocale.IT;
         var line = new StringBuilder(it ? "Ricordo del giorno " : "Memory of day ").append(scene.day()).append('.');
@@ -441,6 +444,11 @@ final class Recall {
             line.append(' ').append(player).append(it ? " a " : " to ")
                     .append(SceneCard.shorten(scene.listener(), SceneCard.MAX_LABEL)).append(": \"")
                     .append(quote(scene.said(), worth, full ? MAX_SAID : SHORT_SAID)).append("\".");
+        }
+        if (!scene.there().isEmpty()) {
+            line.append(it ? " Tra i presenti di allora: " : " Among those present then: ").append(scene.there().stream()
+                    .limit(MAX_THERE).map(name -> SceneCard.shorten(name, SceneCard.MAX_LABEL)).collect(Collectors.joining(", ")))
+                    .append('.');
         }
         if (!scene.told().isEmpty()) {
             String told = quote(scene.told(), worth, full ? MAX_TOLD : SHORT_TOLD);

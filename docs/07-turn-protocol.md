@@ -1103,7 +1103,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v9`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v10`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1124,7 +1124,9 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   found on many occasions counts for nothing. The latest ten commits, scenes that hold a corrected
   statement and scenes that repeat its old wording are left out. Words spoken in a fight are not
   searched for. A search that fails, or a statement of it that takes more than a second, costs the
-  memories, not the narration.
+  memories, not the narration. Since P22.6-B a scene names up to three other people who are present
+  now and whom the player's character noticed there then ([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)),
+  and the instruction lets only them, whoever was spoken to and the parties of a promise know it.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
   told, since P22.5-B a rumor somebody passed on, since P22.5-C a promise made or ended and since P22.6-A what became of somebody before

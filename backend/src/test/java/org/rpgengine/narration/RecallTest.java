@@ -194,7 +194,7 @@ class RecallTest {
                 "recall.3|Aria knows: \"The bridge is out.\".",
                 "recall.4|Last place where Aria saw Mara: Ford Camp, day 2. On day 4 Mara was not there."),
                 rendered(SupportedLocale.EN, false, List.of(
-                        new Scene(3, "Mara", List.of(plain("Meet me at the mill.")),
+                        new Scene(3, "Mara", List.of(), List.of(plain("Meet me at the mill.")),
                                 List.of(plain("Mara nods."), new Sentence("Mara", "I will.", Set.of())), SupportedLocale.EN),
                         new Promise(2, CommitmentKind.PROMISE, "Mara", "Aria", en("I will row you across."),
                                 CommitmentStatus.BROKEN, 5L),
@@ -212,7 +212,7 @@ class RecallTest {
                 "recall.4|Ultimo luogo riferito a Aria per Mara: Campo del guado, giorno 2.",
                 "recall.more|Esistono altri ricordi collegati che non compaiono qui."),
                 rendered(SupportedLocale.IT, true, List.of(
-                        new Scene(3, "Mara", List.of(plain("Ci vediamo al mulino.")), List.of(plain("Mara nods.")),
+                        new Scene(3, "Mara", List.of(), List.of(plain("Ci vediamo al mulino.")), List.of(plain("Mara nods.")),
                                 SupportedLocale.EN),
                         new Promise(2, CommitmentKind.AGREEMENT, "Mara", "Aria", en("Half now."), CommitmentStatus.OPEN, null),
                         new Fact(null, it("Il ponte è crollato.")), new Sighting("Mara", it("Campo del guado"), 2, true, null))));
@@ -237,8 +237,24 @@ class RecallTest {
         assertEquals(List.of("recall.1|Memory of day 1. Aria to Mara: \"Wait for me.\".",
                 "recall.2|Memory of day 1. As told then: \"The gate falls shut.\"."),
                 rendered(SupportedLocale.EN, false, List.of(
-                        new Scene(1, "Mara", List.of(plain("Wait for me.")), List.of(), null),
-                        new Scene(1, null, List.of(), List.of(plain("The gate falls shut.")), SupportedLocale.EN))));
+                        new Scene(1, "Mara", List.of(), List.of(plain("Wait for me.")), List.of(), null),
+                        new Scene(1, null, List.of(), List.of(), List.of(plain("The gate falls shut.")), SupportedLocale.EN))));
+    }
+
+    /** Who else was there is named between the words and the prose, at most three of them, and with neither when there is none. */
+    @Test
+    void namesWhoElseWasThere() {
+        assertEquals(List.of("recall.1|Memory of day 1. Aria to Mara: \"Wait for me.\". Among those present then: Oswin, Edda. As told "
+                + "then: \"The gate falls shut.\".", "recall.2|Memory of day 2. Among those present then: Ada, Bo, Cy. As told then: "
+                + "\"The gate falls shut.\"."),
+                rendered(SupportedLocale.EN, false, List.of(
+                        new Scene(1, "Mara", List.of("Oswin", "Edda"), List.of(plain("Wait for me.")),
+                                List.of(plain("The gate falls shut.")), SupportedLocale.EN),
+                        new Scene(2, null, List.of("Ada", "Bo", "Cy", "Dan"), List.of(), List.of(plain("The gate falls shut.")),
+                                SupportedLocale.EN))));
+        assertEquals(List.of("recall.1|Ricordo del giorno 1. Aria a Mara: \"Aspettami.\". Tra i presenti di allora: Oswin."),
+                rendered(SupportedLocale.IT, false, List.of(
+                        new Scene(1, "Mara", List.of("Oswin"), List.of(plain("Aspettami.")), List.of(), null))));
     }
 
     /** The first scene with a narration is quoted at length and the others briefly. */
@@ -246,8 +262,9 @@ class RecallTest {
     void quotesTheFirstSceneAtLength() {
         var talk = List.of(plain("word ".repeat(200).strip()));
         var facts = rendered(SupportedLocale.EN, false, List.of(
-                new Scene(1, "Mara", List.of(plain("Wait for me.")), List.of(), null),
-                new Scene(2, "Mara", talk, talk, SupportedLocale.EN), new Scene(3, "Mara", talk, talk, SupportedLocale.EN)));
+                new Scene(1, "Mara", List.of(), List.of(plain("Wait for me.")), List.of(), null),
+                new Scene(2, "Mara", List.of(), talk, talk, SupportedLocale.EN),
+                new Scene(3, "Mara", List.of(), talk, talk, SupportedLocale.EN)));
         assertEquals("recall.2|Memory of day 2. Aria to Mara: \"" + words(32) + "\". As told then: \"" + words(80) + "\".",
                 facts.get(1));
         assertEquals("recall.3|Memory of day 3. Aria to Mara: \"" + words(16) + "\". As told then: \"" + words(28) + "\".",
@@ -263,7 +280,7 @@ class RecallTest {
     void neverPassesTheBudget() {
         String wide = "è".repeat(5_000);
         var talk = List.of(plain(wide));
-        var memories = List.<Recall.Memory>of(new Scene(1, wide, talk, talk, SupportedLocale.EN),
+        var memories = List.<Recall.Memory>of(new Scene(1, wide, List.of(), talk, talk, SupportedLocale.EN),
                 new Promise(1, CommitmentKind.PROMISE, wide, "Aria", en(wide), CommitmentStatus.OPEN, null),
                 new Fact(Stance.KNOWS, en("The bridge is out.")));
         var facts = Recall.facts(SupportedLocale.EN, "Aria", memories, false, worth(0, List.of()));

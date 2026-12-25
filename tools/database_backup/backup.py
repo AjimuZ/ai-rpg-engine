@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 POSTGRES_VERSION = "18.6"
-SCHEMA_VERSION = "45"
+SCHEMA_VERSION = "46"
 # Flyway versions this tool understands; test_backup.py fails when a new backend
 # migration or table appears, so the archive scope can never silently drift.
 # V40-V42 are reserved for work that is not in this tree; remove each one here when its file arrives.
@@ -24,7 +24,7 @@ RESERVED = {40, 41, 42}
 MIGRATIONS = [str(version) for version in range(1, int(SCHEMA_VERSION) + 1) if version not in RESERVED]
 MAX_DUMP_BYTES = 2 * 1024**3
 TABLES = sorted([
-    "actor", "actor_life_change", "actor_resource", "adventure_workspace", "campaign", "campaign_checkpoint",
+    "actor", "actor_episode", "actor_life_change", "actor_resource", "adventure_workspace", "campaign", "campaign_checkpoint",
     "campaign_event", "campaign_mutation_lease", "campaign_random_seed", "canonical_outbox",
     "content_revision", "content_revision_file", "content_revision_report", "flyway_schema_history", "identity_owner_profile", "operation_journal",
     "operation_random_draw", "presentation_campaign_settings", "reward_settlement",

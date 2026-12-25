@@ -322,6 +322,10 @@ person happened, when, by which event and which pack fact tells it, as a referen
 restore needs no retirement step. The offline checks in `test_backup.py` passed after the update; no live V45 dump/restore rehearsal
 has been run.
 
+V46 scope (P22.6-B) adds the immutable table `actor_episode`: which public event each person of the world was part of or saw, with the
+role, the kind and the place as references and never as text. It is dumped whole, and a restore needs no retirement step. The offline
+checks in `test_backup.py` passed after the update; no live V46 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

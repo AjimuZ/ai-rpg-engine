@@ -86,7 +86,7 @@ class RelationshipWorldTest {
     /** Remove disposable test rows, preserving production constraints and triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
                 + "campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, "
@@ -130,6 +130,8 @@ class RelationshipWorldTest {
         var joined = changes().get(1);
         assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 2, 2, 4, "JOINED", "trust"), joined.subList(0, 8));
         assertEquals(List.of("SPEECH_DELIVERED", revision()), cause((Long) joined.get(8)));
+        // The guide remembers the first words and that it joined, both for good (P22.6-B).
+        assertEquals(List.of("TARGET TALK true trailhead", "TARGET JOINED true trailhead"), episodes());
 
         // The companion stood where the move began, so it arrives with the player in the same commit.
         long version = rowVersion(guide);
@@ -145,6 +147,7 @@ class RelationshipWorldTest {
 
         // 4 + 2 clamps to the maximum 5; a further cause that cannot move the value records nothing.
         run(new TypedCommand.Speak(guide, "Thank you"));
+        assertEquals("TARGET TALK false grove", episodes().getLast());
         assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 2, 4, 5, "", "trust"), changes().get(2).subList(0, 8));
         run(new TypedCommand.Speak(guide, "Again"));
         assertEquals(3, changes().size());
@@ -174,6 +177,7 @@ class RelationshipWorldTest {
         run(new TypedCommand.Wait(120));
         assertEquals(List.of(revision(), 0L, "PROMISE_BROKEN", -4, 4, 0, "LEFT", "trust"), changes().getLast().subList(0, 8));
         assertEquals(List.of("PROMISE_BROKEN", revision()), cause((Long) changes().getLast().get(8)));
+        assertEquals("TARGET LEFT true trailhead", episodes().getLast());
 
         run(promising(TypedCommand.Promise.Kept.RETURN, null));
         run(new TypedCommand.Move("grove"));
@@ -290,6 +294,12 @@ class RelationshipWorldTest {
                 + "order by changed_revision, ordinal", (row, index) -> List.<Object>of(row.getLong(1),
                         (long) row.getInt(2), row.getString(3), row.getInt(4), row.getInt(5), row.getInt(6),
                         row.getString(7), row.getString(8), row.getLong(9)), campaign, guide, player);
+    }
+
+    /** What the guide remembers, in the order it happened: role, kind, whether it is pinned, and the place. */
+    private List<String> episodes() {
+        return jdbc.queryForList("select role || ' ' || kind || ' ' || pinned || ' ' || location_id from actor_episode where "
+                + "campaign_id = ? and actor_id = ? order by event_sequence", String.class, campaign, guide);
     }
 
     /** Type and revision of the event at a sequence. */

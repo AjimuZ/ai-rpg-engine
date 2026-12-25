@@ -3,6 +3,7 @@ package org.rpgengine.commands;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -26,6 +27,7 @@ import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.PresentationJobService;
 import org.rpgengine.quests.QuestWriter;
 import org.rpgengine.progression.RewardSettlement;
+import org.rpgengine.world.Episodes;
 import org.rpgengine.world.FactionClocks;
 import org.rpgengine.world.NpcWorld;
 import org.rpgengine.world.Relationships;
@@ -70,7 +72,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the player's move instead of their schedules. Since P15.2-B faction clocks run first in that group
  * ({@link FactionClocks}): the time ticks, quest endings and clock completions due at the committed world time are
  * recorded in order, each with its cause, at most a bounded number per commit. Since P22.6-A the changes of people's lives that
- * the plan resolved are stored before all of them ({@link Lives}).
+ * the plan resolved are stored before all of them ({@link Lives}). Since P22.6-B the people who are where the
+ * player's character is when all this is done remember the public events of its intention ({@link Episodes}).
  * This internal service has no controller, network port or callback.
  * Any validation, persistence, timeout or commit failure rolls back all its writes.
  */
@@ -341,6 +344,9 @@ public class CanonicalCommitService {
                 scopes.addAll(KnowledgeLedger.observeWithin(jdbc, campaign.getId(), player, perception.location(),
                         perception.actors(), at));
             }
+            // Whoever is there now remembers the public events of this commit (P22.6-B), also somebody the player does not notice.
+            Episodes.recordWithin(jdbc, campaign.getId(), player, perception == null ? Set.of() : Set.copyOf(perception.actors()),
+                    at);
         }
         for (String scope : scopes) {
             QueryEpochs.bump(jdbc, campaign.getId(), scope);

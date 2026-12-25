@@ -107,8 +107,11 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   then supersedes it. A superseded claim is not passed on.
 - **What became of somebody (P22.6-A, [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).** The words of each
   change are a fact of the pack. The player `KNOWS` it, `OBSERVED`, after seeing it happen, and otherwise has to be told. Before it has
-  happened the fact is neither told nor passed on. The status itself is in no projection for the player. People who were present get no
-  belief yet (P22.6-B).
+  happened the fact is neither told nor passed on. The status itself is in no projection for the player.
+- **What people remember (P22.6-B, [ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)).** An `actor_episode` says
+  that a person was part of a public event, saw it, or was told how their promise ended. It is no belief and holds no words: the event
+  has them. Without one the person does not remember. Somebody the player did not notice then is remembered as such and never named to
+  the player or the narrator as present. A person's episodes are for tasks that play that person (P22.6-C).
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.

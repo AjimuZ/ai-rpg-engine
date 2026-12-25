@@ -130,11 +130,13 @@ correction. A dead or absent person cannot speak, trade, follow a routine or be 
 [Q2]. The author writes each change with its condition and its words; whoever is there sees
 it, and everybody else has to be told. The owner correction is not written yet.
 
-**What a character remembers (P22.6).** At commit, code writes one episode row for each named character who was the target of a
-public event or was present: event, role (target, witness, told by), kind and a pinned mark. First meeting, promise made, kept or
-broken, gift, rescue, betrayal, confession, stated boundary, joining and leaving are always pinned. A character's context gets its
-pinned rows first (*start*: six), then the best others by place, people and age. No row means the character honestly does not
-remember [Q3]. Older campaigns have no rows, and the engine does not guess them.
+**What a character remembers (P22.6-B, written: [ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)).** At commit,
+code writes one episode row for each named character who was the target of a public event or was present: event, role (target, witness,
+told by), kind and a pinned mark. First meeting, promise made, kept or broken, gift, rescue, betrayal, confession, stated boundary,
+joining and leaving are always pinned. A character's context gets its pinned rows first (*start*: six), then the best others by place,
+people and age. No row means the character honestly does not remember [Q3]. Older campaigns have no
+rows, and the engine does not guess them. The selection for a character's own context, confession and stated boundary are not written
+yet.
 
 **Answering in its own voice (P22.6).** A line said to one person gets one reply built from that person's own audience, in place
 of the narration call, so the number of calls does not grow. The engine offers two or three stances computed from the bond, the

@@ -222,6 +222,13 @@ whose change is not recorded at the campaign's current revision, and every chang
 changes before clocks, relationships and routines, and a captive or somebody who comes back is placed there. The status is a fact of
 the world, never part of a player projection.
 
+Since P22.6-B (V46) `actor_episode`, keyed by `(campaign_id, actor_id, event_sequence)`, says what each person of the world remembers
+([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)): `role` (`TARGET`, `WITNESS`, `TOLD`), `kind`, `noticed`
+(whether the player's character saw them there), `pinned`, `location_id` (null when unknown, always for `TOLD`), `episode_revision` and
+`episode_world_time`. Rows are immutable and copy nothing of the event. Triggers refuse an event of another revision, an event that is
+not `PUBLIC`, and anybody but a living NPC. The commit of a player's intention writes them last, when every rule of the world has moved
+people. No player projection reads them; the narrator's memories read who was there and noticed.
+
 Since P15.1-B a companion's `actor.location_id` has a third writer. When the acting player's `ACTOR_MOVED` starts where
 the companion stands, the commit moves the companion to the same destination under its row version and bumps
 `actor:<npc>`, and the companion's schedule does not apply. V33 adds `relationship_change`, keyed by

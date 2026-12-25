@@ -48,8 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       knowledge;</li>
  *   <li>a sighting is the player's own last known place of a person, never the real one.</li>
  * </ul>
- * Beliefs of others, their promises, statements nobody told the player and {@code INTERNAL} events are not read. Nothing is
- * written.
+ * Beliefs of others, their promises, statements nobody told the player and {@code INTERNAL} events are not read. Of a scene it is
+ * also said who of the people present now was there, by what they remember themselves (P22.6-B, ADR 0081). Nothing is written.
  *
  * <p>Words are compared in the stemmed form of the database's {@code english} and {@code italian} text search. The player's words
  * are stemmed in both, because a campaign can change language, and a function word of either language is no clue in any; every
@@ -147,7 +147,7 @@ final class RecallReader {
         var ordered = Recall.order(matches, called, worth);
         var memories = new ArrayList<Memory>();
         for (Candidate next : ordered.subList(0, Math.min(ordered.size(), Recall.MAX_MEMORIES))) {
-            memories.add(next.kind() == Kind.SCENE ? scene(moment, UUID.fromString(next.key()), terms)
+            memories.add(next.kind() == Kind.SCENE ? scene(moment, UUID.fromString(next.key()), terms, scene.people())
                     : ready.get(next.kind() + ":" + next.key()));
         }
         return Recall.facts(moment.locale(), moment.playerName(), memories, ordered.size() > memories.size(), worth);
@@ -366,11 +366,12 @@ final class RecallReader {
         return Optional.ofNullable(newest);
     }
 
-    /** Load one scene to quote: what the player said, whom to, and what was told. */
-    private Memory scene(Moment moment, UUID operation, String[] terms) {
+    /** Load one scene to quote: what the player said, whom to, who else was there and what was told. */
+    private Memory scene(Moment moment, UUID operation, String[] terms, List<Person> present) {
         long[] seconds = {0};
         String[] speech = {null, null};
-        jdbc.query("select e.world_time_seconds, e.event_type, actor_name_for(?, a), e.payload ->> 'text' from campaign_event e "
+        UUID[] listener = {null};
+        jdbc.query("select e.world_time_seconds, e.event_type, actor_name_for(?, a), e.payload ->> 'text', a.id from campaign_event e "
                 + "left join actor a on a.campaign_id = e.campaign_id and a.id::text = e.payload ->> 'recipientActorId' "
                 + "where e.campaign_id = ? and e.operation_id = ? and e.visibility = 'PUBLIC' order by e.sequence desc",
                 row -> {
@@ -378,6 +379,7 @@ final class RecallReader {
                     if (row.getString(2).equals("SPEECH_DELIVERED")) {
                         speech[0] = SceneCard.line(row.getString(3));
                         speech[1] = SceneCard.line(row.getString(4));
+                        listener[0] = row.getObject(5, UUID.class);
                     }
                 }, moment.player(), moment.campaign(), operation);
         var said = Recall.sentences(speech[1]);
@@ -397,9 +399,25 @@ final class RecallReader {
                         }
                     }
                 }, moment.campaign(), operation);
-        return new Recall.Scene(day(seconds[0]), speech[0],
+        return new Recall.Scene(day(seconds[0]), speech[0], there(moment, operation, listener[0], present),
                 sentences(said, Collections.nCopies(said.size(), null), moment.locale(), terms),
                 sentences(told, speakers, toldIn[0], terms), toldIn[0]);
+    }
+
+    /**
+     * Who of the people present now was part of an earlier scene or saw it, by their own memories, as far as the player's character
+     * noticed them then. Nobody else is named: they were elsewhere, they were hidden, or the scene is older than the memories.
+     */
+    private List<String> there(Moment moment, UUID operation, UUID listener, List<Person> present) {
+        if (present.isEmpty()) {
+            return List.of();
+        }
+        var remember = new HashSet<>(jdbc.queryForList("select p.actor_id from actor_episode p join campaign_event e on "
+                + "e.campaign_id = p.campaign_id and e.sequence = p.event_sequence where p.campaign_id = ? and p.actor_id = "
+                + "any(cast(? as uuid[])) and p.noticed and e.operation_id = ?", UUID.class, moment.campaign(),
+                present.stream().map(person -> person.actorId().toString()).toArray(String[]::new), operation));
+        return present.stream().filter(person -> remember.contains(person.actorId()) && !person.actorId().equals(listener))
+                .map(Person::name).toList();
     }
 
     /** Give each sentence its speaker and the terms it has. */
