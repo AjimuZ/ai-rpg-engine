@@ -39,7 +39,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
  * Spring selection of exactly one task port: the unavailable port by default, the Codex adapter
- * for {@code stdio}/{@code unix}, and a startup failure for any other transport or for a
+ * for {@code stdio}/{@code unix}, the second runtime's adapter when it is selected by name, and a startup failure for any other transport or for a
  * half-assigned slot; with a local server URL, the routing port in front of the adapters (P21.3-B).
  * The scoped session registry (P08.3) wraps whichever port is selected, and the
  * fair scheduler (P08.6) sits in front of the registry with the single qualified turn permit. Uses
@@ -101,9 +101,46 @@ class TaskPortSelectionTest {
     }
 
     @Test
-    void theUnavailablePortNeverStandsInForTheOtherRuntime() {
-        // Selecting a runtime without its adapter must stop the start instead of running without narration.
-        runner.withPropertyValues("engine.inference.runtime=claude").run(context -> assertThat(context).hasFailed());
+    void theSecondRuntimeIsSelectedByNameAndReportsAnUnreachableSocket() {
+        ApplicationContextRunner second = runner.withPropertyValues("engine.inference.runtime=claude",
+                "engine.inference.claude.socket-path=/nonexistent/runtime.sock",
+                "engine.inference.claude.reconnect-initial=50ms");
+        second.run(context -> {
+            assertThat(context).hasSingleBean(NarrationTaskPort.class);
+            NarrationTaskPort port = context.getBean(NarrationTaskPort.class);
+            assertThat(port.getClass().getPackageName()).isEqualTo("org.rpgengine.inference.claude");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (port.status().state() != RuntimeStatus.State.UNAVAILABLE && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertThat(port.status().reasonCode()).isEqualTo("runtime-unreachable");
+            assertThat(port.status().runtime()).isEqualTo("claude");
+            assertThat(context.getBean(GameplayHealthIndicator.class).health().getStatus()).isEqualTo(Status.UNKNOWN);
+            assertThat(context.getBean(SelectedRuntime.class).experimental()).isTrue();
+        });
+        second.withPropertyValues("engine.inference.local.url=http://127.0.0.1:9").run(context -> {
+            NarrationTaskPort port = context.getBean(NarrationTaskPort.class);
+            assertThat(port).isInstanceOf(SlotRoutingTaskPort.class);
+            assertThat(port.statusOf("claude")).isPresent();
+            assertThat(port.statusOf("local")).isPresent();
+            assertThat(port.statusOf("codex")).as("one narration runtime per installation").isEmpty();
+            assertThat(port.detailsOf("claude")).isPresent();
+        });
+    }
+
+    @Test
+    void contradictoryRuntimeSettingsStopTheStartWithTheirNames() {
+        runner.withPropertyValues("engine.inference.runtime=claude", "engine.inference.codex.transport=unix",
+                "engine.inference.claude.socket-path=/nonexistent/runtime.sock").run(context -> assertThat(context)
+                .hasFailed().getFailure().hasStackTraceContaining("engine.inference.codex.transport must be disabled"));
+        runner.withPropertyValues("engine.inference.runtime=claude", "engine.inference.claude.auth-mode=private-mode",
+                "engine.inference.claude.socket-path=/nonexistent/runtime.sock").run(context -> assertThat(context)
+                .hasFailed().getFailure()
+                .hasStackTraceContaining("engine.inference.claude.auth-mode must be subscription or api-key")
+                .satisfies(failure -> assertThat(failure.toString()).doesNotContain("private-mode")));
+        // A runtime that cannot be reached at all must stop the start instead of running without narration.
+        runner.withPropertyValues("engine.inference.runtime=claude").run(context -> assertThat(context).hasFailed()
+                .getFailure().hasStackTraceContaining("engine.inference.claude.socket-path must be an absolute path"));
     }
 
     @Test

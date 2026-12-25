@@ -1060,6 +1060,27 @@ suites pass with zero failures/errors/skips, nine deliberate weakening probes we
 detected, and the executable jar is packaged. See
 [evidence scope](../docs/15-quality-and-acceptance.md).
 
+## Second narration runtime's adapter (P20.3-A)
+
+`org.rpgengine.inference.claude` is the sibling of the Codex adapter for
+`engine.inference.runtime=claude`. It keeps the same boundary rules, implements the same port and
+speaks protocol 1 of the runtime's container over a private Unix socket. Readiness reasons, result
+codes and holds are in
+[docs/33 section 4.2](../docs/33-claude-runtime-integration.md#42-engine-adapter-p203-a). No
+deployment file starts that container yet, and the runtime is not supported.
+
+| Property (`engine.inference.claude.`) | Default | Meaning |
+| --- | --- | --- |
+| `socket-path` | none (packaged: `/run/claude-ipc/runtime.sock`) | The runtime's socket, an absolute path; required |
+| `queue-capacity` | `16` | Bounded admission queue (1–256) |
+| `max-sessions` | `256` | Conversations kept (1–4096); the least recently used is deleted beyond it |
+| `request-timeout` / `interrupt-timeout` | `10s` / `10s` | Bound for connecting, writing and short operations; wait for the closing line after an interrupt |
+| `reconnect-initial` / `reconnect-max` | `1s` / `30s` | Back-off while the runtime is not usable |
+| `status-interval` | `15s` | Time between two readings of the runtime's status |
+
+`ScriptedClaudeRuntime` (tests) speaks the protocol over a real Unix socket without a client. The
+cases need a system with Unix sockets, like the Codex transport's.
+
 ## Intent and narration task contracts (P08.2)
 
 `org.rpgengine.inference.contract` turns the neutral task port into typed, validated
@@ -1955,6 +1976,7 @@ passes its discovered `model/list` catalog and its backend name.
 | --- | --- | --- |
 | `engine.inference.runtime` | `codex` | The installation's one narration runtime, `codex` or `claude` (`SelectedRuntime`, ADR 0020). Another value, or `claude` beside a Codex transport, stops the start |
 | `engine.inference.claude.auth-mode` | `subscription` | Read only when `claude` is selected: `subscription` or `api-key` |
+| `engine.inference.claude.*` | see [the adapter](#second-narration-runtimes-adapter-p203-a) | Socket and bounds of the second runtime's adapter |
 | `engine.inference.backend` | `codex` | Backend of every slot that names none (the default-runtime role of `NARRATION_RUNTIME`) |
 | `engine.inference.slots.<slot>.backend` | `engine.inference.backend` | `codex`, `claude`, `local`, `openai-compatible` or `anthropic-api`; an assigned slot served by another backend ends `slot-backend-mismatch` |
 | `engine.inference.slots.<slot>.alternatives` | none | Owner-approved, same-backend `model@effort` list (at most 4) used in order when the preferred pair is unsupported; the run is flagged by `Provenance.degradedFrom` |

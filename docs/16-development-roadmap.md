@@ -8575,6 +8575,25 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
     - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
       tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
+  - 2026-12-25 P20.3-A (code written, not run; the P20.3 task is not done): the adapter behind the neutral task port.
+    - Delivered: the package `org.rpgengine.inference.claude`, selected by `engine.inference.runtime=claude`. It speaks
+      protocol 1 of the runtime container over a private Unix socket with bounded lines, sends model, effort and schema
+      with every task, continues a session's conversation only after a completed task, deletes every other one, and
+      deletes what an earlier engine process stored before its first task. Readiness covers the pinned client version,
+      the sign-in mode and state, an idle runtime and the holds. A task is interrupted on cancellation, timeout,
+      shutdown and any break of the tool-free profile, and one without a confirmed end counts as active until the
+      runtime reports that it is idle. Every documented limit, billing, account and error signal has one fixed code.
+      Reasons, codes and holds are in docs/33 section 4.2.
+    - Decided: the adapter sends no test task of its own at startup, because each one would spend the owner's quota.
+      The first real task shows whether the account may use a model (docs/33 section 8).
+    - Tests written: `ClaudeProtocolTest` (14 cases, one or more for each signal row), `ClaudeTaskAdapterTest` (25
+      cases against `ScriptedClaudeRuntime` over a real Unix socket), `ClaudeSettingsTest` (2), two selection cases in
+      `TaskPortSelectionTest` (one replaced) and the package boundary in `InferenceBoundaryTest`.
+    - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built, no test has run, and
+      the adapter has never spoken to the runtime container or to a real client.
+    - Remaining: the persisted selection and the retirement of sessions after a switch, the status route, and parity
+      (P20.4).
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 
 **Exit:** the owner can select Codex or Claude with one setting; exactly one runtime serves tasks; neither can write canonical state or use tools; unavailability never switches runtimes; and the documentation states which Claude sign-in modes are supported and why. **Checks:** QA-42, extended QA-28, QA-16 secret sentinels, and QA-33–35 unaffected by a switch. **Suggested commit:** `Add a selectable second narration runtime`.

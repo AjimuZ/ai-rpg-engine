@@ -2,7 +2,7 @@
 
 ## 1. Status and scope
 
-**Design specification, partly qualified on fixtures.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime. No product code, image or setting uses it, and it has passed no compatibility gate with a live account. P20.1-A pinned the client (2.1.323) and P20.1-B proved its isolation profile on fixtures. P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 as a runtime-probe script, and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. Package P20 still has to package, adapt and verify the runtime. Until then the engine must not call `claude` supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
+**Design specification, partly qualified on fixtures.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime. The runtime image (section 4.1) and the engine's adapter (section 4.2) are written, but neither has been built or run, no deployment file starts them yet, and the client has passed no compatibility gate with a live account. P20.1-A pinned the client (2.1.323) and P20.1-B proved its isolation profile on fixtures. P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 as a runtime-probe script, and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. Package P20 still has to package, adapt and verify the runtime. Until then the engine must not call `claude` supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
 
 This document covers only what differs from Codex. Everything else is shared and defined elsewhere:
 
@@ -126,6 +126,50 @@ The image ([`docker/claude-runtime`](../docker/claude-runtime/Dockerfile)) holds
 
 The same file is the image's command line: `serve` (default), `--health`, `signin-state` (prints the word above), `login` (hands the terminal to the client's own `auth login`) and `purge`. The start guard of section 5 runs before `serve` and `login`. It prints one fixed word per reason and exits 78: `auth-mode`, `environment`, `api-key-in-subscription-mode`, `login-in-api-key-mode`, `api-key-file`, `profile`, `home-settings`, `home-extensions`, `home-servers`, `workspace` or `client-version`. It is a deny list, because the files the client keeps for itself are known only from P20.1-C. Whether a real sign-in writes a file that the guard then refuses is unproven.
 
+### 4.2 Engine adapter (P20.3-A)
+
+Written on 25 December 2026. Its tests exist and have not been run.
+
+`org.rpgengine.inference.claude` implements the neutral task port for `engine.inference.runtime=claude`. It opens one connection per operation, runs one task at a time from a bounded queue, and records `claude:CONVERSATION` in the write-ahead journal before each task.
+
+**Readiness.** The adapter reads `status` at its start, every `status-interval` (15 seconds) and after every uncertain outcome. The first problem in this order is the readiness reason, and tasks end `UNAVAILABLE` with it:
+
+| Reason | Meaning |
+| --- | --- |
+| `runtime-unreachable`, `connection-lost`, `runtime-timeout`, `runtime-busy` | No connection, no complete answer in time, or too many connections |
+| `frame-invalid`, `frame-too-large`, `status-invalid`, `request-refused` | An answer outside protocol 1 |
+| `unsupported-runtime-version` | Another protocol or client version than the pinned one |
+| `auth-mode-mismatch` | The container runs in another sign-in mode than `engine.inference.claude.auth-mode` |
+| `reconciliation-pending` | A client process may still be running. An idle runtime is the proof that everything started before has ended, so it also confirms the references of an earlier engine process, whichever runtime recorded them |
+| `sign-in-required`, `unsupported-auth`, `sign-in-unknown` | The word in `signIn` is not the one the mode needs |
+| `account-usage-limit` | Hold until the reported end plus 60 seconds, at most 8 days; 15 minutes when no usable end was reported |
+| `account-action-required` | Hold until the sign-in changes, or until the engine restarts for an account on hold or a required verification |
+| `billing-action-required`, `runtime-guard-refused` | Hold until the engine restarts, because only the owner can settle them |
+| `adapter-failure` | A programming error ended the dispatcher; only a restart helps |
+
+Before the first task of an engine process the adapter sends `purge`, because no AI session outlives the process that opened it. An incomplete deletion is logged and does not stop the runtime from working.
+
+**Conversations.** A logical session is one client conversation: `new:UUID` for its first task and `resume:UUID` while the previous task completed. After any other task that may have run, after a retirement and beyond `max-sessions`, the adapter sends `retire` for it, and the next task starts afresh and says so. A task that the runtime never started leaves the earlier conversation in use.
+
+**Results.** Sections 7 and 9 list the signals. The adapter returns these fixed codes:
+
+| Signal | Result |
+| --- | --- |
+| Exit code 0, `is_error` false, `completed`, an object in `structured_output` of at most 65,536 bytes | `COMPLETED`, also when the engine had already asked for a stop |
+| Any break of the fixed profile (section 7); more than 64 events of unknown type, a second `result`, or `output-invalid` | `FAILED` `isolation-violation`; `FAILED` `protocol-violation` |
+| No usable `structured_output`, `max_output_tokens`; an oversized answer | `FAILED` `invalid-proposal`; `FAILED` `response-too-large` |
+| `rate_limit`, `blocking_limit` or a `rejected` limit | `FAILED` `usageLimitExceeded` and the hold with a subscription; `FAILED` `rateLimitExceeded` without a hold with a key, where the scheduler backs off |
+| Refused sign-in or account; `billing_error` | `FAILED` `unauthorized`; `FAILED` `billing-stop`; each with its hold |
+| `prompt_too_long`; a 529; another server error; `invalid_request` or `unknown` with 400 | `contextWindowExceeded`; `serverOverloaded`; `internalServerError`; `badRequest` (all `FAILED`) |
+| `model_not_found` | `FAILED` `model-unavailable`; the pair is not offered again until the engine restarts |
+| The conversation to continue is missing, or the request is refused | `FAILED` `turn-rejected` |
+| `not-started`; `guard-…`; a stopping container | `UNAVAILABLE` `runtime-not-started`; `FAILED` `runtime-guard-refused`; `FAILED` `runtime-stopped` |
+| The engine's own stop, confirmed by the closing line | `CANCELLED` `cancelled` or `shutdown`, `TIMED_OUT` `timeout` |
+| No closing line, or one without a `result` | `UNRESOLVED` with `connection-lost`, `interrupt-unconfirmed`, `result-missing` or the protocol code; the runtime counts as active until its status says that it is idle |
+| Anything else | `FAILED` `unclassified` |
+
+The adapter logs fixed sentences only, and no text of the client reaches a result, a log or a status.
+
 ## 5. Authentication, billing and terms
 
 | Mode | Credentials | Billing | Status |
@@ -155,12 +199,12 @@ The adapter checks that `structured_output` exists, then runs the engine's struc
 
 ## 8. Models, effort and cost
 
-Logical profiles resolve against an owner-approved allowlist of model identifiers kept in private settings. A neutral readiness task proves that each identifier and effort works. An unsupported pair fails the task clearly and never falls back to a model the owner has not listed in that slot's `alternatives` ([P08.4 resolution](06-codex-integration.md#p084-profile-resolution); the allowlist setting is `engine.inference.allowlist.claude`, in `model@effort` entries). Reported cost (`total_cost_usd`) is a client-side estimate: in subscription mode it is a usage indicator and not a bill. It is recorded for diagnostics and never used to infer remaining quota.
+Logical profiles resolve against an owner-approved allowlist of model identifiers kept in private settings. The two layers below decide which identifiers and efforts are used. An unsupported pair fails the task clearly and never falls back to a model the owner has not listed in that slot's `alternatives` ([P08.4 resolution](06-codex-integration.md#p084-profile-resolution); the allowlist setting is `engine.inference.allowlist.claude`, in `model@effort` entries). Reported cost (`total_cost_usd`) is a client-side estimate: in subscription mode it is a usage indicator and not a bill. It is recorded for diagnostics and never used to infer remaining quota.
 
 **Readiness approach (P20.1-C).** The client has no model catalog, and its output does not say which effort it applied. It drops an effort it does not support for a model without any warning, so a successful task does not prove the effort was used. Readiness therefore has two layers:
 
 1. **Per pinned version, on fixtures.** A `model@effort` pair may enter an allowlist only if the fixture readiness check has given it the verdict `ready` for the pinned client: the neutral task completed, `system/init` and every request named exactly that model, and every request carried `output_config.effort` with that value. `effort-dropped` pairs are refused. For 2.1.323 (fixture `check_readiness`, `readiness-pairs.txt`) the verdicts are: `claude-sonnet-5-5@high`, `claude-opus-5-5@max`, `claude-haiku-5-5@low` and `claude-fable-5-2@xhigh` are `ready`; `claude-sonnet-4-5@medium` and `claude-opus-4-1@low` are `effort-dropped`; `claude-unlisted-fixture@high` is `model-not-found`. A new client version needs the check again.
-2. **Per account, live.** At startup, and after any allowlist change, the adapter runs one neutral readiness task per approved pair through the supervisor. `model_not_found` (or an account error, section 9) marks that pair unavailable, with no fallback. This proves the account can use the model. It cannot prove the effort, which only layer 1 shows. The live layer is P20.3 and P20.4 work and is unproven.
+2. **Per account, live.** Only a task can show whether the account may use a model, and every task spends the owner's quota. The adapter therefore sends no test task of its own at startup. The first real task with a pair is the check: `model_not_found` ends it `model-unavailable`, with no fallback, and the pair is not offered again until the engine restarts. Until then a listed pair is qualified for the client and unproven for the account. This cannot prove the effort, which only layer 1 shows. The behavior on a real account is P20.4 work and is unproven.
 
 Other effort levels of the same models, and models not in `readiness-pairs.txt`, are unproven.
 

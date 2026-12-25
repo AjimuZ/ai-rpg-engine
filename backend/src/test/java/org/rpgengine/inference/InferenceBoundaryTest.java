@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  * Enforces the P08.1 boundary: no Codex-specific type leaks into domain or application code.
  * Only the adapter package may name its own types, the adapter depends on nothing of the engine
  * except the neutral port package, every adapter type is package-private, and the neutral API
- * exposes only JDK and neutral types. The local (P21.3-B), hosted (P21.3-E.3) and image adapters and the client of the
+ * exposes only JDK and neutral types. The second runtime's (P20.3-A), local (P21.3-B), hosted (P21.3-E.3) and image adapters and the client of the
  * download service (P21.3-F.10) keep the same rules.
  */
 class InferenceBoundaryTest {
@@ -104,6 +104,31 @@ class InferenceBoundaryTest {
             }
             if (!name.equals("package-info")
                     && Modifier.isPublic(Class.forName("org.rpgengine.inference.local." + name).getModifiers())) {
+                violations.add(name + " is public");
+            }
+        }
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void theSecondRuntimesAdapterKeepsTheSameBoundary() throws Exception {
+        Path claude = MAIN.resolve("inference/claude");
+        List<String> violations = new ArrayList<>();
+        for (Path source : sources(MAIN)) {
+            if (!source.startsWith(claude) && Files.readString(source).contains("org.rpgengine.inference.claude")) {
+                violations.add(source + ": imports the adapter package");
+            }
+        }
+        for (Path source : sources(claude)) {
+            String name = source.getFileName().toString().replace(".java", "");
+            Matcher matcher = IMPORT.matcher(Files.readString(source));
+            while (matcher.find()) {
+                if (!matcher.group(1).matches("org\\.rpgengine\\.inference\\.[A-Z]\\w*(\\.\\w+)*")) {
+                    violations.add(name + " -> " + matcher.group(1));
+                }
+            }
+            if (!name.equals("package-info")
+                    && Modifier.isPublic(Class.forName("org.rpgengine.inference.claude." + name).getModifiers())) {
                 violations.add(name + " is public");
             }
         }
