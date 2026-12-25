@@ -1103,9 +1103,9 @@ function parseCombatVerdict(value: unknown): CombatVerdict {
 /**
  * Read the encounters offered outside a fight. An absent member is an empty list. An offer whose opening target is not one of its
  * hostile participants, or that names a target under the `forbidden` policy, is refused as invalid, so the page can never build an
- * `ENGAGE` the projection itself does not allow.
+ * `ENGAGE` the projection itself does not allow. A prepared fight (P13.2-C.7) is read by the same rules.
  */
-function parseEncounterOffers(value: unknown): EncounterOffer[] {
+export function parseEncounterOffers(value: unknown): EncounterOffer[] {
   if (value === undefined || value === null) return [];
   return list({ offers: value }, 'offers', MAX_COMBAT_ROWS).map((entry): EncounterOffer => {
     const row = record(entry, 'offers');

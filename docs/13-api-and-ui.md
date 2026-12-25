@@ -826,8 +826,17 @@ one, at most three per revision; then the state stays `failed`.
 
 The reply never says why a preparation ended as it did, what the opponents cost, which difficulty applies or whether a runtime
 took part (ADR 0042). Errors use existing codes: 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed identity or body; 404
-`CAMPAIGN_SCOPE_UNAVAILABLE`; 413 `COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission. No page
-uses the routes yet.
+`CAMPAIGN_SCOPE_UNAVAILABLE`; 413 `COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission.
+
+**On the page (P13.2-C.7; types analysed, not built, not run).** Below the list of fights the player may start, a section "A fight
+prepared for you" has one button, "Prepare a suited fight":
+
+- The section is shown only when at least one fight is offered and the capability is `enabled`. If the route is missing or its reply
+  cannot be read, the list of fights is shown alone.
+- Only the button asks. The page then re-reads the state every two seconds, at most 60 times, and stops when the revision changes, a
+  fight starts or the page closes. Meanwhile the listed fights can still be started.
+- A ready fight is shown like an offered one, without an opening attack, and starts through the same review and one `ENGAGE`.
+- One sentence tells where the preparation stands. After a failure or a lost reply the player can ask again.
 
 ### P08.8 exploration actions
 

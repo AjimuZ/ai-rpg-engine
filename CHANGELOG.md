@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Ask for a prepared fight (P13.2-C.7), 25 December 2026
+
+- When fights can be started where you are, you can ask the game to prepare one that suits how you are now. It chooses who takes part
+  and where they start, among what the adventure declares ([details](docs/13-api-and-ui.md#p132-c6-preparing-a-fight)).
+- Nothing starts by itself. You review the prepared fight and confirm it, or start one of the listed fights as before. If you act
+  meanwhile, the preparation no longer applies.
+- This is off by default, and the packaged installation has no setting for it yet.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the section.
+
 ## Unreleased — Help while you play (P15.3-B.4), 25 December 2026
 
 - A saved playthrough has a new "Help" section. It explains how the game works in ten short topics, and you can ask a question about

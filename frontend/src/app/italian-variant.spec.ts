@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1091);
+    expect(CATALOG.size).toBe(1100);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -735,6 +735,27 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(text('[data-guide-matches] [data-kind="knowledge"] dt')).toContain(message('campaign.panels.knowledge'));
     expect([...englishLeftovers(guide), ...englishText(guide)]).toEqual([]);
     expect(accessibilityProblems(guide)).toEqual([]);
+  });
+
+  it('renders a prepared fight with the reviewed Italian wording and no English leftovers', /** P13.2-C.7. */ async () => {
+    const { fixtures } = modules;
+    const server = new fixtures.CampaignServer();
+    server.encounterBody = fixtures.encounterBody({ none: true, offers: true });
+    server.planBody = () => fixtures.planBody('ready');
+    configure(server);
+    const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
+    const root = fixture.nativeElement as HTMLElement;
+    await until(fixture, () => root.querySelector('[data-look-for-fights]') !== null, 'resume card');
+    (root.querySelector('[data-look-for-fights]') as HTMLButtonElement).click();
+    await until(fixture, () => root.querySelector('[data-plan-offer]') !== null, 'prepared fight');
+    const plan = root.querySelector('[data-plan]')!;
+    const text = (selector: string) => normalize(plan.querySelector(selector)?.textContent ?? '');
+    expect(text('#plan-title')).toBe(message('combat.planTitle'));
+    expect(text('[data-plan-ask]')).toBe(message('combat.planAsk'));
+    expect(text('[data-plan-status]')).toBe(message('combat.planReady'));
+    expect(text('[data-entry]')).toBe(message('combat.planStart', { fight: 'trail-ambush' }));
+    expect([...englishLeftovers(plan), ...englishText(plan)]).toEqual([]);
+    expect(accessibilityProblems(plan)).toEqual([]);
   });
 
   it('formats Italian receipts with the committed numbers and only locale digit grouping', /** Same mechanics as English. */ () => {

@@ -23,6 +23,18 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
+/** Help section of the campaign (P15.3-B); by default the built-in help in English with two topics. */
+export function guideBody(change: object = {}): object {
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, locale: 'en', mode: 'help', answers: 'disabled',
+    topics: [{ id: 'topic:time', title: 'Time', text: 'Time passes only when you act.' },
+      { id: 'topic:quests', title: 'Quests', text: 'The journal lists your open quests.' }], ...change };
+}
+
+/** Reply to a question (P15.3-B); by default nothing matches and nothing is written. */
+export function guideReply(change: object = {}): object {
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, outcome: 'help', answer: null, matches: [], ...change };
+}
+
 /** Canonical public receipt projection as the backend writes it. */
 export function receipt(revision = 2) {
   return { stateRevision: revision, firstEventSequence: 3, lastEventSequence: 4, commandType: 'USE_ABILITY', elapsedSeconds: 1500,
@@ -132,6 +144,15 @@ export function offeredEncounters() {
   ];
 }
 
+/** Identity of the plan in {@link planBody}. */
+export const PLAN = '00000000-0000-4000-8000-0000000000b1';
+/** Preparation of a fight (P13.2-C.6) in one state; `ready` prepares the first offered encounter with one opponent moved. */
+export function planBody(state: string, change: object = {}): Record<string, any> {
+  const offer = { ...offeredEncounters()[0], participants: [{ participantId: 'raider', side: 'hostile', zone: 'gate' }], openingTargets: [] };
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, capability: 'enabled', state,
+    planId: state === 'ready' ? PLAN : null, offer: state === 'ready' ? offer : null, ...change };
+}
+
 /** Resume card body (P09.5); `paused` adds a missing-content diagnosis, `awaiting` one owed narration, `fight` an active encounter. */
 export function resumeCard(options: { paused?: boolean; awaiting?: boolean; decision?: string; fight?: boolean } = {}) {
   return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision: 2 },
@@ -185,18 +206,6 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
       statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore } };
 }
 
-/** Help section of the campaign (P15.3-B); by default the built-in help in English with two topics. */
-export function guideBody(change: object = {}): object {
-  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, locale: 'en', mode: 'help', answers: 'disabled',
-    topics: [{ id: 'topic:time', title: 'Time', text: 'Time passes only when you act.' },
-      { id: 'topic:quests', title: 'Quests', text: 'The journal lists your open quests.' }], ...change };
-}
-
-/** Reply to a question (P15.3-B); by default nothing matches and nothing is written. */
-export function guideReply(change: object = {}): object {
-  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, outcome: 'help', answer: null, matches: [], ...change };
-}
-
 /** Scriptable fake server for the campaign endpoints. */
 export class CampaignServer {
   readonly calls: string[] = [];
@@ -236,6 +245,12 @@ export class CampaignServer {
   readonly guideAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to a question; throwing a TypeError models a lost reply. */
   guideReply: () => Response | Promise<Response> = () => json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404);
+  /** Preparation of a fight (P13.2-C.7), called on every read; null answers 404, as for a server without the route. */
+  planBody: (() => unknown) | null = null;
+  /** Asks for a preparation received, as their decoded bodies in order. */
+  readonly planAsks: unknown[] = [];
+  /** Reply to such an ask; throwing a TypeError models a lost reply. */
+  planReply: () => Response = () => json(planBody('preparing'), 202);
 
   readonly fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -254,6 +269,13 @@ export class CampaignServer {
     if (this.errorCode) return Promise.resolve(json({ code: this.errorCode }, this.statusCode));
     if (url.includes('/state?')) return (this.stateHold ?? Promise.resolve()).then(() => json(this.stateBody));
     if (url.includes('/resume?')) return Promise.resolve(json(this.resumeBody));
+    if (url.includes('/encounter/plan?')) {
+      if (init?.method === 'POST') {
+        this.planAsks.push(JSON.parse(String(init.body)));
+        try { return Promise.resolve(this.planReply()); } catch (error) { return Promise.reject(error); }
+      }
+      return Promise.resolve(this.planBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.planBody()));
+    }
     if (url.includes('/encounter?')) return Promise.resolve(json(this.encounterBody));
     if (url.includes('/panels?')) {
       const before = /[?&]before=(\d+)/.exec(url);

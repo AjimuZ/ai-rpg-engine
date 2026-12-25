@@ -122,7 +122,20 @@ export function entryLabels() {
     confirm: $localize`:@@combat.confirm:Confirm and send`,
     cancel: $localize`:@@combat.cancel:Do not send`,
     sending: $localize`:@@combat.sending:Sending…`,
+    planTitle: $localize`:@@combat.planTitle:A fight prepared for you`,
+    planHelp: $localize`:@@combat.planHelp:The game can prepare one of these fights to suit how you are now. It only chooses who takes part and where they start, among what the adventure declares. It starts nothing.`,
+    planAsk: $localize`:@@combat.planAsk:Prepare a suited fight`,
+    planPreparing: $localize`:@@combat.planPreparing:Preparing the fight… You can keep playing; if you act, this preparation no longer applies.`,
+    planNone: $localize`:@@combat.planNone:No fight here suits how you are now. You can still start the fights listed above.`,
+    planFailed: $localize`:@@combat.planFailed:The fight could not be prepared and nothing changed. You can still start the fights listed above.`,
+    planSlow: $localize`:@@combat.planSlow:The preparation is taking longer than expected. Look for fights again later, or start one listed above.`,
+    planReady: $localize`:@@combat.planReady:The prepared fight is ready. Review it before starting.`,
   };
+}
+
+/** Return the label of starting the prepared fight, which names the template it was built from. */
+export function planStartMessage(templateId: string): string {
+  return $localize`:@@combat.planStart:Start the prepared fight ${templateId}:fight:`;
 }
 
 /** Return the label of starting one offered fight, plainly or with an opening attack on one participant. */

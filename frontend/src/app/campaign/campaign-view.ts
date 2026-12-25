@@ -40,6 +40,8 @@ import { choiceKey, envelope, resolveChoice, TacticalChoice, TacticalCommand } f
 import { CombatDraftStore } from './combat-draft';
 import { EntryChoice, entryKey, resolveEntry } from './combat-entry';
 import { EncounterOffers } from './encounter-offers';
+import { PreparedFight } from './encounter-plan';
+import { pause } from './pause';
 import { MusicPanel } from '../music/music-panel';
 import { DEFAULT_MOOD_POLICY, moodOf } from '../music/music-mood';
 import { NO_PACK_MUSIC, PackMusic } from '../music/music-pack';
@@ -49,15 +51,6 @@ const BASE_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 30_000;
 /** Minimum spacing between successful idle polls, protecting the server if a hold ends early. */
 const IDLE_PAUSE_MS = 1_000;
-
-/** Wait for `ms` or until aborted; never rejects so callers re-check the signal. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-}
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
@@ -127,7 +120,8 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
           <app-combat-panel [view]="combat()" [journal]="panels()?.journal ?? null" [journalLocale]="panels()?.locale ?? null" [scope]="scope()" [sending]="sending()" [problem]="problem()" (confirmed)="send($event)" (dismissed)="problem.set(null)" />
         }
         @if (combat()?.encounter === null) {
-          <app-encounter-offers [view]="combat()" [sending]="sending()" [problem]="problem()" (confirmed)="engage($event)" (dismissed)="problem.set(null)" />
+          <app-encounter-offers [view]="combat()" [sending]="sending()" [problem]="problem()" [plan]="fightPlan.plan()" [planProgress]="fightPlan.progress()"
+            (planRequested)="prepareFight()" (confirmed)="engage($event)" (dismissed)="problem.set(null)" />
         }
         <app-campaign-panels [panels]="panels()" [artwork]="shownArtwork()" [older]="older()" [nextBefore]="cursor()" [loadingOlder]="loadingOlder()" (olderRequested)="loadOlder()" />
         @if (imagesShown()) {
@@ -226,6 +220,8 @@ export class CampaignPlaythrough {
   readonly loadingOlder = signal(false);
   /** True while the player's own request for the fights offered here is being read (P13.2-B). */
   readonly lookingForFights = signal(false);
+  /** The preparation of a fight for the shown revision (P13.2-C.7); empty until the player looks for fights. */
+  readonly fightPlan = new PreparedFight();
   /** True while one confirmed tactical action is on its way; a second confirmation is refused meanwhile. */
   readonly sending = signal(false);
   /** Stable code of the last refused or lost tactical submission, or null. */
@@ -322,6 +318,7 @@ export class CampaignPlaythrough {
     this.artwork.set(null);
     this.moodKnown.set(false);
     this.combat.set(null);
+    this.fightPlan.clear();
     this.older.set([]);
     this.cursor.set(null);
     this.failure.set('');
@@ -363,6 +360,7 @@ export class CampaignPlaythrough {
           // The combat projection is read only during a fight, so a playthrough without one issues no extra request; outside a
           // fight its offers are read only when the player asks for them (lookForFights, P13.2-B).
           this.combat.set(card.inFight ? await this.transport.encounter(scope, signal) : null);
+          this.fightPlan.clear();
           this.moodKnown.set(true);
           // Artwork is decoration: a failed or invalid listing shows the built-in icons and never stops the playthrough.
           try { this.artwork.set(new ArtworkIndex(await this.transport.artwork(scope, signal), scope)); } catch { if (signal.aborted) return; this.artwork.set(null); }
@@ -437,7 +435,8 @@ export class CampaignPlaythrough {
    * Read the fights the player may start here (P13.2-B), only because the player asked. This is the combat projection read: it
    * writes nothing and starts nothing. A projection that shows a fight, or a revision other than the shown resume card's, means the
    * playthrough moved on, so the whole view is re-read instead of mixing revisions. A failure keeps what is shown and reports the
-   * usual localized error.
+   * usual localized error. With a fight on offer it also reads whether one was prepared (P13.2-C.7), which asks for nothing and
+   * shows nothing when it cannot be read.
    */
   async lookForFights(): Promise<void> {
     const run = this.run;
@@ -449,10 +448,24 @@ export class CampaignPlaythrough {
       if (run.signal.aborted) return;
       if (view.encounter !== null || view.stateRevision !== card.stateRevision) { this.refresh(); return; }
       this.combat.set(view);
+      if (view.offers.length > 0) {
+        void this.fightPlan.look(this.scope(), view.stateRevision, run.signal).then((moved) => { if (moved && !run.signal.aborted) this.refresh(); });
+      }
     } catch (error) {
       if (run.signal.aborted) return;
       this.failure.set(campaignErrorMessage(error instanceof CampaignProtocolError ? error.code : null));
     } finally { this.lookingForFights.set(false); }
+  }
+
+  /**
+   * Ask the engine to prepare one of the offered fights (P13.2-C.7). Runs only from its button, starts no fight and does not hold up
+   * play: any action the player takes meanwhile ends the use of the preparation.
+   */
+  async prepareFight(): Promise<void> {
+    const run = this.run;
+    const view = this.combat();
+    if (run === undefined || view === null || view.encounter !== null || this.sending()) return;
+    if (await this.fightPlan.ask(this.scope(), view.stateRevision, run.signal) && !run.signal.aborted) this.refresh();
   }
 
   /**
@@ -520,14 +533,14 @@ export class CampaignPlaythrough {
 
   /**
    * Start one offered fight with `ENGAGE` (P13.2-B). Runs only from the confirm button of the offers list. The entry is validated
-   * again against the newest projection: during a fight, for a template the projection no longer offers, or for an opening target
-   * the offer does not list, nothing is sent. A lost reply keeps the request identity, so confirming the same entry at the same
-   * revision again cannot start the fight twice.
+   * again against the newest projection: during a fight, for a template the projection no longer offers, for an opening target the
+   * offer does not list, or for a prepared fight that is not the one ready at this revision, nothing is sent. A lost reply keeps the
+   * request identity, so confirming the same entry at the same revision again cannot start the fight twice.
    */
   async engage(choice: EntryChoice): Promise<void> {
     const view = this.combat();
     if (this.sending() || this.run === undefined || view === null) return;
-    const resolved = resolveEntry(view, choice);
+    const resolved = resolveEntry(view, choice, this.fightPlan.plan());
     if (!resolved.ok) { this.problem.set(resolved.refusal); return; }
     await this.dispatch(entryKey(choice), resolved.command, view.stateRevision);
   }

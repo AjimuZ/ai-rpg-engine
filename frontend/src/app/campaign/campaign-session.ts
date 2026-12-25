@@ -14,9 +14,9 @@
  * ({@link CampaignSession.readNarration}, P17.3-B). There are exactly three writes: {@link CampaignTransport.submit}, called after an explicit
  * confirmation of a previewed tactical action (P12.2-A), {@link CampaignTransport.create}, called only when the player
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
- * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. A question
- * to the help section ({@link CampaignTransport.askGuide}, P15.3-B) is a POST as well, but writes nothing. Nothing here submits a
- * draft or anything on its own.
+ * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Two more POSTs
+ * change nothing in the playthrough: a question to the help section ({@link CampaignTransport.askGuide}, P15.3-B) and the ask for a
+ * prepared fight ({@link CampaignTransport.requestEncounterPlan}, P13.2-C.7). Nothing here submits a draft or anything on its own.
  */
 import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { SavedLibraryClient, LIBRARY_FETCH } from '../library/saved-library-client';
@@ -26,6 +26,7 @@ import {
   PresentationCue, StreamEvent,
 } from './campaign-protocol';
 import { GuideReply, GuideView, parseGuideReply, parseGuideView } from './campaign-guide-protocol';
+import { EncounterPlan, parseEncounterPlan } from './encounter-plan-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
@@ -164,17 +165,8 @@ export class CampaignTransport {
    *   could not be made or its reply was lost, `invalid` for a reply that is not the documented answer
    */
   async requestImage(scope: CampaignScope, category: ImageCategory, subject: string, signal: AbortSignal): Promise<ImageAnswer> {
-    const path = `/api/v1/campaigns/${scope.campaignId}/artwork/requests?adventureId=${scope.adventureId}`;
-    const body = { category, subject };
-    let response = await this.post(path, body, await this.csrf(false, signal), signal);
-    if (response.status === 403) response = await this.post(path, body, await this.csrf(true, signal), signal);
-    if (response.status !== 200 && response.status !== 202) throw await this.failure(response);
-    if (!(response.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) {
-      throw new CampaignProtocolError('invalid', 'Reply is not JSON');
-    }
-    let reply: unknown;
-    try { reply = await response.json(); } catch { throw new CampaignProtocolError(signal.aborted ? 'aborted' : 'unavailable', 'Image reply lost'); }
-    return parseImageAnswer(reply);
+    return parseImageAnswer(await this.ask(`/api/v1/campaigns/${scope.campaignId}/artwork/requests?adventureId=${scope.adventureId}`,
+      { category, subject }, signal));
   }
 
   /** Read the in-game help of one scope (P15.3-B): what it offers and its built-in topics. Reading it asks no runtime. */
@@ -191,16 +183,37 @@ export class CampaignTransport {
    *   reply was lost, `invalid` for a reply that is not the documented answer
    */
   async askGuide(scope: CampaignScope, question: string, signal: AbortSignal): Promise<GuideReply> {
-    const path = `/api/v1/campaigns/${scope.campaignId}/guide?adventureId=${scope.adventureId}`;
-    let response = await this.post(path, { question }, await this.csrf(false, signal), signal);
-    if (response.status === 403) response = await this.post(path, { question }, await this.csrf(true, signal), signal);
-    if (response.status !== 200) throw await this.failure(response);
+    return parseGuideReply(await this.ask(`/api/v1/campaigns/${scope.campaignId}/guide?adventureId=${scope.adventureId}`, { question }, signal),
+      scope.adventureId, scope.campaignId);
+  }
+
+  /** Read where the preparation of a fight stands at the present revision (P13.2-C.6). Reading it never asks for one. */
+  async encounterPlan(scope: CampaignScope, signal: AbortSignal): Promise<EncounterPlan> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/encounter/plan?adventureId=${scope.adventureId}`, signal);
+    return parseEncounterPlan(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Ask the engine to prepare a fight for the present revision (P13.2-C.7), called only from its button in the list of offered
+   * fights. It starts no fight and never waits for the work. Repeating it after a lost reply is safe: the server returns the
+   * preparation that already runs or has an answer. A 403 renews the session once.
+   *
+   * @throws CampaignProtocolError as {@link askGuide}
+   */
+  async requestEncounterPlan(scope: CampaignScope, signal: AbortSignal): Promise<EncounterPlan> {
+    return parseEncounterPlan(await this.ask(`/api/v1/campaigns/${scope.campaignId}/encounter/plan?adventureId=${scope.adventureId}`, {}, signal),
+      scope.adventureId, scope.campaignId);
+  }
+
+  /** Send one POST whose repetition is safe and return its decoded JSON; 200 and 202 are the only successes. */
+  private async ask(path: string, body: object, signal: AbortSignal): Promise<unknown> {
+    let response = await this.post(path, body, await this.csrf(false, signal), signal);
+    if (response.status === 403) response = await this.post(path, body, await this.csrf(true, signal), signal);
+    if (response.status !== 200 && response.status !== 202) throw await this.failure(response);
     if (!(response.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) {
       throw new CampaignProtocolError('invalid', 'Reply is not JSON');
     }
-    let reply: unknown;
-    try { reply = await response.json(); } catch { throw new CampaignProtocolError(signal.aborted ? 'aborted' : 'unavailable', 'Guide reply lost'); }
-    return parseGuideReply(reply, scope.adventureId, scope.campaignId);
+    try { return await response.json() as unknown; } catch { throw new CampaignProtocolError(signal.aborted ? 'aborted' : 'unavailable', 'Reply lost'); }
   }
 
   /** Read and validate the player-safe combat projection of one scope (P12.1); reading it never advances time or submits anything. */

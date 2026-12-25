@@ -71,7 +71,7 @@ The snapshot names its revision, so every commit makes an earlier reading stale,
 - a runtime that is off, fails or answers badly still gives an authored encounter that fits, or none;
 - the result is one stored plan. The state it reports never says why a fight was chosen or whether a runtime took part.
 
-It is off by default (`engine.encounters.enabled`). Since P13.2-C.6 the player's client asks for it and reads it through `/encounter/plan` ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). No page uses the route yet.
+It is off by default (`engine.encounters.enabled`). Since P13.2-C.6 the player's client asks for it and reads it through `/encounter/plan` ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). Since P13.2-C.7 the list of offered fights has a button that asks, shows the prepared fight and starts it after a review.
 
 **Implemented (P13.2-C.5), entry into a prepared fight.** `ENGAGE` may name the plan beside its template ([turn protocol](07-turn-protocol.md#p111-encounter-entry)). All rules of an ordinary entry apply, and the plan must have been made for this campaign, this template and the present revision and generation. Entry then freezes the fight again and starts it only when the definition is the admitted one. Any commit after the preparation makes the plan useless; the player prepares again or enters the authored encounter.
 

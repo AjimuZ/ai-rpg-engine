@@ -8992,5 +8992,86 @@
       <target>Come funziona il gioco</target>
       </segment>
     </unit>
+    <unit id="combat.planTitle">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:125</note>
+      </notes>
+      <segment>
+        <source>A fight prepared for you</source>
+      <target>Uno scontro preparato per te</target>
+      </segment>
+    </unit>
+    <unit id="combat.planHelp">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:126</note>
+      </notes>
+      <segment>
+        <source>The game can prepare one of these fights to suit how you are now. It only chooses who takes part and where they start, among what the adventure declares. It starts nothing.</source>
+      <target>Il gioco può preparare uno di questi scontri in base a come stai ora. Sceglie soltanto chi partecipa e da dove parte, tra ciò che l’avventura prevede. Non avvia nulla.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planAsk">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:127</note>
+      </notes>
+      <segment>
+        <source>Prepare a suited fight</source>
+      <target>Prepara uno scontro adatto</target>
+      </segment>
+    </unit>
+    <unit id="combat.planPreparing">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:128</note>
+      </notes>
+      <segment>
+        <source>Preparing the fight… You can keep playing; if you act, this preparation no longer applies.</source>
+      <target>Preparazione dello scontro… Puoi continuare a giocare; se agisci, questa preparazione non vale più.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planNone">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:129</note>
+      </notes>
+      <segment>
+        <source>No fight here suits how you are now. You can still start the fights listed above.</source>
+      <target>Nessuno scontro qui è adatto a come stai ora. Puoi comunque iniziare quelli elencati sopra.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planFailed">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>The fight could not be prepared and nothing changed. You can still start the fights listed above.</source>
+      <target>Non è stato possibile preparare lo scontro e non è cambiato nulla. Puoi comunque iniziare quelli elencati sopra.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planSlow">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:131</note>
+      </notes>
+      <segment>
+        <source>The preparation is taking longer than expected. Look for fights again later, or start one listed above.</source>
+      <target>La preparazione richiede più tempo del previsto. Cerca di nuovo gli scontri più tardi, oppure iniziane uno elencato sopra.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planReady">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:132</note>
+      </notes>
+      <segment>
+        <source>The prepared fight is ready. Review it before starting.</source>
+      <target>Lo scontro preparato è pronto. Controllalo prima di iniziare.</target>
+      </segment>
+    </unit>
+    <unit id="combat.planStart">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:138</note>
+      </notes>
+      <segment>
+        <source>Start the prepared fight <ph id="0" equiv="fight" disp="templateId"/></source>
+      <target>Inizia lo scontro preparato <ph id="0" equiv="fight" disp="templateId"/></target>
+      </segment>
+    </unit>
   </file>
 </xliff>

@@ -5395,8 +5395,20 @@ this update. No combat runtime/browser result is claimed.
       `check_localization` also covers the controller, so its codes stay explained on the page.
     - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
-    - **Not checked.** Nothing was built. The new `EncounterPlanHttpTest` (6) was not executed. No page uses the route yet, and
-      Compose has no variable that switches preparation on.
+    - **Not checked.** Nothing was built. The new `EncounterPlanHttpTest` (6) was not executed. No page used the route at this
+      point, and Compose has no variable that switches preparation on.
+  - P13.2-C.7 (25 December 2026; types analysed by a compiler front end, not built, not run): the player can ask for a prepared
+    fight on the page and start it.
+    - **Delivered.** Below the offered fights, a section with one button, the state in one sentence and the ready fight, which starts
+      through the existing review ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). `encounter-plan-protocol.ts` accepts only
+      the documented reply. `PreparedFight` asks, re-reads at most 60 times and drops a preparation of another revision.
+    - **Catalog.** Nine `combat.plan*` messages with one author pass in Italian; 1100 units.
+    - **Tests (not executed).** `encounter-plan-protocol.spec.ts` (12 cases), eight new cases in `combat-entry.spec.ts` and one Italian
+      case in `italian-variant.spec.ts`.
+    - **Checked.** The type analysis of all frontend sources and specs reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader. Compose has no variable that
+      switches preparation on, so a packaged installation does not show the section yet.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).
