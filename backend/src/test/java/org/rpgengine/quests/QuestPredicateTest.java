@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +17,8 @@ class QuestPredicateTest {
     /**
      * Fixed facts: the player visited the grove, holds 3 coins, quest "a" is active with objective "x" satisfied,
      * the world clock reads one day, two hours and five seconds, the player stands at -15 with the guild, and the
-     * guild's raid clock has 3 segments filled.
+     * guild's raid clock has 3 segments filled. The player has met Mara and spoken with her; she trusts the player with 4, travels along
+     * and is owed one promise. The player heard that the well is dry, knows who dug it, and won one fight on the bridge.
      */
     private static final QuestPredicate.Facts FACTS = new QuestPredicate.Facts() {
         @Override public boolean visited(String location) { return location.equals("grove"); }
@@ -36,7 +39,14 @@ class QuestPredicateTest {
         @Override public long clock(String faction, String clock) {
             return faction.equals("guild") && clock.equals("raid") ? 3 : 0;
         }
+
+        @Override public SocialFacts social() { return SOCIAL; }
     };
+    private static final SocialFacts SOCIAL = new SocialFacts(Set.of(new SocialFacts.Met("mara"), new SocialFacts.SpokenWith("mara"),
+            new SocialFacts.Companion("mara"), new SocialFacts.Stage("mara", "friend"),
+            new SocialFacts.Promise("mara", SocialFacts.PromiseState.OPEN), new SocialFacts.Heard("well/dry"),
+            new SocialFacts.Learned("well/dug"), new SocialFacts.Fight("bridge", "VICTORY"), new SocialFacts.Fight("bridge", null)),
+            Map.of(new SocialFacts.Bond("mara", "trust"), 4));
 
     /** Construct the stateless fixture. */
     QuestPredicateTest() { }
@@ -92,6 +102,62 @@ class QuestPredicateTest {
         assertTrue(new QuestPredicate.Objective("a", "x").test(FACTS));
         assertFalse(new QuestPredicate.Objective("a", "y").test(FACTS));
         assertFalse(new QuestPredicate.Objective("b", "x").test(FACTS));
+    }
+
+    /** Each atom of the social world is so for exactly what it names, and one that names several things needs any of them (P22.8). */
+    @Test
+    void socialAtomsReadWhatIsSo() {
+        for (var so : SOCIAL.facts()) {
+            assertTrue(QuestPredicate.Social.of(so).test(FACTS), so.toString());
+        }
+        for (var other : List.of(new SocialFacts.Met("tom"), new SocialFacts.SpokenWith("tom"), new SocialFacts.Companion("tom"),
+                new SocialFacts.Stage("mara", "partner"), new SocialFacts.Stage("tom", "friend"),
+                new SocialFacts.Promise("mara", SocialFacts.PromiseState.KEPT), new SocialFacts.Heard("well/dug"),
+                new SocialFacts.Learned("well/dry"), new SocialFacts.Fight("bridge", "ESCAPE"), new SocialFacts.Fight("ford", null))) {
+            assertFalse(QuestPredicate.Social.of(other).test(FACTS), other.toString());
+            assertTrue(QuestPredicate.Social.of(other, new SocialFacts.Met("mara")).test(FACTS), "any of the two is enough");
+        }
+        assertThrows(IllegalStateException.class, () -> QuestPredicate.Social.of(new SocialFacts.Met("mara")).value(FACTS));
+        assertThrows(IllegalArgumentException.class, () -> new QuestPredicate.Social(Set.of()));
+    }
+
+    /** The value of a bond is a number of exactly that person and dimension; one that nobody asked for counts as nothing (P22.8). */
+    @Test
+    void bondReadsOneDimensionOfOnePerson() {
+        var trust = new QuestPredicate.BondValue(new SocialFacts.Bond("mara", "trust"));
+        assertEquals(4, trust.value(FACTS));
+        assertEquals(0, new QuestPredicate.BondValue(new SocialFacts.Bond("mara", "respect")).value(FACTS));
+        assertEquals(0, new QuestPredicate.BondValue(new SocialFacts.Bond("tom", "trust")).value(FACTS));
+        assertTrue(new QuestPredicate.Operation("ge", List.of(trust, new QuestPredicate.Constant(4))).test(FACTS));
+        assertThrows(IllegalStateException.class, () -> trust.test(FACTS));
+    }
+
+    /** Whatever a condition names is asked for, however deep it stands, and nothing else is (P22.8). */
+    @Test
+    void conditionsSayWhatTheyNeed() {
+        var trust = new SocialFacts.Bond("mara", "trust");
+        var met = new SocialFacts.Met("mara");
+        var won = new SocialFacts.Fight("bridge", "VICTORY");
+        var fled = new SocialFacts.Fight("bridge", "ESCAPE");
+        var deep = new QuestPredicate.Operation("any", List.of(new QuestPredicate.Visited("grove"),
+                new QuestPredicate.Operation("not", List.of(QuestPredicate.Social.of(met))),
+                new QuestPredicate.Operation("ge", List.of(new QuestPredicate.BondValue(trust), new QuestPredicate.Constant(2)))));
+        var needs = SocialFacts.Needs.of(Stream.of(deep, QuestPredicate.Social.of(won, fled)));
+        assertEquals(Set.of(met, won, fled), needs.facts());
+        assertEquals(Set.of(trust), needs.bonds());
+        assertEquals(new SocialFacts.Needs(Set.of(), Set.of()), SocialFacts.Needs.of(Stream.of(new QuestPredicate.Visited("grove"))));
+    }
+
+    /** What a command makes so is added to what was, and changes no bond (P22.8). */
+    @Test
+    void aCommandAddsWhatItMakesSo() {
+        var more = SOCIAL.with(SocialFacts.Fight.settled("ford", "ESCAPE"));
+        assertTrue(more.has(new SocialFacts.Fight("ford", "ESCAPE")));
+        assertTrue(more.has(new SocialFacts.Fight("ford", null)));
+        assertTrue(more.has(new SocialFacts.Met("mara")));
+        assertFalse(SOCIAL.has(new SocialFacts.Fight("ford", null)));
+        assertEquals(SOCIAL.bonds(), more.bonds());
+        assertEquals(SOCIAL, SOCIAL.with(List.of()));
     }
 
     /** Logic combines operands in order, and comparisons use exact integer arithmetic. */

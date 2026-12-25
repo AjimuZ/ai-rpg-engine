@@ -669,6 +669,8 @@ grants before writing. One transaction saves the campaign, actor, character stat
 resources, item stacks, learned abilities, locale and immutable request result.
 Identical retries survive service reconstruction; changed payloads conflict.
 Creation leaves canonical counters at zero and creates no event, draw or job.
+Since P15.7-A `NpcPlacement` also resolves every NPC of the pinned closure before the first insert, and the
+transaction adds one `NPC` actor for each (written, not compiled, not run).
 
 `CharacterCreationTest` and `CampaignCreationPersistenceTest` cover authored minima,
 budgets, caps, loadouts, two same-ID genre snapshots, independent campaigns,
@@ -705,7 +707,11 @@ owner receives two sample workspaces, created together: the one above and one fo
 `sample:cyberpunk-neon-alley` ("Neon Alley", `src/main/resources/sample-adventure-2/`,
 English with a reviewed Italian overlay, genre `city`). An owner who already has a
 workspace, including an installation provisioned earlier with Lantern Ford only, keeps
-what it has and gets no second sample.
+what it has and gets no second sample. Since P15.7-C
+([ADR 0071](../docs/adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md); written, not
+compiled, not run) a start also registers a bundled sample whose version is higher than every
+version of that pack in the sample's own workspace. The earlier revisions stay, and campaigns
+keep the one they pin.
 Bootstrap returns a CSRF token and a separate HttpOnly SameSite=Strict cookie;
 send both plus the exact Origin with UTF-8 JSON creation requests. Sessions
 expire after 30 minutes or process restart, with at most 32 live sessions and
@@ -1224,8 +1230,11 @@ quest engine that runs after every fact-changing command ([rules and categories]
   objectives, outcomes and merged item rewards); `CommandRuleCatalog` carries it, so a cached catalog
   keeps no authored text.
 - `QuestPredicate` copies the compiled world expression grammar (`visited`, `possesses`, `questStatus`,
-  `objective`, boolean and integer operators) and evaluates it over a `Facts` view. No atom reads dice,
-  the clock or prose.
+  `objective`, boolean and integer operators) and evaluates it over a `Facts` view. No atom reads dice
+  or prose; the world clock, standings and faction clocks came with P10.4 and P15.2.
+- `SocialFacts` (P22.8, [ADR 0086](../docs/adr/0086-conditions-read-the-social-world.md)) reads what the conditions of the pinned pack
+  ask of the social world, and only that: meetings, talks, companions, bonds, stages, promises, facts and settled fights. The resolver
+  adds what the command itself says or settles.
 - `QuestPlan` is the pure transition engine. `LocalActionResolver` runs it over the working
   `InventoryModel`, the destination of a move and the stored state; passes repeat in quest-identity
   order until nothing changes, and reward units are deposited through the same inventory model so later
@@ -1296,7 +1305,7 @@ One read shows the committed state of a playthrough ([ADR 0027](../docs/adr/0027
   zero. Undiscovered quests, and hidden (`secret`) background quests until they end, are never listed.
 - The journal lists `PUBLIC` events only, worded by `EventStatements` in the campaign's narrative language, newest
   first, paged by an exclusive sequence cursor (`before`), at most 100 events per page and 1,000 stored events
-  examined per call; events the statements cannot word are skipped.
+  examined per call; events the statements cannot word are skipped. Since P22.9 `Chronicle` reads them.
 - `PlayPanelsController` answers with the codes of the other campaign reads. The legacy `/quests` and `/known-state`
   sections of the state endpoint still read the free-text tables; no panel does.
 
@@ -1305,9 +1314,28 @@ visible at its revision, the hidden quest and internal events withheld, conditio
 cursor paging with a stable past, campaign language, typed knowledge with stances and promises, free-text facts
 ignored, byte-identical repeated reads, a refused command changing nothing, scope and input errors),
 `WorldClockQueriesTest` (the panels join the reads that never move the clock) and `CampaignInterfaceContractTest`
-(three recorded `panels` replies). Limits: no encounter, shop, map, rumor or relationship panels, no journal search or
-filters, dependency-pack definitions have no names, journal lines name quests and locations by identifier, and the
-legacy free-text tables remain until the planner stops reading them.
+(three recorded `panels` replies). Limits: no encounter, shop, map, rumor or relationship panels, dependency-pack
+definitions have no names, and the legacy free-text tables remain until the planner stops reading them. Search and names
+in the journal lines came with P22.9, below.
+
+### In-game book (P22.9)
+
+*Written, not built and not run.* The past and the known world as pages
+([ADR 0087](../docs/adr/0087-the-book-is-read-from-what-play-has-stored.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
+
+- `Book` authorizes the scope and reads one section, or one page, in one read-only repeatable-read snapshot. For each section it first lists
+  what the character knows, and only then searches, sorts, counts and cuts. Places come from the character's moves, `location_visit`, the
+  open ways of visited places, `KnowledgeLedger.revealedPlaces` and what they were told; things from `item_instance` and public item events;
+  quests from `PlayPanels`; adversaries from `encounter_participant` and assessments.
+- `Chronicle` reads public events as sentences for the journal and the book. One call examines at most 1,000 stored events and names the
+  cursor to go on from.
+- `EventWording` gives `EventStatements` a copy of the payload in which every identity with a public name is replaced by it. Without a name, or
+  when the sentence would become too long, the identity stays.
+- `BookController` serves both routes. A page of something the character does not know is `BOOK_PAGE_UNAVAILABLE`, like that of something that
+  does not exist.
+
+Tests, not executed: `BookTest` (real PostgreSQL: secret and revealed places, search, things, quests, fights, turns, parts, 5,000 events,
+scope, routes) and `EventWordingTest`. Limits: no people, facts, bonds or factions yet; the time of a page was not measured.
 
 ### Combat projection (P12.1-A)
 
@@ -1528,6 +1556,8 @@ for such a plan and requires it there, and `CanonicalCommitService` refuses any 
 V22 arrows allow the settlement once. Tests: `SettlementTest` (pure), the settlement checks in the seeded fights of
 `EncounterOutcomeTest`, and `SettlementCommandsTest` (PostgreSQL). Every deliberate weakening of P11.5 that still applies, including
 the catalogues of its packages A and B, fails a test; the roadmap entry lists them.
+
+Since P22.8 the same commit looks at the quests, lives and promises, when the pinned pack can be read.
 
 Limits: no reward, loot, recovery rule, effect conversion or escape destination exists yet (P13); a fight that ended inside a round
 cannot settle within one round of the clock's end; no frontend control sends the command yet (P12).
@@ -2069,13 +2099,31 @@ are provisional. No route or page changed.
 ### Exploration actions (P08.8)
 
 - `commands.ExplorationOptions` (P08.8-A) asks the admission rules what the player could do with `MOVE`, `SPEAK`, `USE_ABILITY`
-  and `WAIT`, and whether one such command would be admitted. It only reads.
+  and `WAIT` and, since P08.8-C, with held items, known quests and rests, and whether one such command would be admitted. It only
+  reads.
+- Since P22.5-A it also lists what each person can be asked ([ADR 0077](../docs/adr/0077-a-question-teaches-facts-the-author-wrote.md)).
+  `TopicRules` holds the pinned questions and answers, `quests.QuestFacts` answers their conditions, and `Lessons` says which facts
+  are still new to the player. `SPEAK` with a `topicId` commits those facts through `LocalActionResolver`.
+- Since P22.5-B a topic may pass on rumors ([ADR 0078](../docs/adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)). `Rumors` starts
+  and moves them inside the canonical commit, after `world.NpcWorld`, and `Lessons` reads what a person has heard and the player has
+  not.
+- Since P22.5-C `SPEAK` can carry a promise, and `KEEP_PROMISE` and `RELEASE_PROMISE` end one
+  ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
+  `LocalActionResolver` settles what the player owes after every exploration command and, since P22.8, when a fight is settled. Since P22.5-C.2 `ExplorationOptions` lists what
+  each person here can be promised and the open promises with them, and `PlayPanels` says what keeps each one.
+- Since P22.6-A `Lives` holds what the pack says can become of a person ([ADR 0080](../docs/adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
+  `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the
+  world, and `world.LifeStatus` says who takes part in those rules. Visited places are now also recorded in packs without quests, as
+  soon as a topic, a rumor or a life depends on them.
+- Since P22.6-B `world.Episodes` records at the end of each such commit who was part of its public events or saw them
+  ([ADR 0081](../docs/adr/0081-people-remember-what-they-were-part-of-or-saw.md)). `narration.RecallReader` reads from it who of the
+  people present was there in a recalled scene.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest` and `ActionsHttpTest`, written and not executed yet. Limits: no page reads the route, and typed
-words are not interpreted.
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
+`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)
 
@@ -2231,8 +2279,26 @@ are in [docs/07 section 6](../docs/07-turn-protocol.md#p085-publication-receipt-
 and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentation-and-retry).
 
 - `NarrationContextAssembler` builds the public context of one committed operation from its
-  `PUBLIC` events only, stated by `EventStatements` in English or Italian.
-- `GroundedNarration` is the engine's `NarrationPort`. It runs the contract on the `standard`
+  `PUBLIC` events, stated by `EventStatements` in English or Italian, and of the scene around the
+  player (P22.2, [ADR 0073](../docs/adr/0073-the-narrator-is-told-the-scene.md)): `SceneReader` reads
+  what the player perceives in the same snapshot, `SceneTexts` holds the public texts of a sealed
+  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens, including
+  how each person speaks when the pack says so (P22.4-A,
+  [ADR 0075](../docs/adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). People stand
+  under what the player calls them: `knowledge.KnownNames` and the SQL function `actor_name_for` (V43)
+  answer it for every reader (P22.4-B,
+  [ADR 0076](../docs/adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). Up to four
+  memories follow (P22.3,
+  [ADR 0074](../docs/adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)):
+  `RecallReader` searches what the player's character already has by the player's words and the
+  people involved, and `Recall`, which is pure, chooses and words them within 800 estimated tokens.
+- Since P22.6-C ([ADR 0082](../docs/adr/0082-whoever-is-spoken-to-answers-for-themselves.md)) a line said to one person is answered by
+  that person. `CharacterReplyAssembler` decides whether an operation is such a line and builds that person's own context;
+  `PersonalMemoryReader` reads what they remember and may tell and what the player has not learned, `PersonalMemory`, which is pure,
+  chooses and words the memories, and `LatelySaid` tells both the person and the narrator what the other said just before.
+  `CommittedOperation` is what both assemblers read of an operation. `SceneTexts.hidden` is the only reader of personas, boundaries and
+  authored facts, and `Withheld`, also pure, compares the first two and the answer's guard with what the player has not learned.
+- `GroundedNarration` is the engine's `NarrationPort`. It runs the contract, the person's or the narrator's, on the `standard`
   slot (90-second budget including the single repair) and returns a validated
   `NarrationPort.Publication`, or `REJECTED`, `UNAVAILABLE` or `FAILED`.
 - `PresentationJobService` stores the publication in its settling transaction only while the
@@ -2245,7 +2311,12 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   submitting anything.
 
 Tests: `GroundedNarrationTest` (real PostgreSQL, real job service, assembler, runner, sessions
-and contract; only the runtime is the deterministic `NarratorTaskPort`), the retry case in
+and contract; only the runtime is the deterministic `NarratorTaskPort`), `SceneCardTest` and
+`NarrationSceneTest` (P22.2, not executed yet), `RecallTest` and `NarrationRecallTest` (P22.3, not
+executed yet; the second plays 500 turns in each language and logs the time of each search), `NamesLearnedInPlayTest`
+(P22.4-B, not executed yet; every surface that prints a name, before and after a talk), `CharacterReplyInPlayTest`,
+`CharacterReplyAssemblerTest`, `WithheldTest`, `SceneTextsTest`, `PersonalMemoryTest`, `LatelySaidTest` and `RelationshipRulesTest`
+(P22.6-C, not executed yet), the retry case in
 `CampaignCommandHttpTest`, the adapted `PresentationJobTest`, and the V13 step of
 `CanonicalMigrationUpgradeTest`.
 

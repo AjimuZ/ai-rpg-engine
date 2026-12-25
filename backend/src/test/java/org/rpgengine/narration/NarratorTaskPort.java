@@ -115,6 +115,20 @@ final class NarratorTaskPort implements NarrationTaskPort {
         return output(seen, "proposed", body);
     }
 
+    /** A person's answer that cites everything it heard. */
+    static String answered(Seen seen, String stance, String reaction, String speech) {
+        var references = new ArrayList<String>();
+        seen.context().path("heard").forEach(heard -> references.add(heard.path("id").asString()));
+        var body = new LinkedHashMap<String, Object>();
+        body.put("stance", stance);
+        body.put("reaction", reaction);
+        body.put("speech", speech);
+        body.put("references", references);
+        body.put("suggestions", List.of());
+        body.put("reasonCode", null);
+        return output(seen, "proposed", body);
+    }
+
     /** A structurally complete narration whose only passage cites an unknown reference. */
     static String ungrounded(Seen seen) {
         var body = new LinkedHashMap<String, Object>();

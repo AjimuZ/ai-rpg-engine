@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionFailure;
@@ -106,7 +107,7 @@ class PlayPanelsTest {
     /** Remove disposable rows. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
@@ -151,6 +152,8 @@ class PlayPanelsTest {
         // This pack declares neither progression nor carried items, so the reply does not mention them at all.
         assertFalse(panels.has("advancement"), panels.toString());
         assertFalse(panels.has("loot"), panels.toString());
+        // The pack declares no relationship rules, so there are no bonds.
+        assertTrue(panels.get("bonds").isArray() && panels.get("bonds").isEmpty());
     }
 
     /** Each command's result appears in the panels at the revision it committed, and nowhere else. */
@@ -166,7 +169,8 @@ class PlayPanelsTest {
         assertFalse(survey.at("/objectives/0/satisfied").asBoolean());
         assertTrue(survey.at("/objectives/1/optional").asBoolean());
         assertEquals("QUEST_ACCEPTED", accepted.at("/journal/entries/0/type").asText());
-        assertTrue(accepted.at("/journal/entries/0/statement").asText().contains("survey"));
+        assertEquals("Player accepts the quest Find the Waystone.", accepted.at("/journal/entries/0/statement").asText(),
+                "the journal says what things are called, not their identities");
 
         execute(new TypedCommand.Move("grove"));
         JsonNode moved = panels(campaign, "");
@@ -306,6 +310,14 @@ class PlayPanelsTest {
         assertEquals(404, get("/api/v1/campaigns/" + UUID.randomUUID() + "/panels?adventureId=" + adventure).status());
         assertEquals(400, get("/api/v1/campaigns/not-a-uuid/panels?adventureId=" + adventure).status());
         assertEquals(400, get(base).status(), "the adventure is required");
+        // The in-game book is served by the same admission; BookTest covers what it says.
+        String pages = "/api/v1/campaigns/" + campaign + "/book/places";
+        assertEquals("here", JSON.readTree(get(pages + "?adventureId=" + adventure).body()).at("/entries/0/state").asText());
+        assertEquals("trailhead", JSON.readTree(get(pages + "/page?adventureId=" + adventure + "&ref=trailhead").body())
+                .at("/entry/ref").asText());
+        var absent = get(pages + "/page?adventureId=" + adventure + "&ref=no-such-place");
+        assertEquals(404, absent.status());
+        assertEquals("BOOK_PAGE_UNAVAILABLE", JSON.readTree(absent.body()).get("code").asText());
         for (String bad : List.of("&limit=0", "&limit=101", "&limit=x", "&before=0", "&before=-3", "&before=07", "&before=x")) {
             assertEquals(400, get(base + "?adventureId=" + adventure + bad).status(), bad);
         }
@@ -314,6 +326,7 @@ class PlayPanelsTest {
         String saved = cookie;
         cookie = null;
         assertEquals(403, get(base + "?adventureId=" + adventure).status());
+        assertEquals(403, get(pages + "?adventureId=" + adventure).status());
         cookie = saved;
     }
 
@@ -328,12 +341,7 @@ class PlayPanelsTest {
         assertEquals(0, empty.at("/knowledge/discoveriesTotal").asInt());
         assertEquals(0, empty.at("/knowledge/promisesTotal").asInt());
         execute(new TypedCommand.Wait(60));
-        UUID warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = org.rpgengine.characters.Actor.create(campaign, org.rpgengine.characters.ActorKind.NPC, "warden",
-                    "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        UUID warden = CreatedNpcs.id(jdbc, campaign, "warden");
         long sequence = jdbc.queryForObject("select max(sequence) from campaign_event where campaign_id = ?", Long.class, campaign);
         UUID rumor = UUID.randomUUID();
         UUID common = UUID.randomUUID();
@@ -360,14 +368,20 @@ class PlayPanelsTest {
         JsonNode told = byField(panels.at("/knowledge/discoveries"), "statement", "The warden hides a key.");
         assertEquals("RUMORED", told.get("stance").asText());
         assertEquals("TOLD", told.get("acquisition").asText());
-        assertEquals("COMMON", byField(panels.at("/knowledge/discoveries"), "statement",
-                "The grove is safe by day.").get("stance").asText());
+        assertEquals("Warden", told.get("informant").asText());
+        assertEquals(60, told.get("learnedWorldTime").asInt());
+        JsonNode everybodys = byField(panels.at("/knowledge/discoveries"), "statement", "The grove is safe by day.");
+        assertEquals("COMMON", everybodys.get("stance").asText());
+        assertTrue(everybodys.get("informant").isNull());
         assertEquals(2, panels.at("/knowledge/promisesTotal").asInt());
-        assertEquals("OWED_TO_YOU", byField(panels.at("/knowledge/promises"), "terms", "Bring lamp oil.")
-                .get("direction").asText());
+        JsonNode oil = byField(panels.at("/knowledge/promises"), "terms", "Bring lamp oil.");
+        assertEquals("OWED_TO_YOU", oil.get("direction").asText());
+        assertTrue(oil.get("keptBy").isNull());
         JsonNode owed = byField(panels.at("/knowledge/promises"), "terms", "Guard the gate.");
         assertEquals("YOU_OWE", owed.get("direction").asText());
         assertEquals("Warden", owed.get("creditor").asText());
+        assertEquals("word", owed.get("keptBy").asText());
+        assertTrue(owed.get("questId").isNull());
         // A legacy free-text fact is not a panel source any more.
         jdbc.update("insert into campaign_known_fact (id, campaign_id, actor_id, fact_text, confidence, learned_revision, "
                 + "row_version) values (?, ?, ?, 'legacy text', 'KNOWN', 0, 0)", UUID.randomUUID(), campaign, player);

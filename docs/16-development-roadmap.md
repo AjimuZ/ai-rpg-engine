@@ -2,7 +2,7 @@
 
 ## 1. Status and planning rules
 
-**Current status: 106 of 132 tasks checked, counted on 25 December 2026,** after two open tasks were added on 24 December (P08.8 and P13.6) and P15.3 was unticked on 25 December. The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
+**Current status: 106 of 150 tasks checked, counted on 25 December 2026,** after twenty open tasks were added on 24 December (P08.8, P13.6, P15.7 and P22.1–P22.17) and P15.3 was unticked on 25 December. The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
 
 The orchestrator follows the first executable task in roadmap order, respecting task/package dependencies. A blocked task stays unchecked; independent eligible packages may advance. An indented `**Requires tasks:** Pnn.n, Pnn.n.` line declares additional exact-task prerequisites, alongside the preceding item in that package and its package dependencies. This permits integration work to wait for later APIs without blocking those APIs behind an entire unfinished UI package. Unknown prerequisites and dependency cycles are invalid. P01.6 and P01.7 are checked against their explicit capability/serialized-inference outcomes; the managed-profile live isolation recheck remains a separate P01 package exit gate. Later package work must still pass its own prerequisites and exit checks.
 
@@ -36,6 +36,12 @@ ephemeral audio are required before enabling a profile. Concrete recognition
 backend/model selection remains open. No implementation, installation, capture,
 performance or gameplay result is delivered. Full voice qualification is optional;
 QA-45's disabled/no-capture/text fallback remains required for release.
+
+**Long-campaign and social-play revision (24 December 2026):** the owner asks to learn from other projects' code how to improve
+long campaigns, memory, consistent characters, an in-game book, party management, social links, dating-sim and visual-novel play,
+and combat balance, with campaigns that need no fight. The [design](37-long-campaigns-and-social-play.md) records the study and
+the measurements. Seventeen new unchecked tasks (P22.1–P22.17, section 27) bring the queue from 133 to 150. This is
+documentation-only work: no rule, pack, prompt or page changes with it, and no balance claim is made.
 
 ## 2. Milestones
 
@@ -2416,6 +2422,111 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     - Tests (new, not executed): `ActionsHttpTest` (5). A paused playthrough is covered only by `ExplorationOptionsTest`.
     - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
       `all: 0 finding(s)`. Not proven: compilation and every test.
+  - P08.8-C, the route also lists items, quests and rests, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** The browser has no control for these commands either, and a page that offered them would have to guess what is
+      legal.
+    - **Options.** Held items with their use, whether their wearing can change and whether they can be given away; known quests
+      with the one step their status allows; and the rests possible at this place and time. Each answer comes from the
+      admission rules.
+    - **Names.** A rest policy's name is now a text that a pack can translate (`/policies/<id>/name`). A sealed pack without that
+      translation keeps loading, because its stored report is never compared again.
+    - **Not listed.** Trades, drafts and entering a fight. No migration, page or command changed.
+    - Tests (new, not executed): one case each in `ItemCommandsTest`, `ClockCommandsTest` and `PackLocalizationTest`, and
+      extended cases in `ExplorationOptionsTest` and `ActionsHttpTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, and the time of a listing with many items. It asks the rules up to three times per
+      stack, and nothing was measured.
+  - P08.8-C, the playthrough page offers these actions, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** Outside a fight the page could only answer the last speaker. A player could not travel, wait, rest, use an item or
+      speak first, and so could not start a conversation until the narrator had quoted somebody.
+    - **Page.** The section "What you can do here" lists the route's answer in six groups. Choosing opens a review card, and only
+      its confirm button sends ([behavior](13-api-and-ui.md#p088-exploration-actions)). No model is needed.
+    - **Words.** The composer's text can be said to anybody listed. It shares its request identity with Send, so a lost request is
+      never spoken twice.
+    - **Texts.** 43 new units (catalog 969) and a reworded `campaign.view.composerHelp`, which said that sending was not
+      connected. The Italian had one author pass and no independent review.
+    - Tests (new, not executed): `campaign-actions.spec.ts` (parser, commands and 12 screen cases). Three specs, the fixtures and
+      the transcript server were adapted.
+    - Verification (24 December 2026): read, and type-checked with TypeScript 6.0.3 against hand-written stand-ins for the
+      Angular types, without errors in the changed files; templates are not covered by that.
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: compilation, every test, extraction parity of the catalog, and the section in a browser, on a small screen or
+      with a screen reader.
+    - Still open in P08.8: typed words are not interpreted, and trades and drafts have no control.
+  - P08.8-C, repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Words said twice.** Any other action replaced the identity of words whose reply was lost, so the same words could be spoken
+      again. They now have a place of their own, which only an answer or a refusal by the rules empties.
+    - **List not read again.** A refresh at the same revision could leave the old list. Each finished read of the page now has the
+      list read again.
+    - **Refused lists.** The page accepted 16 rests, the limit of one rule, while several rules and packs can declare more. The
+      route now lists at most 64, and the page accepts as many.
+    - **Targets.** `maxTargets` of a use that creates items is now the number the rules admit.
+    - **Focus and status.** A card that the world closes says so and gives its focus to the section title. The confirm button is no
+      longer natively disabled, its reason is a live status, and an open card no longer claims that another command is its own.
+    - **Language.** A pack's name keeps its language inside a sentence (new `phrase.ts`).
+    - **Texts.** One new unit (catalog 970) and two reworded ones, `campaign.reply.help` and `campaign.reply.sendHelp`, which said
+      that only Send sends words.
+    - Tests (changed and new, not executed): one expectation of `ClockCommandsTest` could never hold and is corrected; one case more
+      there, one in `ExplorationOptionsTest`, and eight in `campaign-actions.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
+  - P08.8-C, repairs after a second independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **Words said twice, two more ways.** The identity of words whose reply was lost ended with the page, while the draft stayed: a
+      reload, a language change or a visit to another playthrough let the same words be spoken again. A full request limit of the
+      local filter (429) ended it too. It is now stored beside the draft, and only a refusal of the command route itself ends it.
+    - **Words refused needlessly or lost silently.** Words refused as busy, or never stored, are no longer refused once more as
+      stale. When a repeat turns out to be an old request, the page says so. Text typed while Send is on its way stays.
+    - **Status and focus.** The confirm button always names its reason. A fight or a pause that closes an open review is explained,
+      and the focus moves to the composer. "Sending your words" no longer appears for a fight, and the note about lost words
+      promises a repeat only when Send would make one.
+    - **List read twice.** After a change seen in the stream the list was read twice, once before the page knew of a fight. It is
+      now read once, after the page knows.
+    - **Texts.** Four new units (catalog 983). They had no second reader.
+    - Tests (new and changed, not executed): `unanswered-words.spec.ts`; seven cases more and four changed ones in
+      `campaign-actions.spec.ts`; one case more in `combat-entry.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above. The words of a
+      fight's own chat keep the older rule: their identity ends with the page, and the limit of one line per turn protects them.
+  - P08.8-C, repairs after a third independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **Words said twice, two rarer ways.** With two tabs open, the answer in one took back the repeat that the other still
+      promised. A first try answered with "busy" lost its identity, although a commit whose outcome is read too late gives the same
+      answer. A tab now keeps what it has promised, and "busy" ends nothing.
+    - **Words lost.** A repeat that found an unfinished operation emptied the draft, and that operation could still end unsaid. The
+      draft, the card and the identity now stay, and the page says that the words are not finished with.
+    - **Reload.** When the device refuses to store the identity, the language can no longer be changed without a warning.
+    - **Note.** It no longer says "a new message" about lost words while another action is being sent.
+    - **Tests that could never pass.** Two cases looked for the list of actions with an attribute that the combat panel uses too.
+      Another case would have passed without the change it was written for.
+    - **Texts.** Two new units (catalog 985). They had no second reader.
+    - Tests (new and changed, not executed): six cases more and four changed ones in `campaign-actions.spec.ts`; two more and two
+      changed ones in `unanswered-words.spec.ts`; one more in `ui-language.spec.ts`.
+    - Verification (24 December 2026): read, and type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
+    - **Left open.** The server never resumes an operation that a failure left unfinished, and closes it only at the next new command
+      after 180 seconds, or at a restart. Until then a repeat of the same words finds it unfinished; any other action ends the wait.
+  - P08.8-C, repairs after a fourth independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **The backend did not compile.** The record `ActionLists.Listing` named a component `wait`, which Java forbids; it is now
+      `waiting`, and the reply still calls it `wait`. Reading had not found this in three reviews. The sources are now also analysed
+      by the Eclipse compiler 3.47 at level 21, against the libraries in the local Maven cache: it resolves types and writes no class.
+      Before the repairs it reported six errors from four causes (the others: `HostedProtocol.Model`, `MerchantPackTest` and
+      `NarrationSceneTest`); after them none, in 797 sources.
+    - **Words said twice with two tabs.** One tab could give lost words a new identity, get its answer and erase the line, and the
+      other tab then said them again. Answered lines now stay on the device with a mark, so the other tab repeats the later identity.
+      The same mark stops a tab from bringing back an answered line. Lines carry an order, so a full record gives up the oldest.
+    - **Words that ended unsaid** closed their card like a success. The page now says so, and keeps the card.
+    - **Texts.** One new unit (catalog 986). It had no second reader.
+    - Tests (new and changed, not executed): six cases more, two changed and one replaced in `unanswered-words.spec.ts`; four more
+      and two changed in `campaign-actions.spec.ts`.
+    - Verification (24 December 2026): read; analysed as described; type-checked as above without errors in the changed files;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a real build, every test, two real
+      tabs, extraction parity of the catalog.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 
@@ -7069,6 +7180,67 @@ this update. No combat runtime/browser result is claimed.
         tests create.
       - `verify.sh full` and `verify.sh containers`, which this session did not run.
 
+- [ ] P15.7 Bring the declared cast into real playthroughs: a campaign starts with the NPCs of its packs, and the bundled samples have people to meet.
+  - P15.7-A, campaign creation places the NPCs, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Why.** Routines, witnesses, reports and bonds (P15.1) act on NPC actors, and creation inserted only the player. A real
+      playthrough had nobody to talk to.
+    - **Creation.** New `campaign/NpcPlacement` resolves every `npc` definition of the pinned closure before the first insert,
+      and the creation transaction adds one `NPC` actor for each, secret ones included
+      ([ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md)).
+    - **Limits.** A campaign holds at most 500 NPCs; more is `CREATION_CONTENT_UNSUPPORTED` (422), with its own sentence on the
+      page in both languages. The compiler only warns (`TOO_MANY_NPCS`, `LONG_NPC_NAME`, `CROWDED_LOCATION`), because a sealed
+      revision is compiled again on every load.
+    - **Unchanged.** No migration, route or pack field changed. An existing campaign gets no NPCs. Neither bundled sample
+      declares an NPC yet.
+    - Tests (new, not executed): `NpcPlacementTest` (6), one case in `CampaignCreationPersistenceTest`, three in
+      `PackCompilerTest`. The 16 suites and fixtures that inserted an NPC by hand now use the one that creation places, through
+      the new helper `CreatedNpcs`.
+    - Open, found while reading and not fixed here:
+      - a costed ability or item used on an NPC takes its cost and changes nothing, because an NPC has no resources;
+      - every NPC seen at the current place is mandatory in the model's context, so a crowd can exceed the budget of a renewed
+        session (by hand estimate 15 to 20 NPCs);
+      - concealed NPCs count towards the 64 above which a player perceives nobody, and schedules can gather more than 64 without
+        a warning;
+      - report routes are evaluated again at every commit, also after delivery.
+    - Verification (24 December 2026): read only, twice by reviewers other than the author;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: compilation and every test, the changed suites included, and the cost of a large cast in a commit, a
+      checkpoint or an export.
+  - P15.7-B, people in both bundled samples, 24 December 2026 (written, not compiled and not run; this box stays unchecked).
+    - **Content.** Each sample declares two residents in a new `npcs.json`: a witness at the starting place, who reports the
+      player to the other after 30 or 10 minutes, and one with a daily routine that brings them to the starting place. Lantern
+      Ford has `ferry-keeper` (Mara) and `reed-cutter` (Tobin); Neon Alley has `tram-clerk` (Ines) and `dock-technician`
+      (Sorin), with Italian text in its overlay that no second person has reviewed. Both packs are 1.1.0. The Neon Alley
+      fixture holds the same people.
+    - **Unchanged.** No module, quest, encounter or rule changed, and `lore.md` still assumes no protagonist, companion or
+      romance.
+    - Tests (new, not executed): two cases in `FirstStartProvisioningTest` speak to Mara as the first action, follow her report
+      to Tobin, and find Tobin and Sorin where their routines put them. `RuntimeImageRequestsTest` replaces the sample's people
+      with its own two.
+    - Open: the narrator's context carries a person's name and place only, so it cannot use the authored role or description.
+    - Verification (24 December 2026): read only; every changed JSON file parses, the two copies of Neon Alley's people, overlay
+      and lore are byte-identical, and `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: that both packs compile, and every test.
+  - P15.7-C, an installation receives newer versions of its samples, 24 December 2026 (written, not compiled and not run; this
+    box stays unchecked).
+    - **Why.** `FirstStartProvisioning` never added a revision to a sample workspace that had one, so an existing installation
+      would never have seen the people of P15.7-B.
+    - **Rule.** A start also registers a bundled sample whose version is higher than every version of the same pack in that
+      sample's workspace ([ADR 0071](adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md), which replaces one point of
+      ADR 0046). The comparison is the new pure `PackDiagnostics.updates`.
+    - **Unchanged.** Earlier revisions and the campaigns that pin them, installations without a sample workspace, routes, pages
+      and migrations.
+    - Tests (new, not executed): two cases in `FirstStartProvisioningTest` (added once beside an earlier version whose campaign
+      keeps playing; nothing for an equal or higher installed version) and one in `PackDiagnosticsTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Corrected after a second reading (24 December 2026). The new sample version equalled the one that
+      `ManagedAssetsTest#neverListsOrServesTheFilesOfAnUnpinnedRevision` gives its changed copy, so the test would have failed
+      with `HASH_CONFLICT`; the copy is now 9.0.0. `artwork-journey.mjs` and `music-journey.mjs` choose the highest listed
+      version, because an updated installation lists two and preselects none. ADR 0048 and the ADR index name ADR 0071.
+    - Not proven: compilation, every test, and the update of a real installation.
+
 **Exit:** all supported gameplay modules have typed data, rules, projections, and meaningful integration coverage. **Checks:** QA-21–22 and full requirement-specific scenarios. **Suggested commit:** `Complete reusable world companion and optional ability modules`.
 
 ## 20. P16 — Author and owner operations
@@ -8522,7 +8694,7 @@ counts as implementation of the disabled capability or blocks core text play.
 
 ## 22. P18 — Full-engine hardening and balance
 
-**Depends on:** P15–P17, P20 and P21. **Areas:** long-run evaluation, concurrency/security, performance, simulations.
+**Depends on:** P15–P17, P20, P21 and, until the owner decides otherwise, P22.1–P22.9. **Areas:** long-run evaluation, concurrency/security, performance, simulations.
 
 - [ ] P18.1 Run the complete QA register and 500-turn continuity evaluation with recorded evidence.
 - [ ] P18.2 Run adversarial prompt/content/secret tests and Codex supported-platform isolation checks.
@@ -8929,9 +9101,483 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
 | FR-040 | P17.6, P21; QA-44 |
 | FR-041 | Optional P17.8–P17.10, P18; QA-45; command/combat foundations P07/P11–P12 |
 | NFR-001–015 | Cross-cutting gates in P01, P03, P07–P09, P16–P19 |
+| FR-008, FR-010–013, FR-014–019, FR-031 and FR-035, second pass | P22: book, social quests, recall, combat balance, characters, party, calendar, stage |
 
 ## 26. Explicitly later initiatives
 
 Semantic retrieval/pgvector after retrieval evidence; visual authoring editor after core v1; advanced voice design/fine-tuning or true streaming after separate rights/quality/runtime proofs; alternative combat schedulers and grid maps; public multiplayer hosting; online marketplace/hosted sharing infrastructure; generic AI providers (beyond the closed protocol set of ADR 0020 and ADR 0021); a ComfyUI workflow adapter, multi-GPU or remote GPU scheduling, model training or fine-tuning, and automatic model downloads; mobile-native or desktop packaging. Each needs its own scope, design, risks, and roadmap. None is an implicit requirement for the complete initial engine. Bounded runtime image generation is in v1 under ADR 0011; local EN/IT speech is independently optional under ADR 0016. Portable story-file exchange is a v1 P16 requirement and does not require a hosted marketplace.
 
 The owner explicitly requests the integrated text/graphical adventure editor **after core v1**. Its ordered [E01–E06 roadmap](26-adventure-editor-roadmap.md) covers world/history/requirements, mandatory characters, author-fixed versus generatable gaps, fantasy/cyberpunk content, supported combat-profile controls and validate/publish/migrate previews. It is deliberately outside P00–P19 and does not delay the initial engine release. Fixed author constraints and bounded combat customization remain file-contract requirements now; the future editor writes that same contract. QA-34 validates those semantics independently of an editor UI.
+
+## 27. P22 — Long campaigns, social play and balance
+
+**Depends on:** P08–P13 and P15. **Areas:** narration context, `knowledge`, `world`, `quests`, `combat`, `memory`, `panels`, pack
+contract, both samples, campaign pages. Design and evidence: [long campaigns and social play](37-long-campaigns-and-social-play.md).
+
+Scheduling: tasks are in dependency order, and each is split into reviewable changes. A decision listed in section 15 of the design
+gets its ADR before the code that needs it. Every task keeps the engine as the only authority, adds no model call by default, keeps
+old packs working unchanged, and ships in English and Italian.
+
+- [ ] P22.1 Balance the bundled fights with pack content only: Health pools of 12, one combat use for the ability each sample has, a
+  rest at a safe place, and split combat roles in the second sample. Exit: both packs compile, the seeded engine fights repeat the
+  direction of the simulated result, and existing playthroughs keep their version.
+  - P22.1-A, the balance of both samples as pack data, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Delivered.** Vigor and Integrity go from 8 to 12. Catch Breath and Stim Patch also heal 2 in a fight, for one action point
+      and a cooldown of two rounds. The far bank and the data dock allow a rest of four hours that restores 6. In Neon Alley, Tech
+      now carries Finesse and Resolve, and Reflex carries Force and Insight. The test copy of Neon Alley is identical.
+    - **Version.** Both packs stay 1.1.0, which no build outside this branch has shipped (P15.7-B).
+    - Tests (new, not executed): `SampleBalanceTest` compiles both samples and the test copy and checks the four changes.
+      `SampleFightsTest` plays 1,000 seeded fights per case on the real scheduler: the ready-made character must win at least 85
+      percent and 20 points more than before, and a character with every value at 0 at most 25 percent.
+    - **Corrected.** Section 13 of the design called the ready-made character "preselected". New playthrough offers none, so the
+      character made in the browser has every value at 0: simulated, it wins 0.8 percent of the first fights before this change
+      and 10.3 percent after it. Leaving and the truce stay open to it.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, the balance with real players. The Italian name of the rest had no second reader.
+    - **Next.** P22.1-B offers the ready-made characters of a pack on New playthrough.
+  - P22.1-B, the ready-made characters on New playthrough, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **Delivered.** `GET /api/v1/packs/{contentRevisionId}/characters` lists them with the values creation gives them. The page
+      shows them and preselects the first; the untrained character is the last choice. A failed list can be read again and never
+      blocks creation ([ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)).
+    - **Repaired on the same page.** The space after "Authors:", "License:" and a pack title was lost when the page was built.
+    - **Texts.** Nine new units (catalog 979) and a shorter introduction, `newPlaythrough.intro`. They had no second reader.
+    - Tests (new or changed, not executed): `ReadyCharactersTest`, one case of `CampaignCreationHttpTest`, and five cases of
+      `playthrough-creation.spec.ts` (strict parsing, the choice sent, a failed list, an empty list, two versions).
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, the page in a browser and with a screen reader, the balance with real players.
+  - P22.1-B, repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays
+    unchecked).
+    - **One refused archetype hid the whole list.** A rank above the limit of a dependency's skill compiles but cannot be created.
+      Only that archetype is now left out; content that can create no character at all is still reported as broken.
+    - **A repeat that was not one.** After a lost reply, "Try again" on the characters selected another one, so the promised repeat
+      would have created a second playthrough. The character that was sent now stays selected.
+    - **A second failed read was silent** for a screen reader. Every failure is now announced.
+    - **Two browser journeys of `frontend/tools` could fail**, because the characters used the class of the content versions.
+    - Tests (new and changed, not executed): one case more in `ReadyCharactersTest`; one more and one changed in
+      `playthrough-creation.spec.ts`.
+    - Verification (24 December 2026): read; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not
+      proven: the same as above, and the two journeys.
+  - P22.1-B, repairs after a second independent review by reading, 24 December 2026 (written, not compiled and not run; this box
+    stays unchecked).
+    - **A second playthrough after a lost reply.** Every refusal ended the request identity, also one from a busy or failing engine,
+      which says nothing about the lost request. The page then said "Nothing was created", and the next press created a second
+      playthrough. The identity now lasts until the playthrough exists, and the page goes on saying that it may exist.
+    - **The untrained character followed to another version.** The character of a lost request now stays selected only for its own
+      content version.
+    - Tests (new, not executed): five cases in `playthrough-creation.spec.ts`.
+    - Verification (24 December 2026): read; type-checked with stand-ins for the Angular types, without new errors;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: the same as above.
+- [ ] P22.2 Give the narrator a scene card: place, day and time, people present with public role and description, promises with
+  them, open quests. Every perceived person present may speak. Exit: tests per part, budget and cut order, and proof that no
+  secret NPC, goal or hidden fact enters.
+  - Written on 24 December 2026, not compiled and not run; this box stays unchecked.
+    - **Delivered.** Every narration of the latest action carries background facts about the scene, within 1,200 estimated
+      tokens, and everybody the player perceives may speak ([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). The
+      instruction tells the narrator that facts are background. The policy label is now version 2, which renews its sessions.
+    - **Differs from the design.** Descriptions are given up before any short fact, instead of cutting the list at its end. The
+      hour is told in words, because a digit in a fact is a digit the prose may state. All conditions of the player are told,
+      because packs cannot say which ones others see.
+    - Tests (new, not executed): `SceneCardTest` (wording in both languages, order, limits, budget, cuts) and
+      `NarrationSceneTest` (a real campaign with a concealed person, a hidden quest, a goal, authored secrets, promises between
+      others, a person only reported, a late narration, an Italian campaign). `GroundedNarrationTest` has one more assertion. A
+      script outside the repository recomputed the budget cases of `SceneCardTest`.
+    - Verification (24 December 2026): read only; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`.
+    - Not proven: compilation, every test, what a real narrator does with the card. The Italian wording had no second reader.
+    - **Left open.** The glossary of the narration stays empty. A playthrough starts at 00:00, while Lantern Ford opens at dusk;
+      P22.10 has to let a pack set its first hour.
+  - Repairs after an independent review by reading, 24 December 2026 (written, not compiled and not run; this box stays unchecked).
+    - **The test module did not compile:** `NarrationSceneTest` had one parenthesis too many (the analysis is described in P08.8).
+    - **Storage trouble while reading the pack stopped the narration.** The scene is now told without the authored texts, and the
+      next narration tries again.
+    - Tests (changed, not executed): `SceneCardTest` now names every fact that fits a full budget.
+    - Verification (24 December 2026): read; the analysis reports no error; `python -B tools/repository_checks/checks.py all`
+      printed `all: 0 finding(s)`. Not proven: the same as above, and the behavior under a real storage failure, which has no test.
+- [ ] P22.3 Recall past scenes by the player's words and the people present, with a text-search index and deterministic probes at
+  100, 300 and 500 turns in both languages. Exit: hit, wrong-audience and size checks recorded before and after.
+  - Written on 25 December 2026, not built and not run; this box stays unchecked.
+    - **Delivered.** The narration of the latest action carries up to four earlier things within 800 estimated tokens: scenes the
+      player already read, promises they are party to, statements they hold or everybody knows, and where they last saw a person
+      ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)). They are found by the player's words and
+      by the people involved, and each counts by how rare it is in the campaign. The latest ten commits and scenes that hold a
+      corrected statement are left out. The policy label is now version 3, which renews the narrator's sessions.
+    - **Differs from the design.** There is no text-search index and no migration: a search reads one campaign, and the probes log
+      its time, so that an index is added only if a measurement asks for it. The remark about memories left out gives no count,
+      because a digit in a fact is a digit the prose may state. Four memories instead of three, so that a question asked again
+      cannot push out the scene it is about.
+    - Tests (new, not executed): `RecallTest` (choice, order, wording in both languages, budget) and `NarrationRecallTest` (the
+      probes: an exact pact, a person met once with a broken promise, a corrected fact, a secret of somebody else, a promise between
+      others and a habitual phrase at 100, 300 and 500 turns in both languages; the latest scenes; what only others hold; a
+      reported place). `NarrationSceneTest` now shares its campaign with them through `NarrationCampaign`.
+    - Verification (25 December 2026): read, and the expected results traced by hand; the static analysis described in P08.8
+      reports no error in 800 sources; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the probes themselves and the time of a search, so no "before and after" is recorded; what a real
+      narrator does with a memory. The Italian wording had no second reader.
+    - **Left open.** Paraphrases without a shared word are not found, places are found by their words only, and words spoken in a
+      fight are not clues. Until P22.6 only the instruction keeps a character from speaking about what it did not see. No command
+      teaches the player a statement yet (P22.5), so in play that kind stays empty.
+  - Repairs after an independent review by reading, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **An ordinary conversation passed for a habit and was never recalled.** Every line counted as a scene of its own, so a topic
+      of six lines came back only after 96 more scenes. The lines of one conversation now count as one occasion.
+    - **A corrected statement came back through a later scene that repeated it.** Such scenes are now left out.
+    - **An ability or item used on a person was not a scene with them.** It is now.
+    - "Come" in an Italian question found English texts with that verb, and a sentence that starts with "The" named a person
+      called "The Ferryman". Neither happens any more.
+    - A failed or slow search made the whole narration fail. It now costs only the memories.
+    - Tests (new and changed, not executed): `RecallTest#aLongConversationIsNotAHabit` and its case of the article;
+      `NarrationRecallTest` with a six-line talk and a repeated mistake in the probes, an ability used on a person, the function
+      words and a blocked search. A script recomputed the counted occasions of the unit cases.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 800 sources;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Known and not repaired.** A line whose reply was lost, stored by a browser before the update of P08.8, is not recognized
+      after it, so sending it again says it twice. No build with the old form was released.
+- [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
+  viewer-aware name reader. Exit: one leak test per surface that prints a name.
+  - P22.4-A, the character card, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may say how a person speaks, who they are inside, what they refuse and whether they are an
+      adult ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). The narrator is told the voice of
+      each person the player perceives, before any description and in the same budget. The residents of both samples have a card,
+      in English and, for Neon Alley, in Italian. The policy label is now version 4.
+    - **Differs from the design.** There is no separate public face: the public description already is that.
+    - Tests (new and changed, not executed): `PackCompilerTest#validatesCharacterCards`, three cases in `SceneCardTest`, and
+      `NarrationSceneTest` with a voice, a persona, boundaries and a concealed person's voice. A script outside the repository
+      recomputed the two budget cases.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 800 sources;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and whether a real narrator keeps a voice. The Italian lines had no second reader.
+    - **Left open.** Nothing reads the persona, the boundaries or the adult mark yet (P22.6, P22.7).
+  - P22.4-B, names learned in play, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may have a public label, `knownAs`, that stands for its name until the player's character
+      learns it ([ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). V43 stores the label and holds the
+      one rule, `actor_name_for`, that every reader for the player now uses, also to sort. The first talk teaches the name: the
+      public event `NAME_LEARNED`, a claim and the player's belief. The narrator is told not to make a name up. The compiler warns
+      when a public text of the person contains the name. The people of both samples have a label, in Neon Alley also in Italian.
+      The policy label is now version 5.
+    - **Differs from the design.** The label is written without an article, because it stands where a name stands in both languages.
+    - Tests (new and changed, not executed): `NamesLearnedInPlayTest`, with one leak check for each of the eight surfaces that print
+      a name; new cases in `LocalActionResolverTest`, `EventStatementsTest`, `PackCompilerTest` and `NpcPlacementTest`; changed
+      expectations in `FirstStartProvisioningTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 802 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool,
+      updated for V43, pass with one skipped, which needs symbolic links.
+    - Not proven: every backend test, V43 on a real database, a dump and restore with it, and whether a real narrator respects a
+      label. The Italian labels had no second reader.
+    - **Left open.** Speaking is the only way to learn a name (P22.5 adds being told it). A quest written by the planner, a place or
+      another text of a pack may still name somebody not met yet, and the compiler does not check translated texts. Published prose
+      keeps the label. V40–V42 were reserved for work outside this tree and joined it on 25 December 2026: a database that applied V43 without them refuses them.
+    - **Next.** P22.5: speech that has an effect.
+- [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumors with a source, promises made, kept, broken and
+  released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
+  - P22.5-A, questions that teach facts, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC definition may have topics, and a fact of a place or an NPC may have an ID
+      ([ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). The page lists what each person can be asked, `SPEAK` names
+      the topic, and the engine records every fact told: the public event `FACT_LEARNED`, one claim for the whole campaign and the
+      player's knowledge from that person. "What you know" fills from it. The narrator receives the answer as something that person
+      says. Both samples have topics, in Neon Alley also in Italian. The policy label is now version 6.
+    - **Differs from the design.** There is no once flag: a topic is listed while it still teaches something.
+    - Tests (new and changed, not executed): `TopicsInPlayTest`; new cases in `PackCompilerTest`, `PackLocalizationTest`,
+      `TypedCommandTest`, `LocalActionResolverTest`, `EventStatementsTest`, `ActionsHttpTest` and `campaign-actions.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 806 sources, and it does not
+      read SQL; the static type check of the page sources, which does not cover the spec files, reports what it reported before;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. A script outside the repository checked that
+      every fact with an ID in the samples is told by a topic.
+    - Not proven: every test, the page in a browser, and whether a real narrator tells a fact without adding to it. The Italian texts
+      had no second reader.
+    - **Left open.** Everything told is known, never only heard (P22.5-B). Typed words are not matched to a topic. A fact can say
+      somebody's name, but it does not teach that name.
+    - **Repaired the same day.** Reading back the code showed that the identity of a claim came from the campaign's own, so a
+      playthrough restored as a copy would have offered every question again. V44 stores which pack fact a claim states. The
+      changelog also said that "What you know" shows who told each thing, and the page did not: now it does, with the time. New
+      cases, not executed: a restore in `TopicsInPlayTest`, the guards of V44 in `KnowledgeLedgerTest`, and the source in
+      `PlayPanelsTest` and `campaign-panels.spec.ts`. The offline checks of the backup tool, updated for V44, pass with one skipped,
+      which needs symbolic links. V44 was not applied to a database.
+    - **Next.** P22.5-B: rumors with a source.
+  - P22.5-B, rumors with a source, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A fact with an ID may be a rumor ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)): who has heard it
+      first, whether it is so, and what starts it. Every commit that carries the pinned pack starts the rumors that are due and lets
+      them travel along the report routes, from everybody who heard them. A topic can ask for rumors: the player hears up to four, as
+      hearsay from that person, with the public event `RUMOR_HEARD`. Somebody who knows turns it into knowledge. No answer for the
+      player says whether a rumor is true. Both samples have three rumors, one of them about the player's own crossing; in Neon Alley
+      also in Italian. The policy label is now version 7. No migration and no change of the page.
+    - Tests (new and changed, not executed): `RumorsInPlayTest`; new cases in `PackCompilerTest`, `LocalActionResolverTest` and
+      `EventStatementsTest`; one word changed in `RecallTest` and `NarrationRecallTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 808 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. The static type check of the page
+      sources and the offline checks of the backup tool, which this step does not change, report what they reported before.
+    - Not proven: every test, the time a commit takes with many rumors, and whether a real narrator keeps a rumor uncertain. The
+      Italian texts had no second reader.
+    - **Left open.** Rumors have no effect on what an NPC does. A fact that contradicts a rumor leaves both on the page. The compiler
+      does not warn about a topic for rumors that no route reaches. The owner's correction, the only place that reads the truth of a
+      claim, has no page.
+    - **Next.** Being told somebody's name, then P22.5-C: promises.
+  - P22.5-B.2, names told by somebody else, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An answer can give the name of another person (`nameOf` under `reveals`), with the event, the claim and the belief
+      of a first talk, told by the person asked. A question that only gives names leaves the list once they are known. The compiler
+      refuses the person's own name, a name that is public already and that of a hidden person. In both samples each resident can now
+      say who the other is.
+    - Tests (new and changed, not executed): new cases in `NamesLearnedInPlayTest`, `LocalActionResolverTest`, `EventStatementsTest`
+      and `PackCompilerTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 808 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test. **Left open.** A rumor or a text that contains a name still does not teach it.
+    - **Next.** P22.5-C: promises.
+  - P22.5-C.1, promises in the engine, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** `SPEAK` can carry a promise ([ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)): on the character's
+      word, to come back, or to complete a quest, with or without a time. Every exploration command keeps or breaks the ones it
+      settles; `KEEP_PROMISE` and `RELEASE_PROMISE` end the others face to face. Four public events say so with the exact words. Bonds
+      count a promise the engine saw kept and any broken one, not one kept on the character's word. The policy label is now version 8.
+      No migration.
+    - **Differs from the design.** An item delivered is not a condition. A promise kept by an explicit action moves no bond, because
+      it could be repeated without limit. What somebody else owes the character is not settled.
+    - Tests (new and changed, not executed): `PromisesInPlayTest`; new cases in `TypedCommandTest`, `LocalActionResolverTest`,
+      `EventStatementsTest` and `RelationshipWorldTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 810 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. The static type check of the page
+      sources and the offline checks of the backup tool, which this step does not change, report what they reported before.
+    - Not proven: every test, and whether a real narrator leaves promises alone that no event mentions. The Italian statements had no
+      second reader.
+    - **Left open.** The person always agrees to release the character. Somebody who becomes a companion after the promise keeps it with
+      the first journey made together. "Promises" lists only the open ones.
+    - **Next.** P22.5-C.2: the page's controls.
+  - P22.5-C.2, promises on the page, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The actions route lists what each person here can be promised and the open promises with them, by the admission
+      rules themselves. "What you can do here" turns the words of the composer into a promise: the review card asks what keeps it and by
+      when. From the same section the player says that a promise is kept, asks to be let off, or lets somebody off. "Promises and
+      agreements" says what keeps each promise the player owes. A lost reply repeats the same promise and never makes a second one.
+      29 new messages in both languages.
+    - Tests (new and changed, not executed): one more case in `PromisesInPlayTest` and one in `ActionsHttpTest`, changed ones in
+      `ExplorationOptionsTest` and `PlayPanelsTest`; on the page four screen cases more in `campaign-actions.spec.ts`, one case more in
+      `campaign-panels.spec.ts`, and changed ones in `campaign-messages.spec.ts` and `italian-variant.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 810 sources, and it does not
+      read SQL; the static type check of the page sources and of the changed specs, which does not read templates, finds nothing new;
+      a script found every message of the page equal to its source in the Italian catalog; `python -B tools/repository_checks/checks.py
+      all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and the page itself, which was not opened in a browser, neither with a keyboard nor with a screen reader.
+      The Italian messages had no second reader.
+    - **Left open.** Ended promises are only in the journal. The times to choose from are fixed on the page. A name that is still a label
+      reads without an article in Italian ("Prometti a Guardiano"), as in P22.4-B.
+    - All parts of P22.5 are written. Its box waits for the tests. **Next.** P22.6.
+  - P22.5-C, repairs after an independent read of both steps, 25 December 2026 (written, not built and not run).
+    - **Repaired.** A change of knowledge could cite only the first 128 events of a commit, which holds 256: with very many quests
+      falling due at once, a promise ending after them would have refused every later command. A promise that ends no longer comes back
+      to the narrator as a memory in the same scene, and somebody far away to whom a promise is broken is no longer on stage. Two
+      choices could share one request identity when a content ID contained a colon; the ID is now encoded.
+    - Tests (changed, not executed): `PromisesInPlayTest`, one of whose times could not have passed, because the fixture's way back
+      takes no time; `ResolvedCommitTest`, `PresentationScopeResolverTest` and `campaign-actions.spec.ts`, where one case did not wait
+      for the reply.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error, and it does not read SQL; the
+      static type check of the page sources and specs finds nothing new; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`. **Next.** P22.6.
+- [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
+  character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
+  - P22.6-A, what becomes of a person, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A person of the world is `ACTIVE`, `AWAY`, `CAPTIVE` or `DEAD`
+      ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)). The pack's author writes how each one starts and up to
+      eight changes, each with a condition and a fact that says what happened. A change comes about in the player's command after its
+      quests, once, with a `LIFE_CHANGED` event as its cause and an immutable row (V45). Whoever is there sees it and knows it;
+      everybody else has to be told, and no topic or rumor tells it before it has happened. Somebody away or dead is in no place, so
+      nothing finds, lists or addresses them; a captive can be found, spoken to and given things, and does nothing else. Whoever dies
+      or goes away in the narrated command does not speak in that scene. The policy label is now version 9.
+    - **Repaired on the way.** In a pack without quests, a topic or rumor that depends on a visited place read only the current place,
+      because visits were recorded for quests alone.
+    - **Differs from the design.** `DEAD` cannot be corrected by the owner yet.
+    - Tests (new and changed, not executed): `LivesInPlayTest`; new cases in `PackCompilerTest`, `NpcPlacementTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `SceneCardTest` and `RelationshipWorldTest`; `EngineApplicationTest` expects the
+      new table, and every suite that empties the database now empties it too.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 813 sources, and it does not
+      read SQL; the offline checks of the backup tool, updated for V45, pass with one skipped, which needs symbolic links; `python -B
+      tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and V45, which was not applied to a database. The Italian statements had no second reader.
+    - **Left open.** People who were present remember nothing of it yet (P22.6-B). An open promise to somebody who is gone stays open
+      until its time is over. The page shows a person's fate only in "What you know" (P22.9). A defeat kills nobody (P22.12). The
+      samples declare no life yet (P22.17). V45 is applied without V40–V42, like V43 and V44.
+    - **Next.** P22.6-B: what each person remembers.
+  - P22.6-B, what each person remembers, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The commit of a player's intention records for each person of the world which of its public events they were part
+      of or saw ([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md), V46 `actor_episode`): role, kind, place, and
+      whether later memories may crowd it out. A promise that ends reaches the other person wherever they are. Without a row nobody
+      remembers, and older playthroughs get none for the past. A recalled scene now names up to three others who are present and were
+      there, and the instruction lets nobody else know it. The policy label is now version 10.
+    - **Found while writing.** Somebody hidden also sees what happens. Naming them later as having been there would have told the
+      player, so each row says whether the player's character noticed the person.
+    - **Differs from the design.** The bounded selection for one character's own context comes with the task that needs it (P22.6-C).
+      Confession and stated boundary become kinds with P22.7 and P22.11. An event the player did not see is remembered by nobody.
+    - Tests (new and changed, not executed): `EpisodesTest` and `EpisodesInPlayTest`; new cases in `RecallTest` and
+      `RelationshipWorldTest`; `EngineApplicationTest` expects the new table, and every suite that empties the database now empties it
+      too.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 816 sources, and it does not
+      read SQL; the offline checks of the backup tool, updated for V46, pass with one skipped, which needs symbolic links; `python -B
+      tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and V46, which was not applied to a database. Whether a model keeps to the instruction is not measured.
+    - **Left open.** Who came and went during a long wait is not recorded. Nobody tells others what they saw, except sightings and
+      rumors. V46 is applied without V40–V42, like V43 to V45.
+    - **Next.** P22.6-C: a person answers in their own voice.
+  - P22.6-C, whoever is spoken to answers, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An operation that is only a line to one person, with the name, fact, rumor or promise it brought about, is answered
+      by that person in their own audience and not told by the narrator
+      ([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md),
+      [docs/21 section 15g](21-ai-task-contracts-and-prompts.md#15g-implemented-whoever-is-spoken-to-answers-p226-c)). The new
+      `character-reply` contract gives them their whole card, up to ten of their own memories, what was just said and two or three stances
+      computed from the bond, the last deed and their boundaries. What the player's character has not learned is not given and is
+      guarded. An answer with another stance, a word the person avoids or a text of the persona is refused. The policy label of the
+      narrator is now version 11.
+    - **Found while writing.** A renewed session of the role would have received a summary with everything the person knows, secrets
+      included, so this role now gets none. With the answer in another conversation, the narrator would not have known what had just
+      been said, because memories leave out the latest ten commits, so the `recent.*` facts tell it.
+    - **Differs from the design.** A line that also changes something else, a quest for example, is told by the narrator. The stance is
+      checked and not stored. A person with a hidden memory can tell it, although the player had not noticed them.
+    - **Repaired after an independent review.** Three ways in which a secret could have passed: the card was compared with the secrets
+      only after its names had become labels, a secret kept its final full stop and so was not found inside a longer sentence, and facts
+      of the pack that nobody had told yet, or only in the other language, were not compared at all. Also, a person forgot their first
+      meeting after 500 later memories, and the narrator could still be told a line that the owner had corrected; a failed search for
+      the latest lines no longer stops the narration.
+    - Tests (new and changed, not executed): `CharacterReplyContractTest`, `CharacterReplyAssemblerTest`, `WithheldTest`,
+      `SceneTextsTest`, `PersonalMemoryTest`, `LatelySaidTest`, `RelationshipRulesTest` and `CharacterReplyInPlayTest`; new cases in
+      `ContractSchemaTest` and
+      `MemoryContinuityTest`; `GroundedNarrationTest` and `NarrationRecallTest` follow the new constructor and template.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 834 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test. No answer of a live model was read, so neither the wording of the instruction nor the cost of an answer
+      is measured. The Italian facts had no second reader.
+    - **Left open.** An answer that implies a secret or a promise in other words is not found by a check. Names in a card are replaced only
+      when written whole. A person of a dependency pack has no voice of their own. The samples declare no bonds yet, so their people
+      start neutral (P22.7).
+    - All parts of P22.6 are written. Its box waits for the tests. **Next.** P22.7.
+- [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
+  with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
+  - P22.7-A, pacing and causes, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The same cause moves a bond by 100, 60, 30 and then 0 percent on one world day, a broken promise always in full, and
+      a cause may have a limit ([ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)). New causes are the end of a
+      named quest or fight, for the person it concerns wherever they are, and a deed the author marks an ending with, for whoever stands
+      there ([docs/09](09-adventure-packs.md)). Migration V47 adds `cause_ref` and the three causes.
+    - **Found while writing.** Companions followed the player after the causes were judged. A companion would therefore not have seen
+      what happened on arrival, and somebody won over at the end of a journey would have been carried along it. They now follow first.
+    - Tests (new and changed, not executed): `RelationshipRulesTest`, `RelationshipWorldTest`, `EpisodesTest`, `PackCompilerTest` and
+      `CombatPackTest`. The first of these changes the numbers `RelationshipWorldTest` expected, because a second talk on one day now
+      counts less.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 834 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool pass.
+    - Not proven: every test, and migration V47 against a database.
+    - **Left open.** The three percentages are first values. A deed outside a quest or a fight needs choices (P22.11). A rumor moves no
+      bond. Neither sample declares a bond yet.
+    - **Next.** P22.7-B.
+  - P22.7-B, stages and tastes, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A bond has up to ten named stages. The value and the days since the last one open a scene, a topic with `deepens`, and
+      the stage begins when the player chooses it. It is never taken back; below its value the bond is strained, and the person is cool
+      ([ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)). People love, like, dislike or refuse items and tags, the player sees at once
+      how a gift is taken, and a `gift` cause can count for one taste. Migration V48 adds a unique index and two kinds of memory.
+    - **Found while writing.** The event of a new stage first named the person in a field that no text reader looks up, so the player would
+      have read nothing about it. A limit on good gifts would also have counted the bad ones. Both are fixed and have a test.
+    - **Different from the design.** A stage has no kind, because the engine would do nothing with the word. A scene opens secrets and names
+      through the facts it tells; +1 on a social check waits for social checks (P22.12).
+    - Tests (new and changed, not executed): `RelationshipRulesTest`, `RelationshipWorldTest`, `PackCompilerTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `EpisodesTest` and `CharacterReplyAssemblerTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 835 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool pass.
+    - Not proven: every test, and migration V48 against a database.
+    - **Left open.** The days between stages are first values. A tag that no item has is not reported. No page keeps a stage or a taste.
+      Neither sample declares a bond yet.
+    - **Next.** P22.7-C.
+  - P22.7-C, what the player sees, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The page has a section "Bonds" with the stage, the strain, who travels along, up to three reasons in words and the tastes
+      discovered ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). Everything is as of the last time the two dealt with each
+      other, so a quest that ends elsewhere does not betray what somebody far away thinks. The narrator is told the same about the people
+      present, from the same reader, and a person who answers knows their own bond. A scene that deepens a bond is set apart from questions.
+    - **Found while writing.** A hidden person who saw a deed and decided to come along was recorded as noticed by the player's character. The page
+      would have listed somebody the player had never seen. Fixed, with a test.
+    - **Different from the design.** The reason does not quote what was done ("you kept your word to Mara"); it names the kind of thing and its
+      direction. The policy labels of the narrator and of the people change, which renews their sessions.
+    - Tests (new and changed, not executed): `BondViewTest`, `RelationshipWorldTest`, `RelationshipRulesTest`, `EpisodesTest`,
+      `SceneCardTest`, `PlayPanelsTest`, `campaign-panels.spec.ts` and `campaign-actions.spec.ts`. The recorded panel replies of the shared
+      transcript gained an empty `bonds` by hand, in both copies.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 837 sources, and it does not
+      read SQL; the type check of the page reports the same 66 missing-library diagnostics as before; the 786 messages of the page and the 1,040
+      units of the Italian catalog agree; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the new queries against a database, and the page in a browser.
+    - **Left open.** Nobody begins a scene themselves yet (P22.11). People have no page of their own (P22.9). Neither sample declares a bond.
+    - **Next.** The romance module waits for the owner's decision ([docs/17](17-risks-and-open-decisions.md)). The rest of P22.7 is written.
+  - P22.7, repairs after an independent review, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - Two defects are fixed. The scripted panels of the two browser journeys (`frontend/tools`) had no `bonds`, so the page would have refused
+      them and both journeys would have failed. A gift the person dislikes made the last real deed forgotten, a broken promise included; it
+      now counts for nothing, as documented, and `RelationshipWorldTest` has the case.
+    - One rule is now written down: two causes about the same quest or fight that move a dimension the same way share what their limits count
+      ([docs/09](09-adventure-packs.md)).
+    - **For whoever lets a hidden person be revealed.** Nothing does yet. The page would then show a deed that this person saw while hidden; those
+      reasons must be left out.
+    - Not proven: both journeys and the changed test were not run.
+- [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
+  valid, a false and a refused case, and a bad reference fails at compile time.
+  - P22.8, conditions over the social world, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** Nine conditions: whom the player met and spoke with, companions, the value and the stages of a bond, promises, facts
+      heard or known, and how fights ended ([ADR 0086](adr/0086-conditions-read-the-social-world.md)). They work in quests, topics, rumors
+      and lives, and read records that already exist. Quests, lives and promises are now looked at after plain words and after the settlement
+      of a fight, in the same commit. A name that nobody declares, and something that can never be so, is refused at compile time.
+    - **Found while writing.** A quest that opens with a line would have taken the answer away from the person spoken to, because anything
+      beside the talk goes to the narrator. The journal is now left out of that decision and of what the person hears. A life could not
+      change with a settlement, because the plan refused it.
+    - **Different from the design.** The end of a promise, the value of a bond and new company count from the next command, because the events
+      of a command are fixed before the rules of the world run. The part of the day and the weekday wait for P22.10, moments and choices for
+      P22.11.
+    - Tests (new and changed, not executed): `SocialConditionsTest` (a real campaign with one quest for each condition), `QuestPredicateTest`,
+      `QuestPlanTest`, `PackCompilerTest`, `CombatPackTest` and `LocalActionResolverTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 839 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and the new queries against a database. Talks and settled fights are looked up in the events of a campaign;
+      the time this takes in a very long one was not measured.
+    - **Left open.** A condition that waits for itself is not reported. Neither sample uses a social condition yet (P22.17).
+    - **Joined with P13.6 on 25 December 2026.** The settlement of a fight can now also end a quest. The commit still carries one award: the
+      fight pays the challenge, a quest that names the same one does not pay it again, and the experience of both is added up. A purchase
+      (`ADVANCE_CHARACTER`) looks at nothing that waits for a condition. `AdvancementCommandsTest` has a new case for it, not executed.
+    - **Next.** P22.9.
+- [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
+  factions, with search, links, unread marks and private notes. Exit: leak tests with a secret NPC and place, and a bounded page
+  time on a 500-turn campaign.
+  - P22.9-A, places, things, quests, adversaries and the chronicle, 25 December 2026 (written, not built and not run; this box stays
+    unchecked).
+    - **Delivered.** Two read-only routes and a section of the page ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
+      [docs/13](13-api-and-ui.md#p229-in-game-book)). Each section has an index with a search and a page for each entry; the chronicle opens a
+      whole turn with the story told about it. What the character knows is decided before anything is searched, counted or ordered. The event
+      lines of the journal, the export and the book name places, items, quests, zones and opponents instead of showing their identities.
+    - **Found while writing.** The start of a playthrough is nowhere recorded as a visit, so the book takes it from the first move or the
+      present place. A search of the past has to be able to end without a result and go on, or its time would grow with the campaign.
+    - **Different from the design.** Delivered in parts: this one holds what needs no new table. A page of a place does not list the people
+      seen there yet. "Understood" comes from assessments only.
+    - Tests (new and changed, not executed): `BookTest`, `EventWordingTest` and `PlayPanelsTest`; on the page `campaign-book.spec.ts`. Two
+      sentences of the shared transcript changed in both copies by hand; a recording must confirm them.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 845 sources, and it does not read
+      SQL; the type check of the page reports nothing new in the changed files, and it does not read templates; every page message has its
+      catalog entry (1088 units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the queries against a database, and the page in a browser. The page time on a 500-turn campaign was not
+      measured, so that part of the exit is open. The leak tests exist for a secret place and were not executed; the one for a secret person
+      needs the pages of people.
+    - **Left open.** The narrator still receives sentences with identities. Things of a dependency, secret places the character has visited,
+      attacks, reactions and slots show their identity. An adversary who was only offered is not listed. The page starts again at the
+      places after "Check for updates".
+    - **Next.** P22.9-B: people, facts and rumors, bonds, factions and recipes, with links between the pages. Then P22.9-C: unread marks, pins
+      and private notes.
+- [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
+  playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
+- [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
+  stable across a retry, never during a fight.
+- [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
+  dice, difficulty shown first, and a compile check for three ways to each required discovery.
+- [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
+  Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
+- [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
+  themselves, with a stance and one order.
+  **Requires tasks:** P22.16.
+- [ ] P22.15 Turn the stage into a reader (one passage at a time, back, auto, skip read text) and show poses, expressions and the
+  time of day. Exit: keyboard, reduced motion and one announcement per passage.
+- [ ] P22.16 Change the combat rules as versioned revisions, after a simulator that drives the real scheduler: spread targets,
+  standing allies, uses for Resolve and Insight, pools and growth by level, tier bands, `threat-heuristic/2`, morale, tactic
+  profiles. Exit: win ranges per band checked by a test, with the bodies and policies used.
+- [ ] P22.17 Ship a social reference adventure in both languages that never requires a fight. Exit: it is completed from the page
+  without combat, and an Italian reader reviews its text.
+
+**Exit:** a campaign can be played to an ending without a fight; after 500 turns the planted promise, person and correction are found
+and no secret is; the book lists only what the player learned; each difficulty band stays inside its accepted range in the
+simulator. **Suggested commit:** `Add characters, bonds and a book that remember a long campaign`.

@@ -145,6 +145,15 @@ summary { cursor: pointer; color: var(--focus); padding: .4rem 0; }
 .quick-replies button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .composer-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 
+/* In-game book (P22.9): sections, search and turn buttons wrap; an entry's button keeps its name readable at any length. */
+.book-sections, .book-search, .book-turns { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: 0; list-style: none; }
+.book-search input { width: auto; min-width: min(16rem, 100%); }
+.book-sections [aria-current="true"] { border-color: var(--accent); font-weight: 650; text-decoration: underline; }
+.book-entries, .book-facts { padding-left: 1.25rem; }
+.book-entries li, .campaign-book .journal-list li { margin: .4rem 0; overflow-wrap: anywhere; }
+.campaign-book .journal-list button { margin-inline-start: .5rem; }
+.campaign-book li button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
 /* Settings → Models: each slot is a bordered group; busy buttons stay focusable and say so with aria-disabled. */
 .model-slot { border: 1px solid var(--line); border-radius: .4rem; padding: 1rem; margin: 1rem 0; }
 .model-slot h3 { margin: 0 0 .25rem; }

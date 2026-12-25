@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,6 +22,12 @@ class TypedCommandTest {
     void supportedIntentionsRoundTripAndPreserveExactText() {
         for (TypedCommand command : List.of(new TypedCommand.Move("harbor:door"), new TypedCommand.Wait(86_400),
                 new TypedCommand.Speak(UUID.randomUUID(), "  È qui? 😀\n"), new TypedCommand.UseAbility("steady", List.of()),
+                new TypedCommand.Speak(UUID.randomUUID(), "Who moved the stones?", "stones"),
+                new TypedCommand.Speak(UUID.randomUUID(), "You have my word.", null, new TypedCommand.Promise(Kept.WORD, null, null)),
+                new TypedCommand.Speak(UUID.randomUUID(), "I will be back.", null, new TypedCommand.Promise(Kept.RETURN, null, 60L)),
+                new TypedCommand.Speak(UUID.randomUUID(), "I will find it.", null,
+                        new TypedCommand.Promise(Kept.QUEST, "dep#survey", 2_592_000L)),
+                new TypedCommand.KeepPromise(UUID.randomUUID()), new TypedCommand.ReleasePromise(UUID.randomUUID()),
                 new TypedCommand.UseAbility("dep#mend", List.of(UUID.randomUUID(), UUID.randomUUID())),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of()),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of(UUID.randomUUID(), UUID.randomUUID())),
@@ -63,6 +70,38 @@ class TypedCommandTest {
         }
     }
 
+    /**
+     * A promise is a closed member of the speech: what keeps it, the quest exactly when that is one, and a time of a minute to thirty
+     * days. It is never null, never beside a topic, and its words are short enough to be repeated whole when it ends.
+     */
+    @Test
+    void decodesAPromiseExactly() {
+        String person = UUID.randomUUID().toString();
+        for (Object promise : List.of("word", Map.of(), Map.of("kept", "WORD"), Map.of("kept", "gift"), Map.of("kept", 1),
+                Map.of("kept", "word", "questId", "survey"), Map.of("kept", "return", "questId", "survey"), Map.of("kept", "quest"),
+                Map.of("kept", "quest", "questId", " "), Map.of("kept", "quest", "questId", "q".repeat(257)),
+                Map.of("kept", "word", "dueInSeconds", 59), Map.of("kept", "word", "dueInSeconds", 2_592_001),
+                Map.of("kept", "word", "dueInSeconds", "60"), Map.of("kept", "word", "dueInSeconds", new BigDecimal("60.0")),
+                Map.of("kept", "word", "dueInSeconds", new java.math.BigInteger("9223372036854775808")),
+                Map.of("kept", "word", "status", "FULFILLED"), Map.of("kept", "word", "creditorActorId", person))) {
+            assertInvalid("SPEAK", Map.of("recipientActorId", person, "text", "You have my word.", "promise", promise));
+        }
+        var absent = new java.util.HashMap<String, Object>(Map.of("recipientActorId", person, "text", "You have my word."));
+        absent.put("promise", null);
+        assertInvalid("SPEAK", absent);
+        assertInvalid("SPEAK", Map.of("recipientActorId", person, "text", "Word.", "topicId", "stones", "promise", Map.of("kept", "word")));
+        assertInvalid("SPEAK", Map.of("recipientActorId", person, "text", "x".repeat(501), "promise", Map.of("kept", "word")));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.Promise(null, null, null));
+        for (String type : List.of("KEEP_PROMISE", "RELEASE_PROMISE")) {
+            assertTrue(TypedCommand.registered(type), type);
+            assertInvalid(type, Map.of());
+            assertInvalid(type, Map.of("commitmentId", "none"));
+            assertInvalid(type, Map.of("commitmentId", person, "status", "FULFILLED"));
+        }
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.KeepPromise(null));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ReleasePromise(null));
+    }
+
     /** Effect, batch, administrative and not-yet-supported action types cannot masquerade as player intentions. */
     @ParameterizedTest
     @ValueSource(strings = {"PATCH", "SET_FIELD", "UPDATE", "BATCH", "ADMIN_CORRECTION", "DROP_ITEM", "BUY_ITEM",
@@ -91,6 +130,16 @@ class TypedCommandTest {
         }
         assertInvalid("SPEAK", Map.of("recipientActorId", UUID.randomUUID().toString(), "text", " "));
         assertInvalid("SPEAK", Map.of("recipientActorId", UUID.randomUUID().toString(), "text", "x".repeat(4001)));
+        // A topic is an extra member or no member at all: never null, never empty, and it needs words.
+        String asked = UUID.randomUUID().toString();
+        var unnamed = new java.util.HashMap<String, Object>(Map.of("recipientActorId", asked, "text", "hello"));
+        unnamed.put("topicId", null);
+        assertInvalid("SPEAK", unnamed);
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "text", "hello", "topicId", " "));
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "text", "hello", "topicId", "t".repeat(129)));
+        assertInvalid("SPEAK", Map.of("recipientActorId", asked, "topicId", "stones"));
+        assertEquals(Map.of("recipientActorId", asked, "text", "hello"),
+                new TypedCommand.Speak(UUID.fromString(asked), "hello").payload());
         // Ability use names a pinned ability and targets only: no costs, magnitudes, rolls or actor overrides.
         String target = UUID.randomUUID().toString();
         for (Map<String, Object> payload : List.<Map<String, Object>>of(Map.of("abilityId", "steady"),

@@ -52,7 +52,7 @@ provisional until P07.
 
 ## Playable cyberpunk fixture (P14.1-B)
 
-`cyberpunk-neon-alley` (`sample:cyberpunk-neon-alley` 1.0.0, title Neon Alley) is the second genre of the playable
+`cyberpunk-neon-alley` (`sample:cyberpunk-neon-alley` 1.1.0, title Neon Alley) is the second genre of the playable
 slice. Unlike the two import fixtures it declares an encounter and is walked by `CyberpunkSliceTest`
 (`org.rpgengine.adventure`), which seals it into a second workspace of the owner that holds the provisioned fantasy
 sample. It shares no definition identity or display name with that sample outside the ruleset's fixed `rules.*` slots.
@@ -63,9 +63,13 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Content | lantern-ford (bundled sample) | cyberpunk-neon-alley |
 | --- | --- | --- |
 | Structure | Ford camp ↔ far bank | Tram stop ↔ data dock |
-| Attributes / resource | Awareness, Might / Vigor | Reflex, Tech / Integrity |
+| Attributes / resource | Awareness, Might / Vigor (12) | Reflex, Tech / Integrity (12) |
+| Combat roles | Might: Force, Resolve. Awareness: Finesse, Insight | Reflex: Force, Insight. Tech: Finesse, Resolve |
+| Recovery | Catch Breath, also in a fight; a rest on the far bank | Stim Patch, also in a fight; a rest at the data dock |
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak | Cyberdeck, Machine Pistol, Armored Jacket |
+| People, and what the player calls them before they give their name | Mara (Ferry keeper), Tobin (Man with the reed knife) | Ines (Booth clerk), Sorin (Dock technician) |
+| Questions, and what opens the last one | Mara: another way, the far bank, who cuts the reeds (after a visit there). Tobin: his trade, who knows you are here | Ines: another way, the dock at night, who looks after the racks (after a visit there). Sorin: who knows you are here |
 | Encounter | Ford Ambush: raider, offer of a fair crossing | Lane Standoff: enforcer, offer of a toll, one plain step to the rooftop |
 | Locales | English only | English source and `locales/it.json` |
 

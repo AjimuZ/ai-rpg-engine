@@ -68,7 +68,7 @@ class CampaignCreationPersistenceTest {
     void clear() {
         jdbc.execute("drop trigger if exists p061_fail on campaign_creation");
         jdbc.execute("drop function if exists p061_fail()");
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, "
                 + "plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, ai_job, planning_snapshot, "
                 + "query_epoch, campaign_mutation_lease, operation_random_draw, campaign_random_seed, canonical_outbox, "
                 + "campaign_checkpoint, reward_settlement, campaign_event, operation_journal, actor_resource, actor, "
@@ -246,6 +246,35 @@ class CampaignCreationPersistenceTest {
         assertNotNull(created.campaignId());
     }
 
+    /**
+     * Every NPC of the pinned closure exists from revision zero at its authored location, the secret one included, named in the
+     * campaign's language. A repeated request adds nobody, and only the player gets a character sheet and belongings.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void placesEveryNpcOfThePinnedPacks() throws Exception {
+        var dependency = registerVariant(withNpcs(fixture("science-fiction-salvage"), npc("mechanic", "Mechanic", "dock", null)),
+                "test:port", "1.0.0", List.of());
+        var files = withNpcs(fixture("fantasy-exploration"), npc("warden", "Warden", "trailhead", null),
+                npc("lurker", "Lurker", "grove", "secret"));
+        var italian = document(files, "locales/it.json");
+        ((List<Object>) italian.get("entries")).add(Map.of("id", "warden", "field", "/name", "text", "Guardiana"));
+        files.put("locales/it.json", JsonMapper.builder().build().writeValueAsBytes(italian));
+        var root = registerVariant(files, "test:root", "1.0.0", List.of(pin(dependency)));
+        var request = new CampaignCreationService.Request(UUID.randomUUID(), root.revisionId(), "Campaign",
+                SupportedLocale.IT, new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null, null));
+        var created = service.create(owner, adventure, request);
+        assertEquals(created, service.create(owner, adventure, request));
+        assertEquals(List.of("lurker|Lurker|grove", "test:port#mechanic|Mechanic|test:port#dock", "warden|Guardiana|trailhead"),
+                jdbc.queryForList("select definition_id || '|' || display_name || '|' || location_id from actor "
+                        + "where campaign_id = ? and kind = 'NPC' and created_revision = 0 order by definition_id collate \"C\"",
+                        String.class, created.campaignId()));
+        assertEquals(4, count("actor"));
+        assertEquals(List.of(created.actorId()), jdbc.queryForList("select actor_id from character_state union "
+                + "select actor_id from actor_resource union select actor_id from item_instance", UUID.class));
+        assertEquals(0, count("actor_sighting"));
+    }
+
     /** A diamond reuses the same sealed leaf; two different versions of its pack ID are ambiguous. */
     @Test
     void verifiesTransitivePinsAndRejectsConflictingVersions() throws Exception {
@@ -327,6 +356,27 @@ class CampaignCreationPersistenceTest {
     private Map<String, byte[]> fixture(String genre) throws Exception {
         return new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(getClass().getResource("/packs/" + genre).toURI())).files());
+    }
+
+    /** One authored NPC, optionally concealed. */
+    private static Map<String, Object> npc(String id, String name, String location, String knowledge) {
+        var data = new TreeMap<String, Object>(Map.of("name", name, "role", "Fixture role", "location", location));
+        if (knowledge != null) {
+            data.put("knowledge", knowledge);
+        }
+        return Map.of("id", id, "kind", "npc", "data", data);
+    }
+
+    /** Add one NPC file to a mutable fixture inventory. */
+    @SafeVarargs
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> withNpcs(Map<String, byte[]> files, Map<String, Object>... npcs) {
+        var manifest = document(files, "adventure.json");
+        ((List<Object>) manifest.get("files")).add(Map.of("path", "npcs.json", "category", "npcs"));
+        files.put("adventure.json", JsonMapper.builder().build().writeValueAsBytes(manifest));
+        files.put("npcs.json", JsonMapper.builder().build().writeValueAsBytes(
+                Map.of("schemaVersion", 1, "definitions", List.of(npcs))));
+        return files;
     }
 
     /** Parse one fixture JSON object for controlled mutations; malformed fixture input fails setup. */

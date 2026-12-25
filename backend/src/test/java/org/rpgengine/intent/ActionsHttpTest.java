@@ -12,7 +12,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.commands.CommandExecutionService;
+import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.RulePackFixture;
+import org.rpgengine.commands.TypedCommand;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +41,7 @@ class ActionsHttpTest {
     private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-000000000088");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @LocalServerPort private int port;
+    @Autowired private CommandExecutionService executions;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -75,7 +79,7 @@ class ActionsHttpTest {
     void listsTheOptionsInAFixedShape() throws Exception {
         JsonNode body = listing(world.campaign());
         assertEquals(List.of("scope", "locale", "available", "reason", "interpretation", "self", "destinations", "people",
-                "abilities", "wait"), names(body));
+                "topics", "pledges", "promises", "abilities", "items", "quests", "rests", "wait"), names(body));
         assertEquals(JSON.readTree("{\"adventureId\":\"" + world.adventure() + "\",\"campaignId\":\"" + world.campaign()
                 + "\",\"contentRevisionId\":\"" + world.revision() + "\",\"stateRevision\":0}"), body.get("scope"));
         assertEquals(List.of("adventureId", "campaignId", "contentRevisionId", "stateRevision"), names(body.get("scope")));
@@ -87,19 +91,45 @@ class ActionsHttpTest {
         assertEquals("[{\"destinationId\":\"grove\",\"name\":{\"text\":\"Lantern Grove\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"travelSeconds\":1800}]", body.get("destinations").toString());
         assertEquals("[{\"actorId\":\"" + world.warden() + "\",\"name\":\"Warden\"}]", body.get("people").toString());
+        assertEquals("[]", body.get("topics").toString());
+        assertEquals("[{\"actorId\":\"" + world.warden() + "\",\"comingBack\":true,\"quests\":[\"survey\"],"
+                + "\"maxSeconds\":2592000}]", body.get("pledges").toString());
+        assertEquals("[]", body.get("promises").toString());
         assertEquals("{\"abilityId\":\"focus\",\"name\":{\"text\":\"Ability focus\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"targetPolicy\":\"single\",\"maxTargets\":1,\"costs\":[{\"resourceKey\":\"vigor\",\"amount\":3}],"
                 + "\"blocked\":null}", ability(body, "focus").toString());
         assertEquals("COMMAND_PREREQUISITE_UNMET", ability(body, "rally").get("blocked").asText());
         assertEquals("COMMAND_RESOURCE_INSUFFICIENT", ability(body, "volley").get("blocked").asText());
+        assertEquals("[{\"itemId\":\"" + kit() + "\",\"definitionId\":\"kit\",\"name\":{\"text\":\"Trail Kit\",\"locale\":\"en\","
+                + "\"fallback\":false},\"quantity\":1,\"worn\":false,\"use\":null,\"wear\":null,\"giveable\":true}]",
+                body.get("items").toString());
+        assertEquals("[{\"questId\":\"survey\",\"name\":{\"text\":\"Find the Waystone\",\"locale\":\"en\",\"fallback\":false},"
+                + "\"step\":\"accept\"}]", body.get("quests").toString());
+        assertEquals("[{\"restId\":\"breath\",\"name\":{\"text\":\"Rest\",\"locale\":\"en\",\"fallback\":false},\"seconds\":600,"
+                + "\"interruptionPercent\":0,\"restores\":[{\"resourceKey\":\"vigor\",\"amount\":2}]}]",
+                body.get("rests").toString());
         assertEquals("{\"maxSeconds\":14400}", body.get("wait").toString());
+    }
+
+    /** An open promise is listed under the identity the panels give it, with the exact words and nothing the page does not need. */
+    @Test
+    void listsAnOpenPromiseWithSomebodyHere() throws Exception {
+        var promising = new TypedCommand.Speak(world.warden(), "I will guard the gate.", null,
+                new TypedCommand.Promise(TypedCommand.Promise.Kept.WORD, null, null));
+        executions.execute(OWNER, world.adventure(), world.campaign(), new OperationAdmissionService.Command(
+                UUID.randomUUID().toString(), 0, promising.type(), promising.payload()));
+        UUID promise = jdbc.queryForObject("select id from actor_commitment where campaign_id = ?", UUID.class, world.campaign());
+        assertEquals("[{\"commitmentId\":\"" + promise + "\",\"actorId\":\"" + world.warden() + "\",\"owed\":true,"
+                + "\"words\":\"I will guard the gate.\",\"locale\":\"en\",\"keepable\":true}]",
+                listing(world.campaign()).get("promises").toString());
     }
 
     /** A blocked link, a secret place, an unlinked one and a concealed person are absent from the whole body. */
     @Test
     void neverNamesWhatThePlayerDoesNotKnow() throws Exception {
         String body = get(path(world.adventure(), world.campaign())).body();
-        for (String hidden : List.of("ridge", "cellar", "tower", "lurker", "Lurker", world.lurker().toString())) {
+        for (String hidden : List.of("ridge", "cellar", "tower", "lurker", "Lurker", "dep-breath",
+                world.lurker().toString())) {
             assertFalse(body.contains(hidden), hidden);
         }
     }
@@ -158,7 +188,8 @@ class ActionsHttpTest {
         assertFalse(body.get("available").asBoolean());
         assertEquals(code, body.get("reason").asText());
         assertTrue(body.get("self").isNull() && body.get("wait").isNull());
-        for (String list : List.of("destinations", "people", "abilities")) {
+        for (String list : List.of("destinations", "people", "topics", "pledges", "promises", "abilities", "items", "quests",
+                "rests")) {
             assertEquals("[]", body.get(list).toString(), list);
         }
     }
@@ -168,6 +199,12 @@ class ActionsHttpTest {
         var reply = get(path(world.adventure(), campaign));
         assertEquals(200, reply.status(), reply.body());
         return JSON.readTree(reply.body());
+    }
+
+    /** The one item the player starts with. */
+    private UUID kit() {
+        return jdbc.queryForObject("select id from item_instance where campaign_id = ? and actor_id = ?", UUID.class,
+                world.campaign(), world.player());
     }
 
     /** The listed ability with this ID. */

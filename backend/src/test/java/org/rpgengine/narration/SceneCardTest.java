@@ -1,0 +1,308 @@
+package org.rpgengine.narration;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.rpgengine.inference.contract.PublicFact;
+import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
+import org.rpgengine.memory.TokenEstimator;
+import org.rpgengine.narration.SceneCard.Bond;
+import org.rpgengine.narration.SceneCard.Person;
+import org.rpgengine.narration.SceneCard.Promise;
+import org.rpgengine.narration.SceneCard.Scene;
+import org.rpgengine.narration.SceneCard.Text;
+import org.rpgengine.narration.SceneCard.Voice;
+import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldClock;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Pure proof of the wording, order and budget of the scene card (P22.2, ADR 0073). What may enter a scene is proven on a real
+ * campaign by {@code NarrationSceneTest}.
+ */
+class SceneCardTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final UUID ARIA = new UUID(0, 1);
+    private static final UUID MARA = new UUID(0, 2);
+    private static final long NOON = WorldClock.DAY + 12 * WorldClock.HOUR;
+
+    /** Every part has its own fact, in the fixed order, with the description right after what it describes. */
+    @Test
+    void statesEveryPartInOrder() {
+        var scene = new Scene(SupportedLocale.EN, "Aria", NOON, en("Ford Camp"), en("A ring of stones."),
+                List.of(new Person(MARA, "Mara", en("Ferry keeper"), en("She wears an oilskin coat."), null)),
+                List.of(new Promise(CommitmentKind.PROMISE, MARA, "Mara", ARIA, "Aria", en("I will row you across."), null)),
+                List.of(en("Cross the Ford")), List.of(en("Chilled"), en("Dazed")));
+        assertEquals(List.of("scene.place|Place: Ford Camp.", "scene.place.about|About the place: A ring of stones.",
+                "scene.time|World time: day 2, afternoon.", "scene.person.1|Present: Mara, Ferry keeper.",
+                "scene.person.1.about|About Mara: She wears an oilskin coat.",
+                "scene.promise.1|Open promise of Mara to Aria: \"I will row you across.\".",
+                "scene.quest.1|Quest under way: Cross the Ford.", "scene.conditions|Conditions of Aria: Chilled, Dazed."),
+                rendered(scene));
+    }
+
+    /**
+     * What is between the player and somebody present follows the promises: what the bond has become, what stands in its way, and that the
+     * two travel together. No number is told (P22.7-C).
+     */
+    @Test
+    void tellsWhatIsBetweenThePlayerAndSomebodyPresent() {
+        var promise = List.of(new Promise(CommitmentKind.PROMISE, MARA, "Mara", ARIA, "Aria", en("I will row you across."), null));
+        var bonds = List.of(new Bond(MARA, "Mara", true, en("Trail friends"), true), new Bond(new UUID(0, 3), "Oswin", true, null, false),
+                new Bond(new UUID(0, 4), "Edda", false, it("Volti noti"), false));
+        assertEquals(List.of("scene.bond.1|Between Aria and Mara: Trail friends. Now something stands between them. Mara travels with Aria.",
+                "scene.bond.2|Oswin travels with Aria.", "scene.bond.3|Between Aria and Edda (text in Italian): Volti noti.",
+                "scene.quest.1|Quest under way: Cross the Ford."), rendered(new Scene(SupportedLocale.EN, "Aria", 0, null, null, List.of(),
+                        promise, bonds, List.of(en("Cross the Ford")), List.of())).subList(2, 6));
+        assertEquals(List.of("scene.bond.1|Tra Aria e Mara (testo in inglese): Trail friends. Ora qualcosa si è messo di mezzo. "
+                + "Mara è in viaggio con Aria.", "scene.bond.2|Oswin è in viaggio con Aria.", "scene.bond.3|Tra Aria e Edda: Volti noti."),
+                rendered(new Scene(SupportedLocale.IT, "Aria", 0, null, null, List.of(), List.of(), bonds, List.of(), List.of()))
+                        .subList(1, 4));
+    }
+
+    /** A captive is introduced as one, because anybody who is there can see it. */
+    @Test
+    void saysWhoIsHeldCaptive() {
+        var held = new Person(MARA, "Mara", en("Ferry keeper"), null, null, true);
+        assertTrue(rendered(new Scene(SupportedLocale.EN, "Aria", NOON, null, null, List.of(held), List.of(), List.of(), List.of()))
+                .contains("scene.person.1|Present: Mara, Ferry keeper, held captive here."));
+        assertTrue(rendered(new Scene(SupportedLocale.IT, "Aria", NOON, null, null,
+                List.of(new Person(MARA, "Mara", it("Traghettatrice"), null, null, true)), List.of(), List.of(), List.of()))
+                .contains("scene.person.1|Presente: Mara, Traghettatrice, in prigionia."));
+    }
+
+    /** An Italian card is worded in Italian and says which texts exist only in English. */
+    @Test
+    void wordsItalianAndNamesTheLanguageOfUntranslatedText() {
+        var scene = new Scene(SupportedLocale.IT, "Aria", 0, it("Campo del guado"), en("A ring of stones."),
+                List.of(new Person(MARA, "Mara", en("Ferry keeper"), it("Indossa una cerata."), null)),
+                List.of(new Promise(CommitmentKind.AGREEMENT, ARIA, "Aria", MARA, "Mara", en("Half now."), null)),
+                List.of(it("Attraversa il guado")), List.of(en("Chilled")));
+        assertEquals(List.of("scene.place|Luogo: Campo del guado.",
+                "scene.place.about|Descrizione del luogo (testo in inglese): A ring of stones.",
+                "scene.time|Tempo del mondo: giorno 1, notte.",
+                "scene.person.1|Presente: Mara, Ferry keeper (testo in inglese).",
+                "scene.person.1.about|Descrizione di Mara: Indossa una cerata.",
+                "scene.promise.1|Accordo aperto tra Aria e Mara (testo in inglese): \"Half now.\".",
+                "scene.quest.1|Missione in corso: Attraversa il guado.",
+                "scene.conditions|Condizioni di Aria: Chilled (testo in inglese)."), rendered(scene));
+    }
+
+    /** Somebody known by what they do is not introduced with the same words twice (P22.4-B). */
+    @Test
+    void leavesOutARoleThatIsTheLabel() {
+        var people = List.of(new Person(MARA, "Ferry keeper", en("ferry keeper"), en("She wears an oilskin coat."), null),
+                new Person(new UUID(0, 3), "Man with the reed knife", en("Reed cutter"), null, null));
+        assertEquals(List.of("scene.time|World time: day 1, night.", "scene.person.1|Present: Ferry keeper.",
+                "scene.person.1.about|About Ferry keeper: She wears an oilskin coat.",
+                "scene.person.2|Present: Man with the reed knife, Reed cutter."),
+                rendered(new Scene(SupportedLocale.EN, "Aria", 0, null, null, people, List.of(), List.of(), List.of())));
+    }
+
+    /**
+     * How a person speaks follows the person. Words to avoid and sample lines are told only in the language of the narration, and
+     * the form of address only in Italian, which has one.
+     */
+    @Test
+    void tellsHowAPersonSpeaks() {
+        var river = List.of(en("River's high."), it("Il fiume è alto."), en("x".repeat(141)), it("x".repeat(141)));
+        assertEquals(List.of("scene.time|World time: day 1, night.", "scene.person.1|Present: Mara.",
+                "scene.person.1.voice|Voice of Mara: Short, dry sentences. Never says: okay, sir. Talks like this: “River's high.”",
+                "scene.person.1.about|About Mara: Tall."),
+                spoken(SupportedLocale.EN, en("Tall."), new Voice(en("Short, dry sentences"), en("okay, sir"), "voi", river)));
+        assertEquals("scene.person.1.voice|Voce di Mara (testo in inglese): Short, dry sentences. Dà del Lei. "
+                + "Parla così: “Il fiume è alto.”",
+                spoken(SupportedLocale.IT, null, new Voice(en("Short, dry sentences"), en("okay, sir"), "lei", river)).getLast());
+        assertEquals("scene.person.1.voice|Voce di Mara: Asciutta. Non dice mai: fretta. Dà del voi.",
+                spoken(SupportedLocale.IT, null, new Voice(it("Asciutta."), it("fretta"), "voi", List.of())).getLast());
+        assertEquals("scene.person.1.voice|Voice of Mara: Dry.",
+                spoken(SupportedLocale.EN, null, new Voice(en("Dry"), null, null, List.of())).getLast());
+    }
+
+    /** With more than fits, every voice is placed before any description. */
+    @Test
+    void givesUpDescriptionsBeforeAnyVoice() {
+        String long200 = "Word ".repeat(39) + "ends.";
+        assertEquals(SceneCard.MAX_MANNER, long200.length());
+        var people = IntStream.range(1, 5).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, en("d".repeat(400)),
+                new Voice(en(long200), null, null, List.of(en("s".repeat(140)))))).toList();
+        var facts = SceneCard.facts(new Scene(SupportedLocale.EN, "Aria", 0, en("Ford Camp"), en("Stones."), people, List.of(),
+                List.of(), List.of()));
+        assertEquals(List.of("scene.place", "scene.place.about", "scene.time", "scene.person.1", "scene.person.1.voice",
+                "scene.person.2", "scene.person.2.voice", "scene.person.3", "scene.person.3.voice", "scene.person.4",
+                "scene.person.4.voice"), facts.stream().map(PublicFact::id).toList());
+        assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
+    }
+
+    /** Even a voice at its longest is a fact the narration contract accepts. */
+    @Test
+    void theLongestVoiceIsStillAFact() {
+        var line = it("è".repeat(140));
+        var voice = new Voice(en("x".repeat(5_000)), it("y".repeat(5_000)), "lei", List.of(line, line, line, line));
+        var told = SceneCard.facts(new Scene(SupportedLocale.IT, "Aria", 0, null, null,
+                List.of(new Person(MARA, "M".repeat(500), null, null, voice)), List.of(), List.of(), List.of())).getLast();
+        assertEquals("scene.person.1.voice", told.id());
+        assertEquals(3, told.text().chars().filter(letter -> letter == '“').count());
+        assertTrue(told.text().length() <= PublicFact.MAX_TEXT, "characters " + told.text().length());
+    }
+
+    /** The hour is a part of the day, so its digits never become numbers the narrator may state. */
+    @Test
+    void tellsTheHourInWords() {
+        var parts = new LinkedHashMap<Integer, String>();
+        for (int hour = 0; hour < 24; hour++) {
+            parts.put(hour, only(empty(SupportedLocale.EN, hour * WorldClock.HOUR + 59 * WorldClock.MINUTE)));
+        }
+        for (var part : parts.entrySet()) {
+            int hour = part.getKey();
+            String expected = hour < 5 || hour >= 22 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+            assertEquals("World time: day 1, " + expected + ".", part.getValue());
+        }
+    }
+
+    /** A due time is told by day, and as passed only after its last second. */
+    @Test
+    void tellsWhenAPromiseIsDue() {
+        assertTrue(promised(NOON, NOON).endsWith(" It is due by day 2."));
+        assertTrue(promised(NOON, NOON - 1).endsWith(" Its time has passed."));
+        assertTrue(promised(NOON, null).endsWith("\"Terms.\"."));
+    }
+
+    /** Limits of each list, and a scene without anything still has its time. */
+    @Test
+    void boundsEveryList() {
+        var scene = new Scene(SupportedLocale.EN, "Aria", 0, null, en("Not stated without a name."),
+                IntStream.range(0, 9).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, null, null)).toList(),
+                IntStream.range(0, 9).mapToObj(n -> new Promise(CommitmentKind.OBLIGATION, ARIA, "Aria", MARA, "Mara",
+                        en("Term " + n), null)).toList(),
+                IntStream.range(0, 9).mapToObj(n -> en("Quest " + n)).toList(),
+                IntStream.range(0, 9).mapToObj(n -> en("Condition " + n)).toList());
+        var ids = SceneCard.facts(scene).stream().map(PublicFact::id).toList();
+        assertEquals(List.of("scene.time", "scene.person.1", "scene.person.2", "scene.person.3", "scene.person.4",
+                "scene.promise.1", "scene.promise.2", "scene.promise.3", "scene.promise.4", "scene.quest.1", "scene.quest.2",
+                "scene.quest.3", "scene.quest.4", "scene.conditions"), ids);
+        assertTrue(rendered(scene).getLast().endsWith("Condition 5."));
+        assertEquals(List.of("scene.time|World time: day 1, night."), rendered(empty(SupportedLocale.EN, 0)));
+    }
+
+    /**
+     * With more than fits, every short fact stays and descriptions are given up from the last person backwards; the rendered
+     * facts stay within 1,200 estimated tokens.
+     */
+    @Test
+    void givesUpDescriptionsBeforeAnyShortFact() {
+        String long400 = "Word ".repeat(79) + "ends.";
+        assertEquals(SceneCard.MAX_DESCRIPTION, long400.length());
+        var people = IntStream.range(1, 5).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, en("Role " + n),
+                en(long400), null)).toList();
+        var promises = IntStream.range(0, 4).mapToObj(n -> new Promise(CommitmentKind.PROMISE, ARIA, "Aria", MARA, "Mara",
+                en("Promise " + n + " " + "x".repeat(120)), null)).toList();
+        var scene = new Scene(SupportedLocale.EN, "Aria", 0, en("Ford Camp"), en(long400), people, promises,
+                List.of(en("Cross the Ford")), List.of(en("Chilled")));
+        var facts = SceneCard.facts(scene);
+        var ids = facts.stream().map(PublicFact::id).toList();
+        assertEquals(List.of("scene.place", "scene.place.about", "scene.time", "scene.person.1", "scene.person.1.about",
+                "scene.person.2", "scene.person.3", "scene.person.4", "scene.promise.1", "scene.promise.2",
+                "scene.promise.3", "scene.promise.4", "scene.quest.1", "scene.conditions"), ids);
+        assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
+    }
+
+    /**
+     * Even names, roles and promises at their longest never pass the budget: a fact that does not fit is left out and the next one
+     * is tried.
+     */
+    @Test
+    void neverPassesTheBudget() {
+        String wide = "è".repeat(5_000);
+        var people = IntStream.range(0, 4).mapToObj(n -> new Person(new UUID(1, n), wide, en(wide), en(wide),
+                new Voice(en(wide), en(wide), null, List.of(en(wide))))).toList();
+        var promises = IntStream.range(0, 4).mapToObj(n -> new Promise(CommitmentKind.PROMISE, ARIA, wide, MARA, wide,
+                en(wide), 0L)).toList();
+        var full = List.of(en(wide), en(wide), en(wide), en(wide), en(wide), en(wide));
+        var facts = SceneCard.facts(new Scene(SupportedLocale.IT, wide, 1, en(wide), en(wide), people, promises, full, full));
+        var ids = facts.stream().map(PublicFact::id).toList();
+        assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
+        assertEquals(List.of("scene.place", "scene.time", "scene.person.1", "scene.person.2", "scene.person.3",
+                "scene.quest.1"), ids);
+    }
+
+    /** Descriptions end at a sentence; other texts are cut at a word and marked, so a lost condition of a promise shows. */
+    @Test
+    void cutsLongTextsVisibly() {
+        String sentences = "A".repeat(250) + ". " + "B".repeat(100) + ". " + "C".repeat(100) + ".";
+        assertEquals("A".repeat(250) + ". " + "B".repeat(100) + ".", SceneCard.excerpt(sentences));
+        assertEquals("one two…", SceneCard.shorten("one two three", 10));
+        assertEquals("aaaaaaaaa…", SceneCard.shorten("a".repeat(20), 10));
+        // The cut never separates the two halves of one character.
+        assertEquals("aaaaaaaa…", SceneCard.shorten("a".repeat(8) + "😀".repeat(5), 10));
+        assertEquals("exact", SceneCard.shorten("exact", 5));
+    }
+
+    /** Authored text becomes one plain line; text without anything readable counts as missing. */
+    @Test
+    void readsTextAsOneLine() {
+        assertEquals("two lines and a tab", SceneCard.line("  two\nlines\r\n and\ta \u0007 tab "));
+        assertNull(SceneCard.line(" \n\t "));
+        assertNull(SceneCard.line(null));
+        assertNull(SceneCard.line("half " + "😀".charAt(0)));
+        assertEquals("whole 😀", SceneCard.line("whole 😀"));
+    }
+
+    /** The one promise of a scene at a world time. */
+    private static String promised(long now, Long due) {
+        var scene = new Scene(SupportedLocale.EN, "Aria", now, null, null, List.of(), List.of(new Promise(
+                CommitmentKind.PROMISE, ARIA, "Aria", MARA, "Mara", en("Terms."), due)), List.of(), List.of());
+        return SceneCard.facts(scene).getLast().text();
+    }
+
+    /** The facts of a scene with nobody but one described and voiced person. */
+    private static List<String> spoken(SupportedLocale locale, Text description, Voice voice) {
+        return rendered(new Scene(locale, "Aria", 0, null, null, List.of(new Person(MARA, "Mara", null, description, voice)),
+                List.of(), List.of(), List.of()));
+    }
+
+    private static Scene empty(SupportedLocale locale, long now) {
+        return new Scene(locale, "Aria", now, null, null, List.of(), List.of(), List.of(), List.of());
+    }
+
+    private static String only(Scene scene) {
+        var facts = SceneCard.facts(scene);
+        assertEquals(1, facts.size());
+        return facts.getFirst().text();
+    }
+
+    private static List<String> rendered(Scene scene) {
+        return SceneCard.facts(scene).stream().map(fact -> fact.id() + "|" + fact.text()).toList();
+    }
+
+    /** Estimated tokens of the facts as the contract renders them. */
+    private static int tokens(List<PublicFact> facts) {
+        var entries = new ArrayList<Map<String, Object>>();
+        for (PublicFact fact : facts) {
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("id", fact.id());
+            entry.put("text", fact.text());
+            entries.add(entry);
+        }
+        // Without the brackets of the array, which an empty card has too.
+        return TokenEstimator.tokens(entries.stream().map(JSON::writeValueAsString).collect(Collectors.joining(",")));
+    }
+
+    private static Text en(String value) {
+        return new Text(value, SupportedLocale.EN);
+    }
+
+    private static Text it(String value) {
+        return new Text(value, SupportedLocale.IT);
+    }
+}

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -82,13 +83,26 @@ public final class RulePackFixture {
 
     /**
      * Register the dependency and root packs through real staging and sealing, create one campaign
-     * through the production creation service, then place a public and a secret NPC beside the player.
+     * through the production creation service, which places the public and the secret NPC beside the player.
      *
      * @param owner an existing owner profile, such as the one an HTTP suite configures
      * @return the new identities
      * @throws Exception if the bundled fixture cannot be read or a service refuses it
      */
     public World create(UUID owner) throws Exception {
+        return create(owner, files -> { });
+    }
+
+    /**
+     * {@link #create(UUID)} with a root pack the suite has changed.
+     *
+     * @param owner an existing owner profile
+     * @param change edits the files of the root pack, by path, before they are staged and sealed; the player, the warden and
+     *        the lurker must stay
+     * @return the new identities
+     * @throws Exception if the bundled fixture cannot be read or a service refuses it
+     */
+    public World create(UUID owner, Consumer<Map<String, byte[]>> change) throws Exception {
         UUID[] scope = {owner, null};
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             var workspace = AdventureWorkspace.create(owner, "Rules", "rules", SupportedLocale.EN, Instant.now());
@@ -98,11 +112,12 @@ public final class RulePackFixture {
         var bundled = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(RulePackFixture.class.getResource("/packs/fantasy-exploration").toURI())).files());
         var dependency = register(scope[1], dependencyPack(bundled), "test:dep", List.of());
-        UUID revision = register(scope[1], rootPack(bundled), "test:rules", List.of(pin(dependency))).revisionId();
+        var root = rootPack(bundled);
+        change.accept(root);
+        UUID revision = register(scope[1], root, "test:rules", List.of(pin(dependency))).revisionId();
         var created = creation.create(scope[0], scope[1], request(revision));
         return new World(scope[0], scope[1], revision, created.campaignId(), created.actorId(),
-                npc(created.campaignId(), "warden", "Warden", "trailhead"),
-                npc(created.campaignId(), "lurker", "Lurker", "trailhead"));
+                placed(created.campaignId(), "warden"), placed(created.campaignId(), "lurker"));
     }
 
     /**
@@ -111,7 +126,7 @@ public final class RulePackFixture {
      * @param jdbc access to the disposable test database
      */
     public static void clear(JdbcTemplate jdbc) {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
@@ -120,7 +135,13 @@ public final class RulePackFixture {
                 + "identity_owner_profile");
     }
 
-    /** Persist one campaign NPC with an optional authored origin at a location. */
+    /** @return the actor creation made from an NPC definition */
+    private UUID placed(UUID campaignId, String definition) {
+        return entities.createQuery("select a.id from Actor a where a.campaignId = :campaign and a.definitionId = :definition",
+                UUID.class).setParameter("campaign", campaignId).setParameter("definition", definition).getSingleResult();
+    }
+
+    /** Persist one more campaign NPC, beside those creation placed, with an optional authored origin at a location. */
     public UUID npc(UUID campaignId, String definition, String name, String location) {
         return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var actor = Actor.create(campaignId, ActorKind.NPC, definition, name, location, 0, Instant.now());
@@ -167,8 +188,8 @@ public final class RulePackFixture {
                 location("ridge", null, link("trailhead", true)),
                 location("cellar", "secret", link("trailhead", true)),
                 location("tower", null)));
-        put(files, "npcs.json", List.of(npcDefinition("warden", "Trail keeper", null),
-                npcDefinition("lurker", "Hidden watcher", "secret")));
+        put(files, "npcs.json", List.of(npcDefinition("warden", "Warden", "Trail keeper", null),
+                npcDefinition("lurker", "Lurker", "Hidden watcher", "secret")));
         var abilities = definitions(files, "abilities.json");
         abilities.add(ability("focus", "single", 1, Map.of("fieldwork", 1), List.of("steady"), 3));
         abilities.add(ability("surge", "self", 1, Map.of("fieldwork", 3), List.of(), 0));
@@ -217,8 +238,8 @@ public final class RulePackFixture {
     }
 
     /** One authored NPC standing at the entry location, optionally secret. */
-    private static Map<String, Object> npcDefinition(String id, String role, String knowledge) {
-        var data = new LinkedHashMap<String, Object>(Map.of("name", "NPC " + id, "role", role, "location", "trailhead"));
+    private static Map<String, Object> npcDefinition(String id, String name, String role, String knowledge) {
+        var data = new LinkedHashMap<String, Object>(Map.of("name", name, "role", role, "location", "trailhead"));
         if (knowledge != null) {
             data.put("knowledge", knowledge);
         }

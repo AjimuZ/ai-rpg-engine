@@ -105,7 +105,15 @@ The help section of a playthrough (P15.3-B.4) adds 18 `campaign.guide.*` message
 `combat.plan*` messages and the generated combat replies (P12.4-C.2) five `combat.*` messages, so the catalog then held 1105 units,
 with a single author pass and no independent review.
 Growth and items left behind (P13.6-G) add 31 `growth.*` messages, two `campaign.command.*` and six `campaign.receipt.*`, so the
-catalog now holds 1144 units, again with one author pass only.
+catalog then held 1144 units, again with one author pass only.
+The phases P15.7, P08.8-C, P14.5-B and P22 were written beside the steps above and joined to them on 25 December 2026, so the
+counts of the next lines leave those steps out: `newPlaythrough.contentUnsupported` (P15.7-A) made 926, under the same terms.
+The actions list of the playthrough screen (P08.8-C) adds 42 `campaign.actions.*` messages and `campaign.command.rest`, and rewords
+`campaign.view.composerHelp`, which made 969 units, with the same single author pass and no independent review.
+The questions one can ask (P22.5-A) add `campaign.actions.askTitle` and `campaign.actions.ask`, and who told a statement adds
+`campaign.panels.toldBy` and `campaign.panels.heardFrom`, which made 990 units, under the same terms.
+Promises, lives, bonds and the book (P22.5-C to P22.9) made 1088. The joined catalog now holds 1307 units, each with a single
+author pass and no independent review.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

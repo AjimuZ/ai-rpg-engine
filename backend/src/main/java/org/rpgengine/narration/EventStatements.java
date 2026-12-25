@@ -2,12 +2,14 @@ package org.rpgengine.narration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldClock;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -41,7 +43,7 @@ public final class EventStatements {
      * @param type stored event type
      * @param version stored event version
      * @param payload stored event payload
-     * @param names display names of the campaign actors the payload may reference
+     * @param names what the audience calls the campaign actors the payload may reference
      * @return the statement, or empty when the event cannot be stated faithfully
      */
     public static Optional<String> state(SupportedLocale locale, String type, int version, JsonNode payload,
@@ -102,6 +104,64 @@ public final class EventStatements {
                 yield speaker == null || recipient == null || words == null || words.isBlank() ? null
                         : it ? speaker + " dice a " + recipient + ": \"" + words + "\""
                         : speaker + " says to " + recipient + ": \"" + words + "\"";
+            }
+            case "NAME_LEARNED" -> {
+                // P22.4-B: the only statement with both; from this commit on the player calls the person by name. Since P22.5-B.2
+                // somebody else may be the one who says it.
+                String actor = name(payload, "actorId", names);
+                String knownAs = token(payload, "knownAs");
+                String learned = token(payload, "name");
+                boolean told = payload.has("informantActorId");
+                String informant = name(payload, "informantActorId", names);
+                yield actor == null || knownAs == null || learned == null || told && informant == null ? null
+                        : told ? it ? informant + " dice a " + actor + " che " + knownAs + " si chiama " + learned + "."
+                                : informant + " tells " + actor + " that " + knownAs + " is called " + learned + "."
+                        : it ? actor + " scopre che " + knownAs + " si chiama " + learned + "."
+                        : actor + " learns that " + knownAs + " is called " + learned + ".";
+            }
+            case "FACT_LEARNED" -> {
+                // P22.5-A: the author's words, in the language the campaign had when they were told.
+                String actor = name(payload, "actorId", names);
+                String informant = name(payload, "informantActorId", names);
+                String fact = token(payload, "statement");
+                yield actor == null || informant == null || fact == null ? null
+                        : it ? informant + " dice a " + actor + ": \"" + fact + "\""
+                        : informant + " tells " + actor + ": \"" + fact + "\"";
+            }
+            case "RUMOR_HEARD" -> {
+                // P22.5-B: the author's words again, told by somebody who only heard them. Whether they are true is not in the event.
+                String actor = name(payload, "actorId", names);
+                String informant = name(payload, "informantActorId", names);
+                String rumor = token(payload, "statement");
+                yield actor == null || informant == null || rumor == null ? null
+                        : it ? informant + " riporta a " + actor + " una voce: \"" + rumor + "\""
+                        : informant + " passes on a rumor to " + actor + ": \"" + rumor + "\"";
+            }
+            case "LIFE_CHANGED" -> {
+                // P22.6-A: what became of somebody before the player's eyes, first as the rule has it, then in the author's words.
+                String person = name(payload, "subjectActorId", names);
+                String words = token(payload, "statement");
+                String change = person == null ? null : lifeChange(it, token(payload, "before"), token(payload, "after"), person);
+                yield change == null || words == null ? null : change + (it ? " Ecco che cosa succede: \"" : " This is what happens: \"")
+                        + words + "\"";
+            }
+            case "PROMISE_MADE" -> {
+                // P22.5-C: the words are in the speech event of the same command.
+                String debtor = name(payload, "debtorActorId", names);
+                String creditor = name(payload, "creditorActorId", names);
+                boolean timed = payload.has("dueWorldTime");
+                String due = timed ? moment(it, number(payload, "dueWorldTime")) : "";
+                yield debtor == null || creditor == null || due == null ? null
+                        : it ? "Le parole di " + debtor + " sono una promessa a " + creditor + "."
+                                + (timed ? " Il termine è " + due + "." : "")
+                        : "The words of " + debtor + " are a promise to " + creditor + "." + (timed ? " It is due by " + due + "." : "");
+            }
+            case "PROMISE_KEPT", "PROMISE_BROKEN", "PROMISE_RELEASED" -> {
+                String debtor = name(payload, "debtorActorId", names);
+                String creditor = name(payload, "creditorActorId", names);
+                String words = token(payload, "statement");
+                String end = debtor == null || creditor == null ? null : promiseEnd(it, type, payload, debtor, creditor);
+                yield end == null || words == null ? null : end + ": \"" + words + "\"";
             }
             case "ABILITY_USED" -> {
                 String actor = name(payload, "actorId", names);
@@ -185,9 +245,34 @@ public final class EventStatements {
                 String to = name(payload, "toActorId", names);
                 String item = token(payload, "definitionId");
                 Long quantity = number(payload, "quantity");
+                // P22.7-B: the person has a taste for it, which the player sees now.
+                String taste = !payload.has("reception") ? "" : switch (payload.path("reception").asString("")) {
+                    case "loved" -> it ? " " + to + " adora questo dono." : " " + to + " loves this gift.";
+                    case "liked" -> it ? " " + to + " gradisce questo dono." : " " + to + " likes this gift.";
+                    case "disliked" -> it ? " " + to + " non gradisce questo dono." : " " + to + " does not like this gift.";
+                    default -> null;
+                };
+                yield from == null || to == null || item == null || quantity == null || taste == null ? null
+                        : (it ? from + " dà " + quantity + " × " + item + " a " + to + "."
+                        : from + " gives " + quantity + " × " + item + " to " + to + ".") + taste;
+            }
+            case "GIFT_DECLINED" -> {
+                String from = name(payload, "fromActorId", names);
+                String to = name(payload, "toActorId", names);
+                String item = token(payload, "definitionId");
+                Long quantity = number(payload, "quantity");
                 yield from == null || to == null || item == null || quantity == null ? null
-                        : it ? from + " dà " + quantity + " × " + item + " a " + to + "."
-                        : from + " gives " + quantity + " × " + item + " to " + to + ".";
+                        : it ? from + " offre " + quantity + " × " + item + " a " + to + ", che non accetta questo dono."
+                        : from + " offers " + quantity + " × " + item + " to " + to + ", who does not accept this gift.";
+            }
+            case "BOND_DEEPENED" -> {
+                // P22.7-B: the author's name for the stage, in the language the campaign had when it began.
+                String actor = name(payload, "actorId", names);
+                String person = name(payload, "counterpartyActorId", names);
+                String stage = token(payload, "name");
+                yield actor == null || person == null || stage == null ? null
+                        : it ? "Il legame tra " + person + " e " + actor + " si fa più profondo: \"" + stage + "\"."
+                        : "The bond between " + person + " and " + actor + " grows deeper: \"" + stage + "\".";
             }
             case "ITEM_TRADED" -> {
                 String actor = name(payload, "actorId", names);
@@ -658,6 +743,37 @@ public final class EventStatements {
         return it ? seconds + (seconds == 1 ? " secondo" : " secondi") : seconds + (seconds == 1 ? " second" : " seconds");
     }
 
+    /** A moment of the world clock to the minute, or null when it is missing or outside the clock. */
+    private static String moment(boolean it, Long seconds) {
+        if (seconds == null || seconds < 0 || seconds > WorldClock.END_SECONDS) {
+            return null;
+        }
+        var at = WorldClock.read(seconds);
+        String time = String.format(Locale.ROOT, "%02d:%02d", at.hour(), at.minute());
+        return it ? "il giorno " + at.day() + " alle " + time : time + " on day " + at.day();
+    }
+
+    /** How a promise ended (P22.5-C), or null when the event does not say it in a known way. It never says more than was seen. */
+    private static String promiseEnd(boolean it, String type, JsonNode payload, String debtor, String creditor) {
+        if (type.equals("PROMISE_RELEASED")) {
+            return it ? creditor + " scioglie " + debtor + " da questa promessa" : creditor + " lets " + debtor + " off this promise";
+        }
+        String how = token(payload, type.equals("PROMISE_KEPT") ? "basis" : "cause");
+        return how == null ? null : switch (type + ":" + how) {
+            case "PROMISE_KEPT:word" -> it ? debtor + " dice a " + creditor + " che questa promessa è mantenuta"
+                    : debtor + " tells " + creditor + " that this promise is kept";
+            case "PROMISE_KEPT:return" -> it ? "Con il ritorno da " + creditor + ", " + debtor + " mantiene questa promessa"
+                    : debtor + " has come back to " + creditor + " and keeps this promise";
+            case "PROMISE_KEPT:quest" -> it ? debtor + " mantiene questa promessa a " + creditor + ", perché la missione è completata"
+                    : debtor + " keeps this promise to " + creditor + ", because the quest is completed";
+            case "PROMISE_BROKEN:late" -> it ? "Il tempo è scaduto e " + debtor + " non mantiene questa promessa a " + creditor
+                    : "The time is over and " + debtor + " breaks this promise to " + creditor;
+            case "PROMISE_BROKEN:failed" -> it ? "La missione è fallita e " + debtor + " non può mantenere questa promessa a " + creditor
+                    : "The quest has failed and " + debtor + " cannot keep this promise to " + creditor;
+            default -> null;
+        };
+    }
+
     /** @return the known display name of the actor referenced by {@code field}, or null */
     private static String name(JsonNode node, String field, Map<UUID, String> names) {
         return known(node.path(field), names);
@@ -773,12 +889,24 @@ public final class EventStatements {
     public static List<UUID> referencedActors(JsonNode payload) {
         var actors = new ArrayList<UUID>();
         for (String field : List.of("actorId", "speakerActorId", "recipientActorId", "fromActorId", "toActorId",
-                "counterpartyActorId")) {
+                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId", "subjectActorId")) {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));
         payload.path("outcomes").forEach(outcome -> add(outcome.path("actorId"), actors));
         return actors;
+    }
+
+    /** How a life changes, or null for a change this version does not know. */
+    private static String lifeChange(boolean it, String before, String after, String person) {
+        return before == null || after == null ? null : switch (after) {
+            case "dead" -> it ? person + " muore." : person + " dies.";
+            case "away" -> it ? person + " se ne va da questi luoghi." : person + " leaves these parts.";
+            case "captive" -> it ? person + " perde la libertà." : person + " is taken captive.";
+            case "active" -> before.equals("captive") ? it ? person + " torna in libertà." : person + " is free again."
+                    : it ? person + " è di ritorno." : person + " is back.";
+            default -> null;
+        };
     }
 
     /** Collect one well-formed UUID reference; anything else is ignored and later reads as unknown. */

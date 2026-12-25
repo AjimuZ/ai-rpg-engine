@@ -34,14 +34,21 @@ import org.rpgengine.progression.ChallengeRewards;
 import org.rpgengine.progression.EncounterLoot;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.progression.ProgressionStore;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
+import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -55,6 +62,9 @@ import tools.jackson.databind.node.ObjectNode;
  * ordered events with calculation inputs and draw ordinals, receipt details and the query
  * scopes the effects change. It performs no I/O of its own; only the supplied
  * {@link Draws} reaches storage, and only to reserve or replay draws.
+ *
+ * <p>Promises (P22.5-C): speech that promises opens a commitment, two commands end one, and after every exploration command the
+ * open promises of the player's character are settled against the clock, the quests and who was spoken to. No word is read.
  *
  * <p>Items (P10.2): item commands edit an {@link InventoryModel} of the participants' stacks and
  * return the resulting {@link ItemPlan}; ability and item-use effects may create items, each with a
@@ -104,7 +114,7 @@ import tools.jackson.databind.node.ObjectNode;
  * through the same recorded source; an attack's full calculation is an internal event. {@code COMBAT_USE_ITEM} is the one
  * tactical intention that reads the pinned catalog: its contract runs like any item use. A {@code heal} effect restores
  * the Health pool the pack's combat rule names, never above the maximum and never for a defeated participant.
- * Tactical commands skip the quest engine: possession facts they change are evaluated by the next exploration command.
+ * A step of a fight skips the quest engine: possession facts it changes are evaluated when the fight is settled.
  *
  * <p>Reactions, effects and abilities (P11.4): {@code COMBAT_USE_ABILITY} and {@code SET_REACTION_POLICY} read only the
  * frozen encounter, like the other tactical intentions. The plan's change of the player's Focus pool becomes a resource
@@ -127,18 +137,27 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Settlement (P11.5, ADR 0036): {@code SETTLE_ENCOUNTER} reads only the frozen encounter. Its plan ends the encounter at
  * {@code NARRATIVE_RESUME}, adds the unfinished round's seconds when there is one and moves the campaign back to exploration
- * with no pending decision; it changes no pool's value, item, location or exploration condition, and runs no quest step, so the
- * next exploration command evaluates what the fight changed, as after any tactical command.
+ * with no pending decision; the fight itself changes no pool's value, item, location or exploration condition there. Since P22.8 the
+ * quests, the lives and the promises are looked at in the same commit when the pinned catalog can be read, and by the next command
+ * otherwise.
  *
  * <p>Experience (P13.6-C): when the player's pack declares progression, a settled fight pays the challenge its template names
  * and an ended quest pays its milestone and the challenge it shares with a fight, each source once ({@link ChallengeRewards}).
- * The sum is one {@link Advancement#award}: the plan carries the new standing and the raised pool maxima, never a refill, and
- * one event states the experience and one more the level reached. Points stay pending until the player spends them. A pack
- * without progression, a save without a character record and a settlement without pinned content earn nothing.
+ * The sum of the whole commit is one {@link Advancement#award}, also when the settlement of a fight ends a quest: the plan
+ * carries the new standing and the raised pool maxima, never a refill, and one event states the experience and one more the
+ * level reached. Points stay pending until the player spends them. A pack without progression, a save without a character record
+ * and a settlement without pinned content earn nothing.
  *
  * <p>Advancement (P13.6-D): {@code ADVANCE_CHARACTER} spends those points on one choice, decided again by the pure purchase
- * rules over the stored record. It takes no time, draws nothing, changes no pool and runs no quest step: a purchase changes
- * no fact a quest reads, and one commit carries one advancement change, so the next command evaluates the quests.
+ * rules over the stored record. It takes no time, draws nothing, changes no pool and looks at nothing that waits for a condition:
+ * a purchase changes no fact a condition reads, and one commit carries one advancement change, so the next command evaluates it.
+ *
+ * <p>The social world (P22.8, ADR 0086): conditions read it as committed before the command, and with what the command itself says and
+ * settles: whom the player spoke with, what they learned, the promise made, the stage begun and the verdict of the fight. What the commit
+ * works out afterwards (bond values, who travels along, who is seen on arrival, promises that end) counts from the next command.
+ *
+ * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
+ * ({@link Lives}). The player learns one only by being there.
  *
  * <p>Rest (P10.4): the pinned policy restores its resources up to each pool's maximum and, when not
  * interrupted, ends the listed conditions the player has. An interruption is one recorded percentile
@@ -226,6 +245,13 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
+     * @param introductions the names the player learns in this talk: the person's own first (P22.4-B), then those of others that the
+     *        chosen topic gives (P22.5-B.2)
+     * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
+     * @param promises the player's open promises, and the language of a new one (P22.5-C)
+     * @param people everybody whose life can still change (P22.6-A)
+     * @param bond the stage this talk begins, or how the person takes this gift (P22.7-B)
+     * @param society what conditions read of the social world (P22.8)
      * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
      * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
      */
@@ -233,41 +259,85 @@ final class LocalActionResolver {
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth, EncounterPlans.Plan plan) {
-        /** Snapshot without a prepared fight, the shape used before P13.2-C.5. */
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
+            Growth growth, EncounterPlans.Plan plan) {
+        /** @return the same facts with the prepared fight an entry names */
+        Snapshot withPlan(EncounterPlans.Plan named) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, named);
+        }
+
+        /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
                 Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
                 Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, growth, null);
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
+                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null);
         }
 
-        /** @return the same facts with the prepared fight an entry names */
-        Snapshot withPlan(EncounterPlans.Plan named) {
-            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, growth, named);
-        }
-
-        /** Snapshot without advancement facts, the shape used before P13.6-C. */
+        /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
                 Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes) {
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond,
+                Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, Growth.NONE);
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, Growth.NONE, null);
         }
 
-        /** Snapshot without learned recipes, the shape used before P15.4-B. */
+        /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, Society.NONE);
+        }
+
+        /** Snapshot in which no bond has a stage or a taste, the shape used before P22.7-B. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, Bonds.Turn.NONE);
+        }
+
+        /** Snapshot in which nobody's life can change, the shape used before P22.6. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, List.of());
+        }
+
+        /** Snapshot without learned recipes, promises or anything a talk teaches, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
                 Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
                 Set<UUID> wornInstances) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of());
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of(), List.of(),
+                    List.of(), Promises.Ledger.NONE);
         }
 
         /** Snapshot without worn instance identities, the shape used before P11.5. */
@@ -348,8 +418,40 @@ final class LocalActionResolver {
             learned = Set.copyOf(learned);
             wornInstances = Set.copyOf(wornInstances);
             recipes = List.copyOf(recipes);
+            lessons = List.copyOf(lessons);
+            Objects.requireNonNull(promises, "promises");
+            people = List.copyOf(people);
+            Objects.requireNonNull(bond, "bond");
+            Objects.requireNonNull(society, "society");
             Objects.requireNonNull(growth, "growth");
         }
+    }
+
+    /**
+     * What conditions read of the social world, and what this command is about (P22.8).
+     *
+     * @param facts the facts as committed before the command
+     * @param spokenTo canonical definition of the person the command speaks to, or null
+     * @param settled canonical template of the fight the command settles, or null
+     */
+    record Society(SocialFacts facts, String spokenTo, String settled) {
+        /** No condition reads the social world. */
+        static final Society NONE = new Society(SocialFacts.NONE, null, null);
+
+        /** Require the facts. */
+        Society { Objects.requireNonNull(facts, "facts"); }
+    }
+
+    /**
+     * Whether what waits for a condition is looked at after a command: after everything except a step of a fight that goes on and a
+     * purchase, which changes no fact a condition reads and may not share its commit with an award (P13.6-D).
+     *
+     * @param command the intention
+     * @return true for entering and for settling a fight, and outside one for everything but a purchase
+     */
+    static boolean evaluates(TypedCommand command) {
+        return !(command instanceof TypedCommand.Tactical || command instanceof TypedCommand.AdvanceCharacter)
+                || command instanceof TypedCommand.SettleEncounter;
     }
 
     /**
@@ -369,6 +471,8 @@ final class LocalActionResolver {
      * @param encounter the encounter an {@code ENGAGE} starts, or null (P11.1)
      * @param progress the tactical plan of a tactical intention, or null (P11.2)
      * @param recipe the recipe version a {@code LEARN_DRAFT} stores, or null (P15.4-B)
+     * @param knowledge what the player comes to know, citing the events by index (P22.4-B)
+     * @param lives what becomes of the people of the world, citing the events by index (P22.6-A)
      * @param advancement the experience the player earned and what it raised (P13.6-C), the one choice the player spent
      *        points on (P13.6-D), or null for neither
      */
@@ -376,25 +480,16 @@ final class LocalActionResolver {
             List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
             List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
             List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
-            TacticalPlan progress, LearnedRecipes.Learning recipe, AdvancementChange advancement) {
-        /** Resolution without an advancement change, the shape used before P13.6-C. */
-        Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
-                List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
-                List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
-                List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
-                TacticalPlan progress, LearnedRecipes.Learning recipe) {
-            this(world, resources, placements, events, receiptDetails, queryScopes, items, rewards, quests, conditions,
-                    encounter, progress, recipe, null);
-        }
-
-        /** Resolution without a learned recipe, the shape used before P15.4-B. */
+            TacticalPlan progress, LearnedRecipes.Learning recipe, List<KnowledgeChange> knowledge, List<Lives.Turn> lives,
+            AdvancementChange advancement) {
+        /** Resolution without a learned recipe, knowledge or an advancement change, the shape used before P15.4-B. */
         Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
                 List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
                 List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
                 List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
                 TacticalPlan progress) {
             this(world, resources, placements, events, receiptDetails, queryScopes, items, rewards, quests, conditions,
-                    encounter, progress, null);
+                    encounter, progress, null, List.of(), List.of(), null);
         }
 
         /** Resolution without tactical progress, the shape used before P11.2. */
@@ -497,6 +592,14 @@ final class LocalActionResolver {
         private AdvancementChange advancement;
         /** Settlements the endings of this resolution owe, by source key (P13.6-C). */
         private final Map<String, ChallengeRewards.Settlement> owed = new LinkedHashMap<>();
+        /** What the fight and the quests of this resolution are worth together, awarded once at the end (P13.6-C). */
+        private int earned;
+        /** What the player comes to know (P22.4-B), and the promises made and ended (P22.5-C). */
+        private final List<KnowledgeChange> knowledge = new ArrayList<>();
+        /** What becomes of people because of this command (P22.6-A). */
+        private final List<Lives.Turn> lives = new ArrayList<>();
+        /** The promise this command itself ends, so it is not looked at again. */
+        private UUID endedPromise;
         private final InventoryModel inventory;
         private int nextOrdinal;
         private int nextInstance;
@@ -557,6 +660,15 @@ final class LocalActionResolver {
                             .put("speakerActorId", snapshot.player().toString())
                             .put("recipientActorId", speech.recipientActorId().toString())
                             .put("text", speech.text()));
+                    snapshot.introductions().forEach(this::introduced);
+                    if (speech.topicId() != null) {
+                        details.put("topicId", speech.topicId());
+                        snapshot.lessons().forEach(lesson -> told(lesson, speech.recipientActorId()));
+                        deepened(speech.recipientActorId());
+                    }
+                    if (speech.promise() != null) {
+                        promised(speech);
+                    }
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
@@ -576,14 +688,31 @@ final class LocalActionResolver {
                 case TypedCommand.LearnDraft learn -> learn(learn, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.AdvanceCharacter advance -> advance(advance, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.ClaimLoot claim -> claim(claim, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.KeepPromise keep -> {
+                    var promise = promise(keep.commitmentId());
+                    endedPromise = promise.id();
+                    kept(promise, TypedCommand.Promise.Kept.WORD);
+                }
+                case TypedCommand.ReleasePromise release -> {
+                    var promise = promise(release.commitmentId());
+                    endedPromise = promise.id();
+                    ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload());
+                }
             }
-            // A fight changes quest facts only through items, and a purchase changes none and may not share its commit with an
-            // award. In both cases the next exploration command evaluates the quests.
-            if (!(command instanceof TypedCommand.Tactical || command instanceof TypedCommand.AdvanceCharacter)) {
+            // What a fight changes is evaluated when it is settled (P22.8).
+            if (evaluates(command)) {
                 quests(command, catalog);
+            }
+            // One commit carries one award, for the fight it settles and the quests that end with it (P13.6-C).
+            if (earned > 0) {
+                experience(growth(catalog));
             }
             // Defence in depth: the rule gate bounded the step; the clock itself is bounded again at commit.
             elapsed = WorldClock.advance(snapshot.worldTimeSeconds(), elapsed) - snapshot.worldTimeSeconds();
+            // Promises come last, because they wait for the quests and the time of this very command.
+            if (evaluates(command)) {
+                promises(command, catalog);
+            }
             details.put("elapsedSeconds", elapsed);
             details.put("turnAdvanced", true);
             details.putNull("pendingDecision");
@@ -606,7 +735,159 @@ final class LocalActionResolver {
             return new Resolution(new ResolvedCommit.WorldChange(true, elapsed, mode, null),
                     resources, List.copyOf(placements), List.copyOf(events), JSON.writeValueAsString(details),
                     List.copyOf(scopes), items, List.copyOf(rewards), questChanges, List.copyOf(removals), encounter,
-                    progress, recipe, advancement);
+                    progress, recipe, List.copyOf(knowledge), List.copyOf(lives), advancement);
+        }
+
+        /**
+         * The person spoken to says who they are (P22.4-B, ADR 0076). The event announces the name, and the player knows it from
+         * them: every later text then calls the person by name.
+         */
+        private void introduced(KnownNames.Introduction person) {
+            var learned = payload().put("actorId", snapshot.player().toString()).put("personActorId", person.person().toString())
+                    .put("knownAs", person.knownAs()).put("name", person.name());
+            if (!person.informant().equals(person.person())) {
+                learned.put("informantActorId", person.informant().toString());
+            }
+            event("NAME_LEARNED", EventVisibility.PUBLIC, learned);
+            int source = events.size() - 1;
+            UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/name/" + person.person())
+                    .getBytes(StandardCharsets.UTF_8));
+            knowledge.add(new KnowledgeChange.Claim(claim, KnowledgeRefs.actor(person.person()),
+                    KnowledgeChange.Predicate.PROPERTY, null, KnownNames.PROPERTY, JSON.writeValueAsString(person.name()),
+                    person.statement(), person.locale(), KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null,
+                    source));
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/name-known/" + person.person())
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
+                    KnowledgeChange.Acquisition.TOLD, person.informant(), null, null, source));
+        }
+
+        /**
+         * The person spoken to tells a fact of the chosen topic (P22.5-A, ADR 0077) or a rumor (P22.5-B, ADR 0078). The event carries
+         * the words the author wrote, and the player knows them, or has heard them, from that person. The claim is written once in a
+         * campaign; a second learner only adds a belief.
+         */
+        private void told(Lessons.Lesson lesson, UUID informant) {
+            event(lesson.hearsay() ? "RUMOR_HEARD" : "FACT_LEARNED", EventVisibility.PUBLIC, payload()
+                    .put("actorId", snapshot.player().toString()).put("informantActorId", informant.toString())
+                    .put("statement", lesson.statement()).put("locale", lesson.locale()));
+            int source = events.size() - 1;
+            UUID claim = lesson.claimId();
+            if (claim == null) {
+                claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/fact/" + lesson.factRef()).getBytes(StandardCharsets.UTF_8));
+                knowledge.add(new KnowledgeChange.Claim(claim, lesson.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
+                        null, null, null, lesson.statement(), lesson.locale(), KnowledgeChange.Disclosure.HOLDERS,
+                        KnowledgeChange.Truth.TRUE, null, source, lesson.factRef()));
+            }
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.factRef())
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
+                    lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
+                    KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
+        }
+
+        /** The scene just played begins a stage of the bond (P22.7-B, ADR 0084). The event is its only record, and nothing takes it back. */
+        private void deepened(UUID person) {
+            var bond = snapshot.bond();
+            if (bond.stageId() != null) {
+                event("BOND_DEEPENED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                        .put("counterpartyActorId", person.toString()).put("stageId", bond.stageId()).put("name", bond.name())
+                        .put("locale", bond.locale()));
+            }
+        }
+
+        /**
+         * The words just spoken are a promise (P22.5-C, ADR 0079). The event says so without repeating them, because the speech
+         * event of the same command carries them; the commitment keeps them for as long as it is open.
+         */
+        private void promised(TypedCommand.Speak speech) {
+            var promise = speech.promise();
+            Long due = promise.dueInSeconds() == null ? null : snapshot.worldTimeSeconds() + promise.dueInSeconds();
+            var made = parties(snapshot.player(), speech.recipientActorId()).put("basis", promise.kept().wire());
+            if (due != null) {
+                made.put("dueWorldTime", due);
+            }
+            event("PROMISE_MADE", EventVisibility.PUBLIC, made);
+            knowledge.add(new KnowledgeChange.Commitment(UUID.nameUUIDFromBytes((snapshot.operationId() + "/promise")
+                    .getBytes(StandardCharsets.UTF_8)), KnowledgeChange.CommitmentKind.PROMISE, snapshot.player(),
+                    speech.recipientActorId(), Promises.subject(promise, speech.recipientActorId()), speech.text(),
+                    snapshot.promises().locale(), true, KnowledgeChange.CommitmentDisclosure.PARTIES, due, events.size() - 1));
+        }
+
+        /**
+         * End the promises of the player's character that this command settles, in the order they were made. The time decides first:
+         * what is kept too late is broken. Then a promise to come back is kept by speaking with that person after a journey, and
+         * one to complete a quest ends with the quest. A promise on the character's word waits for the player to say so, and what
+         * somebody else owes is never settled here.
+         */
+        private void promises(TypedCommand command, CommandRuleCatalog catalog) {
+            long now = snapshot.worldTimeSeconds() + elapsed;
+            var quests = catalog == null ? Map.<String, QuestRules.Quest>of() : catalog.quests().quests();
+            for (Promises.Open promise : snapshot.promises().open()) {
+                if (!promise.debtor().equals(snapshot.player()) || promise.id().equals(endedPromise)) {
+                    continue;
+                }
+                if (promise.late(now)) {
+                    broken(promise, "late");
+                    continue;
+                }
+                switch (promise.kept(quests)) {
+                    case WORD -> { }
+                    case RETURN -> {
+                        if (promise.travelled() && command instanceof TypedCommand.Speak speech
+                                && speech.recipientActorId().equals(promise.creditor())) {
+                            kept(promise, TypedCommand.Promise.Kept.RETURN);
+                        }
+                    }
+                    case QUEST -> {
+                        var status = questStatus(promise.questId());
+                        if (status == QuestStatus.COMPLETED) {
+                            kept(promise, TypedCommand.Promise.Kept.QUEST);
+                        } else if (status == QuestStatus.FAILED) {
+                            broken(promise, "failed");
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Status of a quest after this command, or null when it has never moved. */
+        private QuestStatus questStatus(String questId) {
+            for (var write : questChanges.states()) {
+                if (write.questId().equals(questId)) {
+                    return write.status();
+                }
+            }
+            var stored = snapshot.stored().states().get(questId);
+            return stored == null ? null : stored.status();
+        }
+
+        /** The open promise the rule gate accepted. */
+        private Promises.Open promise(UUID commitment) {
+            return snapshot.promises().open().stream().filter(open -> open.id().equals(commitment)).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("validated promise is not open"));
+        }
+
+        /** A promise is kept, and the event says how: only the last basis is somebody's word. */
+        private void kept(Promises.Open promise, TypedCommand.Promise.Kept basis) {
+            ended(promise, KnowledgeChange.CommitmentStatus.FULFILLED, "PROMISE_KEPT", payload().put("basis", basis.wire()));
+        }
+
+        /** A promise can no longer be kept: its time is over ({@code late}) or its quest failed ({@code failed}). */
+        private void broken(Promises.Open promise, String cause) {
+            ended(promise, KnowledgeChange.CommitmentStatus.BROKEN, "PROMISE_BROKEN", payload().put("cause", cause));
+        }
+
+        /** Announce the end of a promise with its exact words and close the stored commitment. */
+        private void ended(Promises.Open promise, KnowledgeChange.CommitmentStatus status, String type, ObjectNode how) {
+            var end = parties(promise.debtor(), promise.creditor()).put("statement", promise.terms()).put("locale", promise.locale());
+            end.setAll(how);
+            event(type, EventVisibility.PUBLIC, end);
+            knowledge.add(new KnowledgeChange.Resolution(promise.id(), promise.rowVersion(), status, events.size() - 1));
+        }
+
+        /** Payload that names the acting player and the two people of a promise. */
+        private ObjectNode parties(UUID debtor, UUID creditor) {
+            return payload().put("actorId", snapshot.player().toString()).put("debtorActorId", debtor.toString())
+                    .put("creditorActorId", creditor.toString());
         }
 
         /**
@@ -713,7 +994,7 @@ final class LocalActionResolver {
             var plan = ChallengeRewards.plan(snapshot.player().toString(), snapshot.growth().settled(),
                     List.of(new ChallengeRewards.Fight(state.id(), source, EncounterOutcome.decide(state))));
             plan.settlements().forEach(this::settle);
-            experience(plan.xp(), growth);
+            earned += plan.xp();
         }
 
         /** The growth profile of the player's pack, or null when it declares none or the save has no character record. */
@@ -724,11 +1005,11 @@ final class LocalActionResolver {
         }
 
         /**
-         * Award settled experience once per resolution: the total rises, every level it crosses leaves its points pending and
+         * Award the experience this resolution earned, once: the total rises, every level it crosses leaves its points pending and
          * raises the Health and Focus maxima, and no current value changes. A total at its bound absorbs the excess instead of
          * failing, so a fight can always be left.
          */
-        private void experience(int earned, ProgressionRules.Growth growth) {
+        private void experience(ProgressionRules.Growth growth) {
             var stored = snapshot.growth().stored();
             var before = stored.standing();
             long gained = Math.min(earned, Advancement.MAX_XP - before.xp());
@@ -938,14 +1219,14 @@ final class LocalActionResolver {
         }
 
         /**
-         * Run the quest engine over the facts this command's effects produce, then record its steps.
-         * Skipped when the command carries no pinned catalog (waiting and speech change no quest fact) or
-         * the content has no quests. The player's current location, the destination of a move and the
+         * Run the quest engine over the facts this command's effects produce, record its steps, and let the lives change that wait
+         * for what is now true. Skipped when the command carries no pinned catalog or
+         * when nothing in the content depends on what the player did. The player's current location, the destination of a move and the
          * recorded visits all count as visited; a move also records its origin, so a place the player
          * started in is not forgotten once they leave it.
          */
         private void quests(TypedCommand command, CommandRuleCatalog catalog) {
-            if (catalog == null || catalog.quests().quests().isEmpty()) {
+            if (catalog == null || !catalog.remembersDeeds()) {
                 return;
             }
             var stored = snapshot.stored();
@@ -962,7 +1243,10 @@ final class LocalActionResolver {
                 }
                 visited.add(move.destinationId());
             }
+            var social = snapshot.society().facts().with(said(command));
             var world = new QuestPlan.World() {
+                @Override public SocialFacts social() { return social; }
+
                 @Override public boolean visited(String location) { return visited.contains(location); }
 
                 @Override public long possessed(String item) { return inventory.total(snapshot.player(), item); }
@@ -990,11 +1274,14 @@ final class LocalActionResolver {
             };
             var growth = growth(catalog);
             var result = QuestPlan.evaluate(catalog.quests(), stored.states(), world, request,
-                    ResolvedCommit.MAX_EVENTS - events.size() - (growth == null ? 0 : AWARD_EVENTS));
+                    ResolvedCommit.MAX_EVENTS - events.size() - (growth == null ? 0 : AWARD_EVENTS)
+                            - snapshot.promises().open().size() - Math.min(Lives.MAX_CHANGES, snapshot.people().size()));
             // What the endings are worth is decided before they are announced, because a milestone shares the settlement
-            // of the quest's items (P13.6-C).
-            var plan = growth == null ? null : ChallengeRewards.plan(snapshot.player().toString(),
-                    snapshot.growth().settled(), endings(result.steps(), catalog));
+            // of the quest's items (P13.6-C). A challenge the settled fight of this command already paid is not paid again.
+            var settled = new LinkedHashSet<>(snapshot.growth().settled());
+            rewards.forEach(paid -> settled.add(paid.sourceKey()));
+            var plan = growth == null ? null : ChallengeRewards.plan(snapshot.player().toString(), settled,
+                    endings(result.steps(), catalog));
             if (plan != null) {
                 plan.settlements().forEach(due -> owed.put(due.sourceKey(), due));
             }
@@ -1007,8 +1294,11 @@ final class LocalActionResolver {
             if (plan != null) {
                 plan.settlements().stream().filter(due -> due.sourceKey().startsWith(ChallengeRewards.CHALLENGE_PREFIX))
                         .forEach(this::settle);
-                experience(plan.xp(), growth);
+                earned += plan.xp();
             }
+            var states = new LinkedHashMap<>(stored.states());
+            states.putAll(result.after());
+            lives(command, QuestPlan.facts(catalog.quests(), states, world));
         }
 
         /** The endings that are worth experience, in the order they happened; the quest engine creates their items itself. */
@@ -1026,6 +1316,63 @@ final class LocalActionResolver {
                 }
             }
             return claims;
+        }
+
+        /** What this command itself says and settles between the player's character and the world (P22.8). */
+        private List<SocialFacts.Fact> said(TypedCommand command) {
+            var said = new ArrayList<SocialFacts.Fact>();
+            String person = snapshot.society().spokenTo();
+            if (command instanceof TypedCommand.Speak speech && person != null) {
+                said.add(new SocialFacts.Met(person));
+                said.add(new SocialFacts.SpokenWith(person));
+                if (speech.promise() != null) {
+                    said.add(new SocialFacts.Promise(person, SocialFacts.PromiseState.OPEN));
+                }
+                if (snapshot.bond().stageId() != null) {
+                    said.add(new SocialFacts.Stage(person, snapshot.bond().stageId()));
+                }
+            }
+            snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
+                    : new SocialFacts.Learned(lesson.factRef())));
+            if (progress != null && snapshot.society().settled() != null) {
+                progress.notes().stream().filter(note -> note.type().equals("ENCOUNTER_SETTLED")).forEach(note -> said.addAll(
+                        SocialFacts.Fight.settled(snapshot.society().settled(), (String) note.payload().get("outcome"))));
+            }
+            return said;
+        }
+
+        /**
+         * Let the changes of a life happen that are now due (P22.6-A, ADR 0080), at most one for each person. The player sees one that
+         * happens where the command leaves them, to somebody they can perceive, and then knows it in the author's words. Any other
+         * change is an internal event: the player has to hear of it.
+         */
+        private void lives(TypedCommand command, QuestPredicate.Facts world) {
+            String here = command instanceof TypedCommand.Move move ? move.destinationId() : snapshot.location();
+            for (Lives.Person person : snapshot.people()) {
+                var change = lives.size() == Lives.MAX_CHANGES ? null : person.next(world);
+                if (change == null) {
+                    continue;
+                }
+                String after = person.after(change);
+                boolean seen = person.open() && here != null && here.equals(person.location() != null ? person.location() : after);
+                var text = change.fact().text().get(snapshot.promises().locale());
+                var payload = payload().put("subjectActorId", person.id().toString()).put("before", person.status().token())
+                        .put("after", change.to().token()).put("statement", text.text()).put("locale", text.locale());
+                event("LIFE_CHANGED", seen ? EventVisibility.PUBLIC : EventVisibility.INTERNAL, payload);
+                int source = events.size() - 1;
+                String fact = change.fact().ref();
+                lives.add(new Lives.Turn(person.id(), person.rowVersion(), change.id(), person.status(), change.to(), after, fact,
+                        source));
+                if (seen) {
+                    UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/fact/" + fact).getBytes(StandardCharsets.UTF_8));
+                    knowledge.add(new KnowledgeChange.Claim(claim, person.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
+                            null, null, null, text.text(), text.locale(), KnowledgeChange.Disclosure.HOLDERS,
+                            KnowledgeChange.Truth.TRUE, null, source, fact));
+                    knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/seen/" + fact)
+                            .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
+                            KnowledgeChange.Acquisition.OBSERVED, null, null, null, source));
+                }
+            }
         }
 
         /**
@@ -1342,12 +1689,33 @@ final class LocalActionResolver {
 
         /** Gift units of an instance to the recipient. */
         private void give(TypedCommand.TransferItem gift) {
+            var taste = snapshot.bond().taste();
+            if (taste == RelationshipRules.Taste.REFUSED) {
+                declined(gift);
+                return;
+            }
             var stack = move(gift.itemInstanceId(), gift.quantity(), snapshot.player(), gift.recipientActorId());
             details.put("recipientActorId", gift.recipientActorId().toString());
-            event("ITEM_TRANSFERRED", EventVisibility.PUBLIC, payload().put("fromActorId", snapshot.player().toString())
+            var given = payload().put("fromActorId", snapshot.player().toString())
                     .put("toActorId", gift.recipientActorId().toString()).put("itemInstanceId", stack.id().toString())
-                    .put("definitionId", stack.definition()).put("quantity", gift.quantity()));
+                    .put("definitionId", stack.definition()).put("quantity", gift.quantity());
+            if (taste != null) {
+                // The player sees how the person takes it, which is how a taste is learned (P22.7-B).
+                given.put("reception", taste.token());
+            }
+            event("ITEM_TRANSFERRED", EventVisibility.PUBLIC, given);
             line("GIVEN", stack.definition(), stack.id(), gift.quantity());
+        }
+
+        /** The person does not take what the player offers: nothing changes hands, and both know it (P22.7-B). */
+        private void declined(TypedCommand.TransferItem gift) {
+            var stack = inventory.find(gift.itemInstanceId())
+                    .orElseThrow(() -> new IllegalStateException("validated item instance is missing"));
+            details.put("recipientActorId", gift.recipientActorId().toString());
+            event("GIFT_DECLINED", EventVisibility.PUBLIC, payload().put("fromActorId", snapshot.player().toString())
+                    .put("toActorId", gift.recipientActorId().toString()).put("definitionId", stack.definition())
+                    .put("quantity", gift.quantity()));
+            line("DECLINED", stack.definition(), stack.id(), gift.quantity());
         }
 
         /**

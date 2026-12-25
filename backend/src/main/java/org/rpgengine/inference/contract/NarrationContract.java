@@ -49,8 +49,23 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
 
     static final String TASK_INSTRUCTION = """
             Task: resolved narration. Describe only the supplied public resolved events and cite the event \
-            or fact identities each passage relies on; every event must be narrated. Preserve the exact \
-            mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
+            or fact identities each passage relies on; every event must be narrated. Facts are the background \
+            of the scene as it stands after the events: use them to keep the place and the people consistent, \
+            never tell one as something that has just happened, and leave out those the events do not need. \
+            A fact whose id starts with recall. is a memory of an earlier day: it may be referred to as past, \
+            and only the player's character, whoever was spoken to or is part of the promise in it, and those it lists among \
+            the people present then know it: nobody else may show that they do. \
+            A fact whose id starts with recent. is what was said in the moments just before: go on from it and never tell it again. \
+            A fact whose id ends with .voice says how that person speaks: let their words sound like that and never \
+            repeat its sample lines word for word. \
+            A person may stand under a description, such as "Ferry keeper", because the player's character does not know \
+            the name: never make one up. An event that says a name is learned means that person gives it in this scene. \
+            An event that says somebody tells something is their answer: let them say it in this scene in their own way, \
+            with nothing added and nothing left out. A rumor they pass on is something they only heard: keep it uncertain, and \
+            never say whether it is true. \
+            Words are a promise only when an event or a fact says so, and a promise is kept, broken or over only when an event or \
+            a fact says so: never let anybody make, keep or break another one. \
+            Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \
             speech must name a supplied speaker. Optionally add up to three short editable suggestions for \

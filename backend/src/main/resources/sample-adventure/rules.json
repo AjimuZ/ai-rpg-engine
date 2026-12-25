@@ -1,11 +1,13 @@
 {"schemaVersion":1,"definitions":[
 {"id":"rules.attributes","kind":"rule","data":{"ruleType":"attributes","attributes":[
   {"id":"awareness","name":"Awareness","min":0,"max":4},{"id":"might","name":"Might","min":0,"max":4}]}},
-{"id":"rules.resources","kind":"rule","data":{"ruleType":"resources","resources":[{"id":"vigor","name":"Vigor","max":8}]}},
+{"id":"rules.resources","kind":"rule","data":{"ruleType":"resources","resources":[{"id":"vigor","name":"Vigor","max":12}]}},
 {"id":"rules.rarity","kind":"rule","data":{"ruleType":"rarityTiers","tiers":[
   {"id":"ordinary","name":"Ordinary","token":"tier-ordinary"}]}},
 {"id":"rules.equipment","kind":"rule","data":{"ruleType":"equipment","hands":2,"slots":[
   {"id":"main-hand","name":"Main hand","capacity":1,"accepts":["weapon","tool"]},
   {"id":"body","name":"Body"}]}},
 {"id":"rules.combat","kind":"rule","data":{"ruleType":"combat",
-  "roles":{"force":"might","finesse":"awareness","insight":"awareness","resolve":"might"},"health":"vigor"}}]}
+  "roles":{"force":"might","finesse":"awareness","insight":"awareness","resolve":"might"},"health":"vigor"}},
+{"id":"rules.rest","kind":"rule","data":{"ruleType":"rest","policies":[
+  {"id":"dry-path-fire","name":"A fire on the dry path","minutes":240,"locationTag":"shelter","restores":[{"resource":"vigor","amount":6}]}]}}]}

@@ -1,7 +1,7 @@
 /**
- * Campaign transport (reads plus two explicit writes) and durable operation/stream-cursor reconciliation.
+ * Campaign transport (reads plus three explicit writes) and durable operation/stream-cursor reconciliation.
  *
- * {@link CampaignTransport} issues same-origin GETs (campaign state, the resume card, one
+ * {@link CampaignTransport} issues same-origin GETs (campaign state, the resume card, the possible actions, one
  * operation's status, one bounded stream long poll) and validates every reply. {@link CampaignSession} keeps, per
  * adventure+campaign scope, the last delivered stream cursor and the identities, versions and
  * statuses of the operations seen so far. The record is written through to device storage so a
@@ -12,7 +12,7 @@
  * in memory by {@link CueState} (ordered, deduplicated by delivery identity and never persisted, so a
  * reload does not replay them). The narration an operation published is read by identity and kept in memory too
  * ({@link CampaignSession.readNarration}, P17.3-B). There are exactly three writes: {@link CampaignTransport.submit}, called after an explicit
- * confirmation of a previewed tactical action (P12.2-A), {@link CampaignTransport.create}, called only when the player
+ * confirmation of a previewed tactical or exploration action (P12.2-A, P08.8-C) or the Send button (P17.3-B), {@link CampaignTransport.create}, called only when the player
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
  * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Two more POSTs
  * change nothing in the playthrough: a question to the help section ({@link CampaignTransport.askGuide}, P15.3-B) and the ask for a
@@ -30,6 +30,8 @@ import { EncounterPlan, parseEncounterPlan } from './encounter-plan-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
+import { ActionListing, parseActionListing } from './campaign-actions-protocol';
+import { BookIndex, BookPage, BookSection, parseBookIndex, parseBookPage } from './campaign-book-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
 
 /** Adventure and campaign identity; display names never address a record. */
@@ -72,7 +74,11 @@ export interface CreationCommand {
   readonly contentRevisionId: string;
   readonly title: string;
   readonly narrativeLocale: 'en' | 'it';
-  readonly choices: { readonly name: string; readonly attributes: Record<string, never>; readonly skills: Record<string, never> };
+  /** `archetypeId` names a ready-made character (P22.1-B); without it every attribute and skill starts at its lowest value. */
+  readonly choices: {
+    readonly name: string; readonly archetypeId?: string;
+    readonly attributes: Record<string, never>; readonly skills: Record<string, never>;
+  };
 }
 
 /** Identities of a created (or replayed) playthrough; nothing else is returned by creation. */
@@ -130,6 +136,28 @@ export class CampaignTransport {
   }
 
   /**
+   * Read one part of a section of the in-game book (P22.9), with the entries that hold every word of `query`. `cursor` is the `next` of
+   * the part before; reading never advances time or writes anything.
+   */
+  async book(scope: CampaignScope, section: BookSection, query: string, cursor: number | null, signal: AbortSignal): Promise<BookIndex> {
+    const asked = (query === '' ? '' : `&q=${encodeURIComponent(query)}`) + (cursor === null ? '' : `&cursor=${cursor}`);
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}?adventureId=${scope.adventureId}${asked}`, signal);
+    return parseBookIndex(body, scope.adventureId, scope.campaignId, section);
+  }
+
+  /**
+   * Read one page of the in-game book (P22.9): the reference of an entry, or the sequence of an event for its turn. `before` is the
+   * `nextBefore` of the page read before, for its older events. A page the character has none of is refused with
+   * `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
+   */
+  async bookPage(scope: CampaignScope, section: BookSection, ref: string, before: number | null, signal: AbortSignal): Promise<BookPage> {
+    const older = before === null ? '' : `&before=${before}`;
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}/page?adventureId=${scope.adventureId}&ref=${encodeURIComponent(ref)}${older}`,
+      signal);
+    return parseBookPage(body, scope.adventureId, scope.campaignId, section, ref);
+  }
+
+  /**
    * Read the artwork in force for one scope (P17.1-B): the stable images the panels show and their credit lines. Reading it
    * changes nothing and never asks for an image to be made.
    */
@@ -145,6 +173,15 @@ export class CampaignTransport {
   async music(scope: CampaignScope, signal: AbortSignal): Promise<PackMusic> {
     const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/music?adventureId=${scope.adventureId}`, signal);
     return parseMusicListing(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Read what the player can do now outside a fight (P08.8-C). Reading it starts nothing, and a listed action is an offer: the
+   * command route checks everything again.
+   */
+  async actions(scope: CampaignScope, signal: AbortSignal): Promise<ActionListing> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/actions?adventureId=${scope.adventureId}`, signal);
+    return parseActionListing(body, scope.adventureId, scope.campaignId);
   }
 
   /**

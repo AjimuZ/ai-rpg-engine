@@ -294,29 +294,213 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 
 P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1 and `rest` since P10.4), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates, and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below); narrative anchor definitions still have no semantic schema and are rejected (`UNSUPPORTED_KIND`) rather than ignored.
 
+**Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`. A `knowledge: secret` NPC is there too, hidden from the player. Four situations compile with a warning:
+
+- `TOO_MANY_NPCS`: the pack and its direct dependencies declare more than 500 NPCs. No campaign can be created from it (`CREATION_CONTENT_UNSUPPORTED`).
+- `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
+- `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody. Since P22.6-A it counts everybody at their `location`, also those who start somewhere else.
+- `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
+
+The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B).
+
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 
 - `schedule`: 1..24 entries `{from, location}`. `from` is `HH:MM` from `00:00` to `23:59`; any other value is `SCHEMA`. Start times strictly increase. The entry in force at 00:00 (an entry starting then, or else the last one) must be the NPC's `location`. Both rules are `CONSTRAINT_CONFLICT`.
 - `witness`: boolean, default false.
-- `reports`: up to 8 `{to, minutes}`. `to` is another NPC, named at most once. `minutes` is 0..1440, default 0. A self or repeated recipient, and any route on an NPC that is not a witness, is `CONSTRAINT_CONFLICT`.
+- `reports`: up to 8 `{to, minutes}`. `to` is another NPC, named at most once. `minutes` is 0..1440, default 0. A self or repeated recipient, and any route on an NPC that is not a witness, is `CONSTRAINT_CONFLICT`. Since P22.5-B a route also carries rumors (below).
 
 A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKNOWN`. The runtime meaning is in [gameplay modules section 6](10-gameplay-modules.md#6-npcs-companions-and-relationships).
 
 **NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`. The field holds:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. Values lie in -100..100 (outside is `SCHEMA`), and `initial` defaults to 0. A min not below max, or an initial value outside the bounds, is `CONSTRAINT_CONFLICT`. A repeated `id` is `DUPLICATE`.
-- `causes`: 1..16 entries `{on, dimension, delta}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept` or `promise-broken` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). A repeated trigger and dimension pair is `DUPLICATE`.
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended` or `deed` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
+  - `quest-ended` needs `quest`, a quest of this pack, and takes an `outcome` of that quest (`REFERENCE_UNKNOWN` when it has none of that name). Without `outcome` any ending counts, and no other cause of the same dimension may name that quest (`DUPLICATE`).
+  - `encounter-ended` needs `encounter`, an encounter of this pack, and takes a `verdict`: `victory`, `hostileSurrender`, `objective`, `agreement`, `escape`, `stalemate`, `defeat` or `playerSurrender`. Without `verdict` any counts, as for quests.
+  - `deed` needs `deed`, a lowercase identifier that an ending shows (below). When nothing in this pack shows it, the report warns with `DEED_NOT_SHOWN`; another pack of the campaign may show it.
+  - `gift` takes a `taste` (P22.7-B): `loved`, `liked`, `disliked` or `neutral`. Without it every gift the person takes counts, and no other `gift` cause of the same dimension is allowed (`DUPLICATE`).
+  - Any of these fields on another trigger is `SCHEMA`.
 - `companion` (optional): `{dimension, atLeast}`. The dimension must be declared (`REFERENCE_UNKNOWN`). A threshold at or below the initial value, or above the maximum, is `CONSTRAINT_CONFLICT`.
+- `stages` and `tastes` (optional): see below.
 
 Example:
 
 ```json
 "relationship": {
   "dimensions": [{"id": "trust", "min": -5, "max": 5}],
-  "causes": [{"on": "spoken-to", "dimension": "trust", "delta": 2},
-             {"on": "promise-broken", "dimension": "trust", "delta": -3}],
+  "causes": [{"on": "spoken-to", "dimension": "trust", "delta": 1, "limit": 2},
+             {"on": "promise-broken", "dimension": "trust", "delta": -3},
+             {"on": "quest-ended", "quest": "ferry", "outcome": "done", "dimension": "trust", "delta": 2},
+             {"on": "deed", "deed": "mercy", "dimension": "trust", "delta": 1}],
   "companion": {"dimension": "trust", "atLeast": 4}
 }
+```
+
+**Deeds (P22.7-A; written, not built, not run).** [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md) lets an author say what an ending shows about the player. The word is yours; the engine gives it no meaning, and no text the player reads contains it. People who stand where the player is judge it if their `relationship` names it. No module is needed to mark an ending.
+
+- A quest outcome takes `deeds`: up to 4 unique lowercase identifiers, for example `"deeds": ["mercy"]`.
+- An encounter takes `deeds`: up to 4 entries `{deed, verdicts}`, one per deed, with at least one verdict of the list above, for example `"deeds": [{"deed": "mercy", "verdicts": ["hostileSurrender", "agreement"]}]`.
+
+The same cause counts less and less on one world day, so give `spoken-to` a small number and a `limit`, and let what the player does carry the bond.
+
+**Stages and tastes (P22.7-B; written, not built, not run).** [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)
+lets a bond become something more, and lets a person have tastes. Both are optional closed fields of `relationship`.
+
+`stages` is `{dimension, steps}`. `dimension` must be declared (`REFERENCE_UNKNOWN`). `steps` holds 1..10 closed entries, in order:
+
+| Field | Rule |
+| --- | --- |
+| `id` | Required, unique in the bond (`DUPLICATE`) |
+| `name` | Required: what the two are to each other from then on, at most 60 characters (`SCHEMA`). The player reads it when the stage begins, so it is in no public list of the pack's texts |
+| `atLeast` | Required: the value from which the stage can begin. It rises from stage to stage, from above the initial value to at most the maximum (`CONSTRAINT_CONFLICT`) |
+| `afterDays` | Optional, 0..30: world days since the stage before it. Without it 1, 2, 3 and 5 days, then 7 for every later stage. The first stage follows no other and takes none (`CONSTRAINT_CONFLICT`) |
+
+A stage begins with a scene: a topic of the same NPC with `deepens`. Each stage needs exactly one (`CONSTRAINT_CONFLICT` without it,
+`DUPLICATE` for a second one). The scene is offered once the value is there and the days have passed, and a stage that began is never taken
+back. When the value falls below what the latest stage asked for, the bond is strained, and the person is cool until it is back there.
+
+`tastes` has up to four lists, `loved`, `liked`, `disliked` and `refuses`, each with up to 16 entries `{item}` or `{tag}`. An item must exist
+(`REFERENCE_UNKNOWN`); a tag that no item has is not reported. An item or a tag has one taste (`DUPLICATE`). An item named outright decides
+over its tags, and among tags `refuses` and `disliked` decide over `loved` and `liked`. What a person refuses stays with the player. Without
+causes for them, tastes change only what the player reads.
+
+Since P22.7-C the page lists for each person the player has dealt with the `name` of the stage, whether the bond is strained, up to three
+latest reasons and the tastes found out ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). It never shows a dimension, a value, a threshold,
+the id of a deed, or a taste nobody has found out. A topic with `deepens` is listed apart from the questions, as a moment that happens once.
+
+```json
+"relationship": {
+  "dimensions": [{"id": "trust", "min": -5, "max": 10}],
+  "causes": [{"on": "quest-ended", "quest": "ferry", "outcome": "done", "dimension": "trust", "delta": 3},
+             {"on": "gift", "taste": "loved", "dimension": "trust", "delta": 2, "limit": 4},
+             {"on": "gift", "taste": "disliked", "dimension": "trust", "delta": -1}],
+  "stages": {"dimension": "trust", "steps": [{"id": "known", "name": "Familiar faces", "atLeast": 2},
+                                             {"id": "friend", "name": "Friends", "atLeast": 6, "afterDays": 2}]},
+  "tastes": {"loved": [{"tag": "music"}], "refuses": [{"item": "stolen-seal"}]}
+},
+"topics": [{"id": "tea", "ask": "Shall we have tea?", "deepens": "known"},
+           {"id": "brother", "ask": "Who taught you to row?", "deepens": "friend", "reveals": [{"fact": "brother"}]}]
+```
+
+**Character card (P22.4-A; written, not built, not run).** [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)
+adds four optional NPC fields. They need no module. A wrong shape or a text that is too long is `SCHEMA`.
+
+| Field | Who reads it | Rule |
+| --- | --- | --- |
+| `voice` | The player hears it, so the narrator is told | Closed. `manner`: required, at most 200 characters. `avoid`: up to 5 words or phrases separated by commas, at most 120 characters. `address`: `tu`, `lei` or `voi`, used in Italian. `lines`: up to 3 closed entries `{id, text}` of at most 140 characters; a repeated `id` is `DUPLICATE` |
+| `persona` | The character only | Closed. `traits`, `values`, `fears` and `never`: up to 3 texts each, of at most 200 characters, and at least one text in all |
+| `boundaries` | The character only | Up to 5 texts of at most 200 characters: what the character refuses |
+| `adult` | The engine | `true` or `false`, default `false`. Nothing else makes a character an adult |
+
+An overlay translates `/voice/manner`, `/voice/avoid` and `/voice/lines/<id>/text`. A translated sample line of more than 140
+characters is not told, and other translated texts are cut at the limits above. `persona` and `boundaries` are not translated and
+are never sent to the narrator. Since P22.6-C the person reads them when the player speaks to them and they answer for themselves
+([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md)); such an answer never uses a word of `avoid`. Write in the
+`description` what anybody sees, and in `persona` what the person is like. Do not write a secret of the plot there: write it as a
+fact, and as a boundary that the person does not speak of it. A card that repeats a fact word for word is not used until somebody has
+told the player that fact; until then the narrator answers for the person. Example:
+
+```json
+"voice": {"manner": "Short, plain sentences.", "avoid": "hurry, luck", "address": "tu",
+  "lines": [{"id": "work", "text": "Rope first. Talk after."}]},
+"persona": {"values": ["Nobody is left on the wrong bank."], "fears": ["The ferry rope parting."]},
+"boundaries": ["She does not discuss who crossed before you."]
+```
+
+**A name to be learned (P22.4-B; written, not built, not run).** [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)
+adds one optional NPC field, `knownAs`: what the player calls the person until the name is learned, at most 120 characters
+(`SCHEMA`). Without it the name is public from the start. The first time the player speaks to the person, they say their name.
+
+Write the label like a name, without an article, because it stands where a name stands: `"knownAs": "Ferry keeper"`, and in the
+Italian overlay `{"id": "ferry-keeper", "field": "/knownAs", "text": "Custode del traghetto"}`. Prefer what anybody can see to a
+trade nobody has told the player: "Man with the reed knife".
+
+`NAME_GIVEN_AWAY` checks the label, the `role`, the `description`, the whole `voice` and the questions of its `topics` for the name, or for a part of it written
+with a capital, in the source language. It cannot check the rest, so the author must: translated texts, places, quests, common
+facts and the identifiers a fight shows can still name somebody the player has not met.
+
+**Topics and facts (P22.5-A; written, not built, not run).** [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)
+lets the player ask a person about something and learn what the author wrote. It needs no module.
+
+An entry of `facts`, on a place or an NPC, may have an `id`, unique there (`DUPLICATE`). Its `text` then has at most 500 characters
+(`SCHEMA`) and is never public, whatever its `visibility` says: the player reads it once somebody has told it. A fact without an `id`
+works as before, and nobody can tell it.
+
+An NPC may have `topics`, up to 12 closed entries:
+
+| Field | Rule |
+| --- | --- |
+| `id` | Required, unique in the NPC (`DUPLICATE`) |
+| `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
+| `when` | Optional condition over the player's quests, visits, belongings, standing and the time, and since P22.8 over what happened between people and in fights ([section 7](#7-bounded-expressions-and-effects)), in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
+| `reveals` | Required, unless the topic has `rumors` or `deepens`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE`. Since P22.5-B.2 an entry can be `{nameOf}` instead, and gives the name of another public NPC of this pack that has a `knownAs` label (anything else is `CONSTRAINT_CONFLICT`). The answer gives names before facts |
+| `rumors` | Boolean, default false. With `true` the answer is what the person has heard by then (below), and `reveals` is a `CONSTRAINT_CONFLICT` |
+| `deepens` | Optional: the stage of this NPC's bond that begins with the scene (P22.7-B, above). A stage the bond does not have is `REFERENCE_UNKNOWN`; together with `rumors` it is a `CONSTRAINT_CONFLICT`. A `when` applies as well |
+
+A topic is listed while it is open and has something new to tell, or a stage to begin. Several people may tell the same fact; the player learns it once.
+Write a fact as one or two plain sentences that stay true, because the player keeps them, and let nobody be named whom the player may
+not have met. An overlay translates `/topics/<id>/ask`, `/facts/<id>/text` and
+`/relationship/stages/<id>/name` within the same limits. Example:
+
+```json
+"facts": [{"id": "father", "text": "The reed cutter's father cut the same bank before him.", "visibility": "secret"}],
+"topics": [{"id": "trade", "ask": "Have you always cut reeds here?", "reveals": [{"fact": "father"}]},
+  {"id": "far-side", "ask": "What is on the far bank?", "when": {"visited": "ford-camp"},
+    "reveals": [{"of": "far-bank", "fact": "dry-path"}]}]
+```
+
+**Rumors (P22.5-B; written, not built, not run).** [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md) lets people talk
+about things they only heard, also about what the player did. It needs no module. A fact with an `id` may have one closed object
+`rumor`:
+
+| Field | Rule |
+| --- | --- |
+| `from` | Required: 1..4 NPCs who have heard it first (`SCHEMA`), each named once (`DUPLICATE`) |
+| `truth` | `"true"`, `"false"` or `"unknown"`, default `"unknown"` (`SCHEMA`). It is stored for the rules and the owner's correction, and no answer for the player says it |
+| `when` | Optional condition, as for a topic. The rumor starts with the first action at which it holds; without it, with the first action of the playthrough |
+
+A fact without an `id` cannot be a rumor (`CONSTRAINT_CONFLICT`), and a pack has at most 32 (`LIMIT`). A rumor travels along the
+`reports` routes, which only a witness can have, and goes on from everybody who heard it. The player hears it from a person with a
+topic that has `rumors: true`: up to four at a time, the latest first, each as hearsay. Such a topic is listed while that person has
+something new, so give it to everybody who should be worth asking. A topic may also reveal the same fact, told by somebody who knows,
+only when its `truth` is `"true"` (`CONSTRAINT_CONFLICT`). Example:
+
+```json
+"facts": [{"id": "stranger-crossed", "text": "A stranger has made it across the ford.", "visibility": "secret",
+  "rumor": {"truth": "true", "from": ["ferry-keeper"],
+    "when": {"questStatus": {"quest": "crossing", "status": "completed"}}}}]
+```
+
+**What becomes of a person (P22.6-A; written, not built, not run).** [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)
+lets a person be away, held captive or dead, from the start or because of what happens in play. It needs no module. An NPC may have
+one closed object `life`:
+
+| Field | Rule |
+| --- | --- |
+| `starts` | `active`, `away`, `captive` or `dead`, default `active` (`SCHEMA`) |
+| `at` | Optional place where somebody who starts `captive` is held; without it they are held at their `location`. Beside any other start it is `CONSTRAINT_CONFLICT` |
+| `changes` | 0..8 closed entries, below. A life that starts `active` needs one, and one that starts `dead` can have none (`CONSTRAINT_CONFLICT`) |
+
+| Field of a change | Rule |
+| --- | --- |
+| `id` | Required, unique in the NPC (`DUPLICATE`) |
+| `to` | Required: the new status (`SCHEMA`) |
+| `when` | Required condition, as for a topic |
+| `fact` | Required: the `id` of one of this NPC's own facts (`REFERENCE_UNKNOWN`), which says what happened. Each change has its own (`DUPLICATE`). A fact that is also a rumor needs `truth` `"true"` (`CONSTRAINT_CONFLICT`) |
+| `at` | Optional place where a captive is held or where somebody comes back to. Without it a captive is held where they are, and somebody who was nowhere comes back to their `location`. It is `CONSTRAINT_CONFLICT` with `away` and `dead`, and with `active` when the NPC has a `schedule`, which places them |
+
+A change happens once, with the first action at which it is due, and one person changes at most once per action, in the order of the
+list. Write the fact so that it reads well both to somebody who sees it and to somebody who is told later, and give it to a topic or
+a rumor of whoever would know, or the player never hears of it. A question is not listed before its answer has happened, but its words
+are public: do not let another question give the news away. Example:
+
+```json
+"facts": [{"id": "taken", "text": "Two riders took the miller to the old mill.", "visibility": "secret",
+  "rumor": {"truth": "true", "from": ["ferry-keeper"]}},
+  {"id": "freed", "text": "The miller cut the rope and walked home.", "visibility": "secret"}],
+"life": {"changes": [
+  {"id": "taken", "to": "captive", "at": "old-mill", "when": {"visited": "far-bank"}, "fact": "taken"},
+  {"id": "freed", "to": "active", "when": {"questStatus": {"quest": "ransom", "status": "completed"}}, "fact": "freed"}]}
 ```
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.
@@ -447,7 +631,41 @@ Validate expression depth, node count, numeric ranges, division by zero, overflo
 
 Effects are declarative nodes such as damage, heal, move, apply/remove condition, modify a supported resource, reveal a permitted fact, or create a bounded item instance from an admitted definition. Each has target, timing, source, and validation rules. Conditional effects are acyclic and use pre-resolution or post-resolution timing explicitly.
 
-P04.3 implements this as a static analyzer (`Expressions`); nothing is evaluated at import. An expression is an integer or boolean constant, or a single-key object naming an operator (`add`, `mul`, `min`, `max` with 2..8 operands; `sub`, `div`, `clamp`; comparisons `eq ne lt le gt ge`; `all`, `any`, `not`) or an atom. Actor-scope atoms read `attribute`, `resource`, `skill` and `dice` (`{count 1..20, sides 2..100}`); world-scope quest predicates read `visited`, `possesses`, `questStatus`, `objective`, (since P10.4) `worldTime`, (since P15.2-A) `reputation` and (since P15.2-B) `clock` and may not roll dice. `reputation` takes one faction reference and is the player's standing with it, a number in -100..100 (for example `{"ge": [{"reputation": "wardens"}, 15]}`; see the quest semantics below). `clock` takes `{faction, id}` naming a faction clock of the same pack and is the number of its segments recorded as filled before the command, 0..its target (see faction clocks above). `worldTime` takes one unit (`seconds`, `minutes`, `hours` or `days`) and is the number of whole units of the bounded in-world clock that have elapsed since the campaign began, rounded down, with the clock's own proven interval (for example `{"ge": [{"worldTime": "hours"}, 8]}`); it is not readable in actor-scope expressions. Limits: depth 12, 200 nodes, 40 dice, integer constants within ±1,000,000, and every intermediate interval within ±10⁹. Numbers and booleans never mix. Violations are `LIMIT`, `COST`, `OVERFLOW`, `DIVISION_BY_ZERO` (a divisor interval containing zero), `RANGE` (inverted clamp), `REFERENCE_UNKNOWN`/`REFERENCE_KIND` or `SCHEMA`.
+P04.3 implements this as a static analyzer (`Expressions`); nothing is evaluated at import. An expression is an integer or boolean constant, or a single-key object naming an operator (`add`, `mul`, `min`, `max` with 2..8 operands; `sub`, `div`, `clamp`; comparisons `eq ne lt le gt ge`; `all`, `any`, `not`) or an atom. Actor-scope atoms read `attribute`, `resource`, `skill` and `dice` (`{count 1..20, sides 2..100}`); world-scope quest predicates read `visited`, `possesses`, `questStatus`, `objective`, (since P10.4) `worldTime`, (since P15.2-A) `reputation`, (since P15.2-B) `clock` and (since P22.8) the atoms of the social world below, and may not roll dice. `reputation` takes one faction reference and is the player's standing with it, a number in -100..100 (for example `{"ge": [{"reputation": "wardens"}, 15]}`; see the quest semantics below). `clock` takes `{faction, id}` naming a faction clock of the same pack and is the number of its segments recorded as filled before the command, 0..its target (see faction clocks above). `worldTime` takes one unit (`seconds`, `minutes`, `hours` or `days`) and is the number of whole units of the bounded in-world clock that have elapsed since the campaign began, rounded down, with the clock's own proven interval (for example `{"ge": [{"worldTime": "hours"}, 8]}`); it is not readable in actor-scope expressions. Limits: depth 12, 200 nodes, 40 dice, integer constants within ±1,000,000, and every intermediate interval within ±10⁹. Numbers and booleans never mix. Violations are `LIMIT`, `COST`, `OVERFLOW`, `DIVISION_BY_ZERO` (a divisor interval containing zero), `RANGE` (inverted clamp), `REFERENCE_UNKNOWN`/`REFERENCE_KIND`, `CONSTRAINT_CONFLICT` (something that can never be so) or `SCHEMA`.
+
+**Conditions over the social world (P22.8; written, not built, not run).** [ADR 0086](adr/0086-conditions-read-the-social-world.md) adds
+these atoms. They work wherever a condition does: in quests, topics, rumors and lives.
+
+| Atom | It holds when |
+| --- | --- |
+| `{"met": "mara"}` | The player's character has seen this person |
+| `{"spokenWith": "mara"}` | The character has said something to them |
+| `{"companion": "mara"}` | They travel along now. Their relationship must declare `companion` |
+| `{"bond": {"npc": "mara", "dimension": "trust"}}` | A number, the value of that dimension now, inside its bounds. Compare it: `{"ge": [{"bond": …}, 5]}` |
+| `{"bondStage": {"npc": "mara", "id": "friends"}}` | This stage of the bond has begun. It is never taken back, even while the bond is strained |
+| `{"promise": {"to": "mara", "status": "open"}}` | At least one promise of the character to them is `open`, `kept`, `broken` or `released`. One that the character only says they kept does not count as `kept` |
+| `{"knows": {"of": "mill", "fact": "owner"}}` | The character knows this fact. `of` is the place or person that declares it and is always written |
+| `{"heard": {"of": "mill", "fact": "owner"}}` | The character has heard it, as a rumor or as something known |
+| `{"encounterEnded": {"encounter": "ambush", "verdicts": ["escape", "agreement"]}}` | This fight was settled at least once with one of these verdicts; without `verdicts`, at all |
+
+`met`, `spokenWith`, `promise` and `encounterEnded` may name people and fights of a dependency; the others only those of this pack
+(`SCHEMA`). A stage, dimension or fact that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
+with somebody who has no `relationship`, and `knows` for a rumor whose `truth` is not `true` are `CONSTRAINT_CONFLICT`, because they
+could never hold. `verdicts` takes the words of `encounter-ended` above, each once.
+
+- What the command itself says or settles counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
+  bond, who travels along, who is seen on arrival and how a promise ended count from the next command.
+- A quest that opened, a rumor that started and a life that changed stay so when the bond falls again. A topic is offered only while its
+  condition holds, so for something that must not disappear ask for a `bondStage` and not for a value.
+- The compiler does not find a circle, such as the scene of a stage that waits for that stage. Such a condition never holds.
+- A quest that waits for a feeling tells the player something about it. Name it for what happens, not for the value.
+
+Example: Mara asks for help once the two are friends, or as soon as the player has got away from the ambush.
+
+```json
+"availableWhen": {"any": [{"bondStage": {"npc": "mara", "id": "friends"}},
+  {"encounterEnded": {"encounter": "ambush", "verdicts": ["escape"]}}]}
+```
 
 **Time and rest (P10.4).** A location link may declare `minutes` (an integer 0..1,440, default 0): the in-world time a move along that link takes. A `rule` definition of `ruleType: rest` lists `policies` (1..16), each with `id`, `name`, `minutes` (1..1,440), an optional `locationTag` (the player's location must carry that tag), `interruptionChancePercent` (0..99, default 0), up to eight `restores` (`resource`, `amount` 1..1,000,000; the resource must be declared by a `resources` rule of the pack and is restored up to its maximum) and up to eight `removesConditions` (condition references). A policy must restore a resource or remove a condition; policy IDs are unique within the pack, and restored resource keys belong to the declaring pack's vocabulary like ability costs. Rest rules are validated after the other rules because they read the resource vocabulary. See [ADR 0026](adr/0026-bounded-world-clock-travel-duration-and-rest.md) and [rest](10-gameplay-modules.md#8-rest-recovery-and-defeat).
 
@@ -593,7 +811,7 @@ unrendered text; future rendering must preserve the HTML/remote-fetch restrictio
 
 Do not label a pack valid merely because YAML parses. Narrative reachability cannot always be proved statically; distinguish warnings from guaranteed checks.
 
-P04.3 compiler codes: `engineCompatibility` and `ruleset.version` are SemVer 2.0.0 ranges of 1..4 space-separated comparators (`>=`, `<=`, `>`, `<`, `=`, default `=`); the pack and dependency versions are exact SemVer versions; malformed ones are `VERSION_SYNTAX`. The pack is checked against `EngineContract.current()` (engine 0.1.0, ruleset `skirmish` 1.0.0, provisional until P07, policy profile `standard`; since P15.1-B one module, `relationships`, which takes no `configuration`), giving `INCOMPATIBLE_ENGINE`, `INCOMPATIBLE_RULESET` and `UNSUPPORTED_MODULE`. `HASH_CONFLICT` fires when the catalog already has the same pack ID and version with a different content hash, or when a dependency's declared hash differs from the installed one. Other codes are `CYCLE`, `CONSTRAINT_CONFLICT` and the expression codes from section 7. The only non-blocking result so far is the `UNREACHABLE_LOCATION` warning (`CompiledPack.warnings()`). It names locations that cannot be reached over links from the entrypoint. Locked links count as reachable, and move effects are ignored, so this is a heuristic rather than a guarantee.
+P04.3 compiler codes: `engineCompatibility` and `ruleset.version` are SemVer 2.0.0 ranges of 1..4 space-separated comparators (`>=`, `<=`, `>`, `<`, `=`, default `=`); the pack and dependency versions are exact SemVer versions; malformed ones are `VERSION_SYNTAX`. The pack is checked against `EngineContract.current()` (engine 0.1.0, ruleset `skirmish` 1.0.0, provisional until P07, policy profile `standard`; since P15.1-B one module, `relationships`, which takes no `configuration`), giving `INCOMPATIBLE_ENGINE`, `INCOMPATIBLE_RULESET` and `UNSUPPORTED_MODULE`. `HASH_CONFLICT` fires when the catalog already has the same pack ID and version with a different content hash, or when a dependency's declared hash differs from the installed one. Other codes are `CYCLE`, `CONSTRAINT_CONFLICT` and the expression codes from section 7. The only non-blocking result of that task is the `UNREACHABLE_LOCATION` warning (`CompiledPack.warnings()`). It names locations that cannot be reached over links from the entrypoint. Locked links count as reachable, and move effects are ignored, so this is a heuristic rather than a guarantee.
 
 ## 11. Author workflow
 
@@ -693,7 +911,7 @@ English quote fallback in Italian. Source-only prose remains outside that covera
 P14.1-B adds a playable second genre fixture, the
 [cyberpunk Neon Alley pack](../backend/src/test/resources/packs/README.md), beside the bundled fantasy
 sample. It declares an encounter with a negotiated ending and an escape zone, and an Italian overlay for the opening
-text, the names panels show and the encounter's zone, participant, objective, action and terms text. `CyberpunkSliceTest`
+text, the names panels show, its two people and the encounter's zone, participant, objective, action and terms text. `CyberpunkSliceTest`
 imports it through the registry next to the sealed sample, checks that no definition identity or display name is shared,
 and plays the same path in English and Italian without production source change. Both packs still keep `modules: []`.
 

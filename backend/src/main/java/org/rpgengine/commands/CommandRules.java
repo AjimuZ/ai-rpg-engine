@@ -15,6 +15,7 @@ import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.combat.OpeningPolicy;
 import org.rpgengine.combat.TacticalIntent;
 import org.rpgengine.combat.TacticalRules;
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.inventory.ItemChange;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeRefs;
@@ -22,11 +23,13 @@ import org.rpgengine.progression.Advancement;
 import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.EncounterLoot;
 import org.rpgengine.progression.ProgressionStore;
+import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.Relationships;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -61,6 +64,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       pinned, non-secret quest whose stored status (or initial status, when it has no row) is
  *       {@code available}, {@code active} and {@code suspended} respectively. An unknown, undiscovered,
  *       hidden or ended quest, and any other status, share one category ({@code QUEST_UNAVAILABLE}).</li>
+ *   <li><b>Topics (P22.5-A)</b> — a {@code SPEAK} that names a topic needs one the pack gives the person spoken to, on a
+ *       condition the player meets now ({@code PREREQUISITE_UNMET}); words alone need none.</li>
+ *   <li><b>Promises (P22.5-C)</b> — a {@code SPEAK} that promises needs room for one more open promise, no open one to that
+ *       person about the same thing, a quest the player knows and has not ended ({@code QUEST_UNAVAILABLE}) and a time inside the
+ *       clock ({@code TIME_ILLEGAL}); a companion who travels along cannot be promised a return. {@code KEEP_PROMISE} needs an
+ *       open promise of the player on their word, {@code RELEASE_PROMISE} any open promise between the two, both the other person
+ *       perceived here and what the player owes still in time. The other refusals are {@code PREREQUISITE_UNMET}.</li>
  *   <li><b>Time and rest (P10.4)</b> — a wait is at most four hours, and every duration (travel along an
  *       authored link, waiting, a rest policy's full length) must fit the bounded clock. {@code REST} names a
  *       pinned policy whose required location tag the player's location carries and whose resource vocabulary
@@ -160,6 +170,12 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
                 }
                 check.perceivable(speech.recipientActorId());
+                if (speech.topicId() != null) {
+                    check.topic(speech.recipientActorId(), speech.topicId());
+                }
+                if (speech.promise() != null) {
+                    check.promise(speech.recipientActorId(), speech.promise());
+                }
                 participants.add(speech.recipientActorId());
             }
             case TypedCommand.UseAbility use -> participants.addAll(check.ability(use));
@@ -180,11 +196,14 @@ final class CommandRules {
             case TypedCommand.LearnDraft learn -> check.learnDraft(learn);
             case TypedCommand.AdvanceCharacter advance -> check.advance(advance);
             case TypedCommand.ClaimLoot claim -> check.loot(claim);
+            case TypedCommand.KeepPromise keep -> participants.add(check.keepPromise(keep.commitmentId()));
+            case TypedCommand.ReleasePromise release -> participants.add(check.releasePromise(release.commitmentId()));
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
                 }
                 check.perceivable(trade.counterpartyActorId());
+                check.trades(trade.counterpartyActorId());
                 check.trade(trade);
                 participants.add(trade.counterpartyActorId());
             }
@@ -769,10 +788,14 @@ final class CommandRules {
 
         /** Fail with {@code TIME_ILLEGAL} unless the campaign's committed clock can take the step. */
         private void timeFits(long seconds) {
-            long now = jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class, campaign);
-            if (!WorldClock.fits(now, seconds)) {
+            if (!WorldClock.fits(now(), seconds)) {
                 throw fail(OperationAdmissionFailure.Kind.TIME_ILLEGAL);
             }
+        }
+
+        /** The campaign's committed clock. */
+        private long now() {
+            return jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class, campaign);
         }
 
         /**
@@ -781,14 +804,97 @@ final class CommandRules {
          * quest is indistinguishable from an unknown one.
          */
         void quest(String questId, QuestStatus needed) {
+            if (questStatus(questId) != needed) {
+                throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
+            }
+        }
+
+        /** Current status of a pinned, addressable quest; an unknown and a secret one are the same refusal. */
+        private QuestStatus questStatus(String questId) {
             var quest = catalog().quests().quests().get(questId);
             if (quest == null || quest.secret()) {
                 throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
             }
             var stored = QuestStore.read(jdbc, campaign, player).states().get(questId);
-            QuestStatus status = stored == null ? quest.initial() : stored.status();
-            if (status != needed) {
-                throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
+            return stored == null ? quest.initial() : stored.status();
+        }
+
+        /**
+         * A promise to somebody already perceived (P22.5-C). A quest must be one the player knows and has not ended, so a refusal
+         * says no more than an {@code ACCEPT_QUEST} refusal does. A companion travels along, so coming back to them means nothing.
+         */
+        void promise(UUID person, TypedCommand.Promise promise) {
+            if (promise.dueInSeconds() != null && promise.dueInSeconds() > Promises.longestTime(now())) {
+                throw fail(OperationAdmissionFailure.Kind.TIME_ILLEGAL);
+            }
+            if (promise.kept() == Kept.QUEST) {
+                QuestStatus status = questStatus(promise.questId());
+                if (status == QuestStatus.UNDISCOVERED || status.terminal()) {
+                    throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
+                }
+            }
+            if (!Promises.room(Promises.open(jdbc, campaign, player), player, person, Promises.subject(promise, person))
+                    || promise.kept() == Kept.RETURN && travelsAlong(person)) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+        }
+
+        /** Whether that person is a companion of the player now. */
+        private boolean travelsAlong(UUID person) {
+            String origin = jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
+                    campaign, person);
+            return origin != null && Relationships.accompanies(jdbc, campaign, catalog().relationships().get(origin), person, player);
+        }
+
+        /**
+         * Only what the player owes on their word can be said to be kept, to the person it was promised to, before its time is over.
+         *
+         * @return the person
+         */
+        UUID keepPromise(UUID commitment) {
+            var promise = openPromise(commitment);
+            if (!promise.debtor().equals(player) || promise.kept(catalog().quests().quests()) != Kept.WORD) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+            perceivable(promise.creditor());
+            return promise.creditor();
+        }
+
+        /**
+         * A promise ends by agreement between the two people, face to face.
+         *
+         * @return the other person
+         */
+        UUID releasePromise(UUID commitment) {
+            UUID other = openPromise(commitment).other(player);
+            perceivable(other);
+            return other;
+        }
+
+        /** An open promise of the player, whose time is not over when the player owes it; an unknown one is the same refusal. */
+        private Promises.Open openPromise(UUID commitment) {
+            long now = now();
+            return Promises.open(jdbc, campaign, player).stream()
+                    .filter(open -> open.id().equals(commitment) && !(open.debtor().equals(player) && open.late(now))).findFirst()
+                    .orElseThrow(() -> fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET));
+        }
+
+        /**
+         * A topic must be one the pack gives that person, on a condition the player meets now (P22.5-A). An unknown topic and one
+         * whose condition is not met are the same refusal, so a refusal tells nothing about what the person knows. The scene that
+         * begins a stage also needs the bond to be ready for it (P22.7-B), with the same refusal.
+         */
+        void topic(UUID person, String topicId) {
+            // Read only after the person was perceived, so the row exists.
+            String origin = jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
+                    campaign, person);
+            var rules = origin == null ? null : catalog().topics().get(origin);
+            var topic = rules == null ? null : rules.topic(topicId).orElse(null);
+            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests(),
+                    catalog().conditions(), catalog().relationships()),
+                    Lives.pending(jdbc, campaign, catalog())) || topic.deepens() != null && !Relationships.ready(jdbc, campaign,
+                            catalog().relationships().get(origin), person, player, topic.deepens().id(), now())) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
         }
 
@@ -959,6 +1065,14 @@ final class CommandRules {
             }
             if (quantity > item.quantity()) {
                 throw fail(OperationAdmissionFailure.Kind.QUANTITY_ILLEGAL);
+            }
+        }
+
+        /** Somebody held captive has nothing to trade with, although the player can talk to them and give them things (P22.6-A). */
+        void trades(UUID counterparty) {
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("select life_status = 'ACTIVE' from actor where campaign_id = ? and id = ?",
+                    Boolean.class, campaign, counterparty))) {
+                throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
             }
         }
 

@@ -1,8 +1,8 @@
 /**
  * Read-only panels and journal of one playthrough (P10.5, docs/13, "P10.5 panels and journal"): the world clock, the
  * character sheet with conditions, resources and abilities, the inventory with worn equipment, the
- * discovered quests with their objectives and outcome, what the player knows and has promised, and the
- * history of public events. Items carry a stable icon (P17.1-B): the campaign's artwork for the definition when it has
+ * discovered quests with their objectives and outcome, what the player knows and has promised, the bonds with people in
+ * words and never in numbers (P22.7-C), and the history of public events. Items carry a stable icon (P17.1-B): the campaign's artwork for the definition when it has
  * one, a neutral built-in icon otherwise, in a frame that follows the declared rarity tier and sits beside the written
  * tier name; the credits of the artwork in force are listed in their own section. Scene, map, portrait and interface
  * images in force (P17.1-C) are listed by category with a thumbnail and their stable subject reference.
@@ -17,15 +17,17 @@ import { UiIcon } from '../preview/ui-kit';
 import { ArtThumb } from './art-thumb';
 import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
-import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
+import { JournalEntry, PanelBond, PanelClock, PanelQuest, PanelTaste, PanelText, PlayPanels, TASTES } from './campaign-protocol';
 import {
-  attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
-  promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
+  attributeMessage, bondReasonMessage, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
+  promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage, tasteMessage,
 } from './campaign-messages';
+import { PhraseText } from './phrase';
+import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
 @Component({
-  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, PhraseText, QuestFacts, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (panels(); as current) {
       <section class="play-panels" data-panels aria-labelledby="panels-title">
@@ -128,24 +130,7 @@ import {
               <li [attr.data-quest]="quest.id" [attr.data-status]="quest.status">
                 <p><strong [attr.lang]="quest.name?.locale ?? null">{{ name(quest.name, quest.id) }}</strong> · {{ statusText(quest.status) }}</p>
                 @if (quest.summary; as summary) { <p [attr.lang]="summary.locale">{{ summary.text }}</p> }
-                @if (quest.objectives.length > 0) {
-                  <ul class="objectives">
-                    @for (objective of quest.objectives; track objective.id) {
-                      <li [attr.data-objective]="objective.id" [attr.data-satisfied]="objective.satisfied">
-                        <span class="objective-state">{{ objectiveText(objective.satisfied, objective.optional) }}</span> ·
-                        <span [attr.lang]="objective.description?.locale ?? null">{{ name(objective.description, objective.id) }}</span>
-                      </li>
-                    }
-                  </ul>
-                }
-                @if (quest.outcome; as outcome) {
-                  <p data-outcome>{{ outcomeText(outcome.kind) }}@if (outcome.description; as description) { · <span [attr.lang]="description.locale">{{ description.text }}</span> }</p>
-                  @if (outcome.rewards.length > 0) {
-                    <ul class="rewards" [attr.aria-label]="rewardsLabel">
-                      @for (reward of outcome.rewards; track reward.itemId) { <li><span [attr.lang]="reward.name?.locale ?? null">{{ name(reward.name, reward.itemId) }}</span> × {{ reward.quantity }}</li> }
-                    </ul>
-                  }
-                }
+                <app-quest-facts [quest]="quest" />
                 @if (hasFallback(quest)) { <p class="notice" role="note" data-fallback>{{ fallback(quest) }}</p> }
               </li>
             }
@@ -157,7 +142,8 @@ import {
           @if (current.discoveries.length === 0) { <p class="muted" i18n="@@campaign.panels.noKnowledge">No recorded discoveries.</p> }
           <ul>
             @for (discovery of current.discoveries; track discovery.claimId) {
-              <li [attr.data-stance]="discovery.stance"><span class="muted">{{ stance(discovery.stance) }}</span> · <span [attr.lang]="discovery.statementLocale">{{ discovery.statement }}</span></li>
+              <li [attr.data-stance]="discovery.stance"><span class="muted">{{ stance(discovery.stance) }}</span> · <span [attr.lang]="discovery.statementLocale">{{ discovery.statement }}</span>
+                @if (told(discovery); as by) { <p class="muted" data-informant>{{ by }}</p> }</li>
             }
           </ul>
           @if (current.discoveriesTotal > current.discoveries.length) {
@@ -174,10 +160,37 @@ import {
                 <p><strong>{{ promiseText(promise) }}</strong></p>
                 <p [attr.lang]="promise.termsLocale">{{ promise.terms }}</p>
                 @if (due(promise); as when) { <p class="muted">{{ when }}</p> }
+                @if (promise.keptBy !== null) { <p class="muted" data-kept-by><app-phrase [runs]="keptBy(promise, current.quests)" /></p> }
               </li>
             }
           </ul>
         </section>
+
+        @if (current.bonds.length > 0) {
+          <section aria-labelledby="bonds-title" data-bonds>
+            <h4 id="bonds-title" i18n="@@campaign.panels.bonds">Bonds</h4>
+            <p class="muted" i18n="@@campaign.panels.bondsHelp">Each one as it was when you last dealt with that person.</p>
+            <ul class="quest-list">
+              @for (bond of current.bonds; track bond.actorId) {
+                <li [attr.data-bond]="bond.actorId">
+                  <p><strong>{{ bond.name }}</strong>@if (bond.stage; as stage) { · <span data-bond-stage [attr.lang]="stage.locale">{{ stage.text }}</span> }</p>
+                  @if (bond.companion) { <p data-companion i18n="@@campaign.panels.bondCompanion">Travels with you</p> }
+                  @if (bond.strained) { <p data-strained i18n="@@campaign.panels.bondStrained">Something stands between you now.</p> }
+                  @if (bond.reasons.length > 0) {
+                    <ul class="objectives">
+                      @for (reason of bond.reasons; track $index) {
+                        <li [attr.data-cause]="reason.cause" [attr.data-effect]="reason.effect"><app-phrase [runs]="reasonText(reason)" /> <span class="muted">({{ clock(reason) }})</span></li>
+                      }
+                    </ul>
+                  }
+                  @for (group of tastes(bond); track group.taste) {
+                    <p [attr.data-taste]="group.taste">{{ tasteText(group.taste) }}: @for (item of group.items; track item.itemId) {<span [attr.lang]="item.name?.locale ?? null">{{ name(item.name, item.itemId) }}</span>@if (!$last) {, }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
 
         @if (gallery().length > 0) {
           <section aria-labelledby="gallery-title" data-gallery>
@@ -231,7 +244,6 @@ export class CampaignPanels {
   /** Emitted when the player asks for the next older page. */
   readonly olderRequested = output<void>();
   private readonly locale = inject(LOCALE_ID);
-  readonly rewardsLabel = $localize`:@@campaign.panels.rewards:Reward`;
   readonly entries = computed(() => [...(this.panels()?.journal ?? []), ...this.older()]);
   readonly more = computed(() => this.nextBefore() !== null);
   readonly credits = computed(() => this.artwork()?.credits() ?? []);
@@ -251,10 +263,17 @@ export class CampaignPanels {
 
   name = displayName;
   statusText = questStatusMessage;
-  outcomeText = outcomeKindMessage;
-  objectiveText = objectiveStateMessage;
   stance = stanceMessage;
   promiseText = promiseMessage;
+  /** What keeps a promise the player owes. */
+  keptBy = promiseConditionMessage;
+  reasonText = bondReasonMessage;
+  tasteText = tasteMessage;
+
+  /** The items of a bond's tastes by how the person takes them, the best first; a way nothing is taken in is left out. */
+  tastes(bond: PanelBond): readonly { readonly taste: PanelTaste['taste']; readonly items: readonly PanelTaste[] }[] {
+    return TASTES.map((taste) => ({ taste, items: bond.tastes.filter((item) => item.taste === taste) })).filter((group) => group.items.length > 0);
+  }
 
   /** Hash URL of the item definition's stable artwork, or null so the built-in icon is shown. */
   art(definitionId: string): string | null { return this.artwork()?.imageUrl('item', definitionId) ?? null; }
@@ -283,18 +302,15 @@ export class CampaignPanels {
   /** Localized due line of a promise, or null without a deadline. */
   due(promise: Parameters<typeof promiseDueMessage>[0]): string | null { return promiseDueMessage(promise, this.locale); }
 
+  /** Who told a statement and when, or null. */
+  told(discovery: Parameters<typeof informantMessage>[0]): string | null { return informantMessage(discovery, this.locale); }
+
   /** Whether any text of a quest is shown in another language than the panels' narrative language. */
-  hasFallback(quest: PanelQuest): boolean { return this.fallbackLocale(quest) !== null; }
+  hasFallback(quest: PanelQuest): boolean { return fallbackLocale(questTexts(quest)) !== null; }
 
   /** Fallback disclosure for a quest whose text came from the source language. */
   fallback(quest: PanelQuest): string {
-    const locale = this.fallbackLocale(quest);
+    const locale = fallbackLocale(questTexts(quest));
     return locale === null ? '' : fallbackNotice(locale);
-  }
-
-  /** The source language of the first fallback text of a quest, or null when none fell back. */
-  private fallbackLocale(quest: PanelQuest): 'en' | 'it' | null {
-    const texts: (PanelText | null)[] = [quest.name, quest.summary, quest.outcome?.description ?? null, ...quest.objectives.map((o) => o.description)];
-    return texts.find((text) => text?.fallback)?.locale ?? null;
   }
 }

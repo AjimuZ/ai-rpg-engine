@@ -1,6 +1,7 @@
 package org.rpgengine.narration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -79,6 +80,18 @@ class EventStatementsTest {
         String given = "{\"fromActorId\":\"" + PLAYER + "\",\"toActorId\":\"" + WARDEN + "\",\"definitionId\":\"kit\",\"quantity\":1}";
         assertEquals("Mira gives 1 × kit to Warden.", state(SupportedLocale.EN, "ITEM_TRANSFERRED", given));
         assertEquals("Mira dà 1 × kit a Warden.", state(SupportedLocale.IT, "ITEM_TRANSFERRED", given));
+        // How the other person takes it, when they have a taste for it (P22.7-B).
+        String taken = given.replace("}", ",\"reception\":\"loved\"}");
+        assertEquals("Mira gives 1 × kit to Warden. Warden loves this gift.", state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken));
+        assertEquals("Mira dà 1 × kit a Warden. Warden adora questo dono.", state(SupportedLocale.IT, "ITEM_TRANSFERRED", taken));
+        assertEquals("Mira gives 1 × kit to Warden. Warden does not like this gift.",
+                state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken.replace("loved", "disliked")));
+        assertEquals("Mira dà 1 × kit a Warden. Warden gradisce questo dono.",
+                state(SupportedLocale.IT, "ITEM_TRANSFERRED", taken.replace("loved", "liked")));
+        assertEquals(null, state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken.replace("loved", "stolen")));
+        assertEquals("Mira offers 1 × kit to Warden, who does not accept this gift.",
+                state(SupportedLocale.EN, "GIFT_DECLINED", given));
+        assertEquals("Mira offre 1 × kit a Warden, che non accetta questo dono.", state(SupportedLocale.IT, "GIFT_DECLINED", given));
 
         String trade = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN + "\","
                 + "\"offered\":[{\"definitionId\":\"arrows\",\"quantity\":10}],"
@@ -93,6 +106,105 @@ class EventStatementsTest {
         assertEquals("Mira unequips sword (main-hand).", state(SupportedLocale.EN, "ITEM_UNEQUIPPED", worn));
         assertEquals("Mira indossa sword (main-hand).", state(SupportedLocale.IT, "ITEM_EQUIPPED", worn));
         assertEquals("Mira rimuove sword (main-hand).", state(SupportedLocale.IT, "ITEM_UNEQUIPPED", worn));
+    }
+
+    /** A learned name is the one statement with the label and the name; without either there is no statement. */
+    @Test
+    void statesALearnedName() {
+        String learned = "{\"actorId\":\"" + PLAYER + "\",\"personActorId\":\"" + WARDEN
+                + "\",\"knownAs\":\"Ferry keeper\",\"name\":\"Mara\"}";
+        assertEquals("Mira learns that Ferry keeper is called Mara.", state(SupportedLocale.EN, "NAME_LEARNED", learned));
+        assertEquals("Mira scopre che Ferry keeper si chiama Mara.", state(SupportedLocale.IT, "NAME_LEARNED", learned));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"name\"", "\"other\"")));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"knownAs\"", "\"other\"")));
+        // Told by somebody else, who is named; one who cannot be named leaves no statement.
+        String told = learned.replace("}", ",\"informantActorId\":\"" + WARDEN + "\"}");
+        assertEquals("Warden tells Mira that Ferry keeper is called Mara.", state(SupportedLocale.EN, "NAME_LEARNED", told));
+        assertEquals("Warden dice a Mira che Ferry keeper si chiama Mara.", state(SupportedLocale.IT, "NAME_LEARNED", told));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("}", ",\"informantActorId\":\"" + new UUID(9, 9) + "\"}")));
+    }
+
+    /** A told fact is stated as the author's words from the person who tells them; without the words there is no statement. */
+    @Test
+    void statesAToldFact() {
+        String told = "{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + WARDEN
+                + "\",\"statement\":\"The stones were moved.\",\"locale\":\"en\"}";
+        assertEquals("Warden tells Mira: \"The stones were moved.\"", state(SupportedLocale.EN, "FACT_LEARNED", told));
+        assertEquals("Warden dice a Mira: \"The stones were moved.\"", state(SupportedLocale.IT, "FACT_LEARNED", told));
+        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"statement\"", "\"other\"")));
+        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"informantActorId\"", "\"other\"")));
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(told)).contains(WARDEN));
+    }
+
+    /** A rumor is stated as one, from the person who passes it on; nothing in the statement says whether it is so. */
+    @Test
+    void statesARumorAsOne() {
+        String heard = "{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + WARDEN
+                + "\",\"statement\":\"The bridge will fall.\",\"locale\":\"en\"}";
+        assertEquals("Warden passes on a rumor to Mira: \"The bridge will fall.\"", state(SupportedLocale.EN, "RUMOR_HEARD", heard));
+        assertEquals("Warden riporta a Mira una voce: \"The bridge will fall.\"", state(SupportedLocale.IT, "RUMOR_HEARD", heard));
+        assertNull(state(SupportedLocale.EN, "RUMOR_HEARD", heard.replace("\"statement\"", "\"other\"")));
+    }
+
+    /**
+     * A promise is stated with who made it, its time to the minute and, when it ends, its words and how it ended. A cause nobody knows,
+     * a person without a name or a moment outside the clock leaves no statement.
+     */
+    @Test
+    void statesAPromiseAndItsEnd() {
+        String parties = "{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + WARDEN + "\"";
+        assertEquals("The words of Mira are a promise to Warden.", state(SupportedLocale.EN, "PROMISE_MADE", parties + "}"));
+        assertEquals("The words of Mira are a promise to Warden. It is due by 18:05 on day 2.",
+                state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":151500}"));
+        assertEquals("Le parole di Mira sono una promessa a Warden. Il termine è il giorno 2 alle 18:05.",
+                state(SupportedLocale.IT, "PROMISE_MADE", parties + ",\"dueWorldTime\":151500}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":-1}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":\"soon\"}"));
+
+        String end = parties + ",\"statement\":\"I will come back.\",\"locale\":\"en\"";
+        assertEquals("Mira tells Warden that this promise is kept: \"I will come back.\"",
+                state(SupportedLocale.EN, "PROMISE_KEPT", end + ",\"basis\":\"word\"}"));
+        assertEquals("Con il ritorno da Warden, Mira mantiene questa promessa: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", end + ",\"basis\":\"return\"}"));
+        assertEquals("Mira mantiene questa promessa a Warden, perché la missione è completata: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", end + ",\"basis\":\"quest\"}"));
+        assertEquals("Il tempo è scaduto e Mira non mantiene questa promessa a Warden: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_BROKEN", end + ",\"cause\":\"late\"}"));
+        assertEquals("The quest has failed and Mira cannot keep this promise to Warden: \"I will come back.\"",
+                state(SupportedLocale.EN, "PROMISE_BROKEN", end + ",\"cause\":\"failed\"}"));
+        assertEquals("Warden scioglie Mira da questa promessa: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_RELEASED", end + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_KEPT", end + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_BROKEN", end + ",\"cause\":\"other\"}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_RELEASED", parties + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_RELEASED", end.replace(WARDEN.toString(), new UUID(9, 9).toString()) + "}"));
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(end + "}")).contains(WARDEN));
+    }
+
+    /**
+     * What becomes of somebody is stated as the rule has it and then in the author's words. A change nobody knows, a person without a
+     * name or missing words leave no statement.
+     */
+    @Test
+    void statesWhatBecomesOfSomebody() {
+        String change = "{\"actorId\":\"" + PLAYER + "\",\"subjectActorId\":\"" + WARDEN + "\",\"before\":\"active\",\"after\":\"dead\","
+                + "\"statement\":\"He falls.\",\"locale\":\"en\"}";
+        assertEquals("Warden dies. This is what happens: \"He falls.\"", state(SupportedLocale.EN, "LIFE_CHANGED", change));
+        assertEquals("Warden muore. Ecco che cosa succede: \"He falls.\"", state(SupportedLocale.IT, "LIFE_CHANGED", change));
+        assertEquals("Warden leaves these parts. This is what happens: \"He falls.\"",
+                state(SupportedLocale.EN, "LIFE_CHANGED", change.replace("dead", "away")));
+        assertEquals("Warden perde la libertà. Ecco che cosa succede: \"He falls.\"",
+                state(SupportedLocale.IT, "LIFE_CHANGED", change.replace("dead", "captive")));
+        String back = change.replace("\"after\":\"dead\"", "\"after\":\"active\"");
+        assertEquals("Warden is free again. This is what happens: \"He falls.\"",
+                state(SupportedLocale.EN, "LIFE_CHANGED", back.replace("\"before\":\"active\"", "\"before\":\"captive\"")));
+        assertEquals("Warden è di ritorno. Ecco che cosa succede: \"He falls.\"",
+                state(SupportedLocale.IT, "LIFE_CHANGED", back.replace("\"before\":\"active\"", "\"before\":\"away\"")));
+        for (String unknown : List.of(change.replace("dead", "asleep"), change.replace("\"statement\":\"He falls.\",", ""),
+                change.replace("\"before\":\"active\",", ""), change.replace(WARDEN.toString(), new UUID(9, 9).toString()))) {
+            assertNull(state(SupportedLocale.EN, "LIFE_CHANGED", unknown), unknown);
+        }
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(change)).contains(WARDEN));
     }
 
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
@@ -450,6 +562,19 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "QUEST_OBJECTIVE_SATISFIED", "{\"questId\":\"survey\"}"));
         assertEquals(null, state(SupportedLocale.EN, "QUEST_COMPLETED", "{\"questId\":\"survey\"}"));
         assertEquals(null, state(SupportedLocale.EN, "QUEST_RESUMED", "{\"actorId\":\"" + UUID.randomUUID() + "\",\"questId\":\"q\"}"));
+    }
+
+    /** A new stage of a bond is named by the author's words for it, and both people are looked up for it (P22.7-B). */
+    @Test
+    void namesWhatABondHasBecome() {
+        String deeper = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN
+                + "\",\"stageId\":\"friend\",\"name\":\"Trail friends\",\"locale\":\"en\"}";
+        assertEquals("The bond between Warden and Mira grows deeper: \"Trail friends\".",
+                state(SupportedLocale.EN, "BOND_DEEPENED", deeper));
+        assertEquals("Il legame tra Warden e Mira si fa più profondo: \"Trail friends\".",
+                state(SupportedLocale.IT, "BOND_DEEPENED", deeper));
+        assertEquals(null, state(SupportedLocale.EN, "BOND_DEEPENED", deeper.replace("\"name\"", "\"other\"")));
+        assertEquals(List.of(PLAYER, WARDEN), EventStatements.referencedActors(JSON.readTree(deeper)));
     }
 
     /** An unknown actor, a missing field or an empty trade side yields no statement, never an invented one. */

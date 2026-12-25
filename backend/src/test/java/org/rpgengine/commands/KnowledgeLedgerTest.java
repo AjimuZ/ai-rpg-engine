@@ -23,9 +23,8 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
@@ -91,8 +90,8 @@ class KnowledgeLedgerTest {
     KnowledgeLedgerTest() { }
 
     /**
-     * Register the pack through real staging and sealing, create one campaign through the production
-     * creation service, then place a public NPC and a secret NPC beside the player at the trailhead.
+     * Register the pack through real staging and sealing and create one campaign through the production
+     * creation service, which places the public and the secret NPC beside the player at the trailhead.
      */
     @BeforeEach
     void prepare() throws Exception {
@@ -114,14 +113,14 @@ class KnowledgeLedgerTest {
                 Map.of(), null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        warden = npc("warden", "Warden", "trailhead");
-        lurker = npc("lurker", "Lurker", "trailhead");
+        warden = CreatedNpcs.id(jdbc, campaign, "warden");
+        lurker = CreatedNpcs.id(jdbc, campaign, "lurker");
     }
 
     /** Remove disposable test rows, preserving production constraints and triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
                 + "campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, "
@@ -478,6 +477,12 @@ class KnowledgeLedgerTest {
                 .map(KnowledgeView.LastKnown::subjectId).toList());
     }
 
+    /** One statement about the grove that is a fact of the pack. */
+    private static KnowledgeChange.Claim fact(UUID id, String reference) {
+        return new KnowledgeChange.Claim(id, "location:grove", Predicate.STATEMENT, null, null, null, "The lamp is dark.", "en",
+                Disclosure.HOLDERS, Truth.TRUE, null, 0, reference);
+    }
+
     /** The database repeats the structural rules for any client that bypasses the ledger. */
     @Test
     void databaseGuardsKnowledgeInvariants() {
@@ -512,6 +517,19 @@ class KnowledgeLedgerTest {
         assertThrows(DataAccessException.class, () -> jdbc.update("update knowledge_claim set subject_ref = "
                 + "'location:ridge', row_version = row_version + 1 where id = ?", claim));
         assertThrows(DataAccessException.class, () -> jdbc.update("delete from knowledge_claim where id = ?", claim));
+        // A fact of the pack is one claim of the campaign, and a claim never becomes the statement of a fact (V44).
+        internal(1, List.of(fact(UUID.randomUUID(), "keeper/lamp")));
+        assertThrows(DataAccessException.class, () -> internal(1, List.of(fact(UUID.randomUUID(), "keeper/lamp"))));
+        assertThrows(DataAccessException.class, () -> jdbc.update("update knowledge_claim set fact_ref = 'keeper/oil', "
+                + "row_version = row_version + 1 where campaign_id = ? and fact_ref = 'keeper/lamp'", campaign));
+        assertThrows(DataAccessException.class, () -> jdbc.update("insert into knowledge_claim (id, campaign_id, "
+                + "subject_ref, predicate, disclosure, truth, established_revision, established_world_time, "
+                + "established_event_sequence, truth_revision, truth_event_sequence, fact_ref) values (?, ?, 'location:ridge', "
+                + "'EXISTS', 'COMMON', 'TRUE', ?, 0, ?, ?, ?, 'keeper/oil')", UUID.randomUUID(), campaign, first, sequence,
+                first, sequence));
+        for (String malformed : List.of("keeper", "keeper/", "Keeper/lamp", "keeper/lamp/oil")) {
+            assertThrows(IllegalArgumentException.class, () -> fact(UUID.randomUUID(), malformed), malformed);
+        }
         // KNOWS needs a current TRUE claim; a belief's stance is frozen; supersession stays with its holder.
         UUID undetermined = UUID.randomUUID();
         internal(1, List.of(exists(undetermined, "location:ridge", Disclosure.HOLDERS, Truth.UNDETERMINED, null, 0)));
@@ -646,15 +664,6 @@ class KnowledgeLedgerTest {
     /** Row version a plan dependency on the reference would observe, or null when it cannot. */
     private Long reference(String reference) {
         return jdbc.queryForObject("select plan_reference_version(?, ?)", Long.class, campaign, reference);
-    }
-
-    /** Persist one campaign NPC with an authored origin at a location. */
-    private UUID npc(String definition, String name, String location) {
-        return new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, definition, name, location, 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
     }
 
     /**

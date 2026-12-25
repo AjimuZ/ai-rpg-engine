@@ -42,6 +42,38 @@ public class ActionLists {
     public record Person(UUID actorId, String name) { }
 
     /**
+     * Something a listed person can be asked about (P22.5-A).
+     *
+     * @param actorId the person
+     * @param topicId topic to name in the speech command
+     * @param ask the question in the campaign's language, or in the pack's own where a translation is missing
+     * @param deepens whether it is a scene that begins a new stage of the bond with the person (P22.7-C)
+     */
+    public record Topic(UUID actorId, String topicId, PackGlossaries.LocalizedName ask, boolean deepens) { }
+
+    /**
+     * That a listed person can be promised something now, on the character's word at least (P22.5-C).
+     *
+     * @param actorId the person
+     * @param comingBack whether coming back to them can be promised
+     * @param quests listed quests whose completion can be promised, by ID
+     * @param maxSeconds longest time the promise may set in in-world seconds, or 0 when it can have none
+     */
+    public record Pledge(UUID actorId, boolean comingBack, List<String> quests, long maxSeconds) { }
+
+    /**
+     * An open promise with a listed person, which the two can end by agreement now (P22.5-C).
+     *
+     * @param commitmentId the promise, as the panels name it
+     * @param actorId the other person
+     * @param owed whether the player owes it; otherwise the person does
+     * @param words the exact words
+     * @param locale their language tag
+     * @param keepable whether the player can say now that it is kept
+     */
+    public record Promise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
+
+    /**
      * A place one move reaches.
      *
      * @param destinationId canonical location ID
@@ -50,7 +82,7 @@ public class ActionLists {
      */
     public record Destination(String destinationId, PackGlossaries.LocalizedName name, long travelSeconds) { }
 
-    /** One cost of an ability, in units of a resource of the ability's own pack. */
+    /** An amount of one resource, which an ability charges or a rest restores. */
     public record Cost(String resourceKey, int amount) { }
 
     /**
@@ -65,6 +97,49 @@ public class ActionLists {
      */
     public record Ability(String abilityId, PackGlossaries.LocalizedName name, String targetPolicy, int maxTargets,
             List<Cost> costs, String blocked) { }
+
+    /**
+     * The use of an item.
+     *
+     * @param targetPolicy {@code self}, {@code single}, {@code multiple} or {@code area}
+     * @param maxTargets most explicit targets of a {@code multiple} use
+     * @param consumes whether one unit is used up
+     * @param blocked the {@code COMMAND_*} code a use would be refused with now, or null
+     */
+    public record Use(String targetPolicy, int maxTargets, boolean consumes, String blocked) { }
+
+    /** That an item can be worn, with the code its next change would be refused with now, or null. */
+    public record Wear(String blocked) { }
+
+    /**
+     * One stack the player holds.
+     *
+     * @param itemId stack identity
+     * @param definitionId canonical item ID
+     * @param name public name, or null
+     * @param quantity units held
+     * @param worn whether it is worn; the next change of a wearable item is the opposite
+     * @param use its use, or null
+     * @param wear its wearing, or null when nothing can wear it
+     * @param giveable whether it can be given to a listed person now
+     */
+    public record Item(UUID itemId, String definitionId, PackGlossaries.LocalizedName name, int quantity, boolean worn,
+            Use use, Wear wear, boolean giveable) { }
+
+    /** A known quest and its next step: {@code accept}, {@code suspend} or {@code resume}. */
+    public record Quest(String questId, PackGlossaries.LocalizedName name, String step) { }
+
+    /**
+     * A rest that can be taken here now.
+     *
+     * @param restId canonical policy ID
+     * @param name public name, or null
+     * @param seconds in-world seconds of an uninterrupted rest
+     * @param interruptionPercent chance, 0..99, of an interruption, which halves the rest
+     * @param restores units restored at most, by resource key order
+     */
+    public record Rest(String restId, PackGlossaries.LocalizedName name, long seconds, int interruptionPercent,
+            List<Cost> restores) { }
 
     /** The longest wait that is legal now, in in-world seconds. */
     public record Wait(long maxSeconds) { }
@@ -81,12 +156,19 @@ public class ActionLists {
      * @param self the acting player, or null when not available
      * @param destinations reachable places
      * @param people perceived actors at the player's location
+     * @param topics what those people can be asked about, only while the answer is new to the player
+     * @param pledges what those people can be promised
+     * @param promises open promises with those people that can be ended now
      * @param abilities learned abilities
+     * @param items held stacks
+     * @param quests known quests the player can take up or set aside
+     * @param rests rests that can be taken here
      * @param waiting the wait limit, or null when no time can pass or nothing is available; the wire calls it {@code wait}, a name
      *        that Java forbids for a record component
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
-            List<Destination> destinations, List<Person> people, List<Ability> abilities, @JsonProperty("wait") Wait waiting) { }
+            List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
+            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting) { }
 
     /**
      * List the options of one owned campaign.
@@ -110,16 +192,29 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
                         name(adventure, head, place.destinationId()), place.travelSeconds())).toList(),
                 options.people().stream().map(ActionLists::person).toList(),
+                options.topics().stream().map(topic -> new Topic(topic.actorId(), topic.topicId(), new PackGlossaries.LocalizedName(
+                        topic.ask(), topic.locale(), !topic.locale().equals(locale)), topic.deepens())).toList(),
+                options.pledges().stream().map(pledge -> new Pledge(pledge.actorId(), pledge.comingBack(), pledge.quests(),
+                        pledge.maxSeconds())).toList(),
+                options.promises().stream().map(open -> new Promise(open.commitmentId(), open.actorId(), open.owed(), open.words(),
+                        open.locale(), open.keepable())).toList(),
                 options.abilities().stream().map(ability -> new Ability(ability.abilityId(),
                         name(adventure, head, ability.abilityId()), ability.targetPolicy(), ability.maxTargets(),
-                        ability.costs().stream().map(cost -> new Cost(cost.resourceKey(), cost.amount())).toList(),
-                        code(ability.blocked()))).toList(),
+                        costs(ability.costs()), code(ability.blocked()))).toList(),
+                options.items().stream().map(item -> new Item(item.itemInstanceId(), item.definitionId(),
+                        name(adventure, head, item.definitionId()), item.quantity(), item.worn(), use(item.use()),
+                        item.wear() == null ? null : new Wear(code(item.wear().blocked())), item.giveable())).toList(),
+                options.quests().stream().map(quest -> new Quest(quest.questId(), name(adventure, head, quest.questId()),
+                        quest.step().wire())).toList(),
+                options.rests().stream().map(rest -> new Rest(rest.restId(), names.restName(adventure,
+                        head.contentRevisionId(), head.locale(), rest.restId()).orElse(null), rest.seconds(),
+                        rest.interruptionPercent(), costs(rest.restores()))).toList(),
                 options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null);
     }
 
@@ -131,6 +226,16 @@ public class ActionLists {
     /** Copy an actor's identity and name. */
     private static Person person(ExplorationOptions.Person person) {
         return new Person(person.actorId(), person.name());
+    }
+
+    /** Copy resource amounts. */
+    private static List<Cost> costs(List<ExplorationOptions.Cost> costs) {
+        return costs.stream().map(cost -> new Cost(cost.resourceKey(), cost.amount())).toList();
+    }
+
+    /** Copy an item's use, or null without one. */
+    private static Use use(ExplorationOptions.Use use) {
+        return use == null ? null : new Use(use.targetPolicy(), use.maxTargets(), use.consumes(), code(use.blocked()));
     }
 
     /** The public code of a refusal, or null without one. */

@@ -80,6 +80,14 @@ const panel = (page) => page.evaluate(() => {
     storyUsable: document.querySelector('#campaign-input') !== null && document.querySelector('[data-credits]') !== null };
 });
 
+/** An updated installation lists every sealed version of a pack and preselects none, so this picks the highest one. */
+async function chooseNewestContent(page) {
+  const newest = await page.evaluate(() => [...document.querySelectorAll('.pack-choice')]
+    .map((choice) => ({ id: choice.querySelector('input[name="revision"]').id, version: choice.querySelector('label .muted').textContent.trim() }))
+    .sort((one, other) => one.version.localeCompare(other.version, 'en', { numeric: true })).at(-1)?.id ?? null);
+  if (newest !== null) await page.check(`#${newest}`);
+}
+
 /** Open the playthrough, recording media and music-route traffic, and return those records. */
 async function open(page, locale, adventureId, campaignId) {
   const traffic = { media: [], listings: [] };
@@ -281,6 +289,7 @@ if (phase === 'play' && args.length >= 5 && ['en', 'it'].includes(args[0]) && UU
       await page.waitForSelector('#playthrough-title');
       await page.fill('#playthrough-title', 'Music check');
       await page.fill('#character-name', 'Mara');
+      await chooseNewestContent(page);
       await page.click('button[type="submit"]');
       await page.waitForURL(/playthrough=/, { timeout: 30000 });
       const campaignId = new URL(page.url()).searchParams.get('playthrough');

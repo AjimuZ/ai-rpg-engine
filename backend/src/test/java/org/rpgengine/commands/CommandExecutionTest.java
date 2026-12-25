@@ -19,8 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -66,7 +66,7 @@ class CommandExecutionTest {
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     CommandExecutionTest() { }
 
-    /** Register dependency and root packs, create a campaign through production code and place one NPC. */
+    /** Register dependency and root packs, create a campaign through production code and give its warden a vigor pool. */
     @BeforeEach
     void prepare() throws Exception {
         clear();
@@ -89,8 +89,7 @@ class CommandExecutionTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             var pool = ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now());
             entities.persist(pool);
             wardenVigor = pool.getId();
@@ -106,7 +105,7 @@ class CommandExecutionTest {
         jdbc.execute("drop trigger if exists test_move_after_draw on operation_random_draw");
         jdbc.execute("drop function if exists test_fail_event()");
         jdbc.execute("drop function if exists test_move_after_draw()");
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "

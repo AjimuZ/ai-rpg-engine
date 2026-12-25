@@ -85,13 +85,35 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   subject's real location at commit. A `TOLD` sighting records what the observer was told,
   even if it is wrong.
 - **Commitments.** Lateness is derived at read time (`overdue` when world time is past the
-  deadline). Reading never resolves, expires or advances anything.
+  deadline). Reading never resolves, expires or advances anything. Since P22.5-C
+  ([ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)) the player makes promises with a member of `SPEAK`, and an
+  exploration command, or the settlement of a fight, ends those the player owes when their condition happens or their time is over. Agreements, obligations and
+  what somebody else owes stay open until a trusted plan or the player resolves them.
 - **Reveals.** Rules disclose a `knowledge: secret` location or NPC origin to the player only
   through a current `TRUE` `EXISTS` claim about that location or actor. The claim must be
   `COMMON`, or the player must currently `KNOWS` or `BELIEVES` it. Rumors, suspicions, doubts,
   superseded beliefs, false or undetermined claims, another actor's knowledge and free-text
   `campaign_known_fact` rows never reveal anything. Refusals keep the P07.3 categories, so they
   still do not confirm that a hidden location or actor exists.
+- **Facts of a pack (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)).** A fact with an ID becomes a
+  `TRUE`, `HOLDERS` claim when somebody first tells it to the player, who then `KNOWS` it, `TOLD` by
+  that person. `fact_ref` (V44) says which fact it is, as a content reference that a restored copy
+  keeps. A fact nobody was told is pack content, not a row: the player's readers never show it.
+  One the player knows, a `COMMON` one and a superseded or untrue one are not told again.
+- **Rumors (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)).** A rumor is the claim of a pack fact with the
+  truth its author gave it, and one `RUMORED` belief for each person who has heard it: `INFERRED` for those it starts with, `TOLD`
+  with the informant and the time of arrival for the others. Every commit that carries the pinned pack starts the rumors that are
+  due and delivers what has arrived. The player's belief is `RUMORED` too, until somebody who knows tells the same fact: `KNOWS`
+  then supersedes it. A superseded claim is not passed on.
+- **What became of somebody (P22.6-A, [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).** The words of each
+  change are a fact of the pack. The player `KNOWS` it, `OBSERVED`, after seeing it happen, and otherwise has to be told. Before it has
+  happened the fact is neither told nor passed on. The status itself is in no projection for the player.
+- **What people remember (P22.6-B, [ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)).** An `actor_episode` says
+  that a person was part of a public event, saw it, or was told how their promise ended. It is no belief and holds no words: the event
+  has them. Without one the person does not remember. Somebody the player did not notice then is remembered as such and never named to
+  the player or the narrator as present. A person's episodes are for tasks that play that person: since P22.6-C
+  `narration.PersonalMemoryReader` gives up to ten of them to the person who answers a line, and says when there are others
+  ([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md)).
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.
@@ -235,7 +257,11 @@ one-event narration (a spoken line, two actors, the fixed instructions and the o
 was 3,131 instruction bytes and 2,491 schema bytes, 2,812 estimated tokens, about 23% of the
 12,000-token standard input budget. `GroundedNarrationTest` now fails when such a request grows past half
 of the budget. This is the estimator's own upper bound, not a runtime tokenizer count, and no
-planner, memory-summary or multi-event context was measured.
+planner, memory-summary or multi-event context was measured. Since P22.2 a narration also carries a
+scene card of at most 1,200 estimated tokens and one line for each person who may speak
+([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)), and since P22.3 up to four memories of at most 800
+estimated tokens together ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)). That
+larger request has not been measured.
 
 **Selection** (`ContextSelection`, pure and deterministic):
 
@@ -296,8 +322,9 @@ Decisions and limits:
 - A `character` context has no history and no witnessed events. Since P15.1-A its knowledge
   section includes the sightings a witness NPC recorded or was told, because they are that NPC's
   own last known locations. Witnessed events and history are still absent.
-- P15.1-B relationship values and companion membership (`relationship_change`) are in no context,
-  view or summary yet, and the operational checkpoint snapshot does not include them. A
+- P15.1-B relationship values (`relationship_change`) are in no knowledge view or summary. Since P22.7-C the page and the narrator's scene card say in
+  words what follows from them, as of the last meeting ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). The stance of a person who
+  answers (P22.6-C) and what they remember of joining or leaving (P22.6-B) follow from them, and the operational checkpoint snapshot does not include them. A
   companion's location is an ordinary `actor` row.
 - P15.2-B faction clock values (`faction_clock_change`) are in no context, view or summary either,
   so "relevant faction clocks" in section 5 is still planned. The operational checkpoint snapshot
@@ -307,6 +334,8 @@ Decisions and limits:
   they were. Narration states a learning only as "learns a recipe (version N)", without the
   player's recipe ID or label.
 - Semantic retrieval stays out of scope (section 11).
+- The narrator does not use the retrieval above. Its memories come from `org.rpgengine.narration.RecallReader` (P22.3), which
+  matches any rare word instead of every word and also searches by person.
 
 ## 7. Renewal policy
 
@@ -391,7 +420,9 @@ the uncovered tail is requested (`force`); the bounded worker produces it later 
 renewal. The basis is `SUMMARY` when a summary item was selected, `CHECKPOINT` when a valid
 checkpoint backs a block without one, and `STATE` otherwise (the deterministic fallback of step
 4). A character audience gets no player decision or narration count. The summarizer role never
-gets a block: its tasks are self-contained and must not see an earlier summary.
+gets a block: its tasks are self-contained and must not see an earlier summary. Neither does the
+`character-voice` role (P22.6-C): the block would hold everything the character knows, also what the
+player's character has not learned.
 
 Rehydration is supplementary. Every contract task already carries its own audience-filtered
 canonical context, so a failed assembly (`context-too-large`, `context-unavailable`,
@@ -690,7 +721,7 @@ reads, in one snapshot after authorizing the exact owner, adventure and campaign
 | --- | --- |
 | `scope`, `title`, `mode`, `gameTurn`, `worldTimeSeconds` | Identity and counters of the committed revision |
 | `location` | The player's current location id with its public display name in the narrative language (`nameLocale`, `nameFallback`); null name when the pinned root has none or cannot be loaded, or the name is not public |
-| `presentActors` | Actors the player last saw at that location and has not since found absent (the player's knowledge, as in the context envelope), never real positions |
+| `presentActors` | Actors the player last saw at that location and has not since found absent (the player's knowledge, as in the context envelope), never real positions. `name` is a public label until the player learns the name (P22.4-B) |
 | `resources` | The player's resources with exact bounds |
 | `encounter` | Null without an active encounter. Since P11.6-B ([ADR 0038](adr/0038-combat-dialogue-recovery-and-the-resume-card-encounter.md)) the active encounter: `encounterId`, `templateId`, `phase`, `round`, `acting` and its `actionPoints` (set while an activation is in progress and the fight has no verdict), `playerDecision` (the player's own `AWAITING_ACTION`), `speechRemaining` (only then), `offer` waiting for an explicit `ANSWER_OFFER` (`offerId`, `recipientId`, `response`, `termsId`, `termsKind`, `cost`), and at `OUTCOME_PENDING` the `outcome` that `SETTLE_ENCOUNTER` would finalize. Never another participant's Health, defenses, effect clocks or policies, or a check's difficulty |
 | `pendingDecision` | `STARTING_SITUATION`, `FREE_INPUT` or `OTHER`, never the stored payload |

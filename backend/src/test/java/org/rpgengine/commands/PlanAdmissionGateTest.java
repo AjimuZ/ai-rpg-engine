@@ -28,9 +28,9 @@ import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
 import org.rpgengine.characters.ActorResource;
 import org.rpgengine.content.ContentRevision;
 import org.rpgengine.content.PackRegistry;
@@ -108,7 +108,8 @@ class PlanAdmissionGateTest {
 
     /**
      * Register a dependency and a root pack (with a public warden and a secret hermit), create a
-     * campaign through production code and place the warden with a vigor pool beside the player.
+     * campaign through production code, which places both beside the player, and give the warden a
+     * vigor pool.
      */
     @BeforeEach
     void prepare() throws Exception {
@@ -134,8 +135,7 @@ class PlanAdmissionGateTest {
         campaign = created.campaignId();
         player = created.actorId();
         warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
+            var actor = entities.find(Actor.class, CreatedNpcs.id(jdbc, campaign, "warden"));
             var pool = ActorResource.create(actor, "vigor", 0, 2, 6, 0, Instant.now());
             entities.persist(pool);
             wardenVigor = pool.getId();
@@ -152,7 +152,7 @@ class PlanAdmissionGateTest {
     void clear() {
         jdbc.execute("drop trigger if exists p076_fault on plan_activation");
         jdbc.execute("drop function if exists p076_fail()");
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, "
                 + "campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, "
                 + "plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
                 + "ai_job_attempt, ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, "

@@ -196,12 +196,39 @@ Resource keys are applied only to actors whose origin belongs to the ability's p
 others are recorded as unaffected. No table, trigger or migration is added. See the
 [execution contract](07-turn-protocol.md#p074-local-action-execution).
 
+Since P22.4-B (V43) `actor.known_as` holds the public label of a person whose name is to be learned, null for everybody else. It
+is set when the campaign is created and never changes. `actor.display_name` stays the real name. What a viewer calls a person is
+the answer of the SQL function `actor_name_for(viewer, actor)`, which reads the claims and beliefs of the knowledge ledger
+([ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). A query for a player must not read
+`display_name` of another actor.
+
 Since P15.1-A an NPC's `actor.location_id` has one more writer. Its pack `schedule`, applied by the
 commit itself after the plan's effects, updates it under the row version read in the same
 transaction and bumps `actor:<npc>`. This is an engine rule over committed world time. It is not a
 resolver `Placement`, so participant attribution does not apply to it, and no event announces it.
 Witness and report sightings are written through the knowledge ledger in the same commit
 ([ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md)).
+
+Since P22.5-B the same commit also starts the rumors that are due and lets them travel along the report routes, as ordinary claims
+and `RUMORED` beliefs of the people who hear them. A sighting stays first-hand, while a rumor goes on from whoever heard it
+([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)). No event announces that it travelled.
+
+Since P22.6-A (V45) `actor.life_status` says whether a person of the world is `ACTIVE`, `AWAY`, `CAPTIVE` or `DEAD`
+([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)). Somebody away or dead has a null `location_id`, by a
+check constraint, so no query for who is present finds them. `actor_life_change`, keyed by `(campaign_id, actor_id, change_id)`, is the
+immutable history: `status_before`, `status_after`, `fact_ref` (the pack fact that tells it), `changed_revision`, `changed_world_time`
+and `event_sequence`, an event of the same revision. There is at most one change of a person per revision. A trigger refuses a status
+whose change is not recorded at the campaign's current revision, and every change of somebody `DEAD`. The commit writes these
+changes before clocks, relationships and routines, and a captive or somebody who comes back is placed there. The status is a fact of
+the world, never part of a player projection.
+
+Since P22.6-B (V46) `actor_episode`, keyed by `(campaign_id, actor_id, event_sequence)`, says what each person of the world remembers
+([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)): `role` (`TARGET`, `WITNESS`, `TOLD`), `kind`, `noticed`
+(whether the player's character saw them there), `pinned`, `location_id` (null when unknown, always for `TOLD`), `episode_revision` and
+`episode_world_time`. Rows are immutable and copy nothing of the event. Triggers refuse an event of another revision, an event that is
+not `PUBLIC`, and anybody but a living NPC. The commit of a player's intention writes them last, when every rule of the world has moved
+people. The narrator's memories read who was there and noticed. Since P22.7-C the latest noticed `TARGET` row of a person also says up to which
+commit the player knows their bond ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)); no player projection shows the rows themselves.
 
 Since P15.1-B a companion's `actor.location_id` has a third writer. When the acting player's `ACTOR_MOVED` starts where
 the companion stands, the commit moves the companion to the same destination under its row version and bumps
@@ -211,7 +238,10 @@ the companion stands, the commit moves the companion to the same destination und
 `PROMISE_BROKEN`), `cause_event_sequence` (an event of the same revision, checked by trigger), `commitment_id` (set
 exactly for promises), `delta`, `value_before`, `value_after` (different, both in -100..100), `membership` (`JOINED`,
 `LEFT` or null) and `changed_world_time`. Rows are immutable. The current value is `value_after` of the latest row, or
-the authored initial value when there is none. Companion membership is derived from that value, so no separate table
+the authored initial value when there is none. V47 (P22.7-A) adds the causes `QUEST_ENDED`, `ENCOUNTER_ENDED` and `DEED`, and `cause_ref`,
+which names the quest, the fight or the deed exactly for those three; `ordinal` goes up to 255
+([ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)). A stage of a bond has no row here: the event `BOND_DEEPENED` is
+its only record, and V48 (P22.7-B) allows one for each stage between two people ([ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)). Companion membership is derived from that value, so no separate table
 records it ([ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md)). Only
 content that enables the `relationships` module writes here.
 
@@ -279,6 +309,9 @@ starting stacks/abilities and presentation locale in one transaction. Request ID
 are scoped to the adventure; exact retries return stored identities and changed
 payloads fail. Creation starts at revision/turn/time/event zero and makes no draw,
 job or narration call. Legacy campaigns receive no invented character rows.
+Since P15.7-A ([ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run) the same
+transaction also inserts one `actor` of kind `NPC` per NPC definition of the pinned closure, with the canonical definition ID,
+the authored location, the name in the campaign's language and `created_revision` 0.
 
 The full backend packaged verification passes 290 tests on PostgreSQL 18.6,
 including creation/rollback/retry, populated upgrade, protected HTTP and separate-JVM
@@ -588,7 +621,7 @@ Every event includes campaign ID, event ID and sequence, operation ID, event typ
 
 Examples: `ItemConsumed`, `ResourceChanged`, `ActorMoved`, `AbilityLearned`, `FactDiscovered`, `QuestObjectiveSatisfied`, `EncounterStarted`, `CombatActionResolved`, `ActorDefeated`, `RewardSettled`, and `CanonCorrectionApplied`.
 
-Implemented event types (P07.4, event and payload schema version 1): `ACTOR_MOVED`, `TIME_PASSED`, `SPEECH_DELIVERED`, `ABILITY_USED`, `RESOURCE_SPENT` and `EFFECT_RESOLVED`. All carry the acting player as event actor, the operation as correlation and no causation reference (events of one operation are ordered by sequence). Target identities live in the payload; `EFFECT_RESOLVED` records the effect path, calculated amount, draw ordinals and per-actor `APPLIED`/`CLAMPED`/`NO_RESOURCE` outcomes, and is `INTERNAL` when it contains another actor's pool values. See the [execution contract](07-turn-protocol.md#p074-local-action-execution).
+Implemented event types (P07.4, event and payload schema version 1): `ACTOR_MOVED`, `TIME_PASSED`, `SPEECH_DELIVERED`, `ABILITY_USED`, `RESOURCE_SPENT` and `EFFECT_RESOLVED`. All carry the acting player as event actor, the operation as correlation and no causation reference (events of one operation are ordered by sequence). Target identities live in the payload; `EFFECT_RESOLVED` records the effect path, calculated amount, draw ordinals and per-actor `APPLIED`/`CLAMPED`/`NO_RESOURCE` outcomes, and is `INTERNAL` when it contains another actor's pool values. See the [execution contract](07-turn-protocol.md#p074-local-action-execution). Since P22.4-B a `SPEAK` may also write `NAME_LEARNED`, the public event that a person gave their name, or since P22.5-B.2 that of somebody else (then with `informantActorId`), and since P22.5-A one `FACT_LEARNED` for each fact that person tells about the chosen topic ([ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). The claim of such a fact has the predicate `STATEMENT` and names the pack's fact in `knowledge_claim.fact_ref` (V44), which is unique in a campaign, so a campaign holds it once, whoever tells it. Since P22.5-B a `SPEAK` may instead write one `RUMOR_HEARD` for each rumor the person passes on ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)). It carries the words and who said them, never whether they are true. Since P22.5-C a `SPEAK` that promises also writes `PROMISE_MADE`, and any exploration command may write `PROMISE_KEPT`, `PROMISE_BROKEN` or `PROMISE_RELEASED` for an open promise ([ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)); each cites the two people as `debtorActorId` and `creditorActorId`, and the `actor_commitment` row it opens or ends cites the event. Since P22.6-A an exploration command may write `LIFE_CHANGED` ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)) with `subjectActorId`, `before` and `after` (`active`, `away`, `captive`, `dead`), `statement` and `locale`. It is `PUBLIC` only when the player perceives that person where the command leaves them, else `INTERNAL`. Since P22.7-B ([ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) a `SPEAK` whose topic begins a stage of a bond also writes `BOND_DEEPENED` {`actorId`, `counterpartyActorId`, `stageId`, `name`, `locale`}, `ITEM_TRANSFERRED` carries `reception` (`loved`, `liked`, `disliked`) when the person has a taste for the item, and a gift the person refuses writes `GIFT_DECLINED` {`fromActorId`, `toActorId`, `definitionId`, `quantity`} instead and moves nothing.
 
 The event log is an audit and recovery foundation. Current state is maintained transactionally alongside it. v1 does not promise that every future database version can be rebuilt solely by replaying events. Full replay requires versioned reducers and explicit support tests; distinguish that from replaying an encounter's recorded calculations.
 

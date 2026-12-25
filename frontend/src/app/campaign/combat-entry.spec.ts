@@ -159,6 +159,21 @@ describe('Starting a fight in the playthrough view', /** Read on request, review
     expect(server.commands).toEqual([]);
   });
 
+  it('does not say that words are being sent while a fight is being started', /** The composer reports only the player's own words. */ async () => {
+    const { harness, root } = await open();
+    await press(harness, root, '[data-look-for-fights]');
+    await settle(harness, () => root.querySelector('[data-entry]') !== null);
+    await press(harness, root, '[data-entry="engage:trail-ambush:raider"]');
+    let answer: () => void = () => {};
+    const committed = server.commandReply;
+    server.commandReply = () => new Promise<Response>((done) => { answer = () => done(committed() as Response); });
+    await press(harness, root, '[data-entry-confirm]');
+    await settle(harness, () => server.commands.length === 1);
+    expect(root.querySelector('[data-send-note]')!.textContent).toBe('');
+    answer();
+    await settle(harness, () => root.querySelector('[data-offers]') === null);
+  });
+
   it('offers no fight to start during one', /** Never out of turn. */ async () => {
     server.resumeBody = resumeCard({ fight: true });
     server.encounterBody = encounterBody();

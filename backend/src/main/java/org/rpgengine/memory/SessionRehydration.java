@@ -57,7 +57,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       result is {@code state-moved}.</li>
  * </ol>
  * The summarizer role never gets a block ({@value #SELF_CONTAINED}): its tasks are self-contained and
- * must not see an earlier summary or events outside their range.
+ * must not see an earlier summary or events outside their range. Neither does the character-voice role (P22.6-C): each of its
+ * tasks brings the character's own memories, and a block would add what the character knows and the player's character does not.
  *
  * <p>The basis is {@code SUMMARY} when a summary item was selected, {@code CHECKPOINT} when a valid
  * checkpoint backs a block without one, and {@code STATE} otherwise. The digest is the SHA-256 of the
@@ -66,7 +67,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class SessionRehydration implements Rehydrator {
-    /** Code of a role whose tasks never receive a block ({@link AiRole#SUMMARIZER}). */
+    /** Code of a role whose tasks never receive a block ({@link AiRole#SUMMARIZER}, {@link AiRole#CHARACTER_VOICE}). */
     public static final String SELF_CONTAINED = "role-self-contained";
     /** Deferral code while a commit may be in progress. */
     public static final String UNSAFE_BOUNDARY = "unsafe-boundary";
@@ -126,9 +127,11 @@ public class SessionRehydration implements Rehydrator {
     public Result prepare(SessionScope scope, String cause, boolean deferrable) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(cause, "cause");
-        if (scope.role() == AiRole.SUMMARIZER) {
+        if (scope.role() == AiRole.SUMMARIZER || scope.role() == AiRole.CHARACTER_VOICE) {
             // Each summary task is self-contained, and a summary is never built from an earlier
             // summary or from events outside its supplied range (P09.3), so its line gets no block.
+            // A character's words reach the player: its task brings what it may use, while a block would bring all it knows,
+            // also what the player's character has not learned (P22.6-C, ADR 0082).
             return new Unavailable(SELF_CONTAINED);
         }
         UUID campaign = scope.campaignId();

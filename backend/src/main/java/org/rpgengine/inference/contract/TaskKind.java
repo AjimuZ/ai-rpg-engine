@@ -27,7 +27,9 @@ import org.rpgengine.inference.session.SessionScope;
  * because the player waits for the opponents' turns. The combat-reply kind (P12.4-B) is the second
  * one, in the player-facing {@link AiRole#CHARACTER_VOICE} role. The encounter kind (P13.2-A) runs in the
  * {@link AiRole#ENCOUNTER_PROPOSER} role's privileged audience and is interactive: a proposal is asked for when an
- * encounter becomes eligible, and the player waits for the fight to start (provisional).
+ * encounter becomes eligible, and the player waits for the fight to start (provisional). The character-reply kind (P22.6-C) runs
+ * in the {@link AiRole#CHARACTER_VOICE} role like the combat reply and takes the place of the narration of a line said to one
+ * person, so it has the narration's budget.
  */
 public enum TaskKind {
     /** Free-text player declaration to one typed intention: a proposal only. */
@@ -64,7 +66,12 @@ public enum TaskKind {
      * recommend, never an effect. It runs in that persona's own {@code guide:<persona>} character audience, taken from its
      * context, so the answer is grounded in the persona's own senses and discoveries and shares no session with the narrator.
      */
-    GUIDE("guide", AiRole.GUIDE, 30);
+    GUIDE("guide", AiRole.GUIDE, 30),
+    /**
+     * One person's answer to the words the player's character said to them outside a fight (P22.6-C): presentation only, never an
+     * effect. It runs in that person's own character audience, taken from its context, instead of the narration of the operation.
+     */
+    CHARACTER_REPLY("character-reply", AiRole.CHARACTER_VOICE, 90);
 
     private final String wire;
     private final AiRole role;
@@ -95,7 +102,7 @@ public enum TaskKind {
     /**
      * @return the scheduling class (P08.6); intent interpretation and the narration of a committed
      *         player action are what the player waits for, so both are interactive, and so are tactic
-     *         choices, combat replies and encounter proposals; quest planning
+     *         choices, combat and character replies and encounter proposals; quest planning
      *         prepares an accepted quest and is {@link WorkClass#PREPARATION} background work;
      *         summaries are bounded {@link WorkClass#CONTINUITY} work that later turns may use but
      *         never wait for
@@ -113,8 +120,8 @@ public enum TaskKind {
      *         for the planner kinds, whose context may hold hidden canon ({@link AiRole#QUEST_PLANNER}
      *         permits nothing else), for {@link #ENCOUNTER} ({@link AiRole#ENCOUNTER_PROPOSER} permits
      *         nothing else either) and for {@link #SUMMARY_PRIVILEGED}
-     * @throws IllegalStateException for {@link #TACTIC}, {@link #COMBAT_REPLY} and {@link #GUIDE}, whose audience is one
-     *         character's and so depends on the task's context ({@code TaskContract#audience})
+     * @throws IllegalStateException for {@link #TACTIC}, {@link #COMBAT_REPLY}, {@link #CHARACTER_REPLY} and {@link #GUIDE},
+     *         whose audience is one character's and so depends on the task's context ({@code TaskContract#audience})
      */
     public Audience audience() {
         if (characterAudience()) {
@@ -126,7 +133,7 @@ public enum TaskKind {
 
     /**
      * @return true when each task runs in the audience of one character named by its context ({@link #TACTIC},
-     *         {@link #COMBAT_REPLY}, {@link #GUIDE})
+     *         {@link #COMBAT_REPLY}, {@link #CHARACTER_REPLY}, {@link #GUIDE})
      */
     public boolean characterAudience() {
         return role == AiRole.TACTICIAN || role == AiRole.CHARACTER_VOICE || role == AiRole.GUIDE;

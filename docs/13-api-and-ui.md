@@ -149,7 +149,7 @@ reload or language switch lands on the same scope. Selecting a playthrough shows
 public state and a read-only view of its operations: the state projection's starting
 situation with an explicit note when it is shown in the pack's source language,
 operation statuses and receipts from the status query and the resumable stream, and
-the scoped persistent draft. The view never submits; the saved stream cursor and
+the scoped persistent draft. The view submits nothing by itself; the saved stream cursor and
 operation identities are what the explicit language reload preserves
 ([integration status](29-localization.md#p056-campaign-integration-status-28-october-2026)).
 Both browser keys embed the adventure ID before the playthrough ID
@@ -159,7 +159,9 @@ Vitest, together with aborted reads and rejected late replies when switching.
 When an applied stream message or a reset names a newer `stateRevision` than the
 displayed state, the view re-reads the state before polling again; a reset's head
 replaces the stored cursor even if the stored value is larger.
-Workspace creation and sending actions from the browser are still pending.
+Creating an adventure workspace from the browser is still pending. Playthroughs are created there since P14.1-C, and actions are
+sent since P12.2-A in a fight, P17.3-B as words to the last speaker, and P08.8-C for everything
+[the exploration list](#p088-exploration-actions) offers.
 
 ### Installed packs and browser playthrough creation (P14.1-C)
 
@@ -176,24 +178,41 @@ returns 404 `PACK_SCOPE_UNAVAILABLE`, not an empty page. Storage failures return
 `PACK_READ_STORAGE_UNAVAILABLE`, and a sealed manifest without its schema-guaranteed fields returns 503
 `PACK_READ_CONTENT_UNAVAILABLE`.
 
-The browser binds it in `SavedLibraryClient.packs`. Its strict parser `parsePacks` rejects unknown page or row
+`GET /api/v1/packs/{contentRevisionId}/characters?adventureId=<uuid>&locale=<en|it>` (`ReadyCharacterService`,
+[ADR 0072](adr/0072-new-playthrough-offers-the-ready-made-characters.md)) returns `{contentRevisionId, locale, characters}`:
+the ready-made characters of one sealed revision, in the order of the pack, or an empty list. Each has exactly `archetypeId`,
+`name`, `attributes` and `skills`; a value is `{id, name, value}`, and a name is `{text, locale, fallback}`. The values are
+resolved by the code that creates the character, and one that this code refuses is left out: a rank in a dependency's skill is
+checked against that skill's own limit only there. Budgets, traits, starting items, abilities and secrets are never returned.
+Admission and error codes are the ones of the listing above: 400 for a missing or malformed control, 404 for a missing, foreign
+or unsealed revision, and 503 when storage or the sealed content cannot be read.
+
+The browser binds the listing in `SavedLibraryClient.packs`. Its strict parser `parsePacks` rejects unknown page or row
 fields, rows of another adventure, duplicate revisions, noncanonical UUIDs and unbounded text. The saved-adventure
 view links to `/adventures/<adventureId>/create`. A URL matcher sends a canonical UUID there to
 `PlaythroughCreation`, while preview identities keep the preview form. The screen reads the adventure and its
 sealed revisions, preselects the only revision (several must be chosen), and validates a trimmed playthrough title
-(1–200) and character name (1–60).
+(1–200) and character name (1–60). For the chosen revision it reads the ready-made characters
+(`SavedLibraryClient.readyCharacters`), shows their attributes and skills, and preselects the first. The last choice is an
+untrained character, with every attribute and skill at its lowest value. When the list is empty or cannot be read, the screen
+says that the playthrough starts with that character, offers to read a failed list again, and does not block creation. Every
+failed read is announced.
 
 Only the player's "Create playthrough" press sends `POST /api/v1/campaigns` (`CampaignTransport.create`, with the
 CSRF proof). The body is `{requestId, adventureId, contentRevisionId, title, narrativeLocale, choices: {name,
-attributes: {}, skills: {}}}`: no archetype, so allocations are the profile's minima, and `narrativeLocale` is the
-interface language. The 201 reply must have exactly `campaignId`, `actorId` and the requested
+archetypeId, attributes: {}, skills: {}}}`. `archetypeId` is missing for the untrained character, whose values are the
+profile's minima, and `narrativeLocale` is the interface language. The 201 reply must have exactly `campaignId`, `actorId` and the requested
 `contentRevisionId`. Then the screen opens `/saved/<adventureId>?playthrough=<campaignId>`, the live campaign view.
 
-A lost reply (network failure, or a body cut off) or an unverifiable one keeps the request identity: pressing
-again with the same choices repeats the same request, and the server returns the stored playthrough. A refusal
-(`CREATION_*` code) or changed choices start a new identity. Refusal codes have a closed table of English and
-Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Creation profiles,
-archetypes and custom allocations are not offered, because no read API projects them yet.
+The same choices keep one request identity until the playthrough exists, so pressing again repeats the same request.
+After a lost reply (network failure, or a body cut off) or an unverifiable one, the server then returns the stored
+playthrough. The character that was sent stays selected for its content version until the player selects one, also when a
+failed list is read again meanwhile. Changed choices, or `CREATION_REQUEST_CONFLICT`, start a new identity. A refused
+creation stores nothing, so repeating its identity is safe. After a lost reply a 5xx, `CREATION_BUSY` or a refusal
+without a `CREATION_*` code (session, request limit) says nothing about the first request, so the screen goes on saying
+that the playthrough may exist, never "Nothing was created". Refusal codes have a closed table of English and
+Italian sentences in `playthrough-creation.ts`. The pending identity is kept in memory only. Custom
+allocations are not offered, because no read API projects the budgets of a creation profile yet.
 
 ### Import and export routes (P16.2-D)
 
@@ -274,8 +293,8 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns` | Owner's campaigns | Scope to local owner |
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
-| `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
-| `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B): reachable places, people to speak to, learned abilities with the reason one cannot be used, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
+| `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
@@ -566,9 +585,19 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   `optional`, `satisfied`) and, once ended, an `outcome` (`id`, `kind`, `description`, `rewards` of item units).
   Undiscovered quests and hidden background quests that have not ended are never listed.
 - `knowledge`: `discoveries` (typed statements with `stance` KNOWS, BELIEVES, RUMORED, SUSPECTS, DOUBTS or COMMON,
-  `acquisition`, `statement` and its language; never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
-  BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`), newest first, at most 100 each, with the full
-  `discoveriesTotal` and `promisesTotal`.
+  `acquisition`, `informant` (what the player calls whoever told it, or null), `learnedWorldTime`, `statement` and its language;
+  never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
+  BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`, and since P22.5-C `keptBy` and `questId`), newest first, at most
+  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return` or `quest` for a promise the player
+  owes, with the quest in `questId`, and null for every other entry and while the pinned content cannot be loaded.
+- `bonds` (P22.7-C, [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md); written, not built, not run): the people the
+  character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
+  (what the player calls them), `companion`, `stage` (the author's name in the language it began in, or null), `strained` (only with a
+  stage), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
+  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
+  `quest-ended` only, and `clock`. A taste has `itemId`, `name` and `taste` (`loved`, `liked`, `disliked`, `refuses`). All of it is as of the
+  last time the two dealt with each other. Values and dimensions are never sent. Empty without relationship rules and while the pinned content
+  cannot be loaded. The player export holds the same list.
 - `journal`: `entries` (`sequence`, `type`, `stateRevision`, the `clock` reading and a `statement` worded by the
   deterministic event statements in the narrative language), newest first, and `nextBefore`, the cursor for the next
   older page or null at the oldest event. A cursor is a sequence number of an append-only log, so an old cursor keeps
@@ -623,6 +652,40 @@ the panels and renders each member that is present:
 
 The receipt gains sentences for `advancement` (experience, a new level, what was improved or learned, the points left) and for
 `items` of kind `CREATED`. The other item kinds still have no sentence. A receipt names definitions by identifier.
+
+### P22.9 in-game book
+
+*Written, not built and not run. People, facts, bonds, factions, unread marks and private notes are still missing.*
+
+Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md)). Both use the admission and
+the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
+and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `things`, `quests`, `adversaries` or `chronicle`.
+
+- `GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` answers 200 with
+  `scope`, `locale`, `contentAvailable`, `section`, `total`, `entries`, `events` and `next`. An entry is `{ref, name, state, clock}`. `q` (at
+  most 100 characters) keeps the entries whose texts hold every word, whatever their case and accents. `total` counts what was found and is
+  null in the chronicle, whose lines are in `events`, newest first. `next` is the cursor of the next part or null; in the chronicle it can be
+  there after a part in which nothing was found, because one request examines at most 1,000 stored events.
+- `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
+  with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `thing`, `quest`, `meetings` and
+  `turn` as the section asks, `events` and `nextBefore`. For the chronicle `ref` is the `sequence` of any event of the turn. A page the
+  character has none of is 404 `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
+
+| Section | `state` of an entry | What only its page has |
+| --- | --- | --- |
+| `places` | `here`, `visited`, `reachable`, `heard` | `place`: `first` and `last` arrival, `visits`, `ways` (`place`, `seconds`) |
+| `things` | `carried`, `past` | `thing`: `held`, `appearance`, `rarity`, `rarityName` |
+| `quests` | the status, as in the panels | `quest`: the same form as in the panels |
+| `adversaries` | `fighting`, `standing`, `defeated`, `surrendered`, `escaped` | `meetings`: the newest 100 fights with place, clock, last `round`, `outcome`, `fate`, and `known` from an assessment |
+| `chronicle` | `told` | `turn`: `place`, `previous` and `next` turn, `complete`, and the `passages` published about it |
+
+An event is `{sequence, type, stateRevision, clock, place, statement}`; `place` is where the character was. Its statement, like those of the
+P10.5 journal and the player export since this task, says what places, items, quests and opponents are called where the pack has a public
+name.
+
+The playthrough view has a closed section, "Book". Opening it reads the places. A page is shown over the index, links lead to other pages, and
+Back returns the same way with the focus on the entry it was opened from. What is open stays until the next reply is there, also when a read
+fails, and is read again when the playthrough moves to a newer revision.
 
 ### P12.1-A combat projection
 
@@ -868,8 +931,10 @@ prepared for you" has one button, "Prepare a suited fight":
 ### P08.8 exploration actions
 
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
-the four exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT`. It uses the admission, `no-store` policy and error codes
-of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
+the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
+`UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
 
@@ -879,16 +944,94 @@ this order:
   `COMMAND_CONTENT_UNAVAILABLE`). Then `self` and `wait` are null and the lists are empty;
 - `interpretation`: whether typed words can be turned into an action: `enabled`, `disabled` by the owner, or `unavailable`. No
   interpretation exists yet, so it is always `disabled`;
-- `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives;
+- `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives. Here and in every
+  other answer for the player, `name` is what the player's character calls the person: a public label until the name is learned
+  (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
+- `topics` (`actorId`, `topicId`, `ask`, and since P22.7-C `deepens`, true for a scene that begins a stage of the bond and can be played once; P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)): what a listed person can
+  be asked about now and still has something new to say about, at most 64, by person and then in the author's order. `ask` is the
+  question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer. Since P22.5-B a topic may ask for
+  rumors ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)); it is listed while that person has heard one the player has not,
+  and the answer has no mark for it;
+- `pledges` (`actorId`, `comingBack`, `quests`, `maxSeconds`; P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)):
+  the listed people who can be promised something now. The player's word is always enough; `comingBack` says whether a return can be
+  promised, `quests` names the listed quests whose completion can be, and `maxSeconds` is the longest time, 0 when it can have none;
+- `promises` (`commitmentId`, `actorId`, `owed`, `words`, `locale`, `keepable`): the open promises between the player and a listed
+  person, at most 64, in the order they were made. Each can end by agreement now (`RELEASE_PROMISE`). `owed` is false for one the
+  person owes, and `keepable` says whether the player can say that it is kept (`KEEP_PROMISE`);
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
-  abilities, at most 64. `blocked` is the code a use would be refused with whoever is present, or null;
+  abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
+  created for each target would exceed the 64 one action can create. `blocked` is the code a use would be refused with whoever is
+  present, or null;
+- `items` (`itemId`, `definitionId`, `name`, `quantity`, `worn`, `use`, `wear`, `giveable`): the held stacks, at most 256. `use`
+  is null for an item without one, else `targetPolicy`, `maxTargets`, `consumes` and `blocked`. `wear` is null when no slot takes
+  the item, else its `blocked` is the code that taking it off (when worn) or putting it on would be refused with, or null.
+  `giveable` says whether the whole stack can be given to a listed person;
+- `quests` (`questId`, `name`, `step`): the known quests the player can `accept`, `suspend` or `resume`, at most 64;
+- `rests` (`restId`, `name`, `seconds`, `interruptionPercent`, `restores` of `resourceKey` and `amount`): the rests that can be
+  taken here now, at most 64. An interruption halves the length and the amounts;
 - `wait` (`maxSeconds`), or null when no more time can pass.
 
-The name of a place or an ability is `{text, locale, fallback}`, or null for a definition without a public name and for every
-definition of a dependency pack. The options come from the admission rules themselves (`commands.ExplorationOptions`), so a
-blocked link, a secret place or a concealed person is absent rather than listed as refused. An option is still an offer and not a
-permission: the command route checks everything again. No page reads this route yet.
+The name of a place, ability, item, quest or rest is `{text, locale, fallback}`, or null for a definition without a public name
+and for every definition of a dependency pack. The options come from the admission rules themselves
+(`commands.ExplorationOptions`), so a blocked link, a secret place, a concealed person, an undiscovered quest or a rest that needs
+another place is absent rather than listed as refused. An option is still an offer and not a permission: the command route checks
+everything again.
+
+**On the playthrough page (P08.8-C).** The section "What you can do here" (`campaign-actions.ts`), below the composer, reads this
+route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
+during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
+
+- The rows are grouped as asking, talking, promising, open promises, places, quests, abilities, items and time. Something the player
+  has but cannot use now is named with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered
+  up to `maxSeconds`.
+- A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks
+  whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
+  command route.
+- Asking (P22.5-A) sends the question the author wrote, which the review card shows in the language it is written in. The words in the
+  composer stay. The answer appears in "What you know" with who told it and when, a rumor as not verified, and the question leaves the list once that
+  person has nothing new.
+- Promising (P22.5-C) takes the words of the composer too, at most 500 characters. The review card asks what keeps the promise (only the
+  player's word, coming back, or one of the listed quests) and by when (no limit, or 1 or 4 hours, 1, 3, 7 or 30 days up to
+  `maxSeconds`), and says what follows. Words that are only said never promise anything. A lost reply is repeated like that of spoken
+  words, under the same conditions; other conditions make another promise.
+- An open promise with somebody here can be ended: the player says that it is kept, where only the player can know, asks to be let off,
+  or lets the person off. The card repeats the exact words. "Promises and agreements" lists every open one, also of people elsewhere,
+  with what keeps it.
+- Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
+  last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
+- The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same
+  revision keeps it.
+- A lost reply keeps the request identity, so confirming the same card again cannot act twice. Any other action chosen at a later
+  revision is a new request.
+- Words keep that identity also at a later revision and after other actions, whether Send or a card repeats them. The page stores
+  it beside the draft (`engine.unanswered-words.v1:["<adventureId>","<campaignId>"]`, `unanswered-words.ts`, the last eight), so a
+  reload or a visit to another playthrough does not lose it. When the device refuses to store it, it lasts as long as the page,
+  and the interface language cannot be changed until it is stored.
+- Tabs share that record. What another tab does never takes back a repeat that this page has promised. When the other tab had to
+  say the same words under a new identity, this page repeats that one, so the server answers with what was said and nothing is said
+  again. For this the record keeps answered lines, with a mark, until newer lines need their place: up to eight texts of the player
+  therefore stay on the device after they were said, as they do in the journal. Marked lines are given up first, then those sent
+  longest ago.
+- That identity ends only when the operation of the words is over, or when a refusal proves that they were never stored. At a
+  repeat only the command route proves it, after it has looked the identity up: a 409, 422 or 429 with a `COMMAND_*` code.
+  `COMMAND_CAMPAIGN_BUSY` and every 5xx prove nothing even at a first try, because the outcome of a commit can be read too late.
+  When the refusal is `COMMAND_STALE_REVISION`, the words were never stored, so the same press sends them once more at the
+  revision the player chose them at.
+- When a repeat finds an operation that is not over, the draft, the card and the identity stay, and the page asks the player to try
+  again in a moment: such an operation can still end without saying the words.
+- When the operation ended without saying the words (rejected, failed or cancelled), the draft and the card stay and the page says
+  so once, beside Send or in the card. The next press is a new request.
+- The note below the composer promises a repeat only while Send would repeat the lost words to the same person, also while another
+  action is on its way. When a repeated request turns out to have been committed before the press, the note says that the words
+  were not said again.
+- The confirm button is never natively disabled: while it cannot be used it carries `aria-disabled` and its reason stands in a live
+  region, also while the page re-reads or another command is on its way. Focus therefore stays on it after a refusal or a lost reply.
+  When a card disappears, a focus inside it moves to the row it came from after "Do not send", if that row is still usable, and
+  otherwise to the title of the section. A fight or a pause removes the whole section: a focus inside it moves to the composer, and
+  the note there explains a review that was open.
+- A name from the pack carries its own language (`lang`) inside each sentence.
+- A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
 
 ### P20.3-C narration runtime status
 

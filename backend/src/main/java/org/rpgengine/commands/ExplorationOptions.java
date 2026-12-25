@@ -9,18 +9,25 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
+import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.quests.QuestFacts;
+import org.rpgengine.quests.QuestStore;
+import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.Relationships;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Read side of the exploration commands {@code MOVE}, {@code WAIT}, {@code SPEAK} and {@code USE_ABILITY}: what the player
- * of one campaign could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks the
- * command's own gates — the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a
- * copy of them, so a listed destination or person is one that a submission on the same committed state admits.
+ * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, using an
+ * ability or an item, wearing and giving items, and taking up or setting aside a quest. It says what the player of one campaign
+ * could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks the command's own gates —
+ * the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed
+ * destination or person is one that a submission on the same committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT}
+ * and {@code ENGAGE} are not listed here.
  *
- * <p>A destination or person the gates refuse is never named: a blocked route, a secret location and a concealed actor stay
- * unconfirmed, as they do in a refusal. An ability the player has learned is listed even when it cannot be used now, with
- * the reason, because the player already knows it.
+ * <p>A destination, person, rest or quest the gates refuse is never named: a blocked route, a secret location, a concealed
+ * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
+ * player holds are listed even when they cannot be used now, with the reason, because the player already knows them.
  *
  * <p>Nothing here writes, locks, draws or journals. Both methods run in the caller's transaction, which has already
  * authorized the campaign's scope, and describe the revision that transaction sees.
@@ -28,6 +35,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class ExplorationOptions {
     /** Most learned abilities listed; a larger set lists the first ones by ID. */
     public static final int MAX_ABILITIES = 64;
+    /** Most item stacks listed; a larger inventory lists the first ones by definition ID. */
+    public static final int MAX_ITEMS = 256;
+    /** Most quests listed; a longer list holds the first ones by ID. */
+    public static final int MAX_QUESTS = 64;
+    /** Most rests listed; a longer list holds the first ones by ID. */
+    public static final int MAX_RESTS = 64;
+    /** Most topics listed; a longer list holds the first ones by person and then in the author's order. */
+    public static final int MAX_TOPICS = 64;
+    /** Most open promises listed; a longer list holds the ones made first. */
+    public static final int MAX_PROMISES = 64;
+    /** Words of the probe that asks the gate about a promise; they are never said. */
+    private static final String PROBE = "?";
 
     /** Static read helper with no state. */
     private ExplorationOptions() { }
@@ -49,10 +68,48 @@ public final class ExplorationOptions {
     public record Person(UUID actorId, String name) { }
 
     /**
-     * One declared, non-zero cost of an ability.
+     * Something the player can ask a listed person about, and would learn from (P22.5-A).
      *
-     * @param resourceKey resource key of the ability's own pack
-     * @param amount units charged
+     * @param actorId the person
+     * @param topicId topic ID local to that person's definition
+     * @param ask the question the author wrote
+     * @param locale language of the question, which is the pack's own where a translation is missing
+     * @param deepens whether it is a scene that begins a new stage of the bond with the person, which happens once (P22.7-C)
+     */
+    public record Topic(UUID actorId, String topicId, String ask, String locale, boolean deepens) { }
+
+    /**
+     * That a listed person can be promised something now (P22.5-C). A promise on the character's word is always among it.
+     *
+     * @param actorId the person
+     * @param comingBack whether coming back to them can be promised
+     * @param quests listed quests whose completion can be promised, by ID
+     * @param maxSeconds longest time the promise may set, or 0 when it can have none
+     */
+    public record Pledge(UUID actorId, boolean comingBack, List<String> quests, long maxSeconds) {
+        /** Freeze the quests. */
+        public Pledge {
+            quests = List.copyOf(quests);
+        }
+    }
+
+    /**
+     * An open promise between the player and a listed person, which the two can end by agreement now (P22.5-C).
+     *
+     * @param commitmentId the promise
+     * @param actorId the other person
+     * @param owed whether the player owes it; otherwise the person does
+     * @param words the exact words
+     * @param locale their language
+     * @param keepable whether the player can say now that it is kept
+     */
+    public record OpenPromise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
+
+    /**
+     * An amount of one resource: what an ability charges, or what a rest restores.
+     *
+     * @param resourceKey resource key of the pack that declares the ability or the rest
+     * @param amount units, at least one
      */
     public record Cost(String resourceKey, int amount) { }
 
@@ -61,7 +118,7 @@ public final class ExplorationOptions {
      *
      * @param abilityId canonical ability ID
      * @param targetPolicy {@code self}, {@code single}, {@code multiple} or {@code area}
-     * @param maxTargets most explicit targets of a {@code multiple} ability
+     * @param maxTargets most explicit targets one use of a {@code multiple} ability is admitted with
      * @param costs costs by resource key order
      * @param blocked why it cannot be used now whoever is present, or null when it can: the refusal of a use on the player
      *        alone, so a missing target never blocks it
@@ -75,22 +132,117 @@ public final class ExplorationOptions {
     }
 
     /**
+     * The use contract of an item.
+     *
+     * @param targetPolicy {@code self}, {@code single}, {@code multiple} or {@code area}
+     * @param maxTargets most explicit targets a {@code multiple} use is admitted with
+     * @param consumes whether one unit is used up
+     * @param blocked why it cannot be used now whoever is present, or null; decided like {@link Ability#blocked}
+     */
+    public record Use(String targetPolicy, int maxTargets, boolean consumes, OperationAdmissionFailure.Kind blocked) { }
+
+    /**
+     * That an item can be worn. The change it allows is the opposite of its present state: a worn item is taken off, another
+     * one is put on.
+     *
+     * @param blocked why that change is refused now, such as a full slot, or null
+     */
+    public record Wear(OperationAdmissionFailure.Kind blocked) { }
+
+    /**
+     * One stack the player holds.
+     *
+     * @param itemInstanceId stack identity
+     * @param definitionId canonical item ID
+     * @param quantity units held
+     * @param worn whether it is worn
+     * @param use its use, or null for an item without one
+     * @param wear its wearing, or null for an item that no slot takes
+     * @param giveable whether all of it could be given to a listed person now
+     */
+    public record Item(UUID itemInstanceId, String definitionId, int quantity, boolean worn, Use use, Wear wear,
+            boolean giveable) { }
+
+    /**
+     * A rest the player can take here and now.
+     *
+     * @param restId canonical policy ID
+     * @param seconds in-world seconds of an uninterrupted rest
+     * @param interruptionPercent chance, 0..99, that it is interrupted, which halves its length and what it restores
+     * @param restores units an uninterrupted rest restores at most, by resource key order; empty for one that only ends conditions
+     */
+    public record Rest(String restId, long seconds, int interruptionPercent, List<Cost> restores) {
+        /** Freeze the restored amounts. */
+        public Rest {
+            restores = List.copyOf(restores);
+        }
+    }
+
+    /** What the player can do with a quest: exactly one step fits each status that has one. */
+    public enum QuestStep {
+        /** Take up an available quest. */
+        ACCEPT("accept"),
+        /** Set an active quest aside. */
+        SUSPEND("suspend"),
+        /** Take up a suspended quest again. */
+        RESUME("resume");
+
+        private final String wire;
+
+        /** @param wire public spelling */
+        QuestStep(String wire) {
+            this.wire = wire;
+        }
+
+        /** @return the public spelling */
+        public String wire() {
+            return wire;
+        }
+
+        /** @return the command that takes this step */
+        TypedCommand command(String quest) {
+            return switch (this) {
+                case ACCEPT -> new TypedCommand.AcceptQuest(quest);
+                case SUSPEND -> new TypedCommand.SuspendQuest(quest);
+                case RESUME -> new TypedCommand.ResumeQuest(quest);
+            };
+        }
+    }
+
+    /** A known quest and the one step the player can take with it now. */
+    public record Quest(String questId, QuestStep step) { }
+
+    /**
      * What the player could do.
      *
      * @param self the acting player
      * @param location the player's current location ID, or null when the save records none
      * @param destinations locations one move reaches, by ID
      * @param people co-present actors the player perceives, by identity; empty when they cannot be decided safely
+     * @param topics what those people can be asked about, in their order and the author's, at most {@link #MAX_TOPICS}
+     * @param pledges what those people can be promised, in their order; somebody who can be promised nothing now is absent
+     * @param promises open promises with those people, in the order they were made, at most {@link #MAX_PROMISES}
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
-     * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end
+     * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
+     * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
+     * @param rests rests that can be taken here, by ID, at most {@link #MAX_RESTS}
+     * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end; the wait rule's limit, shortened to what
+     *        is left of the bounded clock
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
-            List<Ability> abilities, long maxWaitSeconds) {
+            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Ability> abilities, List<Item> items,
+            List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
             people = List.copyOf(people);
+            topics = List.copyOf(topics);
+            pledges = List.copyOf(pledges);
+            promises = List.copyOf(promises);
             abilities = List.copyOf(abilities);
+            items = List.copyOf(items);
+            quests = List.copyOf(quests);
+            rests = List.copyOf(rests);
         }
     }
 
@@ -143,9 +295,16 @@ public final class ExplorationOptions {
         var row = jdbc.queryForObject("select display_name, location_id from actor where campaign_id = ? and id = ?",
                 (result, index) -> new String[] {result.getString(1), result.getString(2)}, campaign, player);
         String location = row[1];
+        var people = people(jdbc, campaign, player, content);
+        var quests = quests(jdbc, campaign, player, content, catalog);
+        var open = Promises.open(jdbc, campaign, player);
+        long now = now(jdbc, campaign);
         return new Reading(new Options(new Person(player, row[0]), location,
-                destinations(jdbc, campaign, player, content, catalog, location), people(jdbc, campaign, player, content),
-                abilities(jdbc, campaign, player, content, catalog), longestWait(jdbc, campaign)), null);
+                destinations(jdbc, campaign, player, content, catalog, location), people,
+                topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
+                promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
+                items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
+                Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now))), null);
     }
 
     /**
@@ -202,16 +361,85 @@ public final class ExplorationOptions {
         return reachable;
     }
 
-    /** Names of the co-present actors the player perceives, by the rule that also decides who can be spoken to. */
+    /** What the player calls the co-present actors it perceives, by the rule that also decides who can be spoken to. */
     private static List<Person> people(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content) {
         var perceived = CommandRules.perceived(jdbc, campaign, player, content);
         if (perceived == null || perceived.actors().isEmpty()) {
             return List.of();
         }
-        var names = new HashMap<UUID, String>();
-        jdbc.query("select id, display_name from actor where campaign_id = ? and location_id = ?",
-                row -> { names.put(row.getObject(1, UUID.class), row.getString(2)); }, campaign, perceived.location());
+        var names = KnownNames.of(jdbc, campaign, player, perceived.actors());
         return perceived.actors().stream().map(actor -> new Person(actor, names.get(actor))).toList();
+    }
+
+    /**
+     * Topics of the listed people that are available and still teach something. The condition is the one the rule gate tests, read
+     * once for all of them; a topic whose facts and names the player knows, or a question about rumors to somebody who heard nothing new, is
+     * left out, although asking would be admitted. A scene that begins a stage of the bond is listed while it can be played (P22.7-B).
+     */
+    private static List<Topic> topics(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog,
+            List<Person> people, long now) {
+        if (catalog.topics().isEmpty() || people.isEmpty()) {
+            return List.of();
+        }
+        var origins = new HashMap<UUID, String>();
+        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null",
+                row -> {
+                    origins.put(row.getObject(1, UUID.class), row.getString(2));
+                }, campaign, people.stream().map(Person::actorId).toArray(UUID[]::new));
+        var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests(), catalog.conditions(), catalog.relationships());
+        var pending = Lives.pending(jdbc, campaign, catalog);
+        record Asked(UUID person, TopicRules.Topic topic) { }
+        var asked = new ArrayList<Asked>();
+        for (Person person : people) {
+            var rules = origins.containsKey(person.actorId()) ? catalog.topics().get(origins.get(person.actorId())) : null;
+            if (rules != null) {
+                rules.topics().stream().filter(topic -> topic.available(facts, pending) && (topic.deepens() == null
+                        || Relationships.ready(jdbc, campaign, catalog.relationships().get(origins.get(person.actorId())),
+                                person.actorId(), player, topic.deepens().id(), now)))
+                        .forEach(topic -> asked.add(new Asked(person.actorId(), topic)));
+            }
+        }
+        var held = Lessons.held(jdbc, campaign, player, asked.stream().flatMap(entry -> entry.topic().facts().stream()).toList());
+        var gossips = asked.stream().anyMatch(entry -> entry.topic().rumors()) ? Lessons.gossips(jdbc, campaign, player,
+                people.stream().map(Person::actorId).toList(), catalog) : java.util.Set.<UUID>of();
+        var strangers = KnownNames.unknown(jdbc, campaign, player,
+                asked.stream().flatMap(entry -> entry.topic().names().stream()).toList());
+        String locale = Lessons.locale(jdbc, campaign);
+        return asked.stream().filter(entry -> entry.topic().rumors() ? gossips.contains(entry.person())
+                : entry.topic().deepens() != null || entry.topic().names().stream().anyMatch(strangers::contains)
+                        || entry.topic().facts().stream()
+                        .filter(fact -> !pending.contains(fact.ref())).map(fact -> held.get(fact.ref()))
+                        .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
+                    var ask = entry.topic().ask().get(locale);
+                    return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale(), entry.topic().deepens() != null);
+                }).toList();
+    }
+
+    /**
+     * What the listed people can be promised. {@link Promises#room} is the gate's own condition, read once for all of them; the gate
+     * itself answers for coming back, which also depends on whether the person travels along. A listed quest is one the player knows and
+     * has not ended, which is what the gate asks of a promise about it.
+     */
+    private static List<Pledge> pledges(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            List<Person> people, List<Quest> quests, List<Promises.Open> open, long now) {
+        var comingBack = new TypedCommand.Promise(TypedCommand.Promise.Kept.RETURN, null, null);
+        return people.stream().map(Person::actorId).filter(person -> Promises.room(open, player, person, null))
+                .map(person -> new Pledge(person, gate(jdbc, campaign, player, content,
+                        new TypedCommand.Speak(person, PROBE, null, comingBack)).isEmpty(),
+                        quests.stream().map(Quest::questId).filter(quest -> Promises.room(open, player, person, Promises.subject(
+                                new TypedCommand.Promise(TypedCommand.Promise.Kept.QUEST, quest, null), person))).toList(),
+                        Promises.longestTime(now))).toList();
+    }
+
+    /** Open promises with the listed people that the gate lets them end; one whose time is over is left out until it is settled. */
+    private static List<OpenPromise> promises(JdbcTemplate jdbc, UUID campaign, UUID player,
+            CommandRuleCatalogs.Content content, List<Person> people, List<Promises.Open> open) {
+        var here = people.stream().map(Person::actorId).toList();
+        return open.stream().filter(promise -> here.contains(promise.other(player))).limit(MAX_PROMISES)
+                .filter(promise -> gate(jdbc, campaign, player, content, new TypedCommand.ReleasePromise(promise.id())).isEmpty())
+                .map(promise -> new OpenPromise(promise.id(), promise.other(player), promise.debtor().equals(player),
+                        promise.terms(), promise.locale(), gate(jdbc, campaign, player, content,
+                                new TypedCommand.KeepPromise(promise.id())).isEmpty())).toList();
     }
 
     /**
@@ -235,17 +463,111 @@ public final class ExplorationOptions {
                     costs.add(new Cost(key, amount));
                 }
             });
-            List<UUID> probe = ability.targetPolicy().equals("self") ? List.of() : List.of(player);
-            listed.add(new Ability(id, ability.targetPolicy(), ability.maxTargets(), costs,
-                    gate(jdbc, campaign, player, content, new TypedCommand.UseAbility(id, probe)).orElse(null)));
+            listed.add(new Ability(id, ability.targetPolicy(), reach(ability), costs, gate(jdbc, campaign, player, content,
+                    new TypedCommand.UseAbility(id, probe(ability.targetPolicy(), player))).orElse(null)));
         }
         return listed;
     }
 
-    /** The wait rule's limit, shortened to what is left of the bounded world clock. */
-    private static long longestWait(JdbcTemplate jdbc, UUID campaign) {
-        long now = Objects.requireNonNull(jdbc.queryForObject("select world_time_seconds from campaign where id = ?",
-                Long.class, campaign));
-        return Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now));
+    /**
+     * Most explicit targets one use is admitted with: the authored limit, or fewer when the units created for each target would
+     * exceed what one operation may create. At least one, so a use that creates too much for anybody is explained by its refusal.
+     */
+    static int reach(CommandRuleCatalog.Ability contract) {
+        int created = EffectProgram.maxCreatedUnits(contract.effects());
+        return created == 0 ? contract.maxTargets()
+                : Math.min(contract.maxTargets(), Math.max(1, CommandRules.MAX_CREATED_UNITS / created));
+    }
+
+    /** Targets of a use that only the use itself can refuse: nobody for a use on oneself, else the player alone. */
+    private static List<UUID> probe(String targetPolicy, UUID player) {
+        return targetPolicy.equals("self") ? List.of() : List.of(player);
+    }
+
+    /**
+     * Held stacks with what can be done with each. Every answer is the gate's own: the use on the player as for abilities, the
+     * one change of wearing that fits the present state, and a gift of the whole stack to the first person listed. Everybody
+     * listed is perceived, so a gift that one of them can receive can go to any of them.
+     */
+    private static List<Item> items(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog, List<Person> people) {
+        record Held(UUID id, String definition, int quantity, boolean worn) { }
+        var held = jdbc.query("select i.id, i.definition_id, i.quantity, exists(select 1 from equipment_assignment e "
+                + "where e.campaign_id = i.campaign_id and e.item_instance_id = i.id) from item_instance i "
+                + "where i.campaign_id = ? and i.actor_id = ? order by i.definition_id collate \"C\", i.id limit ?",
+                (row, index) -> new Held(row.getObject(1, UUID.class), row.getString(2), row.getInt(3), row.getBoolean(4)),
+                campaign, player, MAX_ITEMS);
+        var listed = new ArrayList<Item>();
+        for (Held stack : held) {
+            var rule = catalog.items().get(stack.definition());
+            var facts = catalog.characters().items().get(stack.definition());
+            if (rule == null || facts == null) {
+                continue;
+            }
+            Use use = null;
+            if (rule.use() != null) {
+                var contract = rule.use().contract();
+                use = new Use(contract.targetPolicy(), reach(contract), rule.use().consumes(), gate(jdbc, campaign,
+                        player, content, new TypedCommand.UseItem(stack.id(), probe(contract.targetPolicy(), player)))
+                        .orElse(null));
+            }
+            Wear wear = facts.gear().slot() == null ? null : new Wear(gate(jdbc, campaign, player, content, stack.worn()
+                    ? new TypedCommand.UnequipItem(stack.id()) : new TypedCommand.EquipItem(stack.id())).orElse(null));
+            boolean giveable = !people.isEmpty() && gate(jdbc, campaign, player, content, new TypedCommand.TransferItem(
+                    stack.id(), people.getFirst().actorId(), stack.quantity())).isEmpty();
+            listed.add(new Item(stack.id(), stack.definition(), stack.quantity(), stack.worn(), use, wear, giveable));
+        }
+        return listed;
+    }
+
+    /**
+     * Quests with a step the gate admits. The stored status only chooses which of the three commands to ask about; the gate
+     * still refuses a secret quest, which is then left out like an undiscovered one.
+     */
+    private static List<Quest> quests(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog) {
+        var states = QuestStore.read(jdbc, campaign, player).states();
+        var listed = new ArrayList<Quest>();
+        for (var quest : catalog.quests().quests().values()) {
+            var stored = states.get(quest.id());
+            QuestStep step = switch (stored == null ? quest.initial() : stored.status()) {
+                case AVAILABLE -> QuestStep.ACCEPT;
+                case ACTIVE -> QuestStep.SUSPEND;
+                case SUSPENDED -> QuestStep.RESUME;
+                case UNDISCOVERED, COMPLETED, FAILED -> null;
+            };
+            if (step == null || gate(jdbc, campaign, player, content, step.command(quest.id())).isPresent()) {
+                continue;
+            }
+            listed.add(new Quest(quest.id(), step));
+            if (listed.size() == MAX_QUESTS) {
+                break;
+            }
+        }
+        return listed;
+    }
+
+    /** Rest policies the gate admits here; one that needs another place or no longer fits the clock is left out. */
+    private static List<Rest> rests(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog) {
+        var listed = new ArrayList<Rest>();
+        for (var entry : new TreeMap<>(catalog.rests()).entrySet()) {
+            if (gate(jdbc, campaign, player, content, new TypedCommand.Rest(entry.getKey())).isPresent()) {
+                continue;
+            }
+            var policy = entry.getValue();
+            listed.add(new Rest(entry.getKey(), RestRules.elapsedSeconds(policy, false), policy.interruptionPercent(),
+                    policy.restores().entrySet().stream().map(gain -> new Cost(gain.getKey(), gain.getValue())).toList()));
+            if (listed.size() == MAX_RESTS) {
+                break;
+            }
+        }
+        return listed;
+    }
+
+    /** The campaign's world time, on which the longest wait and the longest time of a promise depend. */
+    private static long now(JdbcTemplate jdbc, UUID campaign) {
+        return Objects.requireNonNull(jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class,
+                campaign));
     }
 }

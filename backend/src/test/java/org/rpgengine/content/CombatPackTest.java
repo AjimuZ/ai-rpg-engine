@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.combat.EncounterPack;
+import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.SocialFacts;
 
 /**
  * P11.1 pack contract: the {@code combat} rule and {@code encounter} definitions, with the declared social and scene
@@ -447,6 +452,73 @@ class CombatPackTest {
         files.put(file, files.get(file).replace(from, to));
         var failure = assertThrows(PackException.class, () -> compile(bytes(files)), to);
         assertEquals(code, failure.code(), failure.getMessage());
+    }
+
+    /** The ways a fight can end show deeds, and a bond names the fight with a verdict, one with a deed, or both (P22.7-A). */
+    @Test
+    void readsWhatTheEndOfAFightSays() throws Exception {
+        String mark = "\"deeds\":[{\"deed\":\"mercy\",\"verdicts\":[\"hostileSurrender\",\"playerSurrender\"]}],";
+        String cause = "{\"on\":\"encounter-ended\",\"encounter\":\"toll-parley\",\"verdict\":\"defeat\",\"dimension\":\"trust\",\"delta\":-1}";
+        String deed = "{\"on\":\"deed\",\"deed\":\"mercy\",\"dimension\":\"trust\",\"delta\":2}";
+        assertTrue(compile(judged(mark, cause + "," + deed)).warnings().stream().noneMatch(warning -> warning.code().equals(
+                "DEED_NOT_SHOWN")));
+        assertEquals("SCHEMA", refused(judged(mark, cause.replace("defeat", "triumph"))));
+        assertEquals("REFERENCE_KIND", refused(judged(mark, cause.replace("toll-parley", "warden"))));
+        assertEquals("DUPLICATE", refused(judged(mark, cause + "," + cause.replace(",\"verdict\":\"defeat\"", ""))));
+        assertEquals("SCHEMA", refused(judged(mark.replace("hostileSurrender", "kindness"), cause)));
+        assertEquals("SCHEMA", refused(judged(mark.replace("\"hostileSurrender\",\"playerSurrender\"", ""), cause)));
+        assertEquals("SCHEMA", refused(judged(mark.replace("]}],", "],\"text\":\"Kind.\"}],"), cause)));
+        assertEquals("DUPLICATE", refused(judged(mark.replace("]}],", "]},{\"deed\":\"mercy\",\"verdicts\":[\"escape\"]}],"), cause)));
+    }
+
+    /** A condition can ask how a fight ended, by one verdict or several; without any it asks whether it ended at all (P22.8). */
+    @Test
+    void readsHowAFightEndedInACondition() throws Exception {
+        assertEquals(Set.of(new SocialFacts.Fight("toll-parley", null)), after("{\"encounter\":\"toll-parley\"}"));
+        assertEquals(Set.of(new SocialFacts.Fight("toll-parley", "AGREEMENT"), new SocialFacts.Fight("toll-parley", "HOSTILE_SURRENDER")),
+                after("{\"encounter\":\"toll-parley\",\"verdicts\":[\"agreement\",\"hostileSurrender\"]}"));
+        for (String bad : List.of("{\"encounter\":\"toll-parley\",\"verdicts\":[]}", "{\"encounter\":\"toll-parley\",\"verdicts\":[\"triumph\"]}",
+                "{\"encounter\":\"toll-parley\",\"verdict\":\"agreement\"}", "{\"verdicts\":[\"agreement\"]}", "\"toll-parley\"")) {
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> after(bad), bad).code(), bad);
+        }
+        assertEquals("DUPLICATE", assertThrows(PackException.class, () -> after("{\"encounter\":\"toll-parley\",\"verdicts\":["
+                + "\"escape\",\"escape\"]}")).code());
+        assertEquals("REFERENCE_KIND", assertThrows(PackException.class, () -> after("{\"encounter\":\"warden\"}")).code());
+    }
+
+    /** What a quest that waits for the end of this fight asks for. */
+    private static Set<SocialFacts.Fact> after(String fight) throws Exception {
+        var files = text(EncounterPack.files());
+        String first = "\"definitions\": [";
+        assertTrue(files.get("quests.json").contains(first), "mutation target missing");
+        files.put("quests.json", files.get("quests.json").replace(first, first + "{\"id\":\"after\",\"kind\":\"quest\",\"data\":{\"name\":"
+                + "\"Afterwards\",\"summary\":\"Once it is over.\",\"initialStatus\":\"undiscovered\",\"availableWhen\":{\"encounterEnded\":" + fight
+                + "},\"objectives\":[{\"id\":\"rest\",\"description\":\"Rest.\",\"when\":{\"visited\":\"grove\"}}],\"outcomes\":[{\"id\":\"rested\","
+                + "\"kind\":\"success\",\"when\":{\"objective\":{\"quest\":\"after\",\"id\":\"rest\"}}}]}},"));
+        var condition = QuestRules.from(CampaignPackSnapshot.local(compile(bytes(files)))).quests().get("after").availableWhen();
+        return ((QuestPredicate.Social) condition).any();
+    }
+
+    /** The fixture with these marks on the toll fight and a warden whose trust these causes move. */
+    private static Map<String, byte[]> judged(String mark, String causes) throws Exception {
+        var files = text(EncounterPack.files());
+        String fight = "{\"id\":\"toll-parley\",\"kind\":\"encounter\",\"data\":{";
+        String warden = "{\"id\":\"warden\",\"kind\":\"npc\",\"data\":{";
+        assertTrue(files.get("encounters.json").contains(fight) && files.get("npcs.json").contains(warden), "mutation target missing");
+        files.put("encounters.json", files.get("encounters.json").replace(fight, fight + mark));
+        files.put("npcs.json", files.get("npcs.json").replace(warden, warden + "\"relationship\":{\"dimensions\":[{\"id\":\"trust\","
+                + "\"min\":-5,\"max\":5}],\"causes\":[" + causes + "]},"));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = json.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("modules", java.util.List.of(Map.of("id", "relationships")));
+        files.put("adventure.json", json.writeValueAsString(manifest));
+        return bytes(files);
+    }
+
+    /** The code of the diagnostic that refuses these files. */
+    private static String refused(Map<String, byte[]> files) {
+        return assertThrows(PackException.class, () -> compile(files)).code();
     }
 
     private static Map<String, byte[]> withNerve(int max, String resolveMapping) throws Exception {

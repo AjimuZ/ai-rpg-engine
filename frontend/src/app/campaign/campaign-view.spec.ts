@@ -47,7 +47,7 @@ describe('Campaign playthrough view', /** Register integrated screen checks agai
     expect(text).toContain('Use an ability');
     expect(text).toContain('vigor: 12,000 → 11,000');
     expect(text).toContain('Draw 0: 17 on a 20-sided die');
-    expect(text).toContain('Sending actions is not connected yet');
+    expect(text).toContain('it stays off when there is nobody to answer');
     // The send control stays disabled and nothing was posted.
     expect((root.querySelector('[data-send]') as HTMLButtonElement).disabled).toBe(true);
     expect(server.calls.some((url) => url.includes('/commands'))).toBe(false);

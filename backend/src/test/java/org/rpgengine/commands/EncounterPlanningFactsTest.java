@@ -86,7 +86,8 @@ class EncounterPlanningFactsTest {
     /** Remove disposable rows, preserving production constraints. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
+        jdbc.execute("truncate actor_episode, actor_life_change, "
+                + "encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "

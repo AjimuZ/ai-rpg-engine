@@ -72,7 +72,7 @@ class CampaignCreationHttpTest {
     /** Delete only disposable fixture rows after each test; constraints remain installed and active. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, "
                 + "plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, ai_job, planning_snapshot, "
                 + "query_epoch, campaign_mutation_lease, operation_random_draw, campaign_random_seed, canonical_outbox, "
                 + "campaign_checkpoint, reward_settlement, campaign_event, operation_journal, actor_resource, actor, "
@@ -141,6 +141,51 @@ class CampaignCreationHttpTest {
                 "contentRevisionId", pack.get("contentRevisionId").asText(), "title", "From the listing",
                 "narrativeLocale", "en", "choices", Map.of("name", "Player", "attributes", Map.of(), "skills", Map.of()))));
         assertEquals(201, created.status(), created.body());
+    }
+
+    /**
+     * The ready-made characters of a revision (P22.1-B, ADR 0072): admitted, scoped to the owner's adventure, only names and
+     * starting values, and a listed identity creates the character that was listed.
+     */
+    @Test
+    void listsReadyMadeCharactersAndCreatesTheChosenOne() throws Exception {
+        String route = "/api/v1/packs/" + revision + "/characters";
+        String scope = "?adventureId=" + adventure;
+        assertEquals(403, exchange("GET", route + scope + "&locale=en", "", "").status());
+        var before = databaseSnapshot();
+        var english = exchange("GET", route + scope + "&locale=en", "", headers());
+        assertEquals(200, english.status(), english.body());
+        assertTrue(english.headers().toLowerCase().contains("cache-control: no-store"));
+        assertEquals(json.readTree("{\"contentRevisionId\":\"" + revision + "\",\"locale\":\"en\",\"characters\":[{"
+                + "\"archetypeId\":\"surveyor\",\"name\":{\"text\":\"Pathfinder\",\"locale\":\"en\",\"fallback\":false},"
+                + "\"attributes\":[{\"id\":\"awareness\",\"name\":{\"text\":\"Awareness\",\"locale\":\"en\",\"fallback\":false},"
+                + "\"value\":2}],\"skills\":[{\"id\":\"fieldwork\",\"name\":{\"text\":\"Trailcraft\",\"locale\":\"en\","
+                + "\"fallback\":false},\"value\":1}]}]}"), json.readTree(english.body()));
+        var italian = json.readTree(exchange("GET", route + scope + "&locale=it", "", headers()).body());
+        assertEquals("it", italian.get("locale").asText());
+        assertEquals("Consapevolezza", italian.get("characters").get(0).get("attributes").get(0).get("name").get("text").asText());
+        assertEquals(before, databaseSnapshot(), "a read writes nothing");
+
+        for (String query : new String[] {"", "&locale=fr", "&locale=IT"}) {
+            assertEquals(400, exchange("GET", route + scope + query, "", headers()).status(), query);
+        }
+        assertEquals(400, exchange("GET", route + "?locale=en", "", headers()).status());
+        assertEquals(400, exchange("GET", "/api/v1/packs/" + revision.toString().toUpperCase() + "/characters" + scope
+                + "&locale=en", "", headers()).status());
+        for (String missing : new String[] {"/api/v1/packs/" + UUID.randomUUID() + "/characters" + scope + "&locale=en",
+                route + "?adventureId=" + UUID.randomUUID() + "&locale=en"}) {
+            var hidden = exchange("GET", missing, "", headers());
+            assertEquals(404, hidden.status(), missing);
+            assertEquals("{\"code\":\"PACK_SCOPE_UNAVAILABLE\"}", hidden.body());
+        }
+
+        var created = post(json.writeValueAsString(Map.of("requestId", UUID.randomUUID(), "adventureId", adventure,
+                "contentRevisionId", revision, "title", "A pathfinder", "narrativeLocale", "en", "choices",
+                Map.of("name", "Player", "archetypeId", "surveyor", "attributes", Map.of(), "skills", Map.of()))));
+        assertEquals(201, created.status(), created.body());
+        assertEquals("{\"awareness\": 2}|{\"fieldwork\": 1}", jdbc.queryForObject("select attributes::text || '|' || skills::text "
+                + "from character_state where campaign_id = ?", String.class,
+                UUID.fromString(json.readTree(created.body()).get("campaignId").asText())));
     }
 
     /** Read APIs must authenticate, authorize the full scope, and return only the selected player's state. */

@@ -4,6 +4,7 @@ import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { DraftStorage, StoryInputState } from './story-input-state';
 import { PreviewState } from './preview-state';
 import { CampaignSession } from '../campaign/campaign-session';
+import { UnansweredWords } from '../campaign/unanswered-words';
 
 /** Supported UI variants; protocol identities and user text never pass through translation. */
 export type UiLocale = 'en' | 'it';
@@ -45,6 +46,7 @@ export class UiLanguage {
   private readonly reading = inject(PreviewState);
   private readonly input = inject(StoryInputState);
   private readonly campaigns = inject(CampaignSession);
+  private readonly unanswered = inject(UnansweredWords);
   readonly current: UiLocale;
   readonly available: boolean;
   readonly notice = signal<'none' | 'unsupported' | 'storage' | 'unsafe'>('none');
@@ -82,7 +84,7 @@ export class UiLanguage {
     const locale = uiLocale(raw);
     if (!locale || !this.available) return false;
     if (!this.input.prepareReload(/** Real campaigns reload only with a verified operation/cursor record. */ (scope) => this.campaigns.verified(scope))) { this.notice.set('unsafe'); return false; }
-    if (!this.reading.prepareReload()) { this.notice.set('storage'); return false; }
+    if (!this.reading.prepareReload() || !this.unanswered.prepareReload()) { this.notice.set('storage'); return false; }
     try {
       if (!this.browser.device || !this.browser.tab) throw new Error('Storage unavailable');
       this.browser.tab.setItem('engine.ui-language-focus.v1', locale);

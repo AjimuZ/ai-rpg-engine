@@ -76,8 +76,11 @@ public class CampaignCreationController {
         } catch (CampaignCreationJson.Malformed | IOException failure) {
             return error(400, "CREATION_INPUT_MALFORMED");
         } catch (CampaignCreationFailure failure) {
-            return failure.kind() == CampaignCreationFailure.Kind.SCOPE_UNAVAILABLE
-                    ? error(404, "CREATION_SCOPE_UNAVAILABLE") : error(409, "CREATION_REQUEST_CONFLICT");
+            return switch (failure.kind()) {
+                case SCOPE_UNAVAILABLE -> error(404, "CREATION_SCOPE_UNAVAILABLE");
+                case REQUEST_CONFLICT -> error(409, "CREATION_REQUEST_CONFLICT");
+                case CONTENT_UNSUPPORTED -> error(422, "CREATION_CONTENT_UNSUPPORTED");
+            };
         } catch (IllegalArgumentException failure) {
             return error(422, "CREATION_CHOICES_INVALID");
         } catch (TransientDataAccessException failure) {
@@ -129,8 +132,9 @@ public class CampaignCreationController {
             // normalization limits. The service applies those bounds before any writes.
             return error(422, "COMMAND_INVALID");
         } catch (TransientDataAccessException failure) {
-            // Lock or statement timeout during admission: the campaign is effectively busy and
-            // nothing was admitted. Later failures are recorded on the operation instead.
+            // A lock or statement timeout: the campaign is effectively busy. During admission nothing was
+            // admitted, but the read of the outcome after a commit can time out as well, so this answer does
+            // not prove that the command was not stored. Repeating the same request is safe in both cases.
             return error(409, "COMMAND_CAMPAIGN_BUSY");
         } catch (DataAccessException | TransactionException | IllegalStateException failure) {
             return error(503, "COMMAND_STORAGE_UNAVAILABLE");

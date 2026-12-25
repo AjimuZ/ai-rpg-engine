@@ -1,0 +1,32 @@
+{"schemaVersion":1,"definitions":[
+{"id":"tram-clerk","kind":"npc","data":{"name":"Ines","knownAs":"Booth clerk","role":"Night clerk",
+  "description":"A tired woman in a transit vest, behind the scratched glass of the ticket booth.",
+  "voice":{"manner":"Tired and dry. Polite for exactly as long as the timetable allows.",
+    "avoid":"welcome, enjoy","address":"lei","lines":[
+      {"id":"greeting","text":"Ticket or question? The question is free."},
+      {"id":"delay","text":"Last tram's gone. The next one hasn't told me its plans."}]},
+  "persona":{"traits":["Notices everything, comments on half of it."],"values":["The night shift looks after its own."],
+    "fears":["The booth being replaced by a machine."],"never":["She never hands anybody over to an enforcer."]},
+  "boundaries":["She does not open the booth door."],
+  "facts":[{"id":"notices","text":"The booth clerk notices every stranger at the stop, and she tells the dock technician.","visibility":"secret"}],
+  "topics":[
+    {"id":"other-way","ask":"Is there another way to the data dock?","reveals":[{"of":"tram-stop","fact":"service-door"}]},
+    {"id":"dock-night","ask":"What is the dock like at night?","reveals":[{"of":"data-dock","fact":"warm-racks"}]},
+    {"id":"racks","ask":"Who looks after the racks?","when":{"visited":"data-dock"},"reveals":[{"nameOf":"dock-technician"},{"of":"dock-technician","fact":"break"}]},
+    {"id":"rumors","ask":"What are people saying about the lane?","rumors":true}],
+  "location":"tram-stop","witness":true,"reports":[{"to":"dock-technician","minutes":10}]}},
+{"id":"dock-technician","kind":"npc","data":{"name":"Sorin","knownAs":"Dock technician","role":"Dock technician",
+  "description":"A lean man in a grey work suit, with a cable tester around his neck.",
+  "voice":{"manner":"Clipped and technical. He gives bad news as if he were reading a meter.",
+    "avoid":"hopefully, sorry","address":"tu","lines":[
+      {"id":"greeting","text":"Rack's warm. Not fire warm. Not yet."},
+      {"id":"refusal","text":"I can explain it, or I can fix it. Pick."}]},
+  "persona":{"traits":["Trusts a reading more than a face."],"values":["A machine that works harms nobody."],
+    "fears":["An alarm he cannot explain."],"never":["He never sabotages a line that people depend on."]},
+  "boundaries":["He does not talk about whose data is on the racks."],
+  "facts":[{"id":"break","text":"The dock technician comes to the tram stop at four in the morning and goes back at five.","visibility":"secret"}],
+  "topics":[
+    {"id":"news","ask":"Who knows that I am here?","reveals":[{"nameOf":"tram-clerk"},{"of":"tram-clerk","fact":"notices"}]},
+    {"id":"rumors","ask":"Have you heard anything lately?","rumors":true}],
+  "location":"data-dock","schedule":[{"from":"00:00","location":"data-dock"},{"from":"04:00","location":"tram-stop"},
+    {"from":"05:00","location":"data-dock"}]}}]}

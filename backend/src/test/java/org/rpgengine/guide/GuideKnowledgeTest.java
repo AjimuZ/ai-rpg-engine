@@ -67,7 +67,7 @@ class GuideKnowledgeTest {
     void anEmptySaveKnowsOnlyTheTime() {
         var bare = new PlayPanels.Panels(null, "en", false, new PlayPanels.Clock(0, 1, 0, 0, 0), null, List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(), new PlayPanels.Knowledge(0, List.of(), 0, List.of()),
-                new PlayPanels.Journal(List.of(), null), null, null);
+                List.of(), new PlayPanels.Journal(List.of(), null), null, null);
         assertEquals(List.of("clock:now"), GuideKnowledge.facts(HELP, bare, SupportedLocale.EN).stream()
                 .map(GuideKnowledge.Entry::id).toList());
     }
@@ -187,8 +187,8 @@ class GuideKnowledgeTest {
         var gate = new PlayPanels.Quest("other:pack#gate", null, null, "completed", 2, List.of(),
                 new PlayPanels.Outcome("opened", "success", text("The gate is open."), List.of()));
         var knowledge = new PlayPanels.Knowledge(1, List.of(new PlayPanels.Discovery(CLAIM, "RUMORED", "TOLD",
-                "The warden hides a key.", "en", 1, 60)), 1, List.of(new PlayPanels.Promise(PROMISE, "PROMISE", "YOU_OWE",
-                        "Player", "Warden", "Guard the gate.", "en", 3_600L, true, 1)));
+                "Warden", "The warden hides a key.", "en", 1, 60)), 1, List.of(new PlayPanels.Promise(PROMISE, "PROMISE", "YOU_OWE",
+                        "Player", "Warden", "Guard the gate.", "en", 3_600L, true, 1, null, null)));
         return new PlayPanels.Panels(new PlayPanels.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 3), "en",
                 true, new PlayPanels.Clock(111_900, 2, 7, 5, 0), player,
                 List.of(new PlayPanels.Resource("vigor", text("Vigor"), 0, 3, 8)),
@@ -196,7 +196,7 @@ class GuideKnowledgeTest {
                 List.of(new PlayPanels.Ability("steady", text("Catch Breath"), 1)),
                 List.of(new PlayPanels.Item(UUID.randomUUID(), "sword", text("Sword"), 1, "ordinary", text("Ordinary"), "main-hand"),
                         new PlayPanels.Item(UUID.randomUUID(), "coin", text("Coin"), 7, "ordinary", text("Ordinary"), null)),
-                List.of(), List.of(survey, gate), knowledge, new PlayPanels.Journal(List.of(), null),
+                List.of(), List.of(survey, gate), knowledge, List.of(), new PlayPanels.Journal(List.of(), null),
                 new PlayPanels.Growth(2, null, 110, 100, 300L, 1, 0, List.of()),
                 List.of(new PlayPanels.Lot(UUID.randomUUID(), "blade", text("Dummy"), "greatsword", text("Greatsword"), 1)));
     }

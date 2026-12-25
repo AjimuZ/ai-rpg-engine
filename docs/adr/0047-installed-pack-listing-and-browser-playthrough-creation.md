@@ -1,6 +1,8 @@
 # ADR 0047: Installed-pack listing and browser playthrough creation
 
 - Status: Accepted (conservative choices of open details, 20 November 2026); implemented in P14.1-C (20 November 2026).
+  Superseded in part by [ADR 0072](0072-new-playthrough-offers-the-ready-made-characters.md) (24 December 2026): the page
+  also offers the ready-made characters of a pack and preselects the first one.
 - Date: 20 November 2026
 - Builds on: [ADR 0019](0019-local-campaign-admission.md) (local admission) and [ADR 0046](0046-automatic-first-start-provisioning-of-the-owner-and-a-sample-adventure.md) (provisioned sample adventure).
 

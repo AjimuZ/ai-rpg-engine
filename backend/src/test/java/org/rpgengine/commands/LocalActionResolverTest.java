@@ -8,6 +8,19 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.campaign.EventVisibility;
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
+import org.rpgengine.inventory.InventoryModel;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.quests.QuestChanges;
+import org.rpgengine.quests.QuestPlan;
+import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.QuestStatus;
+import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
+import org.rpgengine.world.LifeStatus;
+import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -242,6 +255,426 @@ class LocalActionResolverTest {
         assertTrue(details.path("turnAdvanced").asBoolean());
     }
 
+    /**
+     * Somebody whose name the player does not know says it when spoken to: one public event with the label and the name, and what
+     * the player knows from them, in the campaign's language. The identities follow from the operation, so a replay writes the
+     * same rows. Speech with somebody already known teaches nothing.
+     */
+    @Test
+    void aFirstTalkTeachesAName() {
+        var talk = new TypedCommand.Speak(ALLY, "Good evening");
+        assertEquals(List.of(), LocalActionResolver.resolve(talk, snapshot(), null, (o, s) -> 1).knowledge());
+
+        var stranger = introducing(new KnownNames.Introduction(ALLY, ALLY, "Mara", "Custode del traghetto", "it"));
+        var result = LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "NAME_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals(EventVisibility.PUBLIC, result.events().get(1).visibility());
+        var event = payload(result, 1);
+        assertEquals(List.of(PLAYER.toString(), ALLY.toString(), "Custode del traghetto", "Mara"),
+                List.of(event.path("actorId").asString(), event.path("personActorId").asString(),
+                        event.path("knownAs").asString(), event.path("name").asString()));
+        var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().getFirst());
+        var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(1));
+        assertEquals(new KnowledgeChange.Claim(claim.claimId(), "actor:" + ALLY, KnowledgeChange.Predicate.PROPERTY, null, "name",
+                "\"Mara\"", "Custode del traghetto si chiama Mara.", "it", KnowledgeChange.Disclosure.HOLDERS,
+                KnowledgeChange.Truth.TRUE, null, 1), claim);
+        assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1), belief);
+        assertEquals(2, result.knowledge().size());
+        assertEquals(result, LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1));
+        assertEquals("Ferry keeper is called Mara.",
+                new KnownNames.Introduction(ALLY, ALLY, "Mara", "Ferry keeper", "en").statement());
+        assertTrue(event.path("informantActorId").isMissingNode());
+    }
+
+    /** Somebody can also give another person's name: the event and what the player knows say who told it. */
+    @Test
+    void anotherPersonsNameIsLearnedFromWhoTellsIt() {
+        var talk = new TypedCommand.Speak(ALLY, "Who is that?", "who");
+        var result = LocalActionResolver.resolve(talk, introducing(new KnownNames.Introduction(ALLY, ALLY, "Mara", "Ferry keeper", "en"),
+                new KnownNames.Introduction(STRANGER, ALLY, "Tobin", "Reed cutter", "en")), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "NAME_LEARNED", "NAME_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals(List.of(STRANGER.toString(), ALLY.toString()), List.of(payload(result, 2).path("personActorId").asString(),
+                payload(result, 2).path("informantActorId").asString()));
+        var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().get(2));
+        assertEquals(List.of("actor:" + STRANGER, "Reed cutter is called Tobin."), List.of(claim.subjectRef(), claim.statement()));
+        var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(3));
+        assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 2), belief);
+        assertEquals(4, result.knowledge().stream().map(change -> change instanceof KnowledgeChange.Claim known ? known.claimId()
+                : ((KnowledgeChange.Belief) change).beliefId()).distinct().count());
+    }
+
+    /**
+     * A topic teaches its facts in order: one public event with the author's words for each, and what the player knows from the
+     * person asked. A fact somebody else learned before is stored already, so only the belief is new. Nothing new, no event.
+     */
+    @Test
+    void aTopicTeachesItsFacts() {
+        var talk = new TypedCommand.Speak(ALLY, "Who moved the stones?", "stones");
+        UUID spring = UUID.randomUUID();
+        var asking = learning(new Lessons.Lesson("warden/stones", null, "actor:" + ALLY, "I moved the stones.", "en", false, null),
+                new Lessons.Lesson("trailhead/spring", spring, "location:trailhead", "La sorgente è asciutta.", "it", false, null));
+        var result = LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "FACT_LEARNED", "FACT_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + ALLY
+                + "\",\"statement\":\"I moved the stones.\",\"locale\":\"en\"}", result.events().get(1).body().payload());
+        assertEquals(EventVisibility.PUBLIC, result.events().get(2).visibility());
+        assertEquals("stones", JSON.readTree(result.receiptDetails()).path("topicId").asString());
+        assertEquals(3, result.knowledge().size());
+        var stones = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().getFirst());
+        assertEquals(new KnowledgeChange.Claim(stones.claimId(), "actor:" + ALLY, KnowledgeChange.Predicate.STATEMENT, null, null,
+                null, "I moved the stones.", "en", KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null, 1,
+                "warden/stones"), stones);
+        var first = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(1));
+        var second = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(2));
+        assertEquals(new KnowledgeChange.Belief(first.beliefId(), PLAYER, stones.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1), first);
+        assertEquals(List.of(spring, 2), List.of(second.claimId(), second.sourceEvent()));
+        assertEquals(result, LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1));
+        assertEquals(1, LocalActionResolver.resolve(talk, learning(), null, (o, s) -> 1).events().size());
+    }
+
+    /** A snapshot in which the answer teaches these lessons and the person's name is known. */
+    private static LocalActionResolver.Snapshot learning(Lessons.Lesson... lessons) {
+        var base = introducing();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(), List.of(lessons), Promises.Ledger.NONE);
+    }
+
+    /**
+     * A promise is one public event after the speech and one open commitment with the exact words: what keeps it is its subject, and
+     * its time counts from now. The same words without the promise leave nothing.
+     */
+    @Test
+    void aPromiseIsRecordedWithWhatKeepsIt() {
+        var kinds = new java.util.LinkedHashMap<TypedCommand.Promise, String>();
+        kinds.put(new TypedCommand.Promise(Kept.WORD, null, null), null);
+        kinds.put(new TypedCommand.Promise(Kept.RETURN, null, 600L), "actor:" + ALLY);
+        kinds.put(new TypedCommand.Promise(Kept.QUEST, "dep#survey", 60L), "definition:dep#survey");
+        kinds.forEach((promise, subject) -> {
+            var talk = new TypedCommand.Speak(ALLY, "Hai la mia parola.", null, promise);
+            var result = LocalActionResolver.resolve(talk, owing(1_000), null, (o, s) -> 1);
+            assertEquals(List.of("SPEECH_DELIVERED", "PROMISE_MADE"), types(result));
+            Long due = promise.dueInSeconds() == null ? null : 1_000 + promise.dueInSeconds();
+            assertEquals("{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + ALLY
+                    + "\",\"basis\":\"" + promise.kept().wire() + "\"" + (due == null ? "" : ",\"dueWorldTime\":" + due) + "}",
+                    result.events().getLast().body().payload());
+            assertEquals(EventVisibility.PUBLIC, result.events().getLast().visibility());
+            var made = assertInstanceOf(KnowledgeChange.Commitment.class, result.knowledge().getFirst());
+            assertEquals(List.of(new KnowledgeChange.Commitment(made.commitmentId(), KnowledgeChange.CommitmentKind.PROMISE, PLAYER,
+                    ALLY, subject, "Hai la mia parola.", "it", true, KnowledgeChange.CommitmentDisclosure.PARTIES, due, 1)),
+                    result.knowledge());
+            assertEquals(result, LocalActionResolver.resolve(talk, owing(1_000), null, (o, s) -> 1));
+        });
+        assertEquals(List.of(), LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Hai la mia parola."), owing(1_000), null,
+                (o, s) -> 1).knowledge());
+    }
+
+    /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */
+    @Test
+    void openPromisesEndInTheOrderTheyWereMade() {
+        var late = open(PLAYER, ALLY, null, 1_059L, false);
+        var back = open(PLAYER, ALLY, "actor:" + ALLY, 1_060L, true);
+        var word = open(PLAYER, ALLY, null, 1_060L, true);
+        var stayed = open(PLAYER, ALLY, "actor:" + ALLY, null, false);
+        var elsewhere = open(PLAYER, STRANGER, "actor:" + STRANGER, null, true);
+        var owed = open(ALLY, PLAYER, "actor:" + PLAYER, 5L, true);
+        var waited = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000, late, back, word, stayed, elsewhere, owed),
+                null, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "PROMISE_BROKEN"), types(waited));
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + ALLY
+                + "\",\"statement\":\"Parola mia.\",\"locale\":\"it\",\"cause\":\"late\"}",
+                waited.events().getLast().body().payload());
+        assertEquals(List.of(new KnowledgeChange.Resolution(late.id(), 3, KnowledgeChange.CommitmentStatus.BROKEN, 1)),
+                waited.knowledge());
+
+        var spoken = LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Eccomi."),
+                owing(1_060, late, back, word, stayed, elsewhere, owed), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "PROMISE_BROKEN", "PROMISE_KEPT"), types(spoken));
+        assertEquals("return", payload(spoken, 2).path("basis").asString());
+        assertEquals(List.of(new KnowledgeChange.Resolution(late.id(), 3, KnowledgeChange.CommitmentStatus.BROKEN, 1),
+                new KnowledgeChange.Resolution(back.id(), 3, KnowledgeChange.CommitmentStatus.FULFILLED, 2)), spoken.knowledge());
+    }
+
+    /** A quest promise follows the quest; without the pinned quests nothing is decided. */
+    @Test
+    void aQuestDecidesItsPromise() {
+        var promise = open(PLAYER, ALLY, "definition:survey", null, false);
+        for (var status : List.of(QuestStatus.ACTIVE, QuestStatus.SUSPENDED, QuestStatus.COMPLETED, QuestStatus.FAILED)) {
+            var base = owing(0, promise);
+            var stored = new QuestStore.Stored(Map.of("survey", new QuestPlan.State(status, status.terminal() ? "end" : null, 0,
+                    Set.of())), Set.of());
+            var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                    base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), stored, 0, base.conditions(),
+                    base.worn(), null, base.learned(), base.wornInstances(), base.recipes(), List.of(), List.of(), base.promises());
+            var quest = new QuestRules.Quest("survey", false, QuestStatus.AVAILABLE, null, List.of(), List.of());
+            var catalog = new CommandRuleCatalog(UUID.randomUUID(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                    new org.rpgengine.characters.CharacterRuleCatalog(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                    new QuestRules(Map.of("survey", quest)), Map.of());
+            var result = LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, catalog, (o, s) -> 1);
+            assertEquals(switch (status) {
+                case COMPLETED -> List.of("TIME_PASSED", "PROMISE_KEPT");
+                case FAILED -> List.of("TIME_PASSED", "PROMISE_BROKEN");
+                default -> List.of("TIME_PASSED");
+            }, types(result), status.name());
+            if (status.terminal()) {
+                assertEquals(status == QuestStatus.COMPLETED ? "quest" : "failed", payload(result, 1).path(
+                        status == QuestStatus.COMPLETED ? "basis" : "cause").asString());
+            }
+            assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, null,
+                    (o, s) -> 1)));
+        }
+    }
+
+    /** The two commands end exactly the promise they name, which is not settled a second time. */
+    @Test
+    void aPromiseIsEndedByCommand() {
+        var word = open(PLAYER, ALLY, null, 1_000L, true);
+        var owed = open(ALLY, PLAYER, null, null, true);
+        var kept = LocalActionResolver.resolve(new TypedCommand.KeepPromise(word.id()), owing(1_000, word, owed), null, (o, s) -> 1);
+        assertEquals(List.of("PROMISE_KEPT"), types(kept));
+        assertEquals("word", payload(kept, 0).path("basis").asString());
+        assertEquals(List.of(new KnowledgeChange.Resolution(word.id(), 3, KnowledgeChange.CommitmentStatus.FULFILLED, 0)),
+                kept.knowledge());
+        assertEquals(0, kept.world().elapsedSeconds());
+
+        var released = LocalActionResolver.resolve(new TypedCommand.ReleasePromise(owed.id()), owing(1_000, word, owed), null,
+                (o, s) -> 1);
+        assertEquals(List.of("PROMISE_RELEASED"), types(released));
+        assertEquals(List.of(ALLY.toString(), PLAYER.toString()), List.of(payload(released, 0).path("debtorActorId").asString(),
+                payload(released, 0).path("creditorActorId").asString()));
+        assertEquals(List.of(new KnowledgeChange.Resolution(owed.id(), 3, KnowledgeChange.CommitmentStatus.RELEASED, 0)),
+                released.knowledge());
+        assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.KeepPromise(UUID.randomUUID()),
+                owing(0, word), null, (o, s) -> 1));
+    }
+
+    /**
+     * What becomes of a person the player perceives where the command leaves them is public and becomes something seen. Anywhere else,
+     * or when the person is hidden, it is internal and teaches nothing. Places visited count without any quest.
+     */
+    @Test
+    void whatBecomesOfPeopleIsSeenByWhoIsThere() {
+        var dies = new Lives.Change("dies", LifeStatus.DEAD, null, new QuestPredicate.Visited("grove"), told("died"));
+        for (var place : List.of("grove", "trailhead")) {
+            for (boolean open : List.of(true, false)) {
+                var person = living(ALLY, LifeStatus.ACTIVE, place, open, Set.of(), dies);
+                var result = LocalActionResolver.resolve(new TypedCommand.Move("grove"), among(person), rules(person), (o, s) -> 1);
+                boolean seen = open && place.equals("grove");
+                assertEquals(List.of("ACTOR_MOVED", "LIFE_CHANGED"), types(result));
+                assertEquals(seen ? EventVisibility.PUBLIC : EventVisibility.INTERNAL, result.events().getLast().visibility());
+                assertEquals("{\"actorId\":\"" + PLAYER + "\",\"subjectActorId\":\"" + ALLY + "\",\"before\":\"active\",\"after\":\"dead\","
+                        + "\"statement\":\"This is died.\",\"locale\":\"en\"}", result.events().getLast().body().payload());
+                assertEquals(List.of(new Lives.Turn(ALLY, 5, "dies", LifeStatus.ACTIVE, LifeStatus.DEAD, null, "ally/died", 1)),
+                        result.lives());
+                assertEquals(List.of(new QuestChanges.VisitWrite(PLAYER, "trailhead"), new QuestChanges.VisitWrite(PLAYER, "grove")),
+                        result.quests().visits());
+                if (!seen) {
+                    assertEquals(List.of(), result.knowledge());
+                    continue;
+                }
+                var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().getFirst());
+                assertEquals(new KnowledgeChange.Claim(claim.claimId(), "actor:" + ALLY, KnowledgeChange.Predicate.STATEMENT, null, null,
+                        null, "This is died.", "en", KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null, 1,
+                        "ally/died"), claim);
+                var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().getLast());
+                assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                        KnowledgeChange.Acquisition.OBSERVED, null, null, null, 1), belief);
+            }
+        }
+    }
+
+    /**
+     * One person changes at most once in a command, by the first change in the author's order that is due, has not happened and is one.
+     * A captive is held where it is unless the change says where, and somebody who comes back comes home.
+     */
+    @Test
+    void aLifeTakesOneStepAtATime() {
+        var always = new QuestPredicate.Flag(true);
+        var never = new Lives.Change("never", LifeStatus.DEAD, null, new QuestPredicate.Flag(false), told("never"));
+        var taken = new Lives.Change("taken", LifeStatus.CAPTIVE, null, always, told("taken"));
+        var moved = new Lives.Change("moved", LifeStatus.CAPTIVE, "cellar", always, told("moved"));
+        var gone = new Lives.Change("gone", LifeStatus.AWAY, null, always, told("gone"));
+        var back = new Lives.Change("back", LifeStatus.ACTIVE, null, always, told("back"));
+        assertEquals(List.of("taken CAPTIVE grove"), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), never, taken, gone)));
+        assertEquals(List.of("moved CAPTIVE cellar"), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), moved)));
+        // Somebody held is not taken again, and what has happened does not happen twice.
+        assertEquals(List.of("gone AWAY null"), steps(living(ALLY, LifeStatus.CAPTIVE, "grove", true, Set.of("back"), taken, back, gone)));
+        assertEquals(List.of("back ACTIVE home"), steps(living(ALLY, LifeStatus.AWAY, null, true, Set.of("gone"), gone, back)));
+        assertEquals(List.of("back ACTIVE cellar"), steps(living(ALLY, LifeStatus.CAPTIVE, "cellar", true, Set.of(), back)));
+        assertEquals(List.of(), steps(living(ALLY, LifeStatus.DEAD, null, true, Set.of(), back)));
+        assertEquals(List.of(), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), never, back)));
+
+        // More people than one command changes wait for the next one. Words let lives change too (P22.8), unless no pinned rules can be read.
+        var crowd = java.util.stream.IntStream.rangeClosed(0, Lives.MAX_CHANGES)
+                .mapToObj(index -> living(new UUID(7, index), LifeStatus.ACTIVE, "grove", true, Set.of(), gone))
+                .toArray(Lives.Person[]::new);
+        assertEquals(Lives.MAX_CHANGES, steps(crowd).size());
+        var hello = new TypedCommand.Speak(ALLY, "Hello.");
+        assertEquals(Lives.MAX_CHANGES, LocalActionResolver.resolve(hello, among(crowd), rules(crowd[0]), (o, s) -> 1).lives().size());
+        assertEquals(List.of(), LocalActionResolver.resolve(hello, among(crowd), null, (o, s) -> 1).lives());
+    }
+
+    /**
+     * Words count for what waits for them in the same command: whom they are for, and the promise they make. Conditions about somebody
+     * else, about how that promise ends and about company do not hold by it (P22.8).
+     */
+    @Test
+    void whatIsSaidCountsWithTheCommandThatSaysIt() {
+        var hello = new TypedCommand.Speak(ALLY, "Hello.");
+        var word = new TypedCommand.Speak(ALLY, "You have my word.", null, new TypedCommand.Promise(TypedCommand.Promise.Kept.WORD, null, null));
+        assertEquals(List.of("goes AWAY null"), waiting(hello, new SocialFacts.Met("ally")));
+        assertEquals(List.of("goes AWAY null"), waiting(hello, new SocialFacts.SpokenWith("ally")));
+        assertEquals(List.of("goes AWAY null"), waiting(word, new SocialFacts.Promise("ally", SocialFacts.PromiseState.OPEN)));
+        for (var not : List.of(new SocialFacts.SpokenWith("other"), new SocialFacts.Companion("ally"),
+                new SocialFacts.Promise("ally", SocialFacts.PromiseState.OPEN), new SocialFacts.Heard("ally/died"))) {
+            assertEquals(List.of(), waiting(hello, not), not.toString());
+        }
+        assertEquals(List.of(), waiting(word, new SocialFacts.Promise("ally", SocialFacts.PromiseState.KEPT)));
+        assertEquals(List.of(), waiting(new TypedCommand.Wait(60), new SocialFacts.SpokenWith("ally")));
+        // A step of a fight that goes on is not looked at; its settlement is.
+        assertFalse(LocalActionResolver.evaluates(new TypedCommand.EndActivation()));
+        assertTrue(LocalActionResolver.evaluates(new TypedCommand.SettleEncounter(UUID.randomUUID())));
+        assertTrue(LocalActionResolver.evaluates(hello));
+    }
+
+    /** What becomes of somebody who leaves as soon as this is so, when the command speaks to the ally. */
+    private static List<String> waiting(TypedCommand command, SocialFacts.Fact fact) {
+        var person = living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), new Lives.Change("goes", LifeStatus.AWAY, null,
+                new QuestPredicate.Social(Set.of(fact)), told("goes")));
+        var base = among(person);
+        var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), base.introductions(), base.lessons(), base.promises(), base.people(), base.bond(),
+                new LocalActionResolver.Society(SocialFacts.NONE, command instanceof TypedCommand.Speak ? "ally" : null, null));
+        return LocalActionResolver.resolve(command, snapshot, rules(person), (o, s) -> 1).lives().stream()
+                .map(turn -> turn.changeId() + " " + turn.after() + " " + turn.location()).toList();
+    }
+
+    /** What a waiting player's command does to these people: the change, the status and the place after it. */
+    private static List<String> steps(Lives.Person... people) {
+        return LocalActionResolver.resolve(new TypedCommand.Wait(60), among(people), rules(people[0]), (o, s) -> 1).lives().stream()
+                .map(turn -> turn.changeId() + " " + turn.after() + " " + turn.location()).toList();
+    }
+
+    private static Lives.Person living(UUID id, LifeStatus status, String place, boolean open, Set<String> happened,
+            Lives.Change... changes) {
+        return new Lives.Person(id, 5, status, place, open, "actor:" + id, new Lives.Rules("home", List.of(changes)), happened);
+    }
+
+    /** A fact of the ally in the author's words. */
+    private static TopicRules.Fact told(String id) {
+        var words = new TopicRules.Wording("This is " + id + ".", "en");
+        return new TopicRules.Fact("ally", false, id, Map.of("en", words, "it", words));
+    }
+
+    /** The standard snapshot among people whose life can still change. */
+    private static LocalActionResolver.Snapshot among(Lives.Person... people) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(), List.of(), new Promises.Ledger(List.of(), "en"), List.of(people));
+    }
+
+    /** Pinned rules without any quest, in which this person's life can change and the trailhead leads to the grove. */
+    private static CommandRuleCatalog rules(Lives.Person person) {
+        var base = new CommandRuleCatalog(UUID.randomUUID(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                new org.rpgengine.characters.CharacterRuleCatalog(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                new QuestRules(Map.of()), Map.of());
+        return new CommandRuleCatalog(base.revisionId(),
+                Map.of("trailhead", new CommandRuleCatalog.Location(true, Set.of("grove"))), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                Map.of("ally", person.rules()));
+    }
+
+    private static List<String> types(LocalActionResolver.Resolution result) {
+        return result.events().stream().map(event -> event.body().eventType()).toList();
+    }
+
+    /** One open promise with the words {@code Parola mia.} */
+    private static Promises.Open open(UUID debtor, UUID creditor, String subject, Long due, boolean travelled) {
+        return new Promises.Open(UUID.randomUUID(), 3, debtor, creditor, subject, "Parola mia.", "it", due, travelled);
+    }
+
+    /** The standard snapshot at a time, in an Italian campaign with these open promises. */
+    private static LocalActionResolver.Snapshot owing(long clock, Promises.Open... open) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(), clock,
+                base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(), base.recipes(), List.of(),
+                List.of(), new Promises.Ledger(List.of(open), "it"));
+    }
+
+    /**
+     * A rumor is a public event of its own and leaves hearsay, over the claim the world already holds. Hearing the same thing from
+     * somebody who knows replaces the hearsay.
+     */
+    @Test
+    void aRumorIsHeardAndKnowingReplacesIt() {
+        var talk = new TypedCommand.Speak(ALLY, "Have you heard anything?", "rumors");
+        UUID claim = UUID.randomUUID();
+        var hearsay = new KnowledgeChange.Supersession(UUID.randomUUID(), 0);
+        var heard = LocalActionResolver.resolve(talk, learning(new Lessons.Lesson("trailhead/bridge", claim, "location:trailhead",
+                "The bridge will fall.", "en", true, null)), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "RUMOR_HEARD"), heard.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + ALLY
+                + "\",\"statement\":\"The bridge will fall.\",\"locale\":\"en\"}", heard.events().getLast().body().payload());
+        assertEquals(EventVisibility.PUBLIC, heard.events().getLast().visibility());
+        var rumor = assertInstanceOf(KnowledgeChange.Belief.class, heard.knowledge().getFirst());
+        assertEquals(List.of(new KnowledgeChange.Belief(rumor.beliefId(), PLAYER, claim, KnowledgeChange.Stance.RUMORED,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1)), heard.knowledge());
+
+        var told = LocalActionResolver.resolve(talk, learning(new Lessons.Lesson("trailhead/bridge", claim, "location:trailhead",
+                "The bridge will fall.", "en", false, hearsay)), null, (o, s) -> 1);
+        assertEquals("FACT_LEARNED", told.events().getLast().body().eventType());
+        var known = assertInstanceOf(KnowledgeChange.Belief.class, told.knowledge().getFirst());
+        assertEquals(List.of(new KnowledgeChange.Belief(known.beliefId(), PLAYER, claim, KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, hearsay, 1)), told.knowledge());
+        assertThrows(IllegalArgumentException.class, () -> new Lessons.Lesson("trailhead/bridge", null, "location:trailhead", "Text.",
+                "en", true, null));
+    }
+
+    /**
+     * A gift the person refuses changes no hands and is told as an offer; one they have a taste for says how it was taken, and any other
+     * nothing (P22.7-B).
+     */
+    @Test
+    void aGiftIsTakenOrDeclined() {
+        UUID flute = UUID.randomUUID();
+        var stack = new InventoryModel.Stack(flute, PLAYER, "flute", 2, 5, 0);
+        var gift = new TypedCommand.TransferItem(flute, ALLY, 1);
+        var declined = LocalActionResolver.resolve(gift, offering(stack, RelationshipRules.Taste.REFUSED), null, (o, s) -> 1);
+        assertEquals(List.of("GIFT_DECLINED"), types(declined));
+        assertEquals("{\"fromActorId\":\"" + PLAYER + "\",\"toActorId\":\"" + ALLY + "\",\"definitionId\":\"flute\",\"quantity\":1}",
+                declined.events().getFirst().body().payload());
+        assertEquals(List.of(), declined.items().changes());
+        assertEquals("DECLINED", details(declined).path("items").get(0).path("kind").asString());
+
+        var loved = LocalActionResolver.resolve(gift, offering(stack, RelationshipRules.Taste.LOVED), null, (o, s) -> 1);
+        assertEquals(List.of("ITEM_TRANSFERRED"), types(loved));
+        assertEquals("loved", payload(loved, 0).path("reception").asString());
+        assertFalse(loved.items().changes().isEmpty());
+        assertFalse(payload(LocalActionResolver.resolve(gift, offering(stack, null), null, (o, s) -> 1), 0).has("reception"));
+    }
+
+    /** The standard snapshot, whose player holds a stack that the other person takes like this. */
+    private static LocalActionResolver.Snapshot offering(InventoryModel.Stack stack, RelationshipRules.Taste taste) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), List.of(stack), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(), List.of(), Promises.Ledger.NONE, List.of(), new Bonds.Turn(null, null, null, taste));
+    }
+
     /** The same inputs and draws give byte-identical effects, events and receipt details. */
     @Test
     void isDeterministic() {
@@ -284,6 +717,15 @@ class LocalActionResolverTest {
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(),
                 base.attributes(), base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(),
                 base.stored(), clock, conditions);
+    }
+
+    /** The standard snapshot, whose player is about to be told a name. */
+    private static LocalActionResolver.Snapshot introducing(KnownNames.Introduction... introductions) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(introductions), List.of(), Promises.Ledger.NONE);
     }
 
     /** Player at trailhead with vigor 3/8 and focus 5/10; the ally shares pack:a, the stranger uses pack:b. */

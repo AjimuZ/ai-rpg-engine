@@ -1,0 +1,167 @@
+package org.rpgengine.campaign;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.rpgengine.content.CampaignPackSnapshot;
+import org.rpgengine.content.CompiledPack;
+import org.rpgengine.content.PackCompiler;
+import org.rpgengine.content.PackParser;
+import org.rpgengine.content.PackStaging;
+import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.LifeStatus;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Pure resolution of the NPCs a campaign starts with: identity, order, language, stored name and the closure limit. */
+class NpcPlacementTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Framework-created fixture; tests use explicit pack bytes and no database. */
+    NpcPlacementTest() { }
+
+    /** A pack without NPCs places nobody, as every campaign did before. */
+    @Test
+    void aPackWithoutNpcsPlacesNobody() throws Exception {
+        assertEquals(List.of(), NpcPlacement.resolve(CampaignPackSnapshot.local(pack("test:empty", List.of())),
+                SupportedLocale.EN));
+    }
+
+    /**
+     * Definitions of every pack are placed under canonical IDs, in ID order. A secret NPC is placed too: who may see it is
+     * decided by the perception rules. The Italian campaign gets the translated name where the pack has one.
+     */
+    @Test
+    void placesTheWholeClosureInTheCampaignLanguage() throws Exception {
+        var root = pack("test:root", List.of(npc("warden", "Warden", "trailhead", null), npc("lurker", "Lurker", "grove", "secret")));
+        var dependency = pack("test:dep", List.of(npc("warden", "Other warden", "grove", null)));
+        var snapshot = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", dependency));
+        assertEquals(List.of(new NpcPlacement.Placed("lurker", "Lurker", null, "grove", LifeStatus.ACTIVE),
+                new NpcPlacement.Placed("test:dep#warden", "Other warden", null, "test:dep#grove", LifeStatus.ACTIVE),
+                new NpcPlacement.Placed("warden", "Warden", null, "trailhead", LifeStatus.ACTIVE)),
+                NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+        assertEquals(List.of("Lurker", "Guardiana", "Guardiana"), NpcPlacement.resolve(snapshot, SupportedLocale.IT).stream()
+                .map(NpcPlacement.Placed::name).toList());
+    }
+
+    /** The label the player uses until it learns the name follows the campaign's language like the name does. */
+    @Test
+    void placesTheLabelOfANameToBeLearned() throws Exception {
+        var data = new LinkedHashMap<String, Object>(Map.of("name", "Warden", "knownAs", " Woman\tat the gate ", "role", "Keeper",
+                "location", "trailhead"));
+        var snapshot = CampaignPackSnapshot.local(pack("test:root", List.of(Map.of("id", "warden", "kind", "npc", "data", data))));
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Warden", "Woman at the gate", "trailhead", LifeStatus.ACTIVE)),
+                NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Guardiana", "Donna al cancello", "trailhead", LifeStatus.ACTIVE)),
+                NpcPlacement.resolve(snapshot, SupportedLocale.IT));
+    }
+
+    /** A captive starts where it is held, or at its own place when the pack names no other; somebody away or dead is nowhere. */
+    @Test
+    void placesNobodyWhoIsAwayOrDead() throws Exception {
+        var npcs = new ArrayList<Map<String, Object>>();
+        Map.of("a-held", Map.of("starts", "captive", "at", "grove"), "b-jailed", Map.of("starts", "captive"),
+                "c-gone", Map.of("starts", "away"), "d-dead", Map.of("starts", "dead"),
+                "e-usual", Map.of("changes", List.of(Map.of("id", "dies", "to", "dead", "when", Map.of("visited", "grove"),
+                        "fact", "died")))).forEach((id, life) -> {
+                            var data = new LinkedHashMap<String, Object>(Map.of("name", id, "role", "Keeper", "location", "trailhead",
+                                    "facts", List.of(Map.of("id", "died", "text", "The end.", "visibility", "secret"))));
+                            data.put("life", life);
+                            npcs.add(Map.of("id", id, "kind", "npc", "data", data));
+                        });
+        assertEquals(List.of("a-held grove CAPTIVE", "b-jailed trailhead CAPTIVE", "c-gone null AWAY", "d-dead null DEAD",
+                "e-usual trailhead ACTIVE"), NpcPlacement.resolve(CampaignPackSnapshot.local(pack("test:root", npcs)),
+                SupportedLocale.EN).stream().map(placed -> placed.definitionId() + " " + placed.locationId() + " " + placed.life())
+                .toList());
+    }
+
+    /** More NPCs than one campaign holds are refused as a whole, so no campaign starts with some of them missing. */
+    @Test
+    void refusesAClosureWithTooManyNpcs() throws Exception {
+        var root = pack("test:root", IntStream.range(0, NpcPlacement.MAX_NPCS)
+                .mapToObj(index -> npc("npc" + index, "Npc " + index, "grove", null)).toList());
+        assertEquals(NpcPlacement.MAX_NPCS, NpcPlacement.resolve(CampaignPackSnapshot.local(root), SupportedLocale.EN).size());
+        var dependency = pack("test:dep", List.of(npc("warden", "Warden", "grove", null)));
+        var snapshot = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", dependency));
+        assertEquals(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED, assertThrows(CampaignCreationFailure.class,
+                () -> NpcPlacement.resolve(snapshot, SupportedLocale.EN)).kind());
+    }
+
+    /** An actor stores 256 characters of an ID, one less than the longest pack ID, the separator and the longest NPC ID. */
+    @Test
+    void refusesAnIdAnActorCannotStore() throws Exception {
+        String longest = "n".repeat(128);
+        for (int packId : List.of(127, 128)) {
+            var dependency = pack("test:" + "d".repeat(packId - 5), List.of(npc(longest, "Warden", "grove", null)));
+            var root = pack("test:root", List.of());
+            var snapshot = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:" + "d".repeat(packId - 5), dependency));
+            if (packId == 127) {
+                assertEquals(256, NpcPlacement.resolve(snapshot, SupportedLocale.EN).getFirst().definitionId().length());
+            } else {
+                assertThrows(CampaignCreationFailure.class, () -> NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+            }
+        }
+    }
+
+    /** A name fits the stored limit, loses only its end, and is never cut inside a character. */
+    @Test
+    void cutsANameThatIsTooLong() {
+        String longest = "n".repeat(NpcPlacement.MAX_NAME);
+        assertEquals("Mara", NpcPlacement.name("  Mara ", "npc"));
+        assertEquals(longest, NpcPlacement.name(longest, "npc"));
+        assertEquals("n".repeat(NpcPlacement.MAX_NAME - 1) + "…", NpcPlacement.name(longest + "n", "npc"));
+        String emoji = "n".repeat(NpcPlacement.MAX_NAME - 2) + "\uD83D\uDE00" + "nn";
+        assertEquals("n".repeat(NpcPlacement.MAX_NAME - 2) + "…", NpcPlacement.name(emoji, "npc"));
+    }
+
+    /** A stored name is one line of printable text, because storage and the narrator's contracts refuse control characters. */
+    @Test
+    void storesANameWithoutControlCharacters() {
+        assertEquals("Old Mara", NpcPlacement.name("Old\tMara", "npc"));
+        assertEquals("Old Mara", NpcPlacement.name("\u0000Old \r\n\u0085 Mara\u0007", "npc"));
+        assertEquals("npc", NpcPlacement.name("\u0000\u0001", "npc"));
+    }
+
+    /** One authored NPC, optionally concealed. */
+    private static Map<String, Object> npc(String id, String name, String location, String knowledge) {
+        var data = new LinkedHashMap<String, Object>(Map.of("name", name, "role", "Fixture role", "location", location));
+        if (knowledge != null) {
+            data.put("knowledge", knowledge);
+        }
+        return Map.of("id", id, "kind", "npc", "data", data);
+    }
+
+    /** The bundled fantasy fixture under another ID with these NPCs; its Italian overlay names every {@code warden}. */
+    @SuppressWarnings("unchecked")
+    private static CompiledPack pack(String id, List<Map<String, Object>> npcs) throws Exception {
+        var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
+                Path.of(NpcPlacementTest.class.getResource("/packs/fantasy-exploration").toURI())).files());
+        var manifest = (Map<String, Object>) JSON.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("id", id);
+        if (!npcs.isEmpty()) {
+            var listed = new ArrayList<>((List<Object>) manifest.get("files"));
+            listed.add(Map.of("path", "npcs.json", "category", "npcs"));
+            manifest.put("files", listed);
+            files.put("npcs.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", npcs)));
+        }
+        if (npcs.stream().anyMatch(npc -> npc.get("id").equals("warden"))) {
+            var italian = (Map<String, Object>) JSON.readValue(files.get("locales/it.json"), Map.class);
+            var entries = new ArrayList<>((List<Object>) italian.get("entries"));
+            entries.add(Map.of("id", "warden", "field", "/name", "text", "Guardiana"));
+            if (npcs.stream().anyMatch(npc -> ((Map<String, Object>) npc.get("data")).containsKey("knownAs"))) {
+                entries.add(Map.of("id", "warden", "field", "/knownAs", "text", "Donna al cancello"));
+            }
+            italian.put("entries", entries);
+            files.put("locales/it.json", JSON.writeValueAsBytes(italian));
+        }
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        return new PackCompiler().compile(new PackParser().parse(files));
+    }
+}

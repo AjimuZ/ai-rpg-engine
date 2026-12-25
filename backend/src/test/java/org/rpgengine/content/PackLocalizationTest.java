@@ -81,6 +81,23 @@ class PackLocalizationTest {
         assertTrue(absent.resolve("fieldwork", "/name", "it").fallback());
     }
 
+    /** A question and a told fact have translations by their own IDs, which keep the limits of their sources. */
+    @Test
+    void translatesTopicsAndToldFactsWithinTheirLimits() throws Exception {
+        var files = fixture("cyberpunk-neon-alley");
+        var texts = compile(files).localization();
+        assertEquals("Chi si occupa dei rack?", texts.resolve("tram-clerk", "/topics/racks/ask", "it").text());
+        assertTrue(texts.resolve("tram-stop", "/facts/service-door/text", "it").text().startsWith("Una porta di servizio"));
+        for (var change : Map.of("Chi si occupa dei rack?", 141, "I rack tengono caldo il molo", 501).entrySet()) {
+            var edited = fixture("cyberpunk-neon-alley");
+            String overlay = new String(edited.get("locales/it.json"), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(overlay.contains(change.getKey()));
+            edited.put("locales/it.json", overlay.replace(change.getKey(), "x".repeat(change.getValue()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(edited)).code());
+        }
+    }
+
     /** The fallback source is the declared Italian source, rather than an assumed English default. */
     @Test
     void fallsBackToItalianSource() throws Exception {
@@ -283,6 +300,27 @@ class PackLocalizationTest {
         data(rules, 0).put("attributes", List.of(focus, awareness));
         write(files, "rules.json", rules);
         assertEquals(before, compile(files).localization().resolve("rules.attributes", "/attributes/awareness/name", "it"));
+    }
+
+    /** A rest policy's name is found by the policy alone and can be translated like any other nested name. */
+    @Test
+    void namesRestPolicies() throws Exception {
+        var files = sourceFixture("fantasy-exploration");
+        var rules = read(files, "rules.json");
+        @SuppressWarnings("unchecked")
+        var definitions = (List<Map<String, Object>>) rules.get("definitions");
+        definitions.add(Map.of("id", "rules.rest", "kind", "rule", "data", Map.of("ruleType", "rest", "policies", List.of(
+                Map.of("id", "breath", "name", "Catch your breath", "minutes", 10,
+                        "restores", List.of(Map.of("resource", "vigor", "amount", 2)))))));
+        write(files, "rules.json", rules);
+        overlay(files, "it", List.of(entry("rules.rest", "/policies/breath/name", "Riprendi fiato")));
+        var localization = compile(files).localization();
+        var key = localization.restName("breath").orElseThrow();
+        assertEquals(new PackLocalization.Key("rules.rest", "/policies/breath/name"), key);
+        assertEquals("Riprendi fiato", localization.resolve(key.id(), key.field(), "it").text());
+        assertEquals("Catch your breath", localization.resolve(key.id(), key.field(), "en").text());
+        assertTrue(localization.restName("rules.rest").isEmpty());
+        assertTrue(localization.restName("night").isEmpty());
     }
 
     /** Duplicate glossary/quote bindings and contradictory policies fail at their source declarations. */

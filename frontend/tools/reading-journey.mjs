@@ -53,7 +53,7 @@ const narrated = operationBody(OP, 'DELIVERED', 6, { presentation: { mode: 'NARR
 const text = (value) => ({ text: value, locale: 'en', fallback: false });
 const panels = { scope, locale: 'en', contentAvailable: true, clock: { seconds: 90000, day: 2, hour: 1, minute: 0, second: 0 },
   character: { actorId: OP, name: 'Mara', role: 'Surveyor', location: { id: 'trailhead', name: text('Lantern Shelter') }, attributes: [], skills: [], derived: [] },
-  resources: [], conditions: [], abilities: [], inventory: [], equipment: [], quests: [], knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] },
+  resources: [], conditions: [], abilities: [], inventory: [], equipment: [], quests: [], knowledge: { discoveriesTotal: 0, discoveries: [], promisesTotal: 0, promises: [] }, bonds: [],
   journal: { entries: [], nextBefore: null } };
 const apiBodies = {
   [`/api/v1/adventures/${ADV}`]: { adventureId: ADV, title: 'The Lantern', genre: 'Fantasy', sourceLocale: 'en', metadataRevision: 0, createdAt: '2026-11-21T00:00:00Z', updatedAt: '2026-11-21T00:00:00Z' },

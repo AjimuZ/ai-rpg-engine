@@ -6,9 +6,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -16,8 +16,12 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.rpgengine.characters.CharacterRuleViolation;
 import org.rpgengine.characters.CharacterService;
+import org.rpgengine.commands.Promises;
+import org.rpgengine.commands.TypedCommand;
+import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeView;
-import org.rpgengine.narration.EventStatements;
+import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.narration.BondView;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
@@ -34,8 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The player panels and journal of one campaign (P10.5): clock, character sheet, conditions, resources,
- * abilities, inventory with worn equipment, discovered quests, discoveries and promises, and the history
- * of public events, all at one committed state revision.
+ * abilities, inventory with worn equipment, discovered quests, discoveries and promises, bonds with people (P22.7-C), and the
+ * history of public events, all at one committed state revision.
  *
  * <p><b>Consistency.</b> Every canonical row is read in one read-only repeatable-read snapshot after the
  * owner, adventure and campaign scope is authorized, so a panel can never mix two revisions. The pinned
@@ -49,17 +53,16 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>What a panel may show.</b> Values come from stored rows and the recomputed sheet; text comes only
  * from public pack text. Quests are listed once discovered; a hidden background quest stays out until its
  * ending is committed (the same rule that keeps its events internal). Events come from the {@code PUBLIC}
- * log only and are worded by {@link EventStatements} in the campaign's narrative language, so internal
- * events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
+ * log only and are worded by {@link Chronicle} in the campaign's narrative language, with public names in
+ * place of identities, so internal events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
  * loaded the panels still show numbers and identifiers but no names or quests, and report
- * {@link Panels#contentAvailable()} as false.
+ * {@link Panels#contentAvailable()} as false. Bonds are what {@link BondView} lets the player know.
  *
  * <p><b>Growth and loot (P13.6-F).</b> {@link GrowthPanels} adds what the player reached and can buy, and the items defeated
  * opponents left here. Both keys are absent for content that declares neither, so its replies keep their bytes.
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
- * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page and examines at most
- * {@value #MAX_EVENT_SCAN} stored events per call, and discoveries and promises are capped at
+ * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page, and discoveries and promises are capped at
  * {@value #MAX_KNOWLEDGE} newest entries with the full count reported.
  */
 @Service
@@ -70,8 +73,6 @@ public class PlayPanels {
     public static final int MAX_EVENT_PAGE = 100;
     /** Page size when the caller names none. */
     public static final int DEFAULT_EVENT_PAGE = 25;
-    /** Most stored events one call examines while looking for statable ones. */
-    static final int MAX_EVENT_SCAN = 1000;
     /** Most discoveries and most promises listed. */
     static final int MAX_KNOWLEDGE = 100;
     private static final TypeReference<TreeMap<String, Integer>> NUMBERS = new TypeReference<>() { };
@@ -82,6 +83,7 @@ public class PlayPanels {
     private final PanelContents contents;
     private final CharacterService characters;
     private final KnowledgeView knowledge;
+    private final Chronicle chronicle;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /**
@@ -97,6 +99,7 @@ public class PlayPanels {
         this.contents = Objects.requireNonNull(contents, "contents");
         this.characters = Objects.requireNonNull(characters, "characters");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
+        chronicle = new Chronicle(jdbc);
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -162,11 +165,12 @@ public class PlayPanels {
                 + "where cc.adventure_id = ? and cc.campaign_id = ?", (row, index) -> new Object[] {
                         row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getString(4),
                         row.getString(5), row.getString(6), row.getString(7)}, adventure, campaign);
-        Journal journal = journal(campaign, locale, revision, before, limit);
+        Journal journal = journal(new Chronicle.Teller(campaign, players.isEmpty() ? null : (UUID) players.getFirst()[0],
+                players.isEmpty() ? null : (String) players.getFirst()[1], revision, locale, content), before, limit);
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), Knowledge.EMPTY, journal, null, null);
+                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal, null, null);
         }
         Object[] row = players.getFirst();
         UUID player = (UUID) row[0];
@@ -229,9 +233,31 @@ public class PlayPanels {
                     definitionName(content, locale, item.definitionId()), item.slot(), item.hands()));
         }
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
-                inventory, equipment, quests(campaign, content, locale, revision), knowledge(campaign, player, revision),
-                journal, GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
+                inventory, equipment, quests(campaign, content, locale, revision),
+                knowledge(campaign, player, revision, content), bonds(campaign, player, content, locale), journal,
+                GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
                 GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale));
+    }
+
+    /** The bonds the player knows of; without loadable content nothing says what a stored bond means, so none is listed. */
+    private List<Bond> bonds(UUID campaign, UUID player, PanelContent content, SupportedLocale locale) {
+        if (content == null) {
+            return List.of();
+        }
+        var bonds = BondView.all(jdbc, campaign, player, content.bonds());
+        var names = KnownNames.of(jdbc, campaign, player, bonds.stream().map(bond -> bond.standing().person()).toList());
+        return bonds.stream().map(bond -> {
+            var standing = bond.standing();
+            var stage = standing.stage() == null ? null : new Text(standing.stage().name(), standing.stage().locale(),
+                    !standing.stage().locale().equals(locale.tag()));
+            return new Bond(standing.person(), names.get(standing.person()), standing.companion(), stage, standing.strained(),
+                    bond.reasons().stream().map(reason -> new BondReason(reason.cause().token(),
+                            reason.effect().name().toLowerCase(Locale.ROOT), reason.quest(), reason.quest() == null ? null
+                                    : definitionName(content, locale, reason.quest()),
+                            Clock.of(WorldClock.read(reason.worldSeconds())))).toList(),
+                    bond.tastes().stream().map(taste -> new Taste(taste.item(), definitionName(content, locale, taste.item()),
+                            taste.taste().token())).toList());
+        }).toList();
     }
 
     /**
@@ -239,7 +265,7 @@ public class PlayPanels {
      * undiscovered quest and a hidden background quest that has not ended are left out; without loadable
      * content no quest can be classified, so none is listed.
      */
-    private List<Quest> quests(UUID campaign, PanelContent content, SupportedLocale locale, long revision) {
+    List<Quest> quests(UUID campaign, PanelContent content, SupportedLocale locale, long revision) {
         if (content == null) {
             return List.of();
         }
@@ -291,97 +317,56 @@ public class PlayPanels {
     }
 
     /** What the player knows and has promised, from the typed records only, newest first and capped. */
-    private Knowledge knowledge(UUID campaign, UUID player, long revision) {
+    private Knowledge knowledge(UUID campaign, UUID player, long revision, PanelContent content) {
         var audience = knowledge.forActorWithin(campaign, player);
+        var people = new LinkedHashSet<UUID>();
+        audience.beliefs().stream().map(KnowledgeView.HeldBelief::informantId).filter(Objects::nonNull).forEach(people::add);
+        audience.commitments().forEach(commitment -> {
+            people.add(commitment.debtorId());
+            people.add(commitment.creditorId());
+        });
+        var names = KnownNames.of(jdbc, campaign, player, people);
         var found = new ArrayList<Discovery>();
         for (var belief : audience.beliefs()) {
             if (belief.claim().statement() != null) {
                 found.add(new Discovery(belief.claim().claimId(), belief.stance().name(), belief.acquisition().name(),
+                        belief.informantId() == null ? null : names.get(belief.informantId()),
                         belief.claim().statement(), belief.claim().statementLocale(), belief.learnedRevision(),
                         belief.learnedWorldTime()));
             }
         }
         for (var common : audience.common()) {
             if (common.claim().statement() != null) {
-                found.add(new Discovery(common.claim().claimId(), "COMMON", null, common.claim().statement(),
+                found.add(new Discovery(common.claim().claimId(), "COMMON", null, null, common.claim().statement(),
                         common.claim().statementLocale(), common.establishedRevision(), 0));
             }
         }
         found.sort(Comparator.comparingLong(Discovery::learnedRevision).reversed()
                 .thenComparing(Discovery::claimId));
-        var parties = new LinkedHashSet<UUID>();
-        audience.commitments().forEach(commitment -> {
-            parties.add(commitment.debtorId());
-            parties.add(commitment.creditorId());
-        });
-        var names = actorNames(campaign, parties);
         var promises = new ArrayList<Promise>();
         for (var commitment : audience.commitments()) {
             String direction = commitment.debtorId().equals(player) ? "YOU_OWE"
                     : commitment.creditorId().equals(player) ? "OWED_TO_YOU" : "BETWEEN_OTHERS";
+            // The engine settles only a promise the player owes, and only the pinned rules say whether its subject is a quest.
+            var kept = content == null || !direction.equals("YOU_OWE")
+                    || commitment.kind() != KnowledgeChange.CommitmentKind.PROMISE ? null : Promises.kept(commitment.creditorId(),
+                            commitment.subjectRef(), content.quests().quests().keySet());
             promises.add(new Promise(commitment.commitmentId(), commitment.kind().name(), direction,
                     names.get(commitment.debtorId()), names.get(commitment.creditorId()), commitment.terms(),
-                    commitment.termsLocale(), commitment.dueWorldTime(), commitment.overdue(), commitment.madeRevision()));
+                    commitment.termsLocale(), commitment.dueWorldTime(), commitment.overdue(), commitment.madeRevision(),
+                    kept == null ? null : kept.wire(), kept == TypedCommand.Promise.Kept.QUEST
+                            ? Promises.questId(commitment.subjectRef()) : null));
         }
         promises.sort(Comparator.comparingLong(Promise::madeRevision).reversed().thenComparing(Promise::commitmentId));
         return new Knowledge(found.size(), List.copyOf(found.subList(0, Math.min(found.size(), MAX_KNOWLEDGE))),
                 promises.size(), List.copyOf(promises.subList(0, Math.min(promises.size(), MAX_KNOWLEDGE))));
     }
 
-    /**
-     * One page of the public event history, newest first. Events whose type or payload
-     * {@link EventStatements} cannot word faithfully are skipped (a journal line without text would only be
-     * noise); the scan is bounded, and {@code nextBefore} names the cursor of the next page or is null at the
-     * oldest event.
-     */
-    private Journal journal(UUID campaign, SupportedLocale locale, long revision, Long before, int limit) {
-        var entries = new ArrayList<Entry>();
-        long cursor = before == null ? Long.MAX_VALUE : before;
-        long examined = 0;
-        boolean exhausted = false;
-        while (entries.size() < limit && examined < MAX_EVENT_SCAN && !exhausted) {
-            int batch = (int) Math.min(100, MAX_EVENT_SCAN - examined);
-            var rows = jdbc.query("select sequence, event_type, event_version, state_revision, world_time_seconds, "
-                    + "payload::text from campaign_event where campaign_id = ? and visibility = 'PUBLIC' and "
-                    + "state_revision <= ? and sequence < ? order by sequence desc limit ?", (rs, n) -> new Object[] {
-                            rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getLong(4), rs.getLong(5),
-                            json.readTree(rs.getString(6))}, campaign, revision, cursor, batch);
-            exhausted = rows.size() < batch;
-            var referenced = new LinkedHashSet<UUID>();
-            rows.forEach(row -> referenced.addAll(EventStatements.referencedActors((tools.jackson.databind.JsonNode) row[5])));
-            var names = actorNames(campaign, referenced);
-            for (Object[] row : rows) {
-                examined++;
-                cursor = (long) row[0];
-                Optional<String> text = EventStatements.state(locale, (String) row[1], (int) row[2],
-                        (tools.jackson.databind.JsonNode) row[5], names);
-                if (text.isPresent()) {
-                    entries.add(new Entry((long) row[0], (String) row[1], (long) row[3],
-                            Clock.of(WorldClock.read((long) row[4])), text.get()));
-                    if (entries.size() == limit) {
-                        break;
-                    }
-                }
-            }
-        }
-        boolean more = entries.size() == limit || !exhausted
-                ? Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from campaign_event where campaign_id = ? "
-                        + "and visibility = 'PUBLIC' and state_revision <= ? and sequence < ?)", Boolean.class, campaign,
-                        revision, cursor))
-                : false;
-        return new Journal(List.copyOf(entries), more ? cursor : null);
-    }
-
-    /** @return display names of the given actors of the campaign; unknown identities are absent */
-    private Map<UUID, String> actorNames(UUID campaign, Set<UUID> actors) {
-        var names = new HashMap<UUID, String>();
-        if (actors.isEmpty()) {
-            return names;
-        }
-        jdbc.query("select id, display_name from actor where campaign_id = ? and id = any(?)", rs -> {
-            names.put(rs.getObject(1, UUID.class), rs.getString(2));
-        }, campaign, actors.toArray(new UUID[0]));
-        return names;
+    /** One page of the public event history, newest first, as {@link Chronicle} tells it. */
+    private Journal journal(Chronicle.Teller teller, Long before, int limit) {
+        var part = chronicle.read(teller, before, limit, Chronicle.Only.ALL, line -> true);
+        return new Journal(part.lines().stream().map(line -> new Entry(line.sequence(), line.type(), line.revision(),
+                Clock.at(line.seconds()), line.statement())).toList(), part.nextBefore());
     }
 
     /** @return the public name of a definition, or null without content or text */
@@ -426,6 +411,11 @@ public class PlayPanels {
     public record Clock(long seconds, long day, int hour, int minute, int second) {
         private static Clock of(WorldClock.Reading reading) {
             return new Clock(reading.seconds(), reading.day(), reading.hour(), reading.minute(), reading.second());
+        }
+
+        /** Read a moment of the world clock. */
+        static Clock at(long seconds) {
+            return of(WorldClock.read(seconds));
         }
     }
 
@@ -474,19 +464,59 @@ public class PlayPanels {
     public record Quest(String id, Text name, Text summary, String status, long updatedRevision,
             List<Objective> objectives, Outcome outcome) { }
 
-    /** A known statement with the stance the player holds toward it, never whether it is true. */
-    public record Discovery(UUID claimId, String stance, String acquisition, String statement, String statementLocale,
-            long learnedRevision, long learnedWorldTime) { }
+    /**
+     * A known statement with the stance the player holds toward it, never whether it is true.
+     *
+     * @param acquisition how the player learned it, or null for common knowledge
+     * @param informant what the player calls whoever told it, or null when nobody did
+     * @param learnedWorldTime when the player learned it, or 0 for common knowledge
+     */
+    public record Discovery(UUID claimId, String stance, String acquisition, String informant, String statement,
+            String statementLocale, long learnedRevision, long learnedWorldTime) { }
 
-    /** An open promise, obligation or agreement the player is party to or that is common knowledge. */
+    /**
+     * An open promise, obligation or agreement the player is party to or that is common knowledge.
+     *
+     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return} or {@code quest}; null for every other
+     *        entry and while the pinned content is unavailable
+     * @param questId the quest that keeps it, or null
+     */
     public record Promise(UUID commitmentId, String kind, String direction, String debtor, String creditor,
-            String terms, String termsLocale, Long dueWorldTime, boolean overdue, long madeRevision) { }
+            String terms, String termsLocale, Long dueWorldTime, boolean overdue, long madeRevision, String keptBy,
+            String questId) { }
 
     /** Typed knowledge, newest first; the totals count entries beyond the listed cap too. */
     public record Knowledge(int discoveriesTotal, List<Discovery> discoveries, int promisesTotal, List<Promise> promises) {
         /** No knowledge. */
         static final Knowledge EMPTY = new Knowledge(0, List.of(), 0, List.of());
     }
+
+    /**
+     * The bond between the player's character and somebody, as of the last time the two dealt with each other (P22.7-C).
+     *
+     * @param name what the player calls the person
+     * @param companion whether the person travels along now
+     * @param stage the author's name for what the bond has become, or null while no stage has begun
+     * @param strained whether something stands between the two since that stage
+     * @param reasons what changed it lately, newest first
+     * @param tastes what the person was seen to think of a gift
+     */
+    public record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained, List<BondReason> reasons,
+            List<Taste> tastes) { }
+
+    /**
+     * Something that changed a bond, in kind and never as an amount.
+     *
+     * @param cause {@code spoken-to}, {@code gift}, {@code trade}, {@code promise-kept}, {@code promise-broken}, {@code quest-ended},
+     *        {@code encounter-ended} or {@code deed}
+     * @param effect {@code better}, {@code worse} or {@code mixed}
+     * @param questId the quest that ended, or null
+     * @param clock when something like it last did
+     */
+    public record BondReason(String cause, String effect, String questId, Text questName, Clock clock) { }
+
+    /** How the person takes an item: {@code loved}, {@code liked}, {@code disliked} or {@code refuses}. */
+    public record Taste(String itemId, Text name, String taste) { }
 
     /** One worded public event with the in-world time it happened. */
     public record Entry(long sequence, String type, long stateRevision, Clock clock, String statement) { }
@@ -543,14 +573,15 @@ public class PlayPanels {
      * @param contentAvailable false when the pinned content could not be loaded (no names, no quests)
      * @param clock current world time
      * @param character the player character, or null for a legacy campaign without one
+     * @param bonds bonds there is something to tell about, companions first; empty for a campaign without relationship rules
      * @param advancement levels, points and choices; null, and then absent from the reply, without a growth profile
      * @param loot lots the player could claim here now, empty during a fight; null, and then absent, when no opponent of the
      *     content carries anything
      */
     public record Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
             List<Resource> resources, List<Condition> conditions, List<Ability> abilities,
-            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, Journal journal,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Growth advancement,
+            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds,
+            Journal journal, @JsonInclude(JsonInclude.Include.NON_NULL) Growth advancement,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<Lot> loot) { }
 
     /** Uniform missing, foreign or mismatched scope signal; retains no identities or diagnostics. */

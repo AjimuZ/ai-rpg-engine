@@ -2,7 +2,9 @@
 
 - Status: Accepted (owner decision, 20 November 2026); implemented in P14.1-A.1 (20 November 2026). Superseded in part
   by [ADR 0055](0055-first-start-seals-two-neutral-sample-adventures.md) (21 November 2026): a fresh installation now
-  receives two bundled samples; the rules below still hold for each.
+  receives two bundled samples; the rules below still hold for each. Superseded in part by
+  [ADR 0071](0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md) (24 December 2026): a sample workspace also
+  receives a newer bundled version, beside the ones it holds.
 - Date: 20 November 2026
 - Changes: the consequence of [ADR 0019](0019-local-campaign-admission.md) that "the packaged launcher does not automatically provision an owner or enable this API". The admission rules of ADR 0019 are unchanged.
 

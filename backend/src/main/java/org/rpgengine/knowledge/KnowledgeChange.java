@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public sealed interface KnowledgeChange {
     /** Operation events a change may cite; equal to the resolved-commit event bound. */
-    int MAX_EVENTS = 128;
+    int MAX_EVENTS = 256;
 
     /** @return 0-based index of the citing operation's event that is this change's provenance */
     int sourceEvent();
@@ -84,12 +84,22 @@ public sealed interface KnowledgeChange {
      * @param truth initial truth; a later {@link Determination} may resolve UNDETERMINED once
      * @param supersedes optional earlier claim about the same subject that this one replaces
      * @param sourceEvent provenance event index
+     * @param factRef the pack fact this {@code STATEMENT} is ({@link KnowledgeRefs#fact}), registered once in a campaign, or
+     *        null for any other claim
      */
     record Claim(UUID claimId, String subjectRef, Predicate predicate, String objectRef, String qualifier,
             String valueJson, String statement, String statementLocale, Disclosure disclosure, Truth truth,
-            Supersession supersedes, int sourceEvent) implements KnowledgeChange {
+            Supersession supersedes, int sourceEvent, String factRef) implements KnowledgeChange {
         private static final Pattern QUALIFIER = Pattern.compile("[a-z][a-z0-9_.-]{0,63}");
         private static final JsonMapper JSON = JsonMapper.builder().build();
+
+        /** A claim that states no fact of the pack. */
+        public Claim(UUID claimId, String subjectRef, Predicate predicate, String objectRef, String qualifier,
+                String valueJson, String statement, String statementLocale, Disclosure disclosure, Truth truth,
+                Supersession supersedes, int sourceEvent) {
+            this(claimId, subjectRef, predicate, objectRef, qualifier, valueJson, statement, statementLocale, disclosure,
+                    truth, supersedes, sourceEvent, null);
+        }
 
         /** Reject a malformed shape for the predicate, bad references or out-of-range bounds. */
         public Claim {
@@ -127,6 +137,12 @@ public sealed interface KnowledgeChange {
             };
             if (!shaped) {
                 throw new IllegalArgumentException("claim shape does not match predicate " + predicate);
+            }
+            if (factRef != null) {
+                KnowledgeRefs.requireFact(factRef);
+                if (predicate != Predicate.STATEMENT) {
+                    throw new IllegalArgumentException("only a statement is a fact of the pack");
+                }
             }
             requireEvent(sourceEvent);
         }

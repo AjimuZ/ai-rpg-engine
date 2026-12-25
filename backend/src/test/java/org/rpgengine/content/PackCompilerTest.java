@@ -8,6 +8,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.SocialFacts;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Semantic validation tests: parse a small valid pack, then break one fact at a time. */
@@ -611,10 +615,397 @@ class PackCompilerTest {
         assertEquals("CONSTRAINT_CONFLICT", failure(configured));
     }
 
+    /**
+     * A bond can also hang on how a quest of the pack ends, or on a deed that an ending shows (P22.7-A). A cause names what it is about
+     * once, and only what its trigger takes; "any ending" shares a quest with no other cause of the same dimension.
+     */
+    @Test
+    void validatesWhatEndingsAndDeedsCause() {
+        String quest = "{\"on\":\"quest-ended\",\"quest\":\"ferry\",\"outcome\":\"done\",\"dimension\":\"trust\",\"delta\":3}";
+        String deed = "{\"on\":\"deed\",\"deed\":\"care\",\"dimension\":\"trust\",\"delta\":2,\"limit\":6}";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withFerry(quest + "," + deed, "\"deeds\":[\"care\"],"))).warnings());
+        String other = quest.replace(",\"outcome\":\"done\"", "").replace("\"trust\"", "\"awe\"");
+        assertNotNull(new PackCompiler().compile(parse(withFerry(quest + "," + other, ""))));
+        // Another pack may show the deed, so a word that nothing shows here is a warning.
+        var warned = new PackCompiler().compile(parse(withFerry(deed, ""))).warnings();
+        assertEquals(List.of("DEED_NOT_SHOWN"), warned.stream().map(PackWarning::code).toList());
+
+        for (String bad : List.of(quest.replace("\"quest\":\"ferry\",", ""), quest.replace("quest-ended", "gift"),
+                quest.replace("\"outcome\"", "\"verdict\""), deed.replace("\"deed\":\"care\",", ""), deed.replace("care", "Care"),
+                deed.replace("\"limit\":6", "\"limit\":0"), deed.replace("\"limit\":6", "\"limit\":201"))) {
+            assertEquals("SCHEMA", failure(withFerry(bad, "")), bad);
+        }
+        assertEquals("SCHEMA", failure(withFerry(quest, "\"deeds\":[\"a\",\"b\",\"c\",\"d\",\"e\"],")));
+        assertEquals("DUPLICATE", failure(withFerry(quest, "\"deeds\":[\"care\",\"care\"],")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withFerry(quest.replace("done", "lost"), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withFerry(quest.replace("\"ferry\"", "\"toll\""), "")));
+        assertEquals("REFERENCE_KIND", failure(withFerry(quest.replace("\"ferry\"", "\"keeper\""), "")));
+        String any = quest.replace(",\"outcome\":\"done\"", "");
+        for (String twice : List.of(quest + "," + quest, quest + "," + any, any + "," + quest, any + "," + any, deed + "," + deed)) {
+            assertEquals("DUPLICATE", failure(withFerry(twice, "")), twice);
+        }
+    }
+
+    /**
+     * A bond becomes something more in stages (P22.7-B): each asks for more than the one before and begins with exactly one topic, which may
+     * tell nothing. Its name is translated like other texts and is no public text of the pack.
+     */
+    @Test
+    void validatesTheStagesOfABond() {
+        String known = "{\"id\":\"known\",\"name\":\"Familiar faces\",\"atLeast\":2}";
+        String friend = "{\"id\":\"friend\",\"name\":\"Friends\",\"atLeast\":5,\"afterDays\":30}";
+        String steps = known + "," + friend;
+        String scene = "{\"id\":\"tea\",\"ask\":\"Shall we have tea?\",\"deepens\":\"known\"}";
+        String scenes = scene + "," + scene.replace("tea\"", "boat\"").replace("\"known\"", "\"friend\"");
+        var compiled = new PackCompiler().compile(parse(withStages(steps, scenes)));
+        assertEquals(List.of(), compiled.warnings());
+        var name = compiled.localization().resolve("keeper", "/relationship/stages/friend/name", "en");
+        assertEquals(List.of("Friends", "secret"), List.of(name.text(), name.visibility()));
+
+        for (String bad : List.of(known.replace("\"name\":\"Familiar faces\",", ""), known.replace("Familiar faces",
+                "f".repeat(PackCompiler.STAGE_NAME_MAX + 1)), known.replace("\"atLeast\":2", "\"atLeast\":\"2\""),
+                known.replace("\"id\"", "\"kind\":\"love\",\"id\""), known + "," + friend.replace("30", "31"),
+                known + "," + friend.replace("30", "-1"))) {
+            assertEquals("SCHEMA", failure(withStages(bad, scenes)), bad);
+        }
+        assertEquals("SCHEMA", failure(withStages("", scenes)));
+        assertEquals("DUPLICATE", failure(withStages(known + "," + friend.replace("friend", "known"), scenes)));
+        // From above the initial value, rising, to at most the maximum; and the first stage follows no other.
+        for (String bad : List.of(known.replace("\"atLeast\":2", "\"atLeast\":0"), friend + "," + known,
+                known + "," + friend.replace("\"atLeast\":5", "\"atLeast\":6"), friend)) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withStages(bad, scenes)), bad);
+        }
+        assertEquals("REFERENCE_UNKNOWN", failure(withStages(steps, scenes, "awe")));
+
+        assertEquals("CONSTRAINT_CONFLICT", failure(withStages(steps, scene)), "nothing begins the second stage");
+        assertEquals("DUPLICATE", failure(withStages(steps, scenes.replace("\"friend\"", "\"known\""))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withStages(steps, scenes.replace("\"friend\"", "\"family\""))));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withStages(steps, scenes.replace("\"deepens\":\"known\"",
+                "\"deepens\":\"known\",\"rumors\":true"))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules("\"topics\":[" + scene + "],", "")), "a bond without stages");
+        assertEquals("SCHEMA", failure(withNpcRules("\"topics\":[" + scene.replace(",\"deepens\":\"known\"", "") + "],", "")));
+    }
+
+    /** The keeper with these stages of trust, which runs from -5 over 0 to 5, and these topics. */
+    private static Map<String, String> withStages(String steps, String topics) {
+        return withStages(steps, topics, "trust");
+    }
+
+    /** {@link #withStages(String, String)} over another dimension. */
+    private static Map<String, String> withStages(String steps, String topics, String dimension) {
+        return withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}",
+                "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}", null).replace("\"causes\"", "\"stages\":{\"dimension\":\""
+                + dimension + "\",\"steps\":[" + steps + "]},\"causes\"") + "\"topics\":[" + topics + "],");
+    }
+
+    /** A person has one taste for an item or a tag, and a cause can ask how a gift was taken (P22.7-B). */
+    @Test
+    void validatesTastesAndWhatAGiftCauses() {
+        String tastes = "\"loved\":[{\"tag\":\"music\"}],\"liked\":[{\"tag\":\"food\"}],\"disliked\":[{\"item\":\"rope\"}],"
+                + "\"refuses\":[{\"tag\":\"stolen\"}]";
+        String gift = "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}";
+        String loved = gift.replace("\"gift\"", "\"gift\",\"taste\":\"loved\"");
+        assertEquals(List.of(), new PackCompiler().compile(parse(withTastes(tastes, loved + ","
+                + loved.replace("loved", "neutral")))).warnings());
+
+        for (String bad : List.of("\"adored\":[]", "\"loved\":[{}]", "\"loved\":[{\"item\":\"rope\",\"tag\":\"music\"}]",
+                "\"loved\":[{\"tag\":\"music\",\"because\":\"she sings\"}]", "\"loved\":[\"rope\"]",
+                "\"loved\":[" + java.util.stream.IntStream.rangeClosed(0, 16).mapToObj(index -> "{\"tag\":\"t" + index + "\"}")
+                        .collect(java.util.stream.Collectors.joining(",")) + "]")) {
+            assertEquals("SCHEMA", failure(withTastes(bad, gift)), bad);
+        }
+        assertEquals("REFERENCE_UNKNOWN", failure(withTastes(tastes.replace("\"rope\"", "\"harp\""), gift)));
+        assertEquals("REFERENCE_KIND", failure(withTastes(tastes.replace("\"rope\"", "\"harbor\""), gift)));
+        assertEquals("DUPLICATE", failure(withTastes(tastes.replace("\"stolen\"", "\"music\""), gift)));
+
+        assertEquals("SCHEMA", failure(withTastes(tastes, loved.replace("loved", "refuses"))), "what is refused is no gift");
+        assertEquals("SCHEMA", failure(withTastes(tastes, loved.replace("\"on\":\"gift\"", "\"on\":\"trade\""))));
+        // Any gift shares a dimension with no gift of one taste.
+        for (String twice : List.of(gift + "," + loved, loved + "," + gift, loved + "," + loved)) {
+            assertEquals("DUPLICATE", failure(withTastes(tastes, twice)), twice);
+        }
+    }
+
+    /** The keeper with these tastes and relationship causes. */
+    private static Map<String, String> withTastes(String tastes, String causes) {
+        return withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}", causes, null).replace("\"causes\"",
+                "\"tastes\":{" + tastes + "},\"causes\""));
+    }
+
+    /** The keeper with these relationship causes, and the ferry quest with these fields in its one outcome. */
+    private static Map<String, String> withFerry(String causes, String outcome) {
+        var files = withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5},{\"id\":\"awe\",\"min\":0,\"max\":5}", causes, null));
+        files.put("adventure.json", files.get("adventure.json").replace("{\"path\":\"generation.json\"",
+                "{\"path\":\"quests.json\",\"category\":\"quests\"},{\"path\":\"generation.json\""));
+        files.put("quests.json", envelope(quest("ferry", "{\"visited\":\"market\"}").replace("\"id\":\"done\",",
+                "\"id\":\"done\"," + outcome)));
+        return files;
+    }
+
+    /**
+     * Conditions read the social world (P22.8, ADR 0086): each atom projects to the thing it names, and a name nobody declares, a wrong
+     * kind and something that can never be so are refused here instead of never holding in a campaign.
+     */
+    @Test
+    void validatesTheSocialAtoms() {
+        var atoms = Map.<String, Set<SocialFacts.Fact>>of(
+                "{\"met\":\"keeper\"}", Set.of(new SocialFacts.Met("keeper")),
+                "{\"spokenWith\":\"clerk\"}", Set.of(new SocialFacts.SpokenWith("clerk")),
+                "{\"companion\":\"keeper\"}", Set.of(new SocialFacts.Companion("keeper")),
+                "{\"bondStage\":{\"npc\":\"keeper\",\"id\":\"friend\"}}", Set.of(new SocialFacts.Stage("keeper", "friend")),
+                "{\"promise\":{\"to\":\"clerk\",\"status\":\"kept\"}}",
+                Set.of(new SocialFacts.Promise("clerk", SocialFacts.PromiseState.KEPT)),
+                "{\"knows\":{\"of\":\"keeper\",\"fact\":\"oil\"}}", Set.of(new SocialFacts.Learned("keeper/oil")),
+                "{\"heard\":{\"of\":\"keeper\",\"fact\":\"ghost\"}}",
+                Set.of(new SocialFacts.Heard("keeper/ghost"), new SocialFacts.Learned("keeper/ghost")));
+        atoms.forEach((atom, facts) -> assertEquals(new QuestPredicate.Social(facts), when(atom), atom));
+        String trust = "{\"bond\":{\"npc\":\"keeper\",\"dimension\":\"trust\"}}";
+        String trusted = "{\"ge\":[" + trust + ",3]}";
+        assertEquals(new QuestPredicate.Operation("ge", List.of(new QuestPredicate.BondValue(new SocialFacts.Bond("keeper", "trust")),
+                new QuestPredicate.Constant(3))), when(trusted));
+
+        var bad = new LinkedHashMap<String, List<String>>();
+        bad.put("REFERENCE_UNKNOWN", List.of("{\"met\":\"nobody\"}", trusted.replace("trust\"", "awe\""),
+                "{\"bondStage\":{\"npc\":\"keeper\",\"id\":\"partner\"}}", "{\"promise\":{\"to\":\"nobody\",\"status\":\"open\"}}",
+                "{\"knows\":{\"of\":\"keeper\",\"fact\":\"wick\"}}", "{\"heard\":{\"of\":\"market\",\"fact\":\"oil\"}}",
+                "{\"encounterEnded\":{\"encounter\":\"ambush\"}}"));
+        bad.put("REFERENCE_KIND", List.of("{\"met\":\"harbor\"}", "{\"spokenWith\":\"guild\"}", "{\"companion\":\"harbor\"}",
+                trusted.replace("keeper", "guild"), "{\"knows\":{\"of\":\"guild\",\"fact\":\"oil\"}}",
+                "{\"encounterEnded\":{\"encounter\":\"keeper\"}}"));
+        // The clerk has no bond at all, and what is false is nobody's knowledge.
+        bad.put("CONSTRAINT_CONFLICT", List.of("{\"companion\":\"clerk\"}", trusted.replace("keeper", "clerk"),
+                "{\"bondStage\":{\"npc\":\"clerk\",\"id\":\"friend\"}}", "{\"knows\":{\"of\":\"keeper\",\"fact\":\"ghost\"}}"));
+        bad.put("SCHEMA", List.of("{\"met\":1}", "{\"met\":{\"npc\":\"keeper\"}}", trust, trusted.replace("{\"bond\"", "{\"met\""),
+                "{\"ge\":[{\"bond\":{\"npc\":\"keeper\"}},3]}", trusted.replace("\"npc\"", "\"since\":1,\"npc\""),
+                "{\"promise\":{\"to\":\"keeper\"}}", "{\"promise\":{\"to\":\"keeper\",\"status\":\"forgotten\"}}",
+                "{\"knows\":{\"fact\":\"oil\"}}", "{\"heard\":\"oil\"}"));
+        // The bounds of the dimension bound the number: trust can be nothing.
+        bad.put("DIVISION_BY_ZERO", List.of("{\"gt\":[{\"div\":[10," + trust + "]},1]}"));
+        bad.forEach((code, conditions) -> conditions.forEach(condition -> assertEquals(code, failure(withBond(condition)), condition)));
+        rejectsAmount("SCHEMA", trust);
+
+        var alone = withBond("{\"companion\":\"keeper\"}");
+        String company = ",\"companion\":{\"dimension\":\"trust\",\"atLeast\":4}";
+        assertTrue(alone.get("npcs.json").contains(company), "mutation target missing");
+        alone.put("npcs.json", alone.get("npcs.json").replace(company, ""));
+        assertEquals("CONSTRAINT_CONFLICT", failure(alone), "a bond without company");
+    }
+
+    /** What the ferry quest waits for, as the campaign reads it. */
+    private static QuestPredicate when(String condition) {
+        return QuestRules.from(CampaignPackSnapshot.local(new PackCompiler().compile(parse(withBond(condition))))).quests().get("ferry")
+                .availableWhen();
+    }
+
+    /**
+     * The ferry quest waits for this condition. The keeper can trust, befriend and accompany the player, knows about the oil and has heard
+     * of a ghost that is none; the clerk is a person like others.
+     */
+    private static Map<String, String> withBond(String condition) {
+        var files = withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}", "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}",
+                "{\"dimension\":\"trust\",\"atLeast\":4}").replace("\"causes\"", "\"stages\":{\"dimension\":\"trust\",\"steps\":[{\"id\":\"friend\","
+                + "\"name\":\"Friends\",\"atLeast\":2}]},\"causes\"") + "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"},{\"id\":\"ghost\","
+                + "\"text\":\"A ghost walks.\",\"rumor\":{\"truth\":\"false\",\"from\":[\"keeper\"]}}],\"topics\":[{\"id\":\"tea\",\"ask\":\"Tea?\","
+                + "\"deepens\":\"friend\"}],");
+        String npcs = files.get("npcs.json");
+        int end = npcs.lastIndexOf("]}");
+        files.put("npcs.json", npcs.substring(0, end) + ",{\"id\":\"clerk\",\"kind\":\"npc\",\"data\":{\"name\":\"Clerk\",\"role\":\"Clerk\","
+                + "\"location\":\"market\"}}" + npcs.substring(end));
+        files.put("adventure.json", files.get("adventure.json").replace("{\"path\":\"generation.json\"",
+                "{\"path\":\"quests.json\",\"category\":\"quests\"},{\"path\":\"generation.json\""));
+        files.put("quests.json", envelope(quest("ferry", condition)));
+        return files;
+    }
+
+    /**
+     * A character card is closed and bounded. Its voice is player text of the NPC's own visibility; its persona and boundaries
+     * are in no text catalog.
+     */
+    @Test
+    void validatesCharacterCards() {
+        String voice = "\"voice\":{\"manner\":\"Slow.\",\"avoid\":\"okay, never mind\",\"address\":\"voi\",\"lines\":["
+                + "{\"id\":\"greeting\",\"text\":\"Mind the step.\"}]},";
+        String persona = "\"persona\":{\"traits\":[\"Patient.\"],\"never\":[\"Lies.\"]},\"boundaries\":[\"No names.\"],";
+        var compiled = new PackCompiler().compile(parse(withNpcRules(voice + persona + "\"adult\":true,", "")));
+        var texts = compiled.localization();
+        assertEquals("Slow.", texts.resolve("keeper", "/voice/manner", "en").text());
+        assertEquals("okay, never mind", texts.resolve("keeper", "/voice/avoid", "en").text());
+        assertEquals("public", texts.resolve("keeper", "/voice/lines/greeting/text", "en").visibility());
+        String report = texts.report().toString();
+        assertTrue(report.contains("/voice/lines/greeting/text"));
+        assertFalse(report.contains("persona") || report.contains("boundaries"));
+        var hidden = new PackCompiler().compile(parse(withNpcRules(voice + "\"knowledge\":\"secret\",", "")));
+        assertEquals("secret", hidden.localization().resolve("keeper", "/voice/manner", "en").visibility());
+
+        for (String bad : List.of("\"voice\":{},", voice.replace("Slow.", "s".repeat(201)), voice.replace("\"voi\"", "\"thou\""),
+                voice.replace("okay, never mind", "okay,, sir"),
+                voice.replace("okay, never mind", "a, b, c, d, e, f"), voice.replace("okay, never mind", "y".repeat(121)),
+                voice.replace("Mind the step.", "l".repeat(141)), voice.replace("\"manner\"", "\"mood\":1,\"manner\""),
+                "\"persona\":{},", "\"persona\":{\"fears\":[]},", persona.replace("Patient.", "p".repeat(201)),
+                persona.replace("\"traits\"", "\"secrets\""), persona.replace("\"Patient.\"", "\"a\",\"b\",\"c\",\"d\""),
+                "\"boundaries\":[\"" + "b".repeat(201) + "\"],", "\"boundaries\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"],",
+                "\"adult\":\"yes\",", "\"publicFace\":\"Tall.\",")) {
+            assertEquals("SCHEMA", failure(withNpcRules(bad, "")), bad);
+        }
+        String line = "{\"id\":\"greeting\",\"text\":\"Mind the step.\"}";
+        assertEquals("DUPLICATE", failure(withNpcRules(voice.replace(line, line + "," + line), "")));
+        assertEquals("SCHEMA", failure(withNpcRules(voice.replace(line, List.of("a", "b", "c", "d").stream()
+                .map(id -> line.replace("greeting", id)).collect(java.util.stream.Collectors.joining(","))), "")));
+    }
+
     /** Relationship field text with one dimension list, one cause list and an optional companion object. */
     private static String bond(String dimensions, String causes, String companion) {
         return "\"relationship\":{\"dimensions\":[" + dimensions + "],\"causes\":[" + causes + "]"
                 + (companion == null ? "" : ",\"companion\":" + companion) + "},";
+    }
+
+    /**
+     * A topic is a question with the facts its answer tells, of the NPC itself or of another place or NPC of the pack. The
+     * question is public text; a fact is not, whatever its own visibility is, because the player reads it once it is told.
+     */
+    @Test
+    void validatesTopicsAndTheFactsTheyTell() {
+        String facts = "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"},{\"text\":\"Only for the author.\"}],";
+        String topic = "{\"id\":\"lamp\",\"ask\":\"Why is the lamp dark?\",\"when\":{\"visited\":\"market\"},"
+                + "\"reveals\":[{\"fact\":\"oil\"}]}";
+        String topics = "\"topics\":[" + topic + "],";
+        var compiled = new PackCompiler().compile(parse(withNpcRules(facts + topics, "")));
+        assertEquals(List.of(), compiled.warnings());
+        var texts = compiled.localization();
+        assertEquals("Why is the lamp dark?", texts.resolve("keeper", "/topics/lamp/ask", "en").text());
+        assertEquals("public", texts.resolve("keeper", "/topics/lamp/ask", "en").visibility());
+        assertEquals("The oil is gone.", texts.resolve("keeper", "/facts/oil/text", "en").text());
+        assertEquals("secret", texts.resolve("keeper", "/facts/oil/text", "en").visibility());
+        assertFalse(texts.report().toString().contains("Only for the author."));
+
+        // Another NPC can tell it too, also one that is defined first.
+        String gossip = ",{\"id\":\"gossip\",\"kind\":\"npc\",\"data\":{\"name\":\"Gossip\",\"role\":\"Neighbour\","
+                + "\"location\":\"market\",\"topics\":[{\"id\":\"lamp\",\"ask\":\"And the lamp?\","
+                + "\"reveals\":[{\"of\":\"keeper\",\"fact\":\"oil\"}]}]}}";
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts, gossip))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules("", gossip)));
+
+        for (String bad : List.of(topics.replace("\"ask\"", "\"question\""), topics.replace("Why is", "W".repeat(140)),
+                topics.replace("[{\"fact\":\"oil\"}]", "[]"), topics.replace("\"reveals\"", "\"once\":true,\"reveals\""),
+                topics.replace("\"fact\":\"oil\"", "\"fact\":\"oil\",\"text\":\"No.\""),
+                "\"topics\":[" + java.util.stream.IntStream.rangeClosed(0, PackCompiler.TOPICS_MAX)
+                        .mapToObj(index -> topic.replace("\"lamp\"", "\"lamp" + index + "\""))
+                        .collect(java.util.stream.Collectors.joining(",")) + "],")) {
+            assertEquals("SCHEMA", failure(withNpcRules(facts + bad, "")), bad);
+        }
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + topics.replace(topic, topic + "," + topic), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + topics.replace("{\"fact\":\"oil\"}",
+                "{\"fact\":\"oil\"},{\"of\":\"keeper\",\"fact\":\"oil\"}"), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts.replace("{\"text\"", "{\"id\":\"oil\",\"text\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + topics.replace("\"oil\"", "\"wick\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + topics.replace("\"market\"", "\"nowhere\""), "")));
+        String limit = "o".repeat(PackCompiler.FACT_TEXT_MAX);
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts.replace("The oil is gone.", limit), ""))));
+        assertEquals("SCHEMA", failure(withNpcRules(facts.replace("The oil is gone.", limit + "o"), "")));
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts.replace("Only for the author.", limit + "o"), ""))));
+    }
+
+    /**
+     * A rumor is a fact with an ID, the people who have heard it first, whether it is so and what starts it. A topic passes on
+     * rumors instead of telling facts, and only a true one can also be told as known.
+     */
+    @Test
+    void validatesRumorsAndWhoCanTellThemAsKnown() {
+        String rumor = "\"rumor\":{\"truth\":\"true\",\"from\":[\"keeper\"],\"when\":{\"visited\":\"market\"}}";
+        String fact = "{\"id\":\"oil\",\"text\":\"The oil is gone.\"," + rumor + "}";
+        String facts = "\"facts\":[" + fact + "],";
+        String asked = "\"topics\":[{\"id\":\"news\",\"ask\":\"Any news?\",\"rumors\":true}],";
+        String told = "\"topics\":[{\"id\":\"lamp\",\"ask\":\"Why?\",\"reveals\":[{\"fact\":\"oil\"}]}],";
+        for (String good : List.of(facts + asked, facts + told, facts.replace("\"truth\":\"true\",", "") + asked,
+                facts.replace("\"true\"", "\"false\"") + asked, facts + told.replace("\"reveals\"", "\"rumors\":false,\"reveals\""))) {
+            assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(good, ""))).warnings(), good);
+        }
+
+        for (String bad : List.of(facts.replace("\"true\"", "true"), facts.replace("\"true\"", "\"maybe\""),
+                facts.replace("[\"keeper\"]", "[]"), facts.replace("\"from\":[\"keeper\"],", ""),
+                facts.replace("\"from\"", "\"source\":\"keeper\",\"from\""), asked.replace("true", "false"),
+                asked.replace("true", "\"yes\""))) {
+            assertEquals("SCHEMA", failure(withNpcRules(bad, "")), bad);
+        }
+        assertEquals("DUPLICATE", failure(withNpcRules(facts.replace("\"keeper\"", "\"keeper\",\"keeper\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts.replace("\"keeper\"", "\"nobody\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts.replace("\"market\"", "\"nowhere\""), "")));
+        // Without an ID nothing could find it again.
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"id\":\"oil\",", ""), "")));
+        // What is false or open is nobody's knowledge.
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"true\"", "\"false\"") + told, "")));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"truth\":\"true\",", "") + told, "")));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts + told.replace("\"reveals\"", "\"rumors\":true,\"reveals\""), "")));
+
+        String many = java.util.stream.IntStream.range(0, PackCompiler.RUMORS_MAX)
+                .mapToObj(index -> fact.replace("\"oil\"", "\"oil" + index + "\"")).collect(java.util.stream.Collectors.joining(","));
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules("\"facts\":[" + many + "],", ""))));
+        assertEquals("LIMIT", failure(withNpcRules("\"facts\":[" + many + "," + fact + "],", "")));
+    }
+
+    /**
+     * A life says how an NPC starts and what can become of it. Each change has a condition over what the player did and a fact of its
+     * own that says what happened, so that somebody can be asked about it afterwards.
+     */
+    @Test
+    void validatesWhatCanBecomeOfAnNpc() {
+        String facts = "\"facts\":[{\"id\":\"taken\",\"text\":\"Riders took the keeper.\"},{\"id\":\"free\",\"text\":\"The keeper ran.\"}],";
+        String taken = "{\"id\":\"taken\",\"to\":\"captive\",\"at\":\"market\",\"when\":{\"visited\":\"market\"},\"fact\":\"taken\"}";
+        String free = "{\"id\":\"free\",\"to\":\"active\",\"when\":{\"visited\":\"harbor\"},\"fact\":\"free\"}";
+        String life = "\"life\":{\"changes\":[" + taken + "," + free + "]},";
+        for (String good : List.of(life, "\"life\":{\"starts\":\"dead\"},", "\"life\":{\"starts\":\"away\",\"changes\":[" + free + "]},",
+                "\"life\":{\"starts\":\"captive\",\"at\":\"market\",\"changes\":[" + free + "]},")) {
+            assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(facts + good, ""))).warnings(), good);
+        }
+
+        for (String bad : List.of(life.replace("captive", "sleeping"), life.replace("\"to\":\"captive\",", ""),
+                life.replace(",\"when\":{\"visited\":\"market\"}", ""), life.replace("\"fact\":\"taken\"", "\"text\":\"Gone.\""),
+                life.replace("\"changes\"", "\"starts\":\"asleep\",\"changes\""), life.replace("\"life\":{", "\"life\":{\"ends\":1,"))) {
+            assertEquals("SCHEMA", failure(withNpcRules(facts + bad, "")), bad);
+        }
+        assertEquals("SCHEMA", failure(withNpcRules(facts + "\"life\":{\"changes\":["
+                + java.util.stream.IntStream.rangeClosed(0, PackCompiler.LIFE_CHANGES_MAX)
+                        .mapToObj(index -> free.replace("\"id\":\"free\"", "\"id\":\"free" + index + "\""))
+                        .collect(java.util.stream.Collectors.joining(",")) + "]},", "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + life.replace("\"id\":\"free\"", "\"id\":\"taken\""), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + life.replace("\"fact\":\"free\"", "\"fact\":\"taken\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + life.replace("\"fact\":\"free\"", "\"fact\":\"fled\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + life.replace("\"at\":\"market\"", "\"at\":\"cell\""), "")));
+
+        String schedule = "\"schedule\":[{\"from\":\"00:00\",\"location\":\"harbor\"}],";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(facts + life + schedule, ""))).warnings());
+        // Nobody is nowhere and somewhere, a routine decides where its owner comes back to, and nothing follows death.
+        for (String conflict : List.of(life.replace("captive", "dead"), life.replace("captive", "away"),
+                schedule + life.replace("\"to\":\"active\"", "\"to\":\"active\",\"at\":\"market\""), "\"life\":{},",
+                "\"life\":{\"starts\":\"away\",\"at\":\"market\"},", life.replace("\"changes\"", "\"starts\":\"dead\",\"changes\""))) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts + conflict, "")), conflict);
+        }
+        // It happened, so nobody can only have heard something false about it.
+        String rumor = facts.replace("the keeper.\"", "the keeper.\",\"rumor\":{\"truth\":\"true\",\"from\":[\"keeper\"]}");
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(rumor + life, ""))));
+        for (String doubtful : List.of(rumor.replace("\"true\"", "\"false\""), rumor.replace("\"truth\":\"true\",", ""))) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(doubtful + life, "")), doubtful);
+        }
+    }
+
+    /** A topic can give the name of another public NPC with a label: not the NPC's own, a public one or that of somebody hidden. */
+    @Test
+    void validatesTheNamesATopicGives() {
+        String who = "\"topics\":[{\"id\":\"who\",\"ask\":\"Who is that?\",\"reveals\":[{\"nameOf\":\"smith\"}]}],";
+        String smith = ",{\"id\":\"smith\",\"kind\":\"npc\",\"data\":{\"name\":\"Berta\",\"knownAs\":\"Woman at the anvil\","
+                + "\"role\":\"Smith\",\"location\":\"market\"}}";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(who, smith))).warnings());
+        String both = "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"}]," + who.replace("{\"nameOf\"", "{\"fact\":\"oil\"},{\"nameOf\"");
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(both, smith))));
+
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(who, "")));
+        assertEquals("REFERENCE_KIND", failure(withNpcRules(who.replace("smith", "market"), smith)));
+        assertEquals("DUPLICATE", failure(withNpcRules(who.replace("}]}", "},{\"nameOf\":\"smith\"}]}"), smith)));
+        for (var refused : Map.of(who.replace("smith", "keeper"), smith, who, smith.replace("\"knownAs\":\"Woman at the anvil\",", ""),
+                "\"goals\":[]," + who, smith.replace("\"role\"", "\"knowledge\":\"secret\",\"role\""),
+                who.replace("\"smith\"", "\"smith\",\"of\":\"market\""), smith).entrySet()) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(refused.getKey(), refused.getValue())), refused.toString());
+        }
     }
 
     /** The keeper with these fields, in a pack whose manifest enables the relationships module. */
@@ -779,5 +1170,74 @@ class PackCompilerTest {
         assertEquals("UNREACHABLE_LOCATION", warning.code());
         assertEquals("world.json", warning.location().file());
         assertTrue(warning.message().contains("cove"), warning.message());
+    }
+
+    /** A cast no campaign can hold is a warning and not an error, because sealed revisions are compiled again on every load. */
+    @Test
+    void warnsAboutACastNoCampaignCanHold() {
+        assertFalse(codes(crowd(PackCompiler.CAMPAIGN_NPCS_MAX)).contains("TOO_MANY_NPCS"));
+        assertTrue(codes(crowd(PackCompiler.CAMPAIGN_NPCS_MAX + 1)).contains("TOO_MANY_NPCS"));
+    }
+
+    /** One warning tells the author that a place starts too crowded to perceive anyone in it; the limit itself is quiet. */
+    @Test
+    void warnsAboutACrowdedLocation() {
+        assertEquals(List.of(), crowd(KnowledgeLedger.MAX_OBSERVED).warnings());
+        var crowded = crowd(KnowledgeLedger.MAX_OBSERVED + 5);
+        assertEquals(List.of("CROWDED_LOCATION"), codes(crowded));
+        assertTrue(crowded.warnings().getFirst().message().contains("harbor"), crowded.warnings().getFirst().message());
+    }
+
+    /** A name longer than a campaign stores compiles with one located warning, because the campaign cuts it. */
+    @Test
+    void warnsAboutANameThatWillBeCut() {
+        String longest = "K".repeat(PackCompiler.NPC_NAME_MAX);
+        assertEquals(List.of(), compile("npcs.json", "\"name\":\"Keeper\"", "\"name\":\"" + longest + "\"").warnings());
+        var cut = compile("npcs.json", "\"name\":\"Keeper\"", "\"name\":\"" + longest + "K\"");
+        assertEquals(List.of("LONG_NPC_NAME"), codes(cut));
+        assertEquals("npcs.json", cut.warnings().getFirst().location().file());
+    }
+
+    /**
+     * The label a player uses until it learns a name is one more public text, bounded like a name. A public text of the same NPC
+     * that contains the name is a warning, one for each text; the name of an NPC without a label is public anyway.
+     */
+    @Test
+    void warnsAboutAPublicTextThatGivesTheNameAway() {
+        String label = "\"knownAs\":\"Woman at the pier\",";
+        var quiet = new PackCompiler().compile(parse(withNpcRules(label, "")));
+        assertEquals(List.of(), quiet.warnings());
+        assertEquals("Woman at the pier", quiet.localization().resolve("keeper", "/knownAs", "en").text());
+        assertEquals("public", quiet.localization().resolve("keeper", "/knownAs", "en").visibility());
+        assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"\",", "")));
+        assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"" + "k".repeat(PackCompiler.NPC_NAME_MAX + 1) + "\",", "")));
+
+        String told = "\"voice\":{\"lines\":[{\"id\":\"greeting\",\"text\":\"Keeper, that is me.\"}]},";
+        assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(told, "")))));
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + told, "")))));
+        String asked = "\"facts\":[{\"id\":\"oil\",\"text\":\"Keeper sold the oil.\"}],\"topics\":[{\"id\":\"lamp\","
+                + "\"ask\":\"Is Keeper asleep?\",\"reveals\":[{\"fact\":\"oil\"}]}],";
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + asked, "")))));
+        // What the person tells is told after the name, so it can contain it.
+        assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(label + asked.replace("Is Keeper asleep?",
+                "Is anybody awake?"), "")))));
+        var labelled = new PackCompiler().compile(parse(withNpcRules("\"knownAs\":\"Old Keeper\",", "")));
+        assertEquals(List.of("NAME_GIVEN_AWAY"), codes(labelled));
+        assertTrue(labelled.warnings().getFirst().location().pointer().endsWith("/knownAs"),
+                labelled.warnings().getFirst().location().toString());
+    }
+
+    /** Codes of a pack's warnings, in the compiler's order. */
+    private static List<String> codes(CompiledPack pack) {
+        return pack.warnings().stream().map(PackWarning::code).toList();
+    }
+
+    /** The reference pack with exactly this many NPCs, all at the harbor. */
+    private static CompiledPack crowd(int size) {
+        var files = sources();
+        files.put("npcs.json", envelope(java.util.stream.IntStream.range(0, size).mapToObj(index -> "{\"id\":\"npc" + index
+                + "\",\"kind\":\"npc\",\"data\":{\"name\":\"Npc " + index + "\",\"role\":\"Docker\",\"location\":\"harbor\"}}")
+                .collect(java.util.stream.Collectors.joining(","))));
+        return new PackCompiler().compile(parse(files));
     }
 }

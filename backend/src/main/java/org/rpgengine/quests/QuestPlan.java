@@ -184,6 +184,12 @@ public final class QuestPlan {
         long clock(String faction, String clock);
 
         /**
+         * @return what is so between the player's character and the world (P22.8), as committed before this command and with what the
+         *         command itself says and settles
+         */
+        SocialFacts social();
+
+        /**
          * Hand reward units to the player.
          *
          * @param item canonical item definition ID
@@ -263,6 +269,20 @@ public final class QuestPlan {
         return new Result(run.steps, after, run.deferred);
     }
 
+    /**
+     * The facts as they stand after an evaluation, for conditions that belong to no quest (P22.6-A).
+     *
+     * @param rules pinned quest rules
+     * @param states state by canonical quest ID after the evaluation; a quest without an entry has its initial status
+     * @param world the facts the evaluation read
+     * @return a view that only reads
+     */
+    public static QuestPredicate.Facts facts(QuestRules rules, Map<String, State> states, World world) {
+        var work = new LinkedHashMap<String, Work>();
+        rules.quests().forEach((id, quest) -> work.put(id, new Work(quest, states.getOrDefault(id, State.initial(quest)))));
+        return new Run(rules, work, Objects.requireNonNull(world, "world"), 0);
+    }
+
     /** Single-use evaluation state; also the {@link QuestPredicate.Facts} the predicates read. */
     private static final class Run implements QuestPredicate.Facts {
         final Map<String, Work> work;
@@ -290,6 +310,8 @@ public final class QuestPlan {
         @Override public long worldTime() { return world.worldTime(); }
 
         @Override public long clock(String faction, String clock) { return world.clock(faction, clock); }
+
+        @Override public SocialFacts social() { return world.social(); }
 
         /** Stored endings and those of this evaluation count alike, so a cascade sees the standing it produced. */
         @Override

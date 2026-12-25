@@ -1,6 +1,7 @@
 package org.rpgengine.commands;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,9 +16,11 @@ import org.rpgengine.combat.CombatTactics;
 import org.rpgengine.combat.CombatTacticsSource;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.inventory.InventoryModel;
+import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -186,9 +189,9 @@ public class CommandExecutionService {
                 var committed = commits.commit(new ResolvedCommit(context, resolution.world(), resolution.resources(),
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,
-                        resolution.placements(), List.of(), resolution.items(), resolution.quests(),
+                        resolution.placements(), resolution.knowledge(), resolution.items(), resolution.quests(),
                         resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe(),
-                        resolution.advancement()));
+                        resolution.lives(), resolution.advancement()));
                 if (intent.command() instanceof TypedCommand.Tactical tactical) {
                     announce(adventure, campaign, operation, committed.stateRevision(), tactical);
                 }
@@ -263,12 +266,8 @@ public class CommandExecutionService {
             // Admission's checks are not a reusable stamp: re-derive every premise under this lock.
             UUID player = CommandSemantics.requireEligible(jdbc, owner, adventure, campaign, intent.command());
             Set<UUID> participants = CommandRules.require(jdbc, campaign, player, intent.command(), content);
-            // A wait is legal without definitions; it only uses them to evaluate clock-driven quests. A settlement only
-            // uses them to pay its challenge, so a save whose content is unsealed can still leave a fight (P13.6-C).
-            var catalog = !needsCatalog(intent.command()) ? null
-                    : intent.command() instanceof TypedCommand.Wait
-                            || intent.command() instanceof TypedCommand.SettleEncounter
-                    ? content.optional(pinned.getValue()) : content.require(pinned.getValue());
+            var catalog = legalWithoutCatalog(intent.command()) ? content.optional(pinned.getValue())
+                    : needsCatalog(intent.command()) ? content.require(pinned.getValue()) : null;
             var facts = snapshot(jdbc, campaign, player, participants, catalog, operation, intent.command());
             if (intent.command() instanceof TypedCommand.Engage engage && engage.planId() != null) {
                 facts = facts.withPlan(EncounterPlans.enterable(jdbc, campaign, engage.planId()).orElseThrow(
@@ -300,6 +299,9 @@ public class CommandExecutionService {
     static LocalActionResolver.Snapshot snapshot(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> participants,
             CommandRuleCatalog catalog, UUID operation, TypedCommand command) {
         boolean tactical = command instanceof TypedCommand.Tactical;
+        // Nothing that waits for a condition is looked at by a planner that only reads, by a step of a fight that goes on or by a
+        // purchase; a settlement is looked at like any other command (P22.8).
+        boolean still = command == null || !LocalActionResolver.evaluates(command);
         var actor = jdbc.queryForObject("select location_id, row_version from actor where campaign_id = ? and id = ?",
                 (row, index) -> Map.entry(java.util.Optional.ofNullable(row.getString(1)), row.getLong(2)),
                 campaign, player);
@@ -332,8 +334,8 @@ public class CommandExecutionService {
                                 row.getInt(3), row.getInt(4), row.getLong(5)));
                     }, campaign, participant);
         }
-        // Quest state is read only when the content has quests, so quest-free adventures pay nothing.
-        var stored = catalog != null && !catalog.quests().quests().isEmpty()
+        // Quest state and visits are read only when something in the content depends on them, so other adventures pay nothing.
+        var stored = catalog != null && catalog.remembersDeeds()
                 ? QuestStore.read(jdbc, campaign, player) : QuestStore.Stored.NONE;
         // The committed clock and the player's active conditions, read under the same locks (P10.4).
         long clock = jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class, campaign);
@@ -354,11 +356,42 @@ public class CommandExecutionService {
                 () -> new IllegalStateException("validated tactical intention has no active encounter")) : null;
         // Learned recipes, whose next version a learning adds and whose latest versions an entry freezes (P15.4-B).
         var recipes = tactical ? List.<LearnedRecipes.Stored>of() : LearnedRecipes.latest(jdbc, campaign, player);
+        var introductions = new ArrayList<KnownNames.Introduction>();
+        var lessons = List.<Lessons.Lesson>of();
+        var bond = Bonds.Turn.NONE;
+        if (command instanceof TypedCommand.Speak speech) {
+            UUID person = speech.recipientActorId();
+            // The name of the person spoken to, when the player does not know it yet (P22.4-B).
+            KnownNames.introduction(jdbc, campaign, player, person).ifPresent(introductions::add);
+            if (speech.topicId() != null) {
+                // What the chosen topic still teaches; the rule gate admitted it under the same locks (P22.5-A).
+                var topic = catalog.topics().get(jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?",
+                        String.class, campaign, person)).topic(speech.topicId()).orElseThrow();
+                introductions.addAll(KnownNames.told(jdbc, campaign, player, person, topic.names()));
+                lessons = Lessons.of(jdbc, campaign, player, person, topic, catalog);
+                bond = Bonds.scene(topic, Lessons.locale(jdbc, campaign));
+            }
+        }
+        if (command instanceof TypedCommand.TransferItem gift) {
+            String item = stacks.stream().filter(stack -> stack.id().equals(gift.itemInstanceId())).findFirst().orElseThrow().definition();
+            bond = Bonds.gift(jdbc, campaign, gift.recipientActorId(), item, catalog);
+        }
+        // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
+        var promises = still ? Promises.Ledger.NONE
+                : new Promises.Ledger(Promises.open(jdbc, campaign, player), Lessons.locale(jdbc, campaign));
+        // Everybody whose life can still change; a fight changes nobody's (P22.6-A).
+        var people = still || catalog == null ? List.<Lives.Person>of() : Lives.people(jdbc, campaign, player, catalog);
+        // What the conditions ask of the social world, and whom or which fight this command is about (P22.8).
+        var society = still || catalog == null || !catalog.remembersDeeds() ? LocalActionResolver.Society.NONE
+                : new LocalActionResolver.Society(SocialFacts.read(jdbc, campaign, player, catalog.conditions(), catalog.relationships()),
+                        command instanceof TypedCommand.Speak speech ? jdbc.queryForObject("select definition_id from actor where "
+                                + "campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()) : null,
+                        tactical ? EncounterWriter.active(jdbc, campaign).orElseThrow().templateId() : null);
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes,
-                growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command));
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises,
+                people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null);
     }
 
     /**
@@ -382,19 +415,27 @@ public class CommandExecutionService {
     }
 
     /**
-     * Whether resolving the intention consults pinned definitions: abilities, every item command, the
-     * quest commands, rest, and movement (a new visit or its duration can satisfy a quest objective).
-     * Waiting needs it too since P10.4, because a clock predicate can become true as time passes. Speech
-     * changes no fact a quest predicate reads, and a tactical intention (P11.2) reads only the frozen
-     * encounter, so a fight in progress never depends on reloading the pinned pack. The exceptions are the two item
-     * intentions of a fight: using an item (P11.3), whose use contract is pinned pack data like outside a fight, and
-     * readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
-     * pinned creative profile. A settlement (P13.6-C) uses the pinned challenge when there is one, but never needs it.
+     * Whether the command is legal without definitions and only uses them, when they can be read, to look at what waits for a
+     * condition: a clock that passed (P10.4), somebody spoken to, or a fight that ended (P22.8), whose challenge they also pay
+     * (P13.6-C). A campaign whose legacy content cannot be read can therefore still talk, wait and leave a fight.
+     */
+    private static boolean legalWithoutCatalog(TypedCommand command) {
+        return command instanceof TypedCommand.Wait || command instanceof TypedCommand.SettleEncounter
+                || command instanceof TypedCommand.Speak speech && speech.topicId() == null;
+    }
+
+    /**
+     * Whether resolving the intention cannot do without pinned definitions: abilities, every item command, the
+     * quest commands, rest, and movement (a new visit or its duration can satisfy a quest objective). A topic is pinned pack
+     * data too (P22.5-A). A tactical intention
+     * (P11.2) reads only the frozen encounter, so a fight in progress never depends on reloading the pinned
+     * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is
+     * pinned pack data like outside a fight, and readying one (P11.5), whose slot, hands and combat data are too;
+     * and using a draft (P15.4-B), previewed against the pinned creative profile.
      */
     private static boolean needsCatalog(TypedCommand command) {
         return command instanceof TypedCommand.CombatUseItem || command instanceof TypedCommand.ReadyItem
-                || command instanceof TypedCommand.CombatUseDraft || command instanceof TypedCommand.SettleEncounter
-                || !(command instanceof TypedCommand.Speak) && !(command instanceof TypedCommand.Tactical);
+                || command instanceof TypedCommand.CombatUseDraft || !(command instanceof TypedCommand.Tactical);
     }
 
     /** Integral members of a stored JSON object; other values are omitted and so read as unknown. */

@@ -18,6 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -28,9 +29,11 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Visibility is narration's rule, not a second model (ADR 0007, docs/06 section 7): an actor is
  * visible when it is the campaign's creation-bound player or is referenced by one of the operation's
- * {@code PUBLIC} events, found by {@link EventStatements#referencedActors}. An actor that appears only in
+ * {@code PUBLIC} events, found by {@link EventStatements#referencedActors}. A promise that is broken, or that a quest keeps, can
+ * end while the other person is somewhere else, so its end makes nobody visible. An actor that appears only in
  * {@code INTERNAL} events or in no event of the operation, and an unknown actor ID, never reach the
- * builder, so the scope never confirms that such an actor exists. The scenes, lines and assets come from
+ * builder, so the scope never confirms that such an actor exists. Somebody who is only present may speak
+ * since P22.2 (ADR 0073) but has no poses here until the stage reader of P22.15. The scenes, lines and assets come from
  * the {@code presentation} declaration of the campaign's pinned pack, and each visible actor's poses and
  * expressions from its own {@code actor.definition_id}; an actor without a definition, or whose definition
  * the pack does not declare, is absent from the scope.
@@ -90,6 +93,15 @@ public class PresentationScopeResolver implements PresentationScopePort {
         return reader.execute(status -> read(adventureId, campaignId, operationId, committedRevision));
     }
 
+    /** One public event of the operation. */
+    private record Event(String type, JsonNode payload) {
+        /** @return whether the people it names were together */
+        private boolean faceToFace() {
+            return !type.equals("PROMISE_BROKEN")
+                    && !(type.equals("PROMISE_KEPT") && payload.path("basis").asString("").equals("quest"));
+        }
+    }
+
     /** Read every part inside the snapshot; see the class description for what may be read. */
     private Optional<PublicPresentationScope> read(UUID adventureId, UUID campaignId, UUID operationId,
             long committedRevision) {
@@ -105,9 +117,10 @@ public class PresentationScopeResolver implements PresentationScopePort {
         if (committed.isEmpty() || committed.getFirst() == null || committed.getFirst() != committedRevision) {
             return Optional.empty();
         }
-        var events = jdbc.query("select payload::text from campaign_event where campaign_id = ? and operation_id = ? "
+        var events = jdbc.query("select event_type, payload::text from campaign_event where campaign_id = ? and operation_id = ? "
                         + "and visibility = 'PUBLIC' order by sequence limit ?",
-                (row, index) -> JSON.readTree(row.getString(1)), campaignId, operationId, NarrationContext.MAX_EVENTS + 1);
+                (row, index) -> new Event(row.getString(1), JSON.readTree(row.getString(2))), campaignId, operationId,
+                NarrationContext.MAX_EVENTS + 1);
         if (events.size() > NarrationContext.MAX_EVENTS) {
             return Optional.empty();
         }
@@ -116,7 +129,8 @@ public class PresentationScopeResolver implements PresentationScopePort {
                 row -> {
                     referenced.add(row.getObject(1, UUID.class));
                 }, campaignId);
-        events.forEach(payload -> referenced.addAll(EventStatements.referencedActors(payload)));
+        events.stream().filter(Event::faceToFace)
+                .forEach(event -> referenced.addAll(EventStatements.referencedActors(event.payload())));
         List<VisibleActor> visible = jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?)",
                 (row, index) -> new VisibleActor(row.getObject(1, UUID.class), row.getString(2)),
                 campaignId, referenced.toArray(new UUID[0]));

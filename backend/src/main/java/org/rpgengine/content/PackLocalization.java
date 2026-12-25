@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -43,6 +44,18 @@ public final class PackLocalization {
     /** Return immutable glossary bindings; these carry source-owner scope and are not a public projection. */
     public Map<Key, Glossary> glossary() {
         return glossary;
+    }
+
+    /**
+     * The definition that declares a rest policy. Policy IDs are unique in one pack, so a policy names its text without the
+     * rule definition it was written in.
+     *
+     * @param policy local rest policy ID
+     * @return the key of the policy's name, or empty for an unknown policy
+     */
+    public Optional<Key> restName(String policy) {
+        String field = "/policies/" + policy + "/name";
+        return sources.keySet().stream().filter(key -> key.field().equals(field)).findFirst();
     }
 
     /**
@@ -202,14 +215,40 @@ public final class PackLocalization {
             String visibility = (String) data.getOrDefault("knowledge", data.getOrDefault("visibility", "public"));
             add(definition.id(), "", data, definition.id(), visibility, definition.kind(), "name", "description", "summary");
             if (definition.kind().equals("npc")) {
-                add(definition.id(), "", data, definition.id(), visibility, "npc", "role");
+                add(definition.id(), "", data, definition.id(), visibility, "npc", "role", "knownAs");
+                // Only the voice of a character card is player text; its persona and boundaries stay out of the catalog (P22.4).
+                if (data.get("voice") instanceof Map<?, ?> declared) {
+                    var voice = (Map<String, Object>) declared;
+                    add(definition.id(), "/voice", voice, definition.id(), visibility, "npc", "manner", "avoid");
+                    for (var line : (List<Map<String, Object>>) voice.getOrDefault("lines", List.of())) {
+                        add(definition.id(), "/voice/lines/" + line.get("id"), line, definition.id(), visibility, "npc", "text");
+                    }
+                }
+                for (var topic : (List<Map<String, Object>>) data.getOrDefault("topics", List.of())) {
+                    add(definition.id(), "/topics/" + topic.get("id"), topic, definition.id(), visibility, "npc", "ask");
+                }
+                // What a bond can become is read when it does (P22.7-B), so like a fact it is no public text of the pack.
+                if (data.get("relationship") instanceof Map<?, ?> bond && bond.get("stages") instanceof Map<?, ?> stages) {
+                    for (var stage : (List<Map<String, Object>>) stages.get("steps")) {
+                        add(definition.id(), "/relationship/stages/" + stage.get("id"), stage, definition.id(), "secret", "npc", "name");
+                    }
+                }
+            }
+            // A fact somebody can tell needs a translation, but it is never public text: the player reads it once it was told
+            // (P22.5-A), whatever its own visibility is. A fact without an ID has no stable key and no translation.
+            if (Set.of("npc", "location").contains(definition.kind())) {
+                for (var fact : (List<Map<String, Object>>) data.getOrDefault("facts", List.of())) {
+                    if (fact.get("id") != null) {
+                        add(definition.id(), "/facts/" + fact.get("id"), fact, definition.id(), "secret", definition.kind(), "text");
+                    }
+                }
             }
             if (definition.kind().equals("item") && data.get("appearance") instanceof Map<?, ?> appearance) {
                 add(definition.id(), "/appearance", (Map<String, Object>) appearance,
                         definition.id(), visibility, "item", "summary");
             }
             List<String> groups = switch (definition.kind()) {
-                case "rule" -> List.of("attributes", "resources", "tiers");
+                case "rule" -> List.of("attributes", "resources", "tiers", "policies");
                 case "creation" -> List.of("archetypes");
                 case "quest" -> List.of("objectives", "outcomes");
                 // Encounter zone, participant, objective and declared action names are public text like quest
@@ -351,6 +390,13 @@ public final class PackLocalization {
             for (Fields entry : root.objects("entries", 0, 10000)) {
                 Key key = target(entry);
                 String text = entry.text("text", true);
+                // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
+                int limit = key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
+                        : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
+                        : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX : Integer.MAX_VALUE;
+                if (text.length() > limit) {
+                    throw entry.fail("text", "Expected at most " + limit + " characters");
+                }
                 // Named placeholders are data slots, not translatable words or executable templates.
                 if (!placeholders(sources.get(key).text()).equals(placeholders(text))) {
                     throw entry.fail("TEXT_PLACEHOLDER", "text", "Named placeholder identities and counts must match source");

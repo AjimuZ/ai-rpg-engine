@@ -25,7 +25,6 @@ import org.rpgengine.content.ContentRevision;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.contract.ContractRunner;
-import org.rpgengine.inference.contract.NarrationContract;
 import org.rpgengine.inference.scheduling.InferenceScheduler;
 import org.rpgengine.inference.scheduling.SchedulerSettings;
 import org.rpgengine.inference.scheduling.TaskLedger;
@@ -61,6 +60,7 @@ class GroundedNarrationTest {
     @Autowired private OperationCancellationService cancellations;
     @Autowired private PublicStreamService stream;
     @Autowired private NarrationContextAssembler assembler;
+    @Autowired private CharacterReplyAssembler replies;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -117,15 +117,15 @@ class GroundedNarrationTest {
         var scheduler = new InferenceScheduler(new ScopedSessions(port, 16), port, ledger, SchedulerSettings.defaults(),
                 Clock.systemUTC(), () -> 0.5);
         scheduler.recover();
-        var narration = new GroundedNarration(port, assembler, new ContractRunner(scheduler, Clock.systemUTC()),
-                new NarrationContract(), Duration.ofSeconds(20));
+        var narration = new GroundedNarration(port, assembler, replies, new ContractRunner(scheduler, Clock.systemUTC()),
+                Duration.ofSeconds(20));
         jobs = new PresentationJobService(entities, jdbc, manager, narration, events, scopes);
     }
 
     /** Remove disposable rows; constraints and triggers remain installed. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
                 + "campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, "
                 + "quest_plan_artifact, ai_job_attempt, ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, "
@@ -157,6 +157,9 @@ class GroundedNarrationTest {
         assertEquals("Aria says to Mara: \"Hello there\"", seen.context().path("events").get(0).path("text").asString());
         assertEquals(mara.toString(), seen.context().path("speakers").get(0).path("actorId").asString());
         assertEquals(0, seen.context().path("displayNumbers").size());
+        // This campaign's content cannot be loaded: the scene still tells the time, and names no place, person or quest.
+        assertEquals("[{\"id\":\"scene.time\",\"text\":\"World time: day 1, night.\"}]",
+                seen.context().path("facts").toString());
 
         assertEquals("DELIVERED|NARRATION_DELIVERED|1", job(operation, "status || '|' || outcome_code || '|' || round"));
         assertEquals("DELIVERED", journal(operation));

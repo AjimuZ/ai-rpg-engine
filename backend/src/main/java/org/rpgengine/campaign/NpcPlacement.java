@@ -1,0 +1,111 @@
+package org.rpgengine.campaign;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+
+import org.rpgengine.content.CampaignPackSnapshot;
+import org.rpgengine.content.CompiledPack;
+import org.rpgengine.content.Definition;
+import org.rpgengine.content.PackCompiler;
+import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.LifeStatus;
+
+/**
+ * Decides which NPCs exist when a campaign starts, and where: one for every {@code npc} definition of the campaign's pinned
+ * packs, at the definition's own {@code location}. The compiler already requires that location to be the one a schedule gives
+ * at 00:00, the world time of every new campaign.
+ *
+ * <p>Pure: it reads the compiled packs and writes nothing, so a refusal leaves no partial campaign. Secret NPCs are placed
+ * like the others. Placement discloses nothing: the perception rules decide who the player may see, and they also hide an NPC
+ * whose definition is secret until it is revealed.
+ */
+final class NpcPlacement {
+    /** Most NPCs one campaign starts with; the compiler warns the author of a pack that declares more. */
+    static final int MAX_NPCS = PackCompiler.CAMPAIGN_NPCS_MAX;
+    /** Longest actor name the schema stores. */
+    static final int MAX_NAME = PackCompiler.NPC_NAME_MAX;
+    /** Longest canonical ID an actor stores; an ID qualified by the longest legal pack ID can exceed it by one character. */
+    private static final int MAX_ID = 256;
+    /** What a name shows as one space. A control character is legal in pack text, but later contracts and storage refuse it. */
+    private static final Pattern GAP = Pattern.compile("[\\p{Cc}\\s]+");
+
+    /** Static resolution only. */
+    private NpcPlacement() { }
+
+    /**
+     * One NPC of a new campaign.
+     *
+     * @param definitionId canonical definition ID: the local ID for the root pack, {@code pack#id} for a dependency; unique in
+     *        one result, so it finds the actor made from it
+     * @param name display name in the campaign's language, else in the pack's source language; never blank, at most
+     *        {@value #MAX_NAME} characters
+     * @param knownAs what the player calls it until the name is learned, in the same language and within the same limit; null
+     *        when the name is public
+     * @param locationId canonical ID of the location it starts at; null for somebody who starts away or dead
+     * @param life status it starts with (P22.6-A)
+     */
+    record Placed(String definitionId, String name, String knownAs, String locationId, LifeStatus life) { }
+
+    /**
+     * Resolve every NPC of the pinned closure.
+     *
+     * @param snapshot compiled closure of the pinned revision
+     * @param locale narrative language of the new campaign, which decides the stored names
+     * @return the NPCs ordered by canonical definition ID; empty when no pack declares one
+     * @throws CampaignCreationFailure {@code CONTENT_UNSUPPORTED} when the closure declares more than {@link #MAX_NPCS} NPCs,
+     *         or an ID longer than an actor stores
+     */
+    static List<Placed> resolve(CampaignPackSnapshot snapshot, SupportedLocale locale) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(locale, "locale");
+        var placed = new ArrayList<Placed>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (Definition definition : pack.definitions()) {
+                if (!definition.kind().equals("npc")) {
+                    continue;
+                }
+                String id = snapshot.resolve(pack, definition.id(), "npc").id();
+                var life = LifeStatus.start(definition.data());
+                // A captive may start where it is held instead of where it lives.
+                String place = life == LifeStatus.CAPTIVE && ((Map<?, ?>) definition.data().get("life")).get("at") instanceof String held
+                        ? held : (String) definition.data().get("location");
+                String location = life.placed() ? snapshot.resolve(pack, place, "location").id() : null;
+                if (placed.size() == MAX_NPCS || id.length() > MAX_ID || location != null && location.length() > MAX_ID) {
+                    throw new CampaignCreationFailure(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED);
+                }
+                placed.add(new Placed(id, name(pack.localization().resolve(definition.id(), "/name", locale.tag()).text(),
+                        definition.id()), definition.data().get("knownAs") == null ? null
+                        : name(pack.localization().resolve(definition.id(), "/knownAs", locale.tag()).text(), definition.id()),
+                        location, life));
+            }
+        }
+        // The closure is an unordered map, so the order is fixed here.
+        placed.sort(Comparator.comparing(Placed::definitionId));
+        return List.copyOf(placed);
+    }
+
+    /**
+     * Fit an authored name into what an actor stores: one line without control characters, and not longer than the limit. A
+     * pack may declare a longer text (the compiler warns about it), and a name cut with an ellipsis is better than a pack that
+     * can start no campaign. A surrogate pair is never split.
+     *
+     * @param authored name as the pack or its translation gives it
+     * @param definition local definition ID, the name of an NPC whose authored name has nothing to show
+     */
+    static String name(String authored, String definition) {
+        String shown = GAP.matcher(authored).replaceAll(" ").strip();
+        String name = shown.isEmpty() ? definition : shown;
+        if (name.length() <= MAX_NAME) {
+            return name;
+        }
+        int end = MAX_NAME - 1;
+        if (Character.isHighSurrogate(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.substring(0, end).stripTrailing() + "…";
+    }
+}

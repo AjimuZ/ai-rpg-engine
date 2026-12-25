@@ -2,22 +2,27 @@ package org.rpgengine.content;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import org.rpgengine.inventory.MerchantRules;
+import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.rules.ZoneGraph;
 import org.rpgengine.world.FactionClockRules;
+import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
 
 /**
@@ -70,12 +75,23 @@ public final class PackCompiler {
     /** Verdicts a challenge may be earned by; a defeat or a surrender of the player never earns one. */
     private static final Set<String> EARNING = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape",
             "stalemate");
+    /** Every verdict of a fight, which a bond, a deed (P22.7-A) or a condition (P22.8) may name; a defeat or a surrender counts here too. */
+    static final Set<String> VERDICTS = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape", "stalemate",
+            "defeat", "playerSurrender");
+    /** Most deeds one ending is marked with, and most marks of one fight. */
+    private static final int MAX_DEEDS = 4;
+    /** Longest name of a stage of a bond (P22.7-B), and most items and tags of one taste. */
+    public static final int STAGE_NAME_MAX = 60;
+    private static final int TASTE_MAX = 16;
+    /** What the taste of a gift is to a cause that names one. */
+    private static final Set<String> GIFT_TASTES = Set.of(RelationshipRules.Taste.LOVED.token(), RelationshipRules.Taste.LIKED.token(),
+            RelationshipRules.Taste.DISLIKED.token(), RelationshipRules.NEUTRAL);
     /** A challenge or lot ID: it ends a settlement key, so it holds no colon and the key reads back in one way. */
     private static final Pattern KEY_ID = Pattern.compile("[a-z][a-z0-9._-]{0,63}");
     /** What {@link #KEY_ID} expects, as an author reads it. */
     private static final String KEY_ID_TEXT = "Expected a lowercase identifier of at most 64 characters without a colon";
     /** Shape of one {@link #EARNING} word; the vocabulary itself is checked after the shape. */
-    private static final Pattern EARNING_WORD = Pattern.compile("[a-z][a-zA-Z]{0,31}");
+    static final Pattern EARNING_WORD = Pattern.compile("[a-z][a-zA-Z]{0,31}");
     private static final Set<String> VISIBILITY = Set.of("public", "secret");
     private static final Set<String> ITEM_TYPES = Set.of("weapon", "armor", "tool", "consumable", "treasure", "key", "misc");
     private static final Set<String> TARGET_POLICIES = Set.of("self", "single", "multiple", "area");
@@ -88,6 +104,44 @@ public final class PackCompiler {
     static final int NPC_SCHEDULE_MAX = 24;
     /** Most report routes one witness NPC may declare (P15.1-A). */
     static final int NPC_REPORTS_MAX = 8;
+    /**
+     * Most NPCs one campaign can start with, dependencies included. The player can come to know the whereabouts of each, and each
+     * can witness the player, and one view of the world holds both kinds of sighting within {@link KnowledgeView#MAX_ROWS}.
+     */
+    public static final int CAMPAIGN_NPCS_MAX = KnowledgeView.MAX_ROWS / 2;
+    /** Longest NPC name a campaign stores; a longer one is cut there. */
+    public static final int NPC_NAME_MAX = 120;
+    /** Longest description of how an NPC speaks, trait, value, fear, limit or boundary (P22.4). */
+    public static final int CARD_TEXT_MAX = 200;
+    /** Most words or phrases an NPC never uses, and the longest text that lists them. */
+    static final int AVOID_MAX = 5;
+    public static final int AVOID_TEXT_MAX = 120;
+    /** Most sample lines of a voice, and the longest one. */
+    static final int VOICE_LINES_MAX = 3;
+    public static final int VOICE_LINE_MAX = 140;
+    /** Most entries of each part of a persona, and most boundaries. */
+    static final int PERSONA_MAX = 3;
+    static final int BOUNDARIES_MAX = 5;
+    /** Most things one NPC can be asked about, the longest question, and most facts one answer tells (P22.5-A). */
+    public static final int TOPICS_MAX = 12;
+    public static final int TOPIC_ASK_MAX = 140;
+    public static final int TOPIC_FACTS_MAX = 4;
+    /** Longest fact somebody can tell; it is a sentence or two that the player keeps. */
+    public static final int FACT_TEXT_MAX = 500;
+    /** Most people who have one rumor first, and most rumors of one pack (P22.5-B). */
+    public static final int RUMOR_FROM_MAX = 4;
+    public static final int RUMORS_MAX = 32;
+    /** Most changes one NPC's life can take in a campaign (P22.6-A). */
+    public static final int LIFE_CHANGES_MAX = 8;
+    /** Authored spellings of a life status. */
+    private static final Set<String> LIFE_STATUSES = java.util.Arrays.stream(LifeStatus.values()).map(LifeStatus::token)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    /** Authored spellings of whether a rumor is so. */
+    private static final Set<String> RUMOR_TRUTHS = Set.of("true", "false", "unknown");
+    /** Kinds of definition that declare facts. */
+    private static final Set<String> FACT_OWNERS = Set.of("location", "npc");
+    /** Italian forms of address: informal, formal, and the old or regional formal one. */
+    private static final Set<String> ADDRESSES = Set.of("tu", "lei", "voi");
     /** Optional module that lets NPC definitions declare relationship rules and companions (P15.1-B). */
     public static final String RELATIONSHIPS_MODULE = "relationships";
     /** Optional module that lets a pack declare one creative-abilities profile, a {@code ruleType: creative} rule (P15.4-B). */
@@ -192,6 +246,10 @@ public final class PackCompiler {
         private int handCapacity = DEFAULT_HANDS;
         /** NPCs with a merchant block so far; bounded by {@link MerchantRules#MAX_MERCHANTS} (P17.1-D.1). */
         private int merchants;
+        /** NPCs so far by the location a campaign starts them at, to warn about a place too crowded to perceive. */
+        private final Map<String, Integer> npcsAt = new HashMap<>();
+        /** Rumors declared so far, for the bound of the pack. */
+        private int rumors;
         /** Appearance identities must be unique across items so artwork binds to exactly one item. */
         private final Set<String> appearances = new HashSet<>();
         /** "Requires" relations whose cycles would make content unsatisfiable or loop forever. */
@@ -201,6 +259,18 @@ public final class PackCompiler {
         private final List<PackWarning> warnings = new ArrayList<>();
         /** Effect nodes counted so far in the current ability effect list or condition tick list. */
         private int effectNodes;
+
+        /** Deeds that the endings of this pack's quests and fights show, and the relationship causes that name one (P22.7-A). */
+        private final Set<String> deeds = new HashSet<>();
+        private final List<DeedUse> deedUses = new ArrayList<>();
+
+        /** What a relationship cause is about: a quest, a fight or a deed, empty for none, and the ending, {@code *} for any. */
+        private record Target(String about, String how) {
+        }
+
+        /** One relationship cause that names a deed, kept with its position for the diagnostic. */
+        private record DeedUse(Fields at, String deed) {
+        }
 
         /** One quest ending's reference to a challenge, kept with its position for the diagnostic. */
         private record ChallengeUse(Fields at, String challenge) {
@@ -252,6 +322,8 @@ public final class PackCompiler {
             questGraph.rejectCycles("quest requirement");
             GenerationPolicy policy = generationPolicy();
             reachability();
+            cast();
+            deedsShown();
             return new CompiledPack(pack, all, byId, policy, PackLocalization.compile(pack, byId),
                     PackPresentation.compile(pack, byId), warnings);
         }
@@ -507,6 +579,13 @@ public final class PackCompiler {
                 }
             }
             return targets;
+        }
+
+        /** Raw data of a local definition (P22.8), or null. */
+        @Override
+        public Map<?, ?> data(String ref) {
+            Definition definition = byId.get(ref);
+            return definition == null ? null : definition.data();
         }
 
         /** Check the manifest entrypoint's location and creation profile references. */
@@ -775,6 +854,26 @@ public final class PackCompiler {
             List<Object> earlier = challenges.putIfAbsent(challenge, declared);
             if (earlier != null && !earlier.equals(declared)) {
                 throw reward.fail("CONSTRAINT_CONFLICT", "challenge", "Encounters that share a challenge must declare the same reward");
+            }
+        }
+
+        /**
+         * What the ways a fight can end say about the player (P22.7-A, ADR 0083): up to {@value #MAX_DEEDS} entries, each a deed and the
+         * verdicts it is seen in. A verdict can show several deeds.
+         */
+        private void deeds(Fields f) {
+            Set<String> named = new HashSet<>();
+            for (Fields mark : f.objects("deeds", 0, MAX_DEEDS)) {
+                String deed = mark.id("deed", true);
+                if (!named.add(deed)) {
+                    throw mark.fail("DUPLICATE", "deed", "One entry per deed");
+                }
+                deeds.add(deed);
+                List<String> verdicts = mark.matchingAll("verdicts", EARNING_WORD, VERDICTS.size(), "Expected a verdict of a fight");
+                if (verdicts.isEmpty() || !VERDICTS.containsAll(verdicts)) {
+                    throw mark.fail("verdicts", "Unsupported value; expected some of " + new TreeSet<>(VERDICTS));
+                }
+                mark.close();
             }
         }
 
@@ -1184,6 +1283,7 @@ public final class PackCompiler {
             if (reward != null) {
                 reward(reward);
             }
+            deeds(f);
             int party = 1 + participants.size() - hostiles;
             if (hostiles == 0) {
                 throw f.fail("CONSTRAINT_CONFLICT", "participants", "An encounter needs at least one hostile participant");
@@ -1468,13 +1568,152 @@ public final class PackCompiler {
         private record EquipmentSlot(int capacity, Set<String> accepts) {
         }
 
-        /** Read the knowledge-visibility facts shared by world definitions. */
+        /**
+         * Read the facts shared by world definitions. A fact with an {@code id}, unique in its definition, can be told by a topic
+         * (P22.5-A) and is therefore short; one without an ID only describes the world to the author's tools.
+         *
+         * <p>A fact with an ID may carry a {@code rumor} (P22.5-B, ADR 0078): who has heard it first, 1..{@value #RUMOR_FROM_MAX}
+         * NPCs, an optional condition that starts it, and whether it is so. It travels along the report routes of those who heard it.
+         */
         private void facts(Fields f) {
+            Set<String> ids = new HashSet<>();
             for (Fields fact : f.objects("facts", 0, 50)) {
-                fact.text("text", true);
+                String id = fact.id("id", false);
+                String text = fact.text("text", true);
+                if (id != null) {
+                    if (!ids.add(id)) {
+                        throw fact.fail("DUPLICATE", "id", "Duplicate fact ID");
+                    }
+                    atMost(fact, "text", text, FACT_TEXT_MAX);
+                }
+                rumor(fact, id);
                 fact.choice("visibility", VISIBILITY, "public");
                 fact.close();
             }
+        }
+
+        /** Validate the optional rumor of one fact. */
+        private void rumor(Fields fact, String id) {
+            Fields rumor = fact.object("rumor", false);
+            if (rumor == null) {
+                return;
+            }
+            if (id == null) {
+                throw fact.fail("CONSTRAINT_CONFLICT", "rumor", "Only a fact with an ID can be a rumor");
+            }
+            if (++rumors > RUMORS_MAX) {
+                throw fact.fail("LIMIT", "rumor", "A pack declares at most " + RUMORS_MAX + " rumors");
+            }
+            rumor.choice("truth", RUMOR_TRUTHS, "unknown");
+            if (rumor.refs("from", Set.of("npc"), RUMOR_FROM_MAX).isEmpty()) {
+                throw rumor.fail("from", "A rumor starts with 1.." + RUMOR_FROM_MAX + " NPCs");
+            }
+            if (rumor.has("when")) {
+                Expressions.analyze(rumor.document(), rumor.at("when"), rumor.value("when", true), Expressions.Scope.WORLD,
+                        Expressions.Type.BOOLEAN, this);
+            }
+            rumor.close();
+        }
+
+        /**
+         * Validate what an NPC can be asked about (P22.5-A, ADR 0077): 0..{@value #TOPICS_MAX} topics with unique IDs, each with the
+         * question the player asks, an optional condition over the player's quests, visits, belongings, standing and time, and
+         * 1..{@value #TOPIC_FACTS_MAX} things it tells. A fact belongs to this NPC, or to the place or NPC of this pack that
+         * {@code of} names; it is read from the raw definition, because that one may be compiled later.
+         *
+         * <p>A topic with {@code rumors: true} names no fact: the answer is what the NPC has heard by then (P22.5-B). A rumor can
+         * also be told as known, by somebody who was there, but only when it is true.
+         *
+         * <p>Instead of a fact an entry may give a name (P22.5-B.2): {@code nameOf} is another public NPC of this pack with a
+         * {@code knownAs} label. The NPC's own name needs no topic, because the first talk gives it.
+         *
+         * <p>A topic with {@code deepens} is the scene that begins a stage of the NPC's bond (P22.7-B, ADR 0084). It may tell nothing, and
+         * every stage has exactly one, because a stage nobody can begin would end the bond there.
+         *
+         * @param stages the stages of the NPC's bond
+         */
+        private void topics(Fields f, Definition self, List<String> stages) {
+            Set<String> ids = new HashSet<>();
+            Set<String> begun = new HashSet<>();
+            for (Fields topic : f.objects("topics", 0, TOPICS_MAX)) {
+                if (!ids.add(topic.id("id", true))) {
+                    throw topic.fail("DUPLICATE", "id", "Duplicate topic ID");
+                }
+                atMost(topic, "ask", topic.text("ask", true), TOPIC_ASK_MAX);
+                if (topic.has("when")) {
+                    Expressions.analyze(topic.document(), topic.at("when"), topic.value("when", true), Expressions.Scope.WORLD,
+                            Expressions.Type.BOOLEAN, this);
+                }
+                boolean hearsay = topic.bool("rumors", false);
+                if (hearsay && topic.has("reveals")) {
+                    throw topic.fail("CONSTRAINT_CONFLICT", "reveals", "A topic tells either facts or rumors");
+                }
+                String stage = topic.id("deepens", false);
+                if (stage != null) {
+                    if (!stages.contains(stage)) {
+                        throw topic.fail("REFERENCE_UNKNOWN", "deepens", "The relationship of this NPC has no stage '" + stage + "'");
+                    }
+                    if (hearsay) {
+                        throw topic.fail("CONSTRAINT_CONFLICT", "deepens", "A scene of the bond passes on no rumors");
+                    }
+                    if (!begun.add(stage)) {
+                        throw topic.fail("DUPLICATE", "deepens", "One topic begins a stage");
+                    }
+                }
+                Set<String> told = new HashSet<>();
+                for (Fields reveal : topic.objects("reveals", hearsay || stage != null ? 0 : 1, TOPIC_FACTS_MAX)) {
+                    String person = reveal.ref("nameOf", Set.of("npc"), false);
+                    if (person != null) {
+                        Definition named = byId.get(person);
+                        if (named == null) {
+                            throw reveal.fail("nameOf", "A topic names people of this pack");
+                        }
+                        if (reveal.has("of") || reveal.has("fact")) {
+                            throw reveal.fail("CONSTRAINT_CONFLICT", "nameOf", "An entry tells either a fact or a name");
+                        }
+                        if (named.id().equals(self.id()) || named.data().get("knownAs") == null
+                                || "secret".equals(named.data().get("knowledge"))) {
+                            throw reveal.fail("CONSTRAINT_CONFLICT", "nameOf", "Only the name of another public NPC with a 'knownAs' "
+                                    + "label can be learned from this person");
+                        }
+                        if (!told.add("nameOf:" + named.id())) {
+                            throw reveal.fail("DUPLICATE", "nameOf", "A topic gives a name once");
+                        }
+                        reveal.close();
+                        continue;
+                    }
+                    String of = reveal.ref("of", FACT_OWNERS, false);
+                    Definition owner = byId.get(of == null ? self.id() : of);
+                    if (owner == null) {
+                        throw reveal.fail("of", "A topic tells facts of this pack's own places and NPCs");
+                    }
+                    String fact = reveal.id("fact", true);
+                    Map<?, ?> declared = declaredFact(owner, fact);
+                    if (declared == null) {
+                        throw reveal.fail("REFERENCE_UNKNOWN", "fact", "'" + owner.id() + "' declares no fact '" + fact + "'");
+                    }
+                    if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                        throw reveal.fail("CONSTRAINT_CONFLICT", "fact", "Nobody can know '" + fact + "': as a rumor it is not marked true");
+                    }
+                    if (!told.add(owner.id() + "/" + fact)) {
+                        throw reveal.fail("DUPLICATE", "fact", "A topic tells a fact once");
+                    }
+                    reveal.close();
+                }
+                topic.close();
+            }
+            for (String stage : stages) {
+                if (!begun.contains(stage)) {
+                    throw f.fail("CONSTRAINT_CONFLICT", "topics", "No topic begins the stage '" + stage + "' of the relationship");
+                }
+            }
+        }
+
+        /** @return the raw fact with this ID of a definition, compiled or not, or null when it lists none */
+        private static Map<?, ?> declaredFact(Definition owner, String fact) {
+            return owner.data().get("facts") instanceof List<?> facts ? facts.stream()
+                    .map(entry -> entry instanceof Map<?, ?> declared && fact.equals(declared.get("id")) ? declared : null)
+                    .filter(Objects::nonNull).findFirst().orElse(null) : null;
         }
 
         /** Location: links to other locations, initial conditions and knowledge visibility. */
@@ -1601,20 +1840,52 @@ public final class PackCompiler {
         }
 
         /**
-         * NPC: initial location, optional faction, a profile of attributes, skills and abilities, and the
+         * Warn when no campaign can start from this pack because its own NPCs and those of its direct dependencies are more than
+         * one campaign holds. It is not an error: a revision that is already sealed is compiled again whenever one of its
+         * campaigns is loaded, and a campaign older than the cast rule must stay playable. Creation refuses such a pack.
+         */
+        private void cast() {
+            long npcs = java.util.stream.Stream.concat(byId.values().stream().map(Definition::kind),
+                    external.values().stream().flatMap(exports -> exports.values().stream())).filter("npc"::equals).count();
+            if (npcs > CAMPAIGN_NPCS_MAX) {
+                warnings.add(new PackWarning("TOO_MANY_NPCS", manifestDocument.location("/files"),
+                        "This pack and its direct dependencies declare " + npcs + " NPCs. A campaign starts with at most "
+                                + CAMPAIGN_NPCS_MAX + ", so none can be created from this pack"));
+            }
+        }
+
+        /**
+         * NPC: a name, initial location, optional faction, a profile of attributes, skills and abilities, and the
          * P15.1-A world rules: an optional daily {@code schedule} that decides where the NPC is at every
          * in-world time, an optional {@code witness} flag (the NPC remembers where it saw the player) and
          * optional {@code reports} routes through which a witness's sightings reach other NPCs after a delay
          * in in-world minutes. The schedule entry in force at 00:00 must be the NPC's {@code location}, so
          * that location stays where a campaign starts it. With the {@code relationships} module (P15.1-B) an NPC
-         * may also declare {@code relationship} rules.
+         * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
+         *
+         * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
+         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}, and {@code life}
+         * what can become of it, described at {@link #life}.
+         *
+         * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
+         * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
+         * the name it still hides.
          */
         private void npc(Fields f, Definition self) {
-            f.text("name", true);
+            if (f.text("name", true).strip().length() > NPC_NAME_MAX) {
+                warnings.add(new PackWarning("LONG_NPC_NAME", f.document().location(f.at("name")),
+                        "A campaign shows at most " + NPC_NAME_MAX + " characters of an NPC's name and cuts the rest"));
+            }
             f.text("role", true);
             f.text("description", false);
+            atMost(f, "knownAs", f.text("knownAs", false), NPC_NAME_MAX);
             f.texts("goals", 20);
             String location = f.ref("location", LOCATION, true);
+            if (npcsAt.merge(location, 1, Integer::sum) == KnowledgeLedger.MAX_OBSERVED + 1) {
+                warnings.add(new PackWarning("CROWDED_LOCATION", f.document().location(f.at("location")),
+                        "More than " + KnowledgeLedger.MAX_OBSERVED + " NPCs start at '" + location
+                                + "', and a player in a place that crowded perceives nobody"));
+            }
             f.ref("faction", FACTION, false);
             f.choice("knowledge", VISIBILITY, "public");
             Fields profile = f.object("profile", false);
@@ -1639,9 +1910,160 @@ public final class PackCompiler {
                 // Only a witness records sightings, so a route from anyone else would never carry anything.
                 throw f.fail("CONSTRAINT_CONFLICT", "reports", "Only an NPC marked as a witness can report what it saw");
             }
-            relationship(f);
+            List<String> stages = relationship(f);
             merchant(f);
+            card(f);
             facts(f);
+            topics(f, self, stages);
+            life(f, self);
+            nameGivenAway(f, self);
+        }
+
+        /**
+         * Validate what can become of an NPC (P22.6-A, ADR 0080): the status it starts with, and 0..{@value #LIFE_CHANGES_MAX}
+         * changes with unique IDs. Each has the new status, a condition over what the player did, and one of the NPC's own facts,
+         * which says what happened and which nobody can tell before. {@code at} is where a captive is held, or where somebody comes
+         * back to; an NPC with a schedule comes back to its routine instead.
+         *
+         * <p>What happened is true, so its fact cannot be a rumor that is not. Two changes cannot share a fact: hearing it would not
+         * say which of them the player knows about.
+         */
+        private void life(Fields f, Definition self) {
+            Fields life = f.object("life", false);
+            if (life == null) {
+                return;
+            }
+            LifeStatus starts = LifeStatus.of(life.choice("starts", LIFE_STATUSES, LifeStatus.ACTIVE.token()));
+            if (life.ref("at", LOCATION, false) != null && starts != LifeStatus.CAPTIVE) {
+                throw life.fail("CONSTRAINT_CONFLICT", "at", "Only an NPC that starts as a captive is held somewhere else");
+            }
+            List<Fields> changes = life.objects("changes", 0, LIFE_CHANGES_MAX);
+            if (changes.isEmpty() && starts == LifeStatus.ACTIVE) {
+                throw life.fail("CONSTRAINT_CONFLICT", "changes", "A life that starts as usual needs a change");
+            }
+            if (!changes.isEmpty() && starts == LifeStatus.DEAD) {
+                throw life.fail("CONSTRAINT_CONFLICT", "changes", "Nothing changes for somebody who is dead from the start");
+            }
+            Set<String> ids = new HashSet<>();
+            Set<String> told = new HashSet<>();
+            for (Fields change : changes) {
+                if (!ids.add(change.id("id", true))) {
+                    throw change.fail("DUPLICATE", "id", "Duplicate change ID");
+                }
+                LifeStatus to = LifeStatus.of(change.choice("to", LIFE_STATUSES, null));
+                Expressions.analyze(change.document(), change.at("when"), change.value("when", true), Expressions.Scope.WORLD,
+                        Expressions.Type.BOOLEAN, this);
+                if (change.ref("at", LOCATION, false) != null) {
+                    if (!to.placed()) {
+                        throw change.fail("CONSTRAINT_CONFLICT", "at", "Somebody away or dead is in no place");
+                    }
+                    if (to == LifeStatus.ACTIVE && f.has("schedule")) {
+                        throw change.fail("CONSTRAINT_CONFLICT", "at", "This NPC comes back to its schedule");
+                    }
+                }
+                String fact = change.id("fact", true);
+                Map<?, ?> declared = declaredFact(self, fact);
+                if (declared == null) {
+                    throw change.fail("REFERENCE_UNKNOWN", "fact", "'" + self.id() + "' declares no fact '" + fact + "'");
+                }
+                if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                    throw change.fail("CONSTRAINT_CONFLICT", "fact", "What happened is true, and as a rumor '" + fact
+                            + "' is not marked true");
+                }
+                if (!told.add(fact)) {
+                    throw change.fail("DUPLICATE", "fact", "Each change has its own fact");
+                }
+                change.close();
+            }
+            life.close();
+        }
+
+        /**
+         * Warn when a public text of an NPC with a {@code knownAs} label contains its name, or a part of it written with a capital
+         * that the label does not have. The voice counts whole, sample lines included, because the narrator reads it before the
+         * name is learned, and so do the questions of its topics, which are listed before it. Other texts of the pack can name the
+         * NPC too; only the author knows whom they mean.
+         */
+        private void nameGivenAway(Fields f, Definition self) {
+            if (!(self.data().get("knownAs") instanceof String label)) {
+                return;
+            }
+            List<String> shown = words(label);
+            List<String> name = words((String) self.data().get("name"));
+            var hidden = name.stream().filter(part -> part.length() > 2 && Character.isUpperCase(part.codePointAt(0))
+                    && !shown.contains(part)).toList();
+            boolean labelled = !name.isEmpty() && Collections.indexOfSubList(shown, name) >= 0;
+            for (String key : List.of("knownAs", "role", "description", "voice", "topics")) {
+                // A topic also holds its condition and the IDs of its facts, which no player reads.
+                Object shownText = key.equals("topics") && self.data().get(key) instanceof List<?> topics
+                        ? topics.stream().map(topic -> ((Map<?, ?>) topic).get("ask")).toList() : self.data().get(key);
+                if (key.equals("knownAs") ? labelled : words(String.valueOf(shownText)).stream().anyMatch(hidden::contains)) {
+                    warnings.add(new PackWarning("NAME_GIVEN_AWAY", f.document().location(f.at(key)),
+                            "This public text contains the name that 'knownAs' keeps from the player"));
+                }
+            }
+        }
+
+        /** @return the words of a text without punctuation */
+        private static List<String> words(String text) {
+            return java.util.Arrays.stream(text.split("[^\\p{L}\\p{M}\\p{N}]+")).filter(word -> !word.isEmpty()).toList();
+        }
+
+        /**
+         * Validate the optional character card of an NPC (P22.4, ADR 0075), which keeps one person the same through a campaign:
+         * <ul>
+         *   <li>{@code voice}: how it speaks, with an optional comma-separated list of words it never uses, the Italian form of
+         *       address and up to {@value #VOICE_LINES_MAX} sample lines. It is public, as anybody hears it;</li>
+         *   <li>{@code persona}: traits, values, fears and what it never becomes, and {@code boundaries}: what it refuses. Both are
+         *       private to the character, like its goals, and are not in the text catalog that public readers use;</li>
+         *   <li>{@code adult}: false unless the author says otherwise. No other field makes a character an adult.</li>
+         * </ul>
+         */
+        private void card(Fields f) {
+            Fields voice = f.object("voice", false);
+            if (voice != null) {
+                atMost(voice, "manner", voice.text("manner", true), CARD_TEXT_MAX);
+                String avoid = voice.text("avoid", false);
+                atMost(voice, "avoid", avoid, AVOID_TEXT_MAX);
+                if (avoid != null) {
+                    String[] words = avoid.split(",", -1);
+                    if (words.length > AVOID_MAX || java.util.Arrays.stream(words).anyMatch(String::isBlank)) {
+                        throw voice.fail("avoid", "Expected 1.." + AVOID_MAX + " words or phrases separated by commas");
+                    }
+                }
+                voice.choice("address", ADDRESSES, "");
+                Set<String> ids = new HashSet<>();
+                for (Fields line : voice.objects("lines", 0, VOICE_LINES_MAX)) {
+                    if (!ids.add(line.id("id", true))) {
+                        throw line.fail("DUPLICATE", "id", "Duplicate sample line ID");
+                    }
+                    atMost(line, "text", line.text("text", true), VOICE_LINE_MAX);
+                    line.close();
+                }
+                voice.close();
+            }
+            Fields persona = f.object("persona", false);
+            if (persona != null) {
+                int entries = 0;
+                for (String part : List.of("traits", "values", "fears", "never")) {
+                    List<String> texts = persona.texts(part, PERSONA_MAX);
+                    texts.forEach(text -> atMost(persona, part, text, CARD_TEXT_MAX));
+                    entries += texts.size();
+                }
+                if (entries == 0) {
+                    throw f.fail("persona", "A persona states at least one trait, value, fear or limit");
+                }
+                persona.close();
+            }
+            f.texts("boundaries", BOUNDARIES_MAX).forEach(text -> atMost(f, "boundaries", text, CARD_TEXT_MAX));
+            f.bool("adult", false);
+        }
+
+        /** Reject a text longer than its own limit; absent text passes. */
+        private static void atMost(Fields f, String key, String text, int max) {
+            if (text != null && text.length() > max) {
+                throw f.fail(key, "Expected at most " + max + " characters");
+            }
         }
 
         /**
@@ -1718,14 +2140,17 @@ public final class PackCompiler {
 
         /**
          * Validate an NPC's optional {@code relationship} rules (P15.1-B): 1..{@value RelationshipRules#MAX_DIMENSIONS}
-         * bounded dimensions, 1..{@value RelationshipRules#MAX_CAUSES} causes that each name a known trigger and
-         * dimension once with a non-zero bounded delta, and an optional companion threshold above the dimension's
+         * bounded dimensions, 1..{@value RelationshipRules#MAX_CAUSES} causes that each name a known trigger, its target and a
+         * dimension once with a non-zero bounded delta and an optional limit, and an optional companion threshold above the dimension's
          * initial value. The field exists only for a pack that enables the {@code relationships} module; any other
-         * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing.
+         * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing. {@code stages} and {@code tastes}
+         * (P22.7-B) are described at {@link #stages} and {@link #tastes}.
+         *
+         * @return the stages of the bond in their order, possibly none
          */
-        private void relationship(Fields f) {
+        private List<String> relationship(Fields f) {
             if (!f.has("relationship")) {
-                return;
+                return List.of();
             }
             if (!moduleEnabled(RELATIONSHIPS_MODULE)) {
                 throw f.fail("MODULE_DISABLED", "relationship",
@@ -1748,7 +2173,7 @@ public final class PackCompiler {
                 }
                 dimension.close();
             }
-            Set<String> pairs = new HashSet<>();
+            Map<String, Set<String>> named = new HashMap<>();
             for (Fields cause : bond.objects("causes", 1, RelationshipRules.MAX_CAUSES)) {
                 String on = cause.choice("on", RELATIONSHIP_TRIGGERS, null);
                 String dimension = cause.id("dimension", true);
@@ -1759,8 +2184,14 @@ public final class PackCompiler {
                 if (delta == 0) {
                     throw cause.fail("delta", "A cause must change the value: expected a non-zero delta");
                 }
-                if (!pairs.add(on + "|" + dimension)) {
-                    throw cause.fail("DUPLICATE", "on", "One cause per trigger and dimension");
+                if (cause.has("limit")) {
+                    cause.integer("limit", 1, RelationshipRules.CAUSE_LIMIT, null);
+                }
+                Target target = target(cause, RelationshipRules.Trigger.of(on));
+                // "*" stands for any ending; it cannot share a quest or a fight with another cause of the dimension.
+                Set<String> endings = named.computeIfAbsent(on + "|" + dimension + "|" + target.about(), key -> new HashSet<>());
+                if (endings.contains("*") || target.how().equals("*") && !endings.isEmpty() || !endings.add(target.how())) {
+                    throw cause.fail("DUPLICATE", "on", "One cause per trigger, target and dimension");
                 }
                 cause.close();
             }
@@ -1779,7 +2210,135 @@ public final class PackCompiler {
                 }
                 companion.close();
             }
+            List<String> stages = stages(bond, dimensions);
+            tastes(bond);
             bond.close();
+            return stages;
+        }
+
+        /**
+         * What a bond can become (P22.7-B, ADR 0084): 1..{@value RelationshipRules#MAX_STAGES} stages over one dimension, in order, each
+         * with a name, the value it asks for, which rises from above the initial value to at most the maximum, and optionally the days
+         * since the stage before. The first stage waits for nothing, so it names no days.
+         *
+         * @return the identifiers of the stages, possibly none
+         */
+        private List<String> stages(Fields bond, Map<String, int[]> dimensions) {
+            Fields stages = bond.object("stages", false);
+            if (stages == null) {
+                return List.of();
+            }
+            String dimension = stages.id("dimension", true);
+            int[] range = dimensions.get(dimension);
+            if (range == null) {
+                throw stages.fail("REFERENCE_UNKNOWN", "dimension", "Unknown relationship dimension");
+            }
+            List<String> ids = new ArrayList<>();
+            int before = range[2];
+            for (Fields step : stages.objects("steps", 1, RelationshipRules.MAX_STAGES)) {
+                String id = step.id("id", true);
+                if (ids.contains(id)) {
+                    throw step.fail("DUPLICATE", "id", "Duplicate stage ID");
+                }
+                atMost(step, "name", step.text("name", true), STAGE_NAME_MAX);
+                int atLeast = step.integer("atLeast", -RelationshipRules.VALUE_LIMIT, RelationshipRules.VALUE_LIMIT, null);
+                if (atLeast <= before || atLeast > range[1]) {
+                    throw step.fail("CONSTRAINT_CONFLICT", "atLeast",
+                            "Each stage asks for more than the one before, from above the initial value to at most the maximum");
+                }
+                before = atLeast;
+                if (step.has("afterDays")) {
+                    if (ids.isEmpty()) {
+                        throw step.fail("CONSTRAINT_CONFLICT", "afterDays", "The first stage follows no other");
+                    }
+                    step.integer("afterDays", 0, RelationshipRules.MAX_STAGE_DAYS, null);
+                }
+                step.close();
+                ids.add(id);
+            }
+            stages.close();
+            return ids;
+        }
+
+        /**
+         * How an NPC takes gifts (P22.7-B): up to {@value #TASTE_MAX} entries for each taste, each naming an item or an item tag. An item or
+         * a tag has one taste.
+         */
+        private void tastes(Fields bond) {
+            Fields tastes = bond.object("tastes", false);
+            if (tastes == null) {
+                return;
+            }
+            Set<String> named = new HashSet<>();
+            for (var taste : RelationshipRules.Taste.values()) {
+                for (Fields entry : tastes.objects(taste.token(), 0, TASTE_MAX)) {
+                    if (entry.has("item") == entry.has("tag")) {
+                        throw entry.fail("item", "A taste names exactly one of 'item' or 'tag'");
+                    }
+                    String what = entry.has("item") ? "item " + entry.ref("item", ITEM, true) : "tag " + entry.id("tag", true);
+                    if (!named.add(what)) {
+                        throw entry.fail("DUPLICATE", entry.has("item") ? "item" : "tag", "An item or a tag has one taste");
+                    }
+                    entry.close();
+                }
+            }
+            tastes.close();
+        }
+
+        /**
+         * Read what a relationship cause is about (P22.7-A): a quest of this pack with an optional outcome, a fight of this pack with an
+         * optional verdict, or a deed, which quests and fights of any pack of the closure may show. A gift may name the taste it counts for
+         * (P22.7-B). Anything else done to the NPC names nothing more, and the closing check of the cause then refuses these fields.
+         */
+        private Target target(Fields cause, RelationshipRules.Trigger on) {
+            switch (on) {
+                case QUEST_ENDED -> {
+                    String quest = cause.ref("quest", Set.of("quest"), true);
+                    Set<String> outcomes = outcomes(quest);
+                    if (outcomes == null) {
+                        throw cause.fail("quest", "Relationship causes may only name quests defined in this pack");
+                    }
+                    String outcome = cause.id("outcome", false);
+                    if (outcome != null && !outcomes.contains(outcome)) {
+                        throw cause.fail("REFERENCE_UNKNOWN", "outcome", "Quest '" + quest + "' has no outcome '" + outcome + "'");
+                    }
+                    return new Target(quest, outcome == null ? "*" : outcome);
+                }
+                case ENCOUNTER_ENDED -> {
+                    String encounter = cause.ref("encounter", Set.of("encounter"), true);
+                    if (!byId.containsKey(encounter)) {
+                        throw cause.fail("encounter", "Relationship causes may only name encounters defined in this pack");
+                    }
+                    String verdict = cause.has("verdict") ? cause.matching("verdict", EARNING_WORD, true, "Expected a verdict of a fight")
+                            : "*";
+                    if (!verdict.equals("*") && !VERDICTS.contains(verdict)) {
+                        throw cause.fail("verdict", "Unsupported value; expected one of " + new TreeSet<>(VERDICTS));
+                    }
+                    return new Target(encounter, verdict);
+                }
+                case DEED -> {
+                    String deed = cause.id("deed", true);
+                    deedUses.add(new DeedUse(cause, deed));
+                    return new Target(deed, "");
+                }
+                case GIFT -> {
+                    return new Target("", cause.has("taste") ? cause.choice("taste", GIFT_TASTES, null) : "*");
+                }
+                default -> {
+                    return new Target("", "");
+                }
+            }
+        }
+
+        /** Warn about a deed that nothing of this pack shows: it is a slip of the pen, unless another pack shows it. */
+        private void deedsShown() {
+            for (DeedUse use : deedUses) {
+                if (!deeds.contains(use.deed())) {
+                    warnings.add(new PackWarning("DEED_NOT_SHOWN", use.at().document().location(use.at().at("deed")),
+                            "No quest or encounter of this pack shows the deed '" + use.deed()
+                                    + "', so only another pack used together with it can cause this"));
+                }
+            }
         }
 
         /** True when this pack's own manifest enables the module; a dependency's modules do not count. */
@@ -2231,6 +2790,8 @@ public final class PackCompiler {
                 String kind = outcome.choice("kind", Set.of("success", "failure", "alternative"), null);
                 success |= kind.equals("success");
                 outcome.text("description", false);
+                // What this ending says about the player, for those who see it (P22.7-A).
+                deeds.addAll(outcome.ids("deeds", MAX_DEEDS));
                 questCondition(outcome, "when", self);
                 Fields settlement = outcome.object("settlement", false);
                 if (settlement != null) {

@@ -129,6 +129,243 @@
 - Checked: compiler front ends analysed the backend and the types of the page without building them; the repository checks pass.
   Not checked: the new tests were not executed, no browser was used and no model was downloaded.
 
+## Unreleased — A book of what you have seen (P22.9, first part), 25 December 2026
+
+- The page of a playthrough has a new section, "Book". It fills itself as you play and holds the places you have been to or heard of, the
+  things you have or had, your quests, the adversaries you fought and what became of them, and a chronicle of everything that happened.
+- Each entry has a page: when you were at a place, the ways you know and how long they take, what happened there, how each fight ended, and what
+  you found out about an opponent. The chronicle opens a whole turn with the story as it was told.
+- You can search each section. Only what your character knows is in the book: a page never says that something is missing.
+- The lines of the event history name places, items, quests and opponents. Before, they showed technical identifiers.
+- Not in the book yet: people, rumors and facts, bonds, factions, marks for what is new, and your own notes.
+- Checked: read; the static analysis of the 845 backend sources, which builds nothing and does not read SQL, reports no error; the type
+  check of the page reports nothing new; the repository checks pass. Not checked: the new tests were not executed, nothing was built, no
+  browser showed the page, and the time a page takes in a long campaign was not measured.
+
+## Unreleased — Stories that wait for people (P22.8), 25 December 2026
+
+- A quest, a question, a rumor or a turn in somebody's life can now wait for what happened between you and people: that you met or spoke
+  with somebody, what the two of you are to each other, who travels with you, a promise and how it ended, something you heard or know, and
+  how a fight ended.
+- What you say can open a quest at once, and so can the end of a fight. Before, a quest noticed only when you did something else.
+- Somebody you speak to still answers for themselves when the same words open a quest or move one on.
+- Adventure authors: the new conditions are `met`, `spokenWith`, `companion`, `bond`, `bondStage`, `promise`, `knows`, `heard` and
+  `encounterEnded`. A name that the adventure does not declare is refused when it is imported.
+- Checked: read; the static analysis of the 839 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed, and nothing was built.
+
+## Unreleased — What somebody is to you (P22.7-C), 25 December 2026
+
+- The page has a new section, "Bonds": for each person you have dealt with, what the two of you have become, whether something stands between
+  you, who travels with you, what changed things lately, and what you found out they like. It uses words, never numbers.
+- It shows each bond as it was when you last dealt with that person. What somebody thinks by now, far away, you learn when you meet them.
+- A moment that changes what you are to each other is listed apart from ordinary questions, and the page says that it happens only once.
+- The narrator knows which of the people around you is a friend, with whom something is wrong, and who travels with you.
+- Somebody hidden who decides to come along no longer counts as seen by you.
+- A gift somebody dislikes no longer makes them forget a promise you broke, or something good you did.
+- The campaign panels and the player export have a new part, `bonds`, and a topic in the list of actions says `deepens`.
+- Checked: read; the static analysis of the 837 backend sources, which builds nothing and does not read SQL, reports no error; the type
+  check of the page reports nothing new; the repository checks pass. Not checked: the new tests were not executed, nothing was built, and no
+  browser showed the page.
+
+## Unreleased — Bonds that become something more (P22.7-B), 25 December 2026
+
+- A bond can grow in stages. When somebody trusts you enough, you are offered a moment with them, such as a question you could not ask
+  before. If you choose it, the two of you are something more to each other from then on, and nothing takes that back.
+- If you let somebody down after that, the bond is strained: they are cool towards you until you make up for it.
+- People have tastes. You see at once whether somebody loves, likes or dislikes a gift. What they refuse stays with you.
+- Adventure authors: `relationship` takes `stages` and `tastes`, a topic takes `deepens`, and a `gift` cause takes `taste`. Every stage
+  needs a scene.
+- Database migration V48 adds an index and two kinds of memory. The backup tool expects V48 and refuses an older database.
+- Checked: read; the static analysis of the 835 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built, and
+  the migration was not applied to a database.
+
+## Unreleased — Bonds follow what you do, not how often (P22.7-A), 25 December 2026
+
+- Doing the same thing for somebody again and again on one day counts less each time, and from the fourth time not at all. The next day it
+  counts in full again. A broken promise always counts in full.
+- How a quest or a fight ends can now change what somebody thinks of you. Who the story says it concerns hears of it wherever they are.
+- Adventure authors can mark an ending with a deed, such as mercy or cruelty. Only people who are there judge it, and each in their own way.
+- A companion who travels with you now arrives before anything is judged, so they see what happens there. Somebody you win over at
+  the end of a journey stays where they are, instead of being carried along the way you have just come.
+- Adventure authors: the new causes are `quest-ended`, `encounter-ended` and `deed`, and any cause may have a `limit`. A second talk on
+  one day now moves a bond less, so a pack that counted on repetition needs larger numbers.
+- Database migration V47 adds what a bond change was about. The backup tool expects V47 and refuses an older database.
+- Checked: read; the static analysis of the 834 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built, and
+  the migration was not applied to a database.
+
+## Unreleased — Whoever you speak to answers for themselves (P22.6-C), 25 December 2026
+
+- When you say something to one person and nothing else happens, that person answers, instead of the narrator speaking for them. They
+  answer from who they are, what they remember of you and what is open between the two of you.
+- How they meet you follows from the game: the bond, and whether you lately gave them something or kept or broke a promise. A person with
+  boundaries can refuse.
+- A person who holds a secret is not told to keep it: the secret is not in what they are given, and an answer that repeats it is refused.
+- An answer never uses the words that its speaker avoids, and never recites who they are inside.
+- The narrator knows what a person has just answered, and a person knows what they said a moment ago in a scene of the narrator.
+- If the answer cannot be used after one repair, you read the plain receipt and can ask again, as with the narrator. Trades, gifts,
+  journeys and lines that also end a quest are still told by the narrator.
+- Adventure authors: `persona` and `boundaries` are now used. Do not write a secret of the plot in `persona`: while the player has not
+  been told a fact, a card that repeats it word for word is not used, and the narrator answers for that person.
+- Checked: read, after an independent review; the static analysis of the 834 backend sources, which builds nothing and does not read
+  SQL, reports no error; the repository checks pass. Not checked: the new tests were not executed, nothing was built, and no answer of a
+  live model was read.
+
+## Unreleased — People remember what they were part of or saw (P22.6-B), 25 December 2026
+
+- The game now records who was there when something happened: whom you spoke to, gave something to, traded with or made a promise to,
+  and who stood by. Somebody who was not there does not remember it.
+- When the narrator recalls an earlier scene, it is told which of the people around you were there, and that nobody else may show that
+  they know of it.
+- Somebody who was hidden remembers what they saw, but no text says that they were there.
+- Whoever you broke or kept a promise to learns how it ended, also when they were elsewhere.
+- Playthroughs that already exist start remembering from now on. Nothing is invented for what happened before.
+- Database migration V46 adds these memories. The backup tool expects V46 and refuses an older database.
+- Checked: read; the static analysis of the 816 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built
+  and the migration was not applied to a database.
+
+## Unreleased — People can leave, be taken, come back or die (P22.6-A), 25 December 2026
+
+- What becomes of a person now follows from what you do and from time. If you are there you see it, and it stays in "What you know".
+  If you are not, nothing tells you until you ask somebody who knows or hear a rumor.
+- Somebody who is dead or has gone away is no longer there: you cannot talk to them, trade with them or travel with them, and the
+  narrator no longer lets them speak. The dead stay dead.
+- A person held captive can be found where they are held. You can talk to them and give them things, but they do not trade, follow
+  their routine or travel with you until they are free.
+- Adventure authors can write how a person starts and up to eight changes in the new field `life`.
+- In adventures without quests, questions and rumors that depend on a place you have visited now remember it after you leave.
+- Database migration V45 adds the status of each person and the history of its changes. The backup tool expects V45 and refuses an
+  older database.
+- Playthroughs that already exist keep the version they started with. The bundled adventures do not use the new field yet.
+- Checked: read; the static analysis of the 813 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built
+  and the migration was not applied to a database.
+
+## Unreleased — Repairs to promises (P22.5-C), 25 December 2026
+
+- A promise that ends is told once. The narrator no longer also gets it as an old memory in the same scene.
+- When a promise to somebody far away is broken, that person no longer counts as present on the stage.
+- Adventures with a very large number of quests that end together no longer block every later action when a promise ends after them.
+- Two different promises or questions can no longer be mistaken for a repeat of each other after a lost reply.
+- Checked: read, after an independent review; the static analysis of the backend sources, which builds nothing and does not read SQL,
+  reports no error; the static type check of the page sources and tests finds nothing new; the repository checks pass. Not checked:
+  the changed tests were not executed and nothing was built.
+
+## Unreleased — Make and keep promises from the page (P22.5-C.2), 25 December 2026
+
+- Write your words, choose "Promise it to…" and say what keeps the promise: only your word, coming back, or completing a quest, with or
+  without a time limit. Words you only say never bind you.
+- With the person in front of you, you can say that a promise is kept, ask to be let off, or let them off. The review shows the exact
+  words first.
+- "Promises and agreements" now says what keeps each promise you owe.
+- If the reply is lost, confirming again repeats the same promise and does not make a second one.
+- Checked: read; the static analysis of the 810 backend sources, which builds nothing and does not read SQL, reports no error; the
+  static type check of the page sources, which does not read templates, finds nothing new; the repository checks pass. Not checked:
+  the new tests were not executed, nothing was built and the page was not opened in a browser. The Italian texts had no independent
+  review.
+
+## Unreleased — Promises are made, kept and broken (P22.5-C.1), 25 December 2026
+
+- The engine can now record a promise your character makes to somebody: to come back, to complete a quest, or simply on their word,
+  with or without a time limit.
+- A promise to come back is kept when you speak with that person again after a journey, and one about a quest when you complete it. It
+  is broken when the quest fails or the time is over.
+- You can tell somebody that a promise is kept, ask to be let off, or let them off, always face to face.
+- Bonds of adventures that have them count a promise the engine saw kept and any broken one. Only saying that a promise is kept wins
+  nobody over.
+- The narrator is told when a promise is made or ends, and never to make up another one.
+- Checked: read; the static analysis of the 810 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed and nothing was built.
+
+## Unreleased — Somebody else can tell you a name (P22.5-B.2), 25 December 2026
+
+- Ask the ferry keeper who cuts the reeds and you learn his name before you meet him. Every screen and the narrator use it from then
+  on, and "What you know" says who told you. The same works between the two residents of Neon Alley.
+- Adventure authors can let an answer give the name of another person who has a `knownAs` label.
+- Playthroughs that already exist keep the version they started with.
+- Checked: read; the static analysis of the 808 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed and nothing was built.
+
+## Unreleased — People pass on rumors, also about you (P22.5-B), 25 December 2026
+
+- You can ask people what they have heard. What they pass on stays in "What you know" as something you only heard, with who told you
+  and when, and nothing says whether it is true.
+- Rumors travel: the reed cutter hears from the ferry keeper after half an hour. Some start with what you do, such as crossing the
+  ford.
+- Somebody who was there can confirm a rumor. The entry then says that you know it, and from whom.
+- The narrator is told to keep a rumor uncertain and never to say whether it is true.
+- Lantern Ford and Neon Alley have three rumors each, and both residents of each can be asked.
+- Adventure authors can turn a fact into a rumor, with who has heard it first, whether it is so and what starts it, and write a
+  question for rumors.
+- Playthroughs that already exist keep the version they started with, without rumors.
+- Checked: read; a static analysis of all 808 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, and no language model was used. The Italian
+  texts had no independent review.
+
+## Unreleased — Ask people what they know (P22.5-A), 25 December 2026
+
+- "What you can do here" now lists what you can ask each person in front of you. Ask, and they answer; the answer stays in "What you
+  know", with who told you.
+- Some questions open only after you have been somewhere, or depend on your quests, belongings, standing or the time. A question
+  leaves the list once it has nothing new to teach you.
+- The answers are written by the adventure's author. The narrator only words them, and nothing it says can add something you know.
+- The four residents of Lantern Ford and Neon Alley can be asked nine things in all.
+- "What you know" says who told you each thing and when, and marks hearsay as not verified.
+- A playthrough restored from a backup as a copy keeps what you were told.
+- Adventure authors can give a fact an ID and write `topics` for a person.
+- Database migration V44 records which fact of the adventure each piece of knowledge is. The backup tool expects V44 and refuses an
+  older database.
+- Playthroughs that already exist keep the version they started with, without questions.
+- Checked: read; a static analysis of all 806 backend sources, which builds nothing and does not read SQL, reports no error; the
+  static type check of the page sources finds nothing new; the repository checks and the offline checks of the backup tool pass. Not
+  checked: the new tests were not executed, the migration was not applied to a database, the page was not opened in a browser, and no
+  language model was used. The Italian texts had no independent review.
+
+## Unreleased — You learn who people are by talking to them (P22.4-B), 25 December 2026
+
+- A person can now be a stranger. You see "Ferry keeper" on the page, in the story and in the journal, until you speak to them.
+  They then give their name, and from there on every screen and the narrator use it.
+- The narrator is told that your character does not know the name, and not to make one up.
+- The four residents of Lantern Ford and Neon Alley start as strangers. Lantern Ford has no Italian text, so there the label stays
+  in English.
+- Adventure authors can set the label with `knownAs`, and get a warning when a public text of that person contains the name.
+- For now you learn a name only by speaking to the person. A quest or a place description can still mention somebody by name.
+- Playthroughs that already exist keep the version they started with, with all names known.
+- Database migration V43 adds the label to each person. The backup tool expects V43 and refuses an older database.
+- Checked: read; a static analysis of all 802 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, the migration was
+  not applied to a database, and no language model was used. The Italian labels had no independent review.
+
+## Unreleased — People keep their own voice (P22.4-A), 25 December 2026
+
+- An adventure can now say how a person speaks: manner, words they never use, tu, Lei or voi in Italian, and sample lines. The
+  narrator is told this for everybody you can see, so the same person should sound the same each time.
+- An adventure can also state what a person values, fears and refuses, and whether they are an adult. These stay private and have no
+  effect yet.
+- The residents of Lantern Ford and Neon Alley have a voice. Lantern Ford has no Italian text, so there an Italian playthrough gets
+  only the manner and the form of address.
+- Playthroughs that already exist keep the version they started with, without voices.
+- Checked: read; a static analysis of all 800 backend sources, which builds nothing, reports no error; the repository checks pass.
+  Not checked: the new tests were not executed, and no language model was used. The Italian texts had no independent review.
+
+## Unreleased — The narrator remembers earlier scenes (P22.3), 25 December 2026
+
+- Ask about something that happened long ago, or name somebody you met, and the narrator now receives that earlier scene with its
+  exact words. It also receives promises between you and the person, kept or broken, and where you last saw them.
+- Somebody who broke a promise to you, or to whom you broke one, is met with it even if you do not mention it.
+- Only what your character already saw, heard or promised can come back. Secrets of others and their promises are never sent, and a
+  statement you have corrected does not return in its old form.
+- Everyday phrases bring nothing back, and neither do your latest ten actions, which the narrator still has.
+- A memory is found by a word you share with it or by a person. If you describe it with entirely different words, it is not found.
+- Repaired after a review: a talk of several lines was taken for small talk and not remembered, and a corrected statement could come
+  back through a scene that repeated it. If the search for memories fails, the action is still narrated, without them.
+- Checked: read; a static analysis of all 800 backend sources, which builds nothing, reports no error; the repository checks pass.
+  Not checked: the new tests were not executed, including the ones that play 500 turns, and no language model was used. The Italian
+  wording had no independent review.
+
 ## Unreleased — The backend compiles again, 24 December 2026
 
 - Three mistakes of 24 December stopped a build from source: a name that Java does not allow in the reply of the actions route, the
@@ -209,6 +446,100 @@
 - The two sample adventures declare no progression yet, so nothing changes in them.
 - Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed and no fight
   was played.
+
+## Unreleased — The narrator knows the scene (P22.2), 24 December 2026
+
+- The narrator is now told where you are, the day and part of the day, who is with you, what is promised between you and them, your
+  quests under way and your conditions. Before, it received only the events of your last action.
+- Anybody you can see may now speak, not only the person you addressed.
+- What your character does not know is never sent: hidden people and quests, goals, secrets and promises between others.
+- If you act again before an answer arrives, the earlier action is narrated without its scene.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no language
+  model was used. The Italian wording had no independent review.
+- Repaired after a review: the backend sources had four mistakes that stop a build, one of them in a test of this change. A static
+  analysis of all 797 sources, which builds nothing, now reports none. When the texts of an adventure cannot be read for a moment,
+  the action is still narrated, without them.
+
+## Unreleased — Ready-made characters on New playthrough (P22.1-B), 24 December 2026
+
+- New playthrough now offers the ready-made characters of an adventure, with their attributes and skills, and selects the first
+  one. Before, every new character started with every value at its lowest and lost almost every first fight.
+- You can still choose that untrained character. The page says that it makes fights and checks much harder.
+- If the characters cannot be shown, you can try again or create the playthrough anyway.
+- Playthroughs that already exist do not change.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no browser
+  or screen reader was used. The Italian texts had no independent review.
+- Repaired after a review: reading the characters again after a lost reply no longer leads to a second playthrough, one character
+  that cannot be created no longer hides the others, and every failed read is announced.
+- Repaired after a second review: when the reply to Create playthrough is lost and the engine is then busy or failing, the page no
+  longer says that nothing was created, and pressing again cannot create a second playthrough. Another version of the adventure
+  starts again from its own first character.
+
+## Unreleased — A fairer first fight in both sample adventures (P22.1-A), 24 December 2026
+
+- Vigor and Integrity start at 12 instead of 8. Catch Breath and Stim Patch also work in a fight: one action point heals 2, and
+  again two rounds later.
+- You can rest for four hours on the far bank of Lantern Ford and at the data dock of Neon Alley, which restores 6.
+- In Neon Alley, Tech now counts in a fight: it raises Guard and Resistance, while Reflex drives attacks. Initiative uses both.
+- A character with every attribute and skill at 0 still loses most first fights. Leaving or offering the truce always works.
+- Playthroughs that already exist keep the version they started with.
+- Checked: read, not compiled, not run; the repository checks pass. The win rates behind the change come from a simulator, not
+  from the engine. Not checked: the new tests were not executed.
+
+## Unreleased — Choose what to do from the playthrough page (P08.8-C), 24 December 2026
+
+- "What you can do here" on the playthrough page lists the people you can talk to, the places you can reach, your quests,
+  abilities and items, and the ways to let time pass. It works without a language model.
+- You can now speak first to anybody present: write your words and choose who hears them.
+- Choosing an action shows what it costs or takes. Nothing is sent until you confirm it, and a lost reply can be repeated without
+  acting twice.
+- An adventure can translate the names of its rests.
+- Repaired after a review: words whose reply was lost can no longer be said twice after another action, a list with more than 16
+  rests is no longer refused, and the keyboard focus no longer gets lost when an open review closes. The page now says when the
+  playthrough moved on under an open review.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, no browser or
+  screen reader was used, and the time of a list with many items was not measured. The Italian texts had no independent review.
+- Repaired after a second review: words whose reply was lost can no longer be said twice after a reload, a language change or a visit
+  to another playthrough, and the page says when they had already arrived. Text typed while Send is on its way is kept. An action
+  that cannot be confirmed always says why, and a fight that closes an open review explains it.
+- Repaired after a third review: words can no longer be said twice when another tab got their answer first or the engine answered
+  that it was busy, and words that the engine has not finished with stay in your draft.
+- Repaired after a fourth review: with two tabs open, words that one tab had to send again are no longer said twice by the other,
+  and an answered line no longer comes back as unanswered. When your words end without being said, the page tells you. To know what
+  was said, the browser keeps up to eight of your last lines on this device.
+
+## Unreleased — An update brings newer versions of the sample adventures (P15.7-C), 24 December 2026
+
+- When an update ships a newer version of a sample you already have, the next start adds it beside the old one. New
+  playthrough then lists both with their version, and you choose which one to play.
+- Existing playthroughs stay on the version they started with, and nothing is removed. An installation without a sample still
+  gets none ([ADR 0071](docs/adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md)).
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new tests were not executed, and no
+  installation was updated.
+
+## Unreleased — People to meet in both sample adventures (P15.7-B), 24 December 2026
+
+- Lantern Ford has Mara, the ferry keeper at the camp, and Tobin, who cuts reeds on the far bank and is at the camp from 06:00
+  to 10:00. Neon Alley has Ines, the night clerk at the tram stop, and Sorin, the dock technician, who takes a break there at
+  04:00. Their roles and descriptions in Neon Alley are also in Italian.
+- Whoever sees you passes it on: Tobin hears from Mara where you are, and Sorin hears it from Ines.
+- They are residents, not companions, and no quest needs them. Both samples are now version 1.1.0.
+- Known limit: the narrator is told a person's name and place, not their role or description.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new and changed tests were not executed.
+
+## Unreleased — A new campaign starts with the people of its adventure (P15.7-A), 24 December 2026
+
+- When an adventure pack declares NPCs, every new campaign now contains them from the start, each at their own place.
+  Routines, witnesses, reports and bonds then work in real play, and speech and gifts have someone to reach.
+- Secret NPCs are in the world too, and stay hidden from the player until something reveals them.
+- Existing campaigns do not change, and the bundled samples do not declare any NPC yet
+  ([ADR 0070](docs/adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md)).
+- For authors: a campaign holds at most 500 NPCs, dependencies included. The compiler warns about a larger cast, a name that
+  will be cut at 120 characters, and more than 64 NPCs starting at one place.
+- The New playthrough page says so when an adventure has too many characters to start.
+- Known limit: a costed ability or item used on an NPC still takes its cost and changes nothing, because an NPC has no
+  resources yet.
+- Checked: read, not compiled, not run; the repository checks pass. Not checked: the new and changed tests were not executed.
 
 ## Unreleased — See your keys and call limits in Settings, and test a model (P21.3-E.7), 24 December 2026
 

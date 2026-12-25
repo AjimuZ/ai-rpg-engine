@@ -23,8 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
-import org.rpgengine.characters.Actor;
-import org.rpgengine.characters.ActorKind;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
@@ -125,11 +124,7 @@ class CanonCorrectionsTest {
         revision = 0;
         jobSequence = 0;
         execute(new TypedCommand.Wait(60));
-        warden = new TransactionTemplate(manager).execute(status -> {
-            var actor = Actor.create(campaign, ActorKind.NPC, "warden", "Warden", "trailhead", 0, Instant.now());
-            entities.persist(actor);
-            return actor.getId();
-        });
+        warden = CreatedNpcs.id(jdbc, campaign, "warden");
         claimEvent = jdbc.queryForObject("select max(sequence) from campaign_event where campaign_id = ?", Long.class,
                 campaign);
         claim = UUID.randomUUID();
@@ -147,7 +142,7 @@ class CanonCorrectionsTest {
     void clear() {
         jdbc.execute("truncate canon_correction, encounter_participant, encounter, quest_objective, quest_state, "
                 + "location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, "
-                + "memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, "
+                + "memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, "
                 + "learned_recipe, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, "
                 + "campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, "

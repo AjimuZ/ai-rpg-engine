@@ -164,7 +164,7 @@ closed until their contracts and rule services are implemented.
 | --- | --- | --- |
 | `MOVE` | `destinationId` | Nonblank stable content reference, at most 256 UTF-16 units |
 | `WAIT` | `seconds` | Exact JSON integer, 1..86,400 |
-| `SPEAK` | `recipientActorId`, `text` | Canonical UUID and nonblank text, at most 4,000 UTF-16 units |
+| `SPEAK` | `recipientActorId`, `text`, and optionally either `topicId` (P22.5-A) or `promise` (P22.5-C, [below](#p225-c-promises)) | Canonical UUID; nonblank text, at most 4,000 UTF-16 units; a topic ID of at most 128, absent and never null for words alone |
 
 Text remains exact: no trimming, Unicode normalization or decimal/string coercion.
 The wait cap is an input ceiling, not permission to advance a day. P07.3 below adds
@@ -236,6 +236,10 @@ and actor overrides are never part of it; the server derives them during resolut
 | `MOVE` | The player has a current location; the destination differs from it, exists in the pinned closure, is not `knowledge: secret`, and an `accessible: true` authored link leads there from the current location | `DESTINATION_UNAVAILABLE` |
 | | P10.4: the link's duration fits what is left of the bounded world clock | `TIME_ILLEGAL` |
 | `SPEAK` | The recipient is another actor of this campaign, shares the player's non-null current location and is perceivable (below) | `ACTOR_UNAVAILABLE` |
+| | P22.5-A: a `topicId` names a topic the pack gives that person, on a condition the player meets now. An unknown topic is the same refusal | `PREREQUISITE_UNMET` |
+| | P22.5-C: a `promise` passes the rules of [promises](#p225-c-promises) | `TIME_ILLEGAL`, `QUEST_UNAVAILABLE`, `PREREQUISITE_UNMET` |
+| | P22.6-A: a topic whose whole answer has not happened yet is refused like an unknown one ([below](#p226-a-lives)) | `PREREQUISITE_UNMET` |
+| | P22.7-B: a topic that begins a stage of a bond is refused like an unknown one until it is the next stage, the value is there and the days have passed ([ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) | `PREREQUISITE_UNMET` |
 | `USE_ABILITY` | Ownership: a pinned ability the player has a `learned_ability` row for | `ABILITY_UNAVAILABLE` |
 | | Prerequisites: every prerequisite ability learned and every skill at or above its rank in `character_state.skills` (missing means rank 0) | `PREREQUISITE_UNMET` |
 | | Target policy: `self` takes no explicit target, `single` exactly one, `multiple` one to `maxTargets`; `area` needs encounter zones (P11) and every unknown policy fails closed | `TARGET_ILLEGAL` |
@@ -450,8 +454,8 @@ targetId, reason}. A non-player activation with an attack may write `PARTICIPANT
 before `ACTIVATION_ENDED`. The receipt's `combat` gains `participants` [{participantId, side, zone, status}] and
 `strikes` [{attackerId, targetId, attackId, attackTotal, hit, strongHit, damage}] (only for an operation with any), and `options` gains `strikes`
 [{attackId, cost, targets, disabled}], `guard` {cost, available} and `useItem` {cost, available}. The player's Health
-change appears in `resources` and spent ammunition in `items`. Tactical commands skip the quest engine: the next
-exploration command evaluates the possession facts they change.
+change appears in `resources` and spent ammunition in `items`. Steps of a fight skip the quest engine: the
+possession facts they change are evaluated when the fight is settled (P22.8).
 
 Since P12.3-B.1 the scheduler can take a non-player activation's choice from someone other than its fixed tactic
 ([combat section 12](11-combat-system.md#12-legal-actions-and-ai-tactics)). An activation asked about writes one internal
@@ -573,11 +577,14 @@ It costs nothing, draws nothing and is never prevented. The verdict is decided a
 phase runs for it), ends every combat effect and Guard stance still held, and writes the public `ENCOUNTER_SETTLED` {encounterId,
 round, seconds, the verdict's outcome, objectiveId?, termsId?, roundCap?, objectives, participants: [{participantId, side, zone,
 status}], effectsEnded: [{participantId, effectId, stacks}]}, attributed to the player. In the same commit the campaign returns to
-`EXPLORATION` with no pending decision; nothing is refilled, moved or converted to an exploration condition, and no quest step
-runs. Since P13.6-C the same commit pays the challenge the encounter's template names, once and only when the verdict earns it: a
-settlement under `challenge:<challengeSourceId>`, then `EXPERIENCE_GAINED` and, when a level is reached, `LEVEL_GAINED`
-([encounters section 9](12-encounters-and-progression.md#9-default-advancement-proposal)). Content that is unavailable or declares no
-progression pays nothing and never blocks the settlement. The receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
+`EXPLORATION` with no pending decision; nothing is refilled, moved or converted to an exploration condition. Since
+P22.8 (written, not built and not run) the quests, the lives and the promises are looked at in this commit too, so its events and its
+receipt may also carry theirs; without a readable pinned pack that waits for the next command. Since P13.6-C the same commit pays the
+challenge the encounter's template names, once and only when the verdict earns it: a settlement under `challenge:<challengeSourceId>`, then
+`EXPERIENCE_GAINED` and, when a level is reached, `LEVEL_GAINED`
+([encounters section 9](12-encounters-and-progression.md#9-default-advancement-proposal)). A quest that ends in this commit adds its
+experience to that one award. Content that is unavailable or declares no progression pays nothing and never blocks the settlement. The
+receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
 with no `options`. Like every command it owes narration. A lost response is retried with the same request ID and replays the stored
 receipt, writing nothing; a fresh request, and every other tactical intention, is then `MODE_ILLEGAL`. The campaign accepts exploration
 commands and a new `ENGAGE` at once. The canonical commit refuses any plan that leaves encounter mode without such a settlement.
@@ -650,11 +657,71 @@ hidden background quest and an unknown identity are indistinguishable. The commi
 under the campaign lock. Movement, every item command and ability use also run the quest engine over
 the facts they produce, so reaching a place or obtaining an item can finish an objective, end a quest
 and settle its reward in the same commit ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)).
+Since P22.8 plain words and the settlement of a fight run it too ([below](#p228-conditions-over-the-social-world)).
 Receipts gain a `quests` list of public transitions (`DISCOVERED`, `ACCEPTED`, `SUSPENDED`, `RESUMED`,
 `OBJECTIVE`, `COMPLETED`, `FAILED`, each with `questId`, plus `objectiveId` or `outcomeId`) only when
 one happened; reward units appear as `CREATED` item lines. Since P13.6-C an ending also pays its milestone experience and the
 challenge it shares with a fight. All endings of one commit make one award, stated after the quest events and shown in the
 receipt's `advancement` block.
+
+### P22.5-C promises
+
+Decision: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md). Written, not built and not run.
+
+| Type | Exact payload | Rules, in order; the first failure wins |
+| --- | --- | --- |
+| `SPEAK` with `promise` | `text` of at most 500 UTF-16 units and `promise` {`kept`: `word`, `return` or `quest`; `questId` (1..256) for `quest` only; optional `dueInSeconds`, 60..2,592,000}, never beside `topicId` | The time fits the world clock (`TIME_ILLEGAL`); the quest is pinned, not hidden, known and not ended (`QUEST_UNAVAILABLE`); the player owes fewer than 8 open promises, fewer than 3 to this person, no other `return` to them and no other promise to them about the same quest, and a `return` is not promised to a companion (`PREREQUISITE_UNMET`) |
+| `KEEP_PROMISE` | `commitmentId` | An open `PROMISE` the player owes on their word and whose time is not over (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
+| `RELEASE_PROMISE` | `commitmentId` | An open `PROMISE` between the player and somebody, in time when the player owes it (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
+
+None of them takes world time. A promise becomes one open `actor_commitment` of the player to the person, `quoted`, `PARTIES`, with the
+exact words in the campaign's language. Its `subject_ref` is what keeps it: `actor:<person>` for `return`, `definition:<quest>` for
+`quest`, none for `word`. A commitment with any other subject counts as given on the character's word.
+
+After its own effects, its quests and its time, every exploration command settles the open promises the player owes, in the order they
+were made. Out of time is `BROKEN` first. Then a `return` is `FULFILLED` by speech to that person, when the player has moved since the
+promise was made, and a `quest` becomes `FULFILLED` or `BROKEN` with the quest. The settlement of a fight does the same (P22.8). Other
+tactical commands and reads settle nothing, and what somebody else owes is never settled.
+
+| Event (public, v1) | Payload beside `actorId`, `debtorActorId` and `creditorActorId` |
+| --- | --- |
+| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command |
+| `PROMISE_KEPT` | `statement`, `locale`, `basis` |
+| `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
+| `PROMISE_RELEASED` | `statement`, `locale` |
+
+### P22.8 conditions over the social world
+
+Decision: [ADR 0086](adr/0086-conditions-read-the-social-world.md). Written, not built and not run.
+
+Quests, topics, rumors and lives can wait for what happened between people and for how a fight ended ([atoms](09-adventure-packs.md#7-bounded-expressions-and-effects)).
+Two commands are therefore looked at that were not before: `SPEAK` without a topic or a promise, and `SETTLE_ENCOUNTER`. Neither needs
+the pinned pack to be legal; when it cannot be read, nothing that waits is looked at.
+
+| Counts with the command itself | Counts from the next command |
+| --- | --- |
+| The person addressed was met and spoken with | People seen on arrival |
+| Facts and rumors told, the stage begun, the promise made | The value of a bond, and who travels along because of it |
+| The verdict of the fight settled | How a promise ended, and the clocks of factions |
+
+The left column is known before the events of the command are fixed; the right one follows from them. No payload, event or refusal is new.
+
+### P22.6-A lives
+
+Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
+
+After its quests, every command outside a fight, and since P22.8 the settlement of one, lets the changes happen
+that the pack declares for its people and that are now due. For each person it takes the first one in the author's order whose
+condition holds, that has not happened and that changes the status; one command changes at most 16 people, and the others follow with
+the next one. The conditions read the places visited, the quests as this command leaves them, belongings and the time after the
+command; a faction clock reads as it was before.
+
+Each change writes one `LIFE_CHANGED` event. When the player perceives the person at the place the command leaves the player in, the
+event is public, and the player gets the claim of the pack fact and a `KNOWS`, `OBSERVED` belief. Otherwise it is internal and
+teaches nothing. The commit stores the change and the new status and place before any other rule of the world runs.
+
+Somebody away or dead is in no place, so every command aimed at them is refused as for anybody who is not here
+(`ACTOR_UNAVAILABLE`). A captive can be addressed and given things, and `TRADE_ITEMS` with them is `TRADE_REFUSED`.
 
 ### P07.4 local action execution
 
@@ -686,11 +753,11 @@ operation, never reused by another one and never re-rolled for it.
 | --- | --- | --- | --- |
 | `MOVE` | Typed `Placement` of the player at the destination, guarded by its actor row version | The authored `minutes` of the link (0 when it declares none) | `ACTOR_MOVED` {actorId, from, to, seconds} |
 | `WAIT` | None | Exactly the requested seconds | `TIME_PASSED` {seconds} |
-| `SPEAK` | None | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text} |
+| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor. With a promise, `PROMISE_MADE` instead of the last two ([below](#p225-c-promises)). With a topic that begins a stage of a bond, `BOND_DEEPENED` {actorId, counterpartyActorId, stageId, name, locale} last (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
-| `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split) | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} |
+| `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |
 
 Every action advances the game turn once and resolves to **no pending decision** (`null`),
@@ -1101,17 +1168,54 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
 
 - **Context.** One read-only repeatable-read snapshot of the committed operation builds the
   public `NarrationContext`: the operation's `PUBLIC` events in sequence order, each stated
-  deterministically in the campaign's narrative locale (English or Italian) with the display
-  names of the actors it references (`event.<sequence>` is the cited identity); speakers are
-  the characters the player addressed; the decision is the generic free-action decision
-  `decision.next`, because local actions resolve to no pending decision. `INTERNAL` events,
-  raw payloads, hidden canon, planning artifacts and authoring definitions are never read.
+  deterministically in the campaign's narrative locale (English or Italian) with what the player
+  calls the actors it references: the name, or a public label until the name is learned (P22.4-B,
+  [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)) (`event.<sequence>` is the cited identity); the decision is
+  the generic free-action decision `decision.next`, because local actions resolve to no pending
+  decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v1`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v12`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
+- **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
+  narrated action is the latest one, the context also holds background facts, identified as
+  `scene.*`: the place, the world day and part of the day, up to four people perceived in that
+  commit with public role and description, up to four open promises with them, up to four quests
+  under way, and the player's conditions. Since P22.4-A each of those people may also have a
+  voice ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). Since P22.7-C
+  `scene.bond.*` says for each of them what the bond with the player's character has become, whether something
+  stands between the two, and whether they travel along, as the player knows it
+  ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). The facts
+  take at most 1,200 estimated tokens, and descriptions are given up first. Goals, personas,
+  authored facts, beliefs, hidden quests, concealed people and promises between others are never
+  read. The addressed character and everybody perceived may speak, never the player's character and never
+  somebody who dies or goes away in that commit. Somebody held captive is introduced as such (P22.6-A). A
+  pack that cannot be loaded at that moment costs the card its authored texts, not the narration.
+- **Memories** (P22.3, [ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)).
+  Under the same condition the context holds up to four earlier things, identified as `recall.*`
+  and within 800 estimated tokens: scenes already shown to the player, promises the player is
+  party to, current statements the player holds or everybody knows, and the last known place of a
+  person. Code finds them by the player's words and by the people involved, and a word or person
+  found on many occasions counts for nothing. The latest ten commits, scenes that hold a corrected
+  statement and scenes that repeat its old wording are left out. Words spoken in a fight are not
+  searched for. A search that fails, or a statement of it that takes more than a second, costs the
+  memories, not the narration. Since P22.6-B a scene names up to three other people who are present
+  now and whom the player's character noticed there then ([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)),
+  and the instruction lets only them, whoever was spoken to and the parties of a promise know it.
+- **The moments just before** (P22.6-C). Up to three facts identified as `recent.*` hold what was told in the latest ten commits by
+  somebody other than the narrator, because a person's own answer is not in the narrator's conversation. What repeats a statement the
+  owner has corrected since is left out. Like the memories, they are extra: when their search fails, the narration goes on without them.
+- **Whoever is spoken to answers** (P22.6-C, [ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md); written, not built, not
+  run). Before all this `CharacterReplyAssembler` checks whether the operation is a line to one person and nothing else, and whether it is
+  still the latest one. That person then answers it in their own session through the `character-reply` contract
+  ([docs/21 section 15g](21-ai-task-contracts-and-prompts.md#15g-implemented-whoever-is-spoken-to-answers-p226-c)), with the same budget,
+  the same single repair and the same receipt when it fails. The publication has the same shape: what can be seen of the person as
+  prose, then their words under the name the player knows. A context that cannot be read leaves the line to the narrator. Somebody who
+  has died or gone away before the answer arrives says nothing, and the receipt is shown.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
-  ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
+  ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
+  told, since P22.5-B a rumor somebody passed on, since P22.5-C a promise made or ended and since P22.6-A what became of somebody before
+  the player's eyes, at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
   longer than 1,000 characters (for example very long speech) makes the operation
   unnarratable, and the receipt is its presentation at once.
@@ -1144,8 +1248,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   pending operation stops a queued or running retry round.
 - **Not part of P08.5.** Browser rendering of published passages and the Retry control
   (P05.6/P05.7), a stream message for retry rounds, audience-filtered privileged phrase sets
-  for the disclosure guard and richer facts (P09.2), pack display names for locations,
-  abilities and resources, automatic regeneration after a runtime switch (P20.2), and live
+  for the disclosure guard (not needed while the narrator receives nothing withheld, ADR 0073), pack
+  display names for locations, abilities and resources inside the event statements, automatic regeneration after a runtime switch (P20.2), and live
   runtime narration quality (QA-07, EN/IT human review).
 
 No second AI request is needed for local consultations. A structured action may need only a narration request. Free-text actions may need interpretation followed by narration. The engine must measure this cost rather than claim every turn is a single call.

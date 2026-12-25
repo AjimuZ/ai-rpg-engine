@@ -79,7 +79,8 @@ class AdvancementCommandsTest {
     /** Remove disposable rows, preserving production constraints. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
+        jdbc.execute("truncate actor_episode, actor_life_change, "
+                + "encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
@@ -294,6 +295,26 @@ class AdvancementCommandsTest {
                 "LEVEL_GAINED"), eventsOf(entered));
         assertEquals(new Advancement.Standing(120, 2, 1, 1), standing());
         assertEquals(maximum + 2, EncounterWriter.state(jdbc, campaign).orElseThrow().player().healthMax());
+    }
+
+    /**
+     * The settlement of a fight looks at the quests too (P22.8), so it can end one. The commit still carries one award: the
+     * challenge both name is paid once, by the fight, and the quest adds its milestone.
+     */
+    @Test
+    void aSettlementCanCarryTheAwardOfAQuest() {
+        execute(new TypedCommand.AcceptQuest("ring-errand"));
+        begin("close-rush");
+        setLocalHealth("dummy", 1);
+        execute(new TypedCommand.Strike("sword", "dummy"));
+        give("greatsword", 1, 1);
+        var settled = execute(new TypedCommand.SettleEncounter(EncounterWriter.active(jdbc, campaign).orElseThrow().id()));
+        assertEquals(List.of("ENCOUNTER_SETTLED", "QUEST_OBJECTIVE_SATISFIED", "QUEST_COMPLETED", "EXPERIENCE_GAINED"),
+                eventsOf(settled));
+        assertEquals(advancement(30, 30, 1, 1, 0, 0), settled.receipt().get("advancement"));
+        assertEquals(Set.of("challenge:ring-fight", "quest:ring-errand:outcome"), settlements().keySet());
+        assertEquals("encounter", settlements().get("challenge:ring-fight").path("origin").path("kind").asString());
+        assertEquals(30, standing().xp());
     }
 
     /** Content without a growth profile pays no experience and writes no settlement, record or receipt block. */
@@ -568,7 +589,7 @@ class AdvancementCommandsTest {
         CommandRules.requireAttributed(jdbc, campaign, Set.of(player), new ResolvedCommit(context,
                 new ResolvedCommit.WorldChange(true, 0, CampaignMode.EXPLORATION, null), List.of(), List.of(event), List.of(),
                 "{}", false, ResolvedCommit.Preparation.NONE, intent, List.of(), List.of(), ItemPlan.NONE, QuestChanges.NONE,
-                List.of(), null, null, null, change));
+                List.of(), null, null, null, List.of(), change));
     }
 
     /** The receipt block of an award. */

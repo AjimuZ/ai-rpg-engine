@@ -83,7 +83,8 @@ class LootCommandsTest {
     /** Remove disposable rows, preserving production constraints. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
+        jdbc.execute("truncate actor_episode, actor_life_change, "
+                + "encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
@@ -325,7 +326,7 @@ class LootCommandsTest {
                 new ResolvedCommit.WorldChange(true, 0, CampaignMode.EXPLORATION, null), List.of(), List.of(event),
                 List.of(new ResolvedCommit.Reward(sourceKey, player.toString(), "{}")), "{}", false,
                 ResolvedCommit.Preparation.NONE, intent, List.of(), List.of(), ItemPlan.NONE, QuestChanges.NONE, List.of(),
-                null, null, null, null));
+                null, null, null, List.of(), null));
     }
 
     /** The open lots at the player's location as {@code <fight> <lot>}, in the order the store offers them. */

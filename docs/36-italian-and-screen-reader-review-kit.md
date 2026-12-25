@@ -21,8 +21,9 @@ The P05.6 roadmap box stays unchecked until a reviewer fills sections 2 and 4 an
 - Review the Italian text in section 2 against its English source. The source is authoritative; the
   catalog is `frontend/src/locale/messages.it.xlf` (433 units at the time of writing, checked by
   `npm run check:i18n`; since P11.5-B the catalog has 516, and the 82 `models.*` units of the Settings → Models panel are
-  not in the section 2 table yet and need adding before the review; P16.2-E removed three `library.*` units from the catalog and
-  from the table and added 68 for adventure files, which are also missing here). Write the verdict in the last column of each row: `OK`, or the change you ask for
+  not in the section 2 table yet and need adding before the review; so do the 43 `campaign.actions.*` units of P08.8-C; P16.2-E
+  removed three `library.*` units from the catalog and from the table and added 68 for adventure files, which are also missing here).
+  Write the verdict in the last column of each row: `OK`, or the change you ask for
   with a reason. Mark a row `?` when the meaning depends on context you cannot see.
 - Placeholders such as `{INTERPOLATION}`, `{path}` or `{day}` are values inserted at runtime. Their order may
   change in Italian; their number and names may not. `{VAR_PLURAL, plural, ...}` is an ICU plural. `<pc></pc>`
@@ -437,6 +438,7 @@ is shown in its source language; command labels name the kind of action. IDs are
 | command.acceptQuest | Accept a quest | Accetta una missione | |
 | command.suspendQuest | Set a quest aside | Metti da parte una missione | |
 | command.resumeQuest | Resume a quest | Riprendi una missione | |
+| command.rest | Rest | Riposo | |
 
 ### 2.11 Action receipts
 
@@ -475,7 +477,7 @@ playthrough is paused; `{pack}` and `{version}` are the content pack name and ve
 | view.refresh | Check for updates | Cerca aggiornamenti | |
 | view.inputLabel | What do you say or do? | Che cosa dici o fai? | |
 | view.send | Send | Invia | |
-| view.composerHelp | Your draft stays on this device and is never sent automatically, including after changing language. Sending actions is not connected yet. | La tua bozza resta su questo dispositivo e non viene mai inviata automaticamente, nemmeno dopo aver cambiato lingua. L’invio delle azioni non è ancora collegato. | |
+| view.composerHelp | Your draft stays on this device and is never sent automatically, including after changing language. Send answers the person who spoke last, so it stays off when there is nobody to answer. | La tua bozza resta su questo dispositivo e non viene mai inviata automaticamente, nemmeno dopo aver cambiato lingua. Invia risponde a chi ha parlato per ultimo, quindi resta disattivato quando non c’è nessuno a cui rispondere. | |
 | view.receiptLabel | Result of the action | Risultato dell’azione | |
 | view.live | Connected. Waiting for pending actions to finish. | Connesso. In attesa che le azioni in sospeso si concludano. | |
 | view.liveIdle | Connected. All known actions are finished. | Connesso. Tutte le azioni note sono concluse. | |

@@ -52,7 +52,8 @@ import org.rpgengine.rules.WorldClock;
  * ({@code advancement}): the experience a settled fight or an ended quest earned, with the points and pool maxima of the levels
  * it reached. It never changes a fight in progress, but it may accompany an encounter entry, because the quests an entry
  * evaluates can end there and the new fight reads its maxima from the pools. Since P13.6-D it can instead be the one skill,
- * attribute or ability an {@code ADVANCE_CHARACTER} buys. Preparation intents
+ * attribute or ability an {@code ADVANCE_CHARACTER} buys. P22.6-A adds the {@link Lives.Turn changes of people's lives},
+ * each citing the plan event that announces it. Preparation intents
  * (query-scope epoch bumps, critical preparation jobs and cited plan branches) are data
  * too; they commit or roll back with the world change that caused them.
  */
@@ -60,7 +61,7 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
         List<Event> events, List<Reward> rewards, String receiptDetails, boolean narrationRequired,
         Preparation preparation, CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge,
         ItemPlan items, QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter,
-        TacticalPlan progress, LearnedRecipes.Learning recipe, AdvancementChange advancement) {
+        TacticalPlan progress, LearnedRecipes.Learning recipe, List<Lives.Turn> lives, AdvancementChange advancement) {
     /** Most events one plan may carry; the quest engine budgets its steps against what the command already used. */
     public static final int MAX_EVENTS = 256;
     /** Most reward settlements: every ending is an event of the plan and settles at most itself and one challenge. */
@@ -158,17 +159,26 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
         if (advancement != null && progress != null && progress.last().phase() != EncounterPhase.NARRATIVE_RESUME) {
             throw new IllegalArgumentException("advancement belongs to an exploration plan or to a settlement");
         }
+        // What becomes of people (P22.6-A): once each, announced by an event of this plan, and by no step of a fight that goes on.
+        lives = bounded(lives, Lives.MAX_CHANGES, "lives");
+        var changed = new HashSet<UUID>();
+        for (Lives.Turn turn : lives) {
+            if (!changed.add(turn.actorId()) || turn.eventIndex() >= events.size()
+                    || progress != null && progress.last().phase() != EncounterPhase.NARRATIVE_RESUME) {
+                throw new IllegalArgumentException("a life changes once in an exploration plan and cites one of its events");
+            }
+        }
         CanonicalValues.requireJsonObject(receiptDetails, "receiptDetails", 32_768);
     }
 
-    /** Plan without an advancement change, the shape used before P13.6-C. */
+    /** Plan in which nobody's life changes and nothing is earned or bought, the shape used before P22.6 and P13.6-C. */
     public ResolvedCommit(Context context, WorldChange world, List<ResourceChange> resources, List<Event> events,
             List<Reward> rewards, String receiptDetails, boolean narrationRequired, Preparation preparation,
             CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge, ItemPlan items,
             QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter, TacticalPlan progress,
             LearnedRecipes.Learning recipe) {
         this(context, world, resources, events, rewards, receiptDetails, narrationRequired, preparation, intent,
-                placements, knowledge, items, quests, conditions, encounter, progress, recipe, null);
+                placements, knowledge, items, quests, conditions, encounter, progress, recipe, List.of(), null);
     }
 
     /** Plan without a learned recipe, the shape used before P15.4-B. */

@@ -328,6 +328,34 @@ retirement step: the recovery-generation bump makes every queued reply stale, an
 being asked for. The tool was updated for schema 42; `test_backup.py` was not run in the session that added it, and no live V42
 dump/restore rehearsal has been run.
 
+V43 scope (P22.4-B) adds the column `known_as` to `actor`, a public label of at most 120 characters, and two SQL functions that
+read the knowledge ledger. There is no new table, and the row was already dumped whole, so a restore needs no retirement step.
+The offline checks in `test_backup.py` passed after the update; no live V43 dump/restore rehearsal has been run.
+
+V44 scope (P22.5-A) adds the column `fact_ref` to `knowledge_claim`: which fact of the adventure's pack a claim states, as a content
+reference and never as text. There is no new table, and the row was already dumped whole, so a restore needs no retirement step.
+The offline checks in `test_backup.py` passed after the update; no live V44 dump/restore rehearsal has been run.
+
+V45 scope (P22.6-A) adds the column `life_status` to `actor` and the immutable table `actor_life_change`: which declared change of a
+person happened, when, by which event and which pack fact tells it, as a reference and never as text. Both are dumped whole, and a
+restore needs no retirement step. The offline checks in `test_backup.py` passed after the update; no live V45 dump/restore rehearsal
+has been run.
+
+V46 scope (P22.6-B) adds the immutable table `actor_episode`: which public event each person of the world was part of or saw, with the
+role, the kind and the place as references and never as text. It is dumped whole, and a restore needs no retirement step. The offline
+checks in `test_backup.py` passed after the update; no live V46 dump/restore rehearsal has been run.
+
+V47 scope (P22.7-A) adds one column to `relationship_change`, which says what quest, fight or deed changed a bond, and three causes to
+its check. The table was already dumped whole and stays immutable, so a restore needs no new step. The offline checks in
+`test_backup.py` passed after the update; no live V47 dump/restore rehearsal has been run.
+
+V48 scope (P22.7-B) adds no table and no column: a unique index on `campaign_event` keeps two people from beginning the same stage of
+their bond twice, and the check of `actor_episode` knows two more kinds. Both belong to the schema part of the dump, so a restore needs no
+new step. The offline checks in `test_backup.py` passed after the update; no live V48 dump/restore rehearsal has been run.
+
+V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
+V48 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

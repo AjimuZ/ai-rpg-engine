@@ -2,8 +2,9 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { PreviewState } from './preview-state';
-import { DraftStorage, StoryInputState } from './story-input-state';
+import { DraftStorage, STORY_DRAFT_STORAGE, StoryInputState } from './story-input-state';
 import { CAMPAIGN_SYNC_STORAGE } from '../campaign/campaign-session';
+import { UnansweredWords } from '../campaign/unanswered-words';
 import { LANGUAGE_BROWSER, LanguageBrowser, UiLanguage, uiLocale } from './ui-language';
 
 /** In-memory storage port with configurable policy denial; get/set mirror browser failure behavior. */
@@ -30,7 +31,7 @@ function setup(options: { base?: string; href?: string; saved?: string } = {}) {
     href: options.href ?? 'https://example.test/en/settings?from=story#language', device, tab, navigate };
   TestBed.configureTestingModule({ providers: [{ provide: LANGUAGE_BROWSER, useValue: browser },
     { provide: StoryInputState, useValue: input }, { provide: PreviewState, useValue: reading },
-    { provide: CAMPAIGN_SYNC_STORAGE, useValue: sync }] });
+    { provide: STORY_DRAFT_STORAGE, useValue: drafts }, { provide: CAMPAIGN_SYNC_STORAGE, useValue: sync }] });
   return { device, tab, drafts, sync, input, reading, navigate, language: TestBed.inject(UiLanguage) };
 }
 
@@ -133,6 +134,19 @@ describe('Safe UI language reload', /** Register persisted-state and callback bo
     expect(restored.prepareReload()).toBe(false);
     expect(language.change('it')).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('refuses while the device lacks unanswered words, and stores them again first', /** A reload would lose the identity that keeps them from being said twice. */ () => {
+    const { language, drafts, navigate } = setup();
+    const line = { key: 'speak:keeper:Hello', revision: 2, requestId: '00000000-0000-4000-8000-0000000000c1' };
+    drafts.denied = true;
+    TestBed.inject(UnansweredWords).keep({ adventureId: 'mosslight', campaignId: 'real-campaign' }, line);
+    expect(language.change('it')).toBe(false);
+    expect(language.notice()).toBe('storage');
+    expect(navigate).not.toHaveBeenCalled();
+    drafts.denied = false;
+    expect(language.change('it')).toBe(true);
+    expect(drafts.getItem('engine.unanswered-words.v1:["mosslight","real-campaign"]')).toContain(line.requestId);
   });
 
   it('blocks tab/device denial and failed navigation with translated-notice keys', /** Storage failures do not clear work or masquerade as a successful reload. */ () => {

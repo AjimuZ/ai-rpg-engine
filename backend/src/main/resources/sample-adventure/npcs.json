@@ -1,0 +1,34 @@
+{"schemaVersion":1,"definitions":[
+{"id":"ferry-keeper","kind":"npc","data":{"name":"Mara","knownAs":"Ferry keeper","role":"Ferry keeper",
+  "description":"A broad-shouldered woman in an oilskin coat, with a lantern hook at her belt.",
+  "voice":{"manner":"Short, plain sentences. She talks about the river as if it were a stubborn animal.",
+    "avoid":"hurry, luck","address":"tu","lines":[
+      {"id":"greeting","text":"River's in a mood tonight. You can wait, or you can swim."},
+      {"id":"work","text":"Rope first. Talk after."}]},
+  "persona":{"traits":["Patient with people, never with excuses."],"values":["Nobody is left on the wrong bank."],
+    "fears":["The ferry rope parting with somebody on board."],"never":["She never takes a crossing she thinks will fail."]},
+  "boundaries":["She does not discuss who crossed before you."],
+  "facts":[{"id":"remembers","text":"The ferry keeper remembers every stranger she sees, and she tells the reed cutter.","visibility":"secret"}],
+  "topics":[
+    {"id":"other-way","ask":"Is there another way across?","reveals":[{"of":"ford-camp","fact":"ferry-rope"}]},
+    {"id":"far-side","ask":"What is on the far bank?","reveals":[{"of":"far-bank","fact":"dry-path"}]},
+    {"id":"reeds","ask":"Who cuts the reeds over there?","when":{"visited":"far-bank"},"reveals":[{"nameOf":"reed-cutter"},{"of":"reed-cutter","fact":"mornings"}]},
+    {"id":"rumors","ask":"What are people saying about the ford?","rumors":true}],
+  "location":"ford-camp","witness":true,"reports":[{"to":"reed-cutter","minutes":30}]}},
+{"id":"reed-cutter","kind":"npc","data":{"name":"Tobin","knownAs":"Man with the reed knife","role":"Reed cutter",
+  "description":"A wiry old man in wet boots, with a curved knife for the reeds.",
+  "voice":{"manner":"Slow and roundabout. He answers a question with a story about the reeds.",
+    "avoid":"quick","address":"voi","lines":[
+      {"id":"greeting","text":"My father cut here, and the reeds still ask after him."},
+      {"id":"doubt","text":"Could be. Could be the wind, too."}]},
+  "persona":{"traits":["Curious about anybody who walks slowly."],"values":["A debt is paid before winter."],
+    "fears":["Being thought too old to work."],"never":["He never mocks a stranger."]},
+  "boundaries":["He does not lend his knife."],
+  "facts":[{"id":"mornings","text":"The reed cutter comes over to the camp at six in the morning and goes back at ten.","visibility":"secret"},
+    {"id":"father","text":"The reed cutter's father cut the same bank before him.","visibility":"secret"}],
+  "topics":[
+    {"id":"trade","ask":"Have you always cut reeds here?","reveals":[{"fact":"father"}]},
+    {"id":"news","ask":"Who knows that I am here?","reveals":[{"nameOf":"ferry-keeper"},{"of":"ferry-keeper","fact":"remembers"}]},
+    {"id":"rumors","ask":"Have you heard anything lately?","rumors":true}],
+  "location":"far-bank","schedule":[{"from":"00:00","location":"far-bank"},{"from":"06:00","location":"ford-camp"},
+    {"from":"10:00","location":"far-bank"}]}}]}

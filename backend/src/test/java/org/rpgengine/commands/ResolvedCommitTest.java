@@ -163,7 +163,7 @@ class ResolvedCommitTest {
             var world = new ResolvedCommit.WorldChange(true, 8, settles ? CampaignMode.EXPLORATION : CampaignMode.ENCOUNTER, null);
             org.junit.jupiter.api.function.ThrowingSupplier<ResolvedCommit> build = () -> new ResolvedCommit(context, world,
                     List.of(), List.of(event), List.of(), "{}", false, ResolvedCommit.Preparation.NONE, null, List.of(), List.of(),
-                    ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null, progress, null, change);
+                    ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null, progress, null, List.of(), change);
             if (settles) {
                 assertEquals(change, assertDoesNotThrow(build).advancement());
             } else {
@@ -193,6 +193,8 @@ class ResolvedCommitTest {
                 Collections.nCopies(ResolvedCommit.MAX_EVENTS, event), List.of(), "{}", false).events().size());
         assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(),
                 Collections.nCopies(ResolvedCommit.MAX_EVENTS + 1, event), List.of(), "{}", false));
+        assertEquals(ResolvedCommit.MAX_EVENTS, org.rpgengine.knowledge.KnowledgeChange.MAX_EVENTS,
+                "knowledge can cite every event of a commit");
         var cost = new ResolvedCommit.ResourceChange(UUID.randomUUID(), 0, -1);
         assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(cost, cost),
                 List.of(event), List.of(), "{}", false));

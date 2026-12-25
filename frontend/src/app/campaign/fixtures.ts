@@ -203,12 +203,16 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
         { id: 'provisions', description: text('Carry two potions.'), optional: true, satisfied: false }], outcome: null },
     { id: 'gate', name: text('Light the Gate'), summary: text('Bring oil to the gate lamp.'), status: 'completed', updatedRevision: 2,
       objectives: [], outcome: { id: 'lit', kind: 'success', description: null, rewards: [{ itemId: 'coin', name: text('Coin'), quantity: 5 }] } }],
-    knowledge: { discoveriesTotal: 1, discoveries: [{ claimId: OP1, stance: 'RUMORED', acquisition: 'TOLD', statement: 'The warden hides a key.',
+    knowledge: { discoveriesTotal: 1, discoveries: [{ claimId: OP1, stance: 'RUMORED', acquisition: 'TOLD', informant: 'Warden', statement: 'The warden hides a key.',
       statementLocale: 'en', learnedRevision: 1, learnedWorldTime: 60 }],
       promisesTotal: 1, promises: [{ commitmentId: OP2, kind: 'PROMISE', direction: 'YOU_OWE', debtor: 'Mara', creditor: 'Warden',
-        terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1 }] },
+        terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1, keptBy: 'quest', questId: 'survey' }] },
+    bonds: !named ? [] : [{ actorId: NEIGHBOUR, name: 'Ines', companion: true, stage: { text: 'Amici di viaggio', locale: 'it', fallback: true }, strained: true,
+      reasons: [{ cause: 'promise-broken', effect: 'worse', questId: null, questName: null, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 } },
+        { cause: 'quest-ended', effect: 'better', questId: 'gate', questName: text('Light the Gate'), clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 } }],
+      tastes: [{ itemId: 'coin', name: text('Coin'), taste: 'disliked' }, { itemId: 'far:pack#pear', name: null, taste: 'loved' }] }],
     journal: { entries: [{ sequence: 4, type: 'ACTOR_MOVED', stateRevision: 2, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 },
-      statement: 'Mara moved from grove to trailhead.' },
+      statement: 'Mara moved from Quiet Grove to Lantern Shelter.' },
     { sequence: 3, type: 'TIME_PASSED', stateRevision: 1, clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 },
       statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore },
     ...(options.growth ? { advancement: { level: 5, maxLevel: 6, experience: 1_250, levelStart: 1_000, nextLevel: 1_500, trainingPoints: 3, attributePoints: 0,
@@ -222,6 +226,50 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
           needs: [{ kind: 'skill', id: 'fieldwork', name: text('Trailcraft'), rank: 4, met: false },
             { kind: 'ability', id: 'rally', name: text('Rally'), rank: 1, met: false }] }] } } : {}),
     ...(options.loot ? { loot: [{ encounterId: OP2, lotId: 'raider-coins', holder: text('Raider'), definitionId: 'coin', name: text('Coin'), quantity: 1_200 }] } : {}) };
+}
+
+/** The player in {@link actionListing}. */
+export const PLAYER = '00000000-0000-4000-8000-0000000000e1';
+/** A second person in {@link actionListing}, beside {@link SPEAKER}. */
+export const NEIGHBOUR = '00000000-0000-4000-8000-0000000000d2';
+/** Held stacks of {@link actionListing}: three potions, a worn cloak and a blocked lamp. */
+export const POTIONS = '00000000-0000-4000-8000-0000000000f1';
+export const CLOAK = '00000000-0000-4000-8000-0000000000f2';
+export const LAMP = '00000000-0000-4000-8000-0000000000f3';
+/** Open promises of {@link actionListing}: one of the player on their word, one to come back, and one of the second person. */
+export const VOW = '00000000-0000-4000-8000-0000000000c1';
+export const RETURN_VOW = '00000000-0000-4000-8000-0000000000c2';
+export const THEIR_VOW = '00000000-0000-4000-8000-0000000000c3';
+
+/**
+ * Body of `GET …/actions` (P08.8) as the backend writes it, at the revision of {@link state}: two people with a question each, two places, abilities of
+ * each target policy (one from a dependency pack without a public name, one unaffordable), items to use, wear and give, one quest
+ * for each step, a rest, and the promises that can be made to each person and ended with them. `overrides` replaces top-level members.
+ */
+export function actionListing(overrides: Record<string, unknown> = {}, stateRevision = 2) {
+  const text = (value: string) => ({ text: value, locale: 'en', fallback: false });
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision }, locale: 'en', available: true, reason: null,
+    interpretation: 'disabled', self: { actorId: PLAYER, name: 'Mara' },
+    destinations: [{ destinationId: 'grove', name: text('Quiet Grove'), travelSeconds: 5_400 }, { destinationId: 'far:pack#dock', name: null, travelSeconds: 0 }],
+    people: [{ actorId: SPEAKER, name: 'Trail keeper' }, { actorId: NEIGHBOUR, name: 'Ines' }],
+    topics: [{ actorId: NEIGHBOUR, topicId: 'other-way', ask: text('Is there another way?'), deepens: false },
+      { actorId: SPEAKER, topicId: 'stones', ask: { text: 'Chi ha spostato le pietre?', locale: 'it', fallback: true }, deepens: false }],
+    pledges: [{ actorId: SPEAKER, comingBack: false, quests: [], maxSeconds: 7_200 }, { actorId: NEIGHBOUR, comingBack: true, quests: ['survey', 'gate'], maxSeconds: 2_592_000 }],
+    promises: [{ commitmentId: VOW, actorId: SPEAKER, owed: true, words: 'Darò da mangiare al cane.', locale: 'it', keepable: true },
+      { commitmentId: RETURN_VOW, actorId: SPEAKER, owed: true, words: 'I will come back.', locale: 'en', keepable: false },
+      { commitmentId: THEIR_VOW, actorId: NEIGHBOUR, owed: false, words: 'I will mend the bridge.', locale: 'en', keepable: false }],
+    abilities: [
+      { abilityId: 'steady', name: text('Catch Breath'), targetPolicy: 'self', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 2 }], blocked: null },
+      { abilityId: 'far:pack#mend', name: null, targetPolicy: 'multiple', maxTargets: 2, costs: [], blocked: null },
+      { abilityId: 'surge', name: text('Surge'), targetPolicy: 'single', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 9 }], blocked: 'COMMAND_RESOURCE_INSUFFICIENT' }],
+    items: [
+      { itemId: POTIONS, definitionId: 'potion', name: text('Potion'), quantity: 3, worn: false, use: { targetPolicy: 'single', maxTargets: 1, consumes: true, blocked: null }, wear: null, giveable: true },
+      { itemId: CLOAK, definitionId: 'cloak', name: text('Cloak'), quantity: 1, worn: true, use: null, wear: { blocked: null }, giveable: false },
+      { itemId: LAMP, definitionId: 'lamp', name: text('Lamp'), quantity: 1, worn: false, use: null, wear: { blocked: 'COMMAND_EQUIPMENT_ILLEGAL' }, giveable: true }],
+    quests: [{ questId: 'survey', name: text('Find the Waystone'), step: 'suspend' }, { questId: 'gate', name: text('Light the Gate'), step: 'accept' },
+      { questId: 'oil', name: text('Bring Oil'), step: 'resume' }],
+    rests: [{ restId: 'camp', name: text('Camp'), seconds: 28_800, interruptionPercent: 25, restores: [{ resourceKey: 'vigor', amount: 4 }] }],
+    wait: { maxSeconds: 3_600 }, ...overrides };
 }
 
 /** Scriptable fake server for the campaign endpoints. */
@@ -244,15 +292,27 @@ export class CampaignServer {
   errorCode = '';
   /** Commands received (P12.2-A) with their CSRF header and decoded body, in order. */
   readonly commands: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
-  /** Reply to a command; the default is a committed operation. Throwing a TypeError models a lost reply. */
-  commandReply: () => Response = () => json(operation(OP1, 'COMMITTED', 1, true), 202);
+  /** Reply to a command; the default is a committed operation. Throwing a TypeError models a lost reply, a pending promise a slow one. */
+  commandReply: () => Response | Promise<Response> = () => json(operation(OP1, 'COMMITTED', 1, true), 202);
   /** While set, state reads wait for it, so a test can render the page between a commit and its re-read. */
   stateHold: Promise<void> | null = null;
+  /** While set, resume cards wait for it, so a test can render the page when it knows a new revision but not yet whether a fight is on. */
+  resumeHold: Promise<void> | null = null;
   /**
    * Runtime artwork listing (P17.6-C), called on every read so a test can change it between polls; null answers 404, as for a
    * server without the route, which leaves every earlier screen test unchanged.
    */
   imageRequestsBody: (() => unknown) | null = null;
+  /**
+   * List of possible actions (P08.8), called on every read; null answers 404, as for a server without the route, so screen tests
+   * that do not concern it see only the sentence that nothing can be listed.
+   */
+  actionsBody: (() => unknown) | null = null;
+  /**
+   * Replies of the in-game book (P22.9) by the address after `/book/`; null answers 404, as for a page of something the character does
+   * not know. A thrown TypeError models a lost reply, a pending promise a slow one.
+   */
+  bookBody: ((address: string) => unknown) | null = null;
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -286,7 +346,16 @@ export class CampaignServer {
     if (url.startsWith('/api/v1/campaigns?')) return Promise.resolve(json({ campaigns: [(state() as { campaign: unknown }).campaign], nextAfter: null }));
     if (this.errorCode) return Promise.resolve(json({ code: this.errorCode }, this.statusCode));
     if (url.includes('/state?')) return (this.stateHold ?? Promise.resolve()).then(() => json(this.stateBody));
-    if (url.includes('/resume?')) return Promise.resolve(json(this.resumeBody));
+    if (url.includes('/resume?')) return (this.resumeHold ?? Promise.resolve()).then(() => json(this.resumeBody));
+    if (url.includes('/actions?')) {
+      return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
+    }
+    if (url.includes('/book/')) {
+      return Promise.resolve().then(async () => {
+        const body = await this.bookBody?.(url.slice(url.indexOf('/book/') + 6)) ?? null;
+        return body === null ? json({ code: 'BOOK_PAGE_UNAVAILABLE' }, 404) : json(body);
+      });
+    }
     if (url.includes('/encounter/plan?')) {
       if (init?.method === 'POST') {
         this.planAsks.push(JSON.parse(String(init.body)));

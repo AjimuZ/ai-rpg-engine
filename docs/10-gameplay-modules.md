@@ -55,7 +55,7 @@ Supported lifecycle: undiscovered → available → active → completed or fail
 
 Progress is derived from committed events and checked state. Avoid natural-language completion tests as the sole authority. A model can propose that an objective appears satisfied, but the engine evaluates its predicate. Completed quests cannot be re-awarded under a new paraphrase of the same source. Alternative outcomes have explicit settlement policies and consequences.
 
-Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). After every command that can change a fact a predicate reads (movement, item commands, ability use and the quest commands), a deterministic engine re-evaluates the pinned quests over committed state and the commit writes the result with the command's own effects:
+Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). After every command that can change a fact a predicate reads (movement, waiting, item commands, ability use, the quest commands and, since P22.8, words and the settlement of a fight), a deterministic engine re-evaluates the pinned quests over committed state and the commit writes the result with the command's own effects:
 
 - an `undiscovered` quest becomes `available` once its `availableWhen` holds (always, when it has none); becoming available is the discovery event, so eligibility and knowledge are not yet separate (rumors and issuers arrive with P10.5 and P15);
 - the player accepts an `available` quest, may suspend an `active` one and resume it; nothing else is a player request, and accepting does not need the issuer nearby yet;
@@ -66,13 +66,20 @@ Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-ob
 
 - since P15.2-A an outcome may also change the player's standing with up to 8 factions (section 7), and later predicates in the same commit already read the new standing.
 
-Predicates for acquired facts, defeated encounters and completed interactions are not in the compiled grammar yet (the bounded clock is, since P10.4, and faction standing, since P15.2-A); the engine evaluates what the grammar offers and does not read prose. Since P10.5 the playthrough view shows the result: the quest panel lists every discovered quest from the engine's state with its objectives (done, open or optional) and, once ended, its outcome and the units it paid, while a hidden background quest stays out until its ending is committed. The journal beside it is the public event history, worded in the campaign's language and paged by a stable cursor. Neither panel computes anything; both display what the last commit stored.
+The compiled grammar also offers the bounded clock (P10.4), faction standing (P15.2-A) and, since P22.8 (written, not built, not run; [ADR 0086](adr/0086-conditions-read-the-social-world.md)), whom the player met and spoke with, bonds and their stages, companions, promises, facts heard or known, and how fights ended. Moments and choices come with P22.11 and the part of the day with P22.10. The engine evaluates what the grammar offers and does not read prose. Since P10.5 the playthrough view shows the result: the quest panel lists every discovered quest from the engine's state with its objectives (done, open or optional) and, once ended, its outcome and the units it paid, while a hidden background quest stays out until its ending is committed. The journal beside it is the public event history, worded in the campaign's language and paged by a stable cursor. Neither panel computes anything; both display what the last commit stored.
 
 An emergent quest is validated content: it needs an identity, achievable conditions, issuer/source, known or hidden scope, reward budget, and failure/expiry behavior. It is not simply an AI sentence ending in “quest completed.”
 
 ## 6. NPCs, companions, and relationships
 
 NPCs have stable identity, goals, personality constraints, current or last known position, beliefs, possessions, and remembered interactions. Background schedules advance only through world-time rules. The engine need not simulate every NPC each minute; evaluate relevant scheduled boundaries lazily and preserve event order.
+
+**The cast of a new campaign (P15.7-A; [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run).** A campaign starts with one actor for every NPC that its packs declare, dependencies included. Each stands at its authored `location` and has its name in the campaign's language. A secret NPC is there too, and the player does not perceive it until something reveals it. Limits:
+
+- An NPC has no attributes, skills, resources or belongings yet. Its `profile` is read by encounters only.
+- An encounter participant that portrays an NPC is separate from that NPC's actor, so defeating it changes nothing about the actor.
+- Nobody is added to a campaign after its creation, so a campaign made before this change has no NPCs.
+- The stored name does not follow a later change of the campaign's language.
 
 **Schedules, witnesses and reports (P15.1-A, implemented; [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md)).** An NPC definition may declare three optional world rules:
 
@@ -84,7 +91,7 @@ Every committed command first places each scheduled NPC actor where its routine 
 
 Limits:
 
-- Campaign creation still creates only the player, so NPC actors exist only where trusted code creates them (tests today). Packaged play has no NPC that these rules move.
+- These rules act on the NPCs a campaign started with (P15.7-A, above). A campaign made before that has none.
 - `goals` remain authored text that no rule reads.
 - Witnesses record the player's location, not the events they watched.
 
@@ -95,22 +102,41 @@ Relationship dimensions are pack-defined bounded values, such as trust or respec
 **Relationship causes and companions (P15.1-B, implemented; [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md)).** This is the engine's first optional module. A pack enables it with `"modules": [{"id": "relationships"}]`. An NPC definition of that pack may then declare `relationship`:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. The bounds lie within -100..100 with min below max, and `initial` defaults to 0.
-- `causes`: 1..16 entries `{on, dimension, delta}`, one per trigger and dimension. `delta` is 1..10 in either direction. `on` is one of:
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`, one per trigger, target and dimension. `delta` is 1..10 in either direction.
+  `limit` (optional) is the most the cause moves its dimension in all. `on` is one of:
   - `spoken-to`: the player addressed the NPC;
   - `gift`: the player gave it units of an item;
   - `trade`: the player traded with it;
-  - `promise-kept` or `promise-broken`: a commitment owed to the NPC was resolved FULFILLED or BROKEN.
+  - `promise-kept` or `promise-broken`: a commitment owed to the NPC was resolved FULFILLED or BROKEN. A promise kept only on the
+    character's word is not such a cause (P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md));
+  - `quest-ended`: a quest the rules name ended, with the named outcome or any, wherever the NPC is (P22.7-A);
+  - `encounter-ended`: a fight the rules name ended, with the named verdict or any, wherever the NPC is (P22.7-A);
+  - `deed`: a quest or a fight ended in a way its author marked with this word, for example `mercy`, where the NPC stands (P22.7-A).
 - `companion` (optional): `{dimension, atLeast}`. The threshold must lie above the initial value.
 
-In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 64 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion.
+In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 256 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion. Since P22.6-A somebody away, held captive or dead does not travel along; the bond stays, and a companion who is free again goes along again ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
+
+**Pacing (P22.7-A; written, not built, not run; [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)).** For the same NPC and cause, the first change in a world day counts in full, the second for 60 percent, the third for 30 percent, and later ones for nothing. A broken promise always counts in full. Each quest, fight and deed is a cause of its own. Companions follow the player's move before the causes are judged, so they see what happens on arrival, and whoever joins there stays where they are.
+
+**Stages and tastes (P22.7-B; written, not built, not run; [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)).** A bond may have up to ten
+stages, each with a name the author gives it. When the value is there and enough days have passed, the player is offered a scene with that
+person; choosing it begins the stage. A stage is never taken back. While the value is below what the latest stage asked for, the bond is
+strained, and the person meets the player as somebody who thinks worse of them until amends raise it again.
+
+A person may love, like, dislike or refuse items, or everything with a tag. The player sees at once how a gift is taken, and a cause `gift`
+can count for one of these only. A gift that is refused stays with the player. All gifts of a day share one pace. A `limit` counts what moved the value the
+same way.
+
+**What the player sees (P22.7-C; written, not built, not run; [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)).** The page lists the
+people the character has dealt with: what the bond has become, whether something stands between the two, whether the person travels along, up to
+three latest reasons in words, and the tastes discovered. Everything is as it was at the last meeting, so what somebody far away thinks by now is not
+shown. The narrator is told the same about the people present. A scene that begins a stage is set apart from ordinary questions.
 
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 
 Limits:
 
-- No view, panel or narration context shows these values yet, so they are hidden from every audience.
-- Campaign creation still creates no NPC actors.
-- No player command creates commitments yet.
+- The values, dimensions, thresholds and limits are shown to nobody. The page lists at most 100 people, and a page of their own for each person waits for the book (P22.9).
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.
 
@@ -144,7 +170,7 @@ Limits:
 - No view, panel, receipt, journal event or narration context shows a clock, and there is no clock visibility setting.
 - Clocks only rise. They do not reset, repeat, run backwards or change reputation, NPCs or other state; their only effect is through quest predicates.
 - Causes and atoms cannot name quests or factions of dependency packs.
-- Quests are not evaluated during a fight. Clocks tick with round time, and quests react from the next exploration command.
+- Quests are not evaluated during a fight. Clocks tick with round time, and quests react when the fight is settled (P22.8).
 
 Knowledge propagates through witnesses, messages, travel, or other declared mechanisms. A remote town does not instantly know a player's private conversation. Off-scene events cannot grant the protagonist knowledge without a recorded discovery. Since P15.1-A, the declared mechanisms are witness NPCs and their delayed `reports` routes (section 6). They carry only where the player was seen. Travel-based and multi-hop propagation remain planned.
 

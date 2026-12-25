@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -25,6 +26,7 @@ import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.ClockPack;
+import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ClockCommandsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private CommandExecutionService executions;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -83,7 +86,7 @@ class ClockCommandsTest {
     @AfterEach
     void clear() {
         jdbc.execute("alter table campaign enable trigger campaign_world_time_step");
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
@@ -136,6 +139,63 @@ class ClockCommandsTest {
         // A command that takes no time still works at the end of the clock.
         execute(new TypedCommand.AcceptQuest("vigil"));
         assertEquals(WorldClock.END_SECONDS, clock());
+    }
+
+    /**
+     * The listed rests are the ones this place and the clock allow, with their length, risk and gain; a listed quest offers the
+     * one step that fits its status, and a completed one offers none.
+     */
+    @Test
+    void theListingFollowsPlaceClockAndQuestStatus() {
+        var breath = new ExplorationOptions.Rest("catch-breath", 600, 0, List.of(new ExplorationOptions.Cost("vigor", 2)));
+        var night = new ExplorationOptions.Rest("night", 28_800, 0, List.of(new ExplorationOptions.Cost("vigor", 8)));
+        var remedy = new ExplorationOptions.Rest("remedy", 3_600, 0, List.of());
+        var uneasy = new ExplorationOptions.Rest("uneasy", 28_800, 99, List.of(new ExplorationOptions.Cost("vigor", 8)));
+        assertEquals(List.of(breath, night, remedy, uneasy), options().rests());
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.ACCEPT)), options().quests());
+        execute(new TypedCommand.AcceptQuest("vigil"));
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.SUSPEND)), options().quests());
+        execute(new TypedCommand.SuspendQuest("vigil"));
+        assertEquals(List.of(new ExplorationOptions.Quest("vigil", ExplorationOptions.QuestStep.RESUME)), options().quests());
+        execute(new TypedCommand.ResumeQuest("vigil"));
+
+        execute(new TypedCommand.Move("camp"));
+        assertEquals(List.of(breath, remedy, uneasy), options().rests(), "the camp is no shelter for the night");
+        execute(new TypedCommand.Move("trailhead"));
+        execute(new TypedCommand.Rest("night"));
+        assertEquals("completed", questStatus("vigil"));
+        assertEquals(List.of(), options().quests());
+
+        setClock(WorldClock.END_SECONDS - 600);
+        assertEquals(List.of(breath), options().rests());
+        assertEquals(600, options().maxWaitSeconds());
+    }
+
+    /** Rests of several rules and packs can outnumber what a page shows: the listing keeps the first ones by ID. */
+    @Test
+    void theListingHoldsABoundedNumberOfRests() {
+        var pinned = catalogs.pinned(owner, adventure, campaign).catalog();
+        var rests = new TreeMap<String, RestRules.Policy>();
+        for (int index = 0; index < ExplorationOptions.MAX_RESTS + 6; index++) {
+            rests.put("breath-%03d".formatted(index), pinned.rests().get("catch-breath"));
+        }
+        var crowded = new CommandRuleCatalog(pinned.revisionId(), pinned.locations(), pinned.actorDefinitions(),
+                pinned.resourceVocabularies(), pinned.actorPacks(), pinned.abilities(), pinned.items(), pinned.characters(),
+                pinned.quests(), rests, pinned.combat(), pinned.npcs(), pinned.relationships(), pinned.clocks(),
+                pinned.creative(), pinned.progression());
+        assertEquals(rests.keySet().stream().limit(ExplorationOptions.MAX_RESTS).toList(),
+                options(new CommandRuleCatalogs.Content(crowded)).rests().stream().map(ExplorationOptions.Rest::restId).toList());
+    }
+
+    /** What the player could do now, read as a listing reads it. */
+    private ExplorationOptions.Options options() {
+        return options(catalogs.pinned(owner, adventure, campaign));
+    }
+
+    private ExplorationOptions.Options options(CommandRuleCatalogs.Content content) {
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options();
     }
 
     /** The database refuses time that moves without its revision, by more than a day, backwards or past the end. */

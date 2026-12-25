@@ -11,9 +11,11 @@
  * compiled locale; identifiers such as resource keys and destinations stay literal.
  */
 import {
-  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelClock, PanelCondition, PanelDiscovery, PanelPromise,
-  PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ResumeCard, TacticNotice,
+  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelClock, PanelCondition, PanelDiscovery,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ResumeCard,
+  TacticNotice,
 } from './campaign-protocol';
+import { Phrase, plain, within } from './phrase';
 
 /** Closed set of public error codes the backend can answer for campaign reads, commands and streams. */
 const ERRORS: Readonly<Record<string, () => string>> = {
@@ -63,6 +65,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_STORAGE_UNAVAILABLE: () => $localize`:@@campaign.error.storageUnavailable:Storage is unavailable right now. Check the action status before retrying.`,
   CAMPAIGN_READ_STORAGE_UNAVAILABLE: () => $localize`:@@campaign.error.storageUnavailable:Storage is unavailable right now. Check the action status before retrying.`,
   CAMPAIGN_READ_CONTENT_UNAVAILABLE: () => $localize`:@@campaign.error.contentUnavailable:The adventure content needed for this action is unavailable.`,
+  BOOK_PAGE_UNAVAILABLE: () => $localize`:@@campaign.error.bookPage:Your character knows of nothing like that, so the book has no such page.`,
   STREAM_CAPACITY_EXCEEDED: () => $localize`:@@campaign.error.streamCapacity:Too many live updates are open. Close another tab and try again.`,
 };
 
@@ -142,6 +145,9 @@ export function commandTypeLabel(commandType: string): string {
     case 'ACCEPT_QUEST': return $localize`:@@campaign.command.acceptQuest:Accept a quest`;
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
+    case 'REST': return $localize`:@@campaign.command.rest:Rest`;
+    case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
+    case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
     case 'ADVANCE_CHARACTER': return $localize`:@@campaign.command.advanceCharacter:Improve your character`;
     case 'CLAIM_LOOT': return $localize`:@@campaign.command.claimLoot:Take items left behind`;
     default: return commandType;
@@ -368,6 +374,16 @@ export function stanceMessage(stance: PanelDiscovery['stance']): string {
   }
 }
 
+/** Return who told the player a statement and when, or null when nobody did. Hearsay is marked as such; nothing says if it is true. */
+export function informantMessage(discovery: PanelDiscovery, locale: string): string | null {
+  const informant = discovery.informant;
+  if (informant === null) return null;
+  const clock = clockMessage(readClock(discovery.learnedWorldTime), locale);
+  return discovery.stance === 'RUMORED'
+    ? $localize`:@@campaign.panels.heardFrom:Heard from ${informant}:informant:, ${clock}:clock:. Not verified.`
+    : $localize`:@@campaign.panels.toldBy:Told by ${informant}:informant:, ${clock}:clock:`;
+}
+
 /** Return who owes what to whom for a promise, with the kind of commitment. */
 export function promiseMessage(promise: PanelPromise): string {
   const debtor = promise.debtor ?? '?';
@@ -381,11 +397,63 @@ export function promiseMessage(promise: PanelPromise): string {
   }
 }
 
+/**
+ * Return what keeps a promise the player owes, or an empty phrase for every other entry. The quest keeps the language of its name and
+ * falls back to its identifier.
+ */
+export function promiseConditionMessage(promise: PanelPromise, quests: readonly PanelQuest[]): Phrase {
+  const creditor = promise.creditor ?? '?';
+  switch (promise.keptBy) {
+    case null: return [];
+    case 'word': return plain($localize`:@@campaign.panels.keptByWord:Kept when you tell ${creditor}:creditor: so in person`);
+    case 'return': return plain($localize`:@@campaign.panels.keptByReturn:Kept when you speak with ${creditor}:creditor: again after a journey`);
+    case 'quest': {
+      const id = promise.questId ?? '?';
+      const name = quests.find((quest) => quest.id === id)?.name ?? null;
+      return within((quest) => $localize`:@@campaign.panels.keptByQuest:Kept when you complete the quest: ${quest}:quest:`, [{ text: displayName(name, id), lang: name?.locale ?? null }]);
+    }
+  }
+}
+
 /** Return the due time of a promise as a clock reading, or null when it has none. */
 export function promiseDueMessage(promise: PanelPromise, locale: string): string | null {
   if (promise.dueWorldTime === null) return null;
   const clock = clockMessage(readClock(promise.dueWorldTime), locale);
   return promise.overdue ? $localize`:@@campaign.panels.overdue:Overdue since ${clock}:due:` : $localize`:@@campaign.panels.due:Due ${clock}:due:`;
+}
+
+/** Return what changed a bond and whether it did it good; a quest keeps the language of its name and falls back to its identifier. */
+export function bondReasonMessage(reason: PanelBondReason): Phrase {
+  const cause = bondCauseMessage(reason);
+  switch (reason.effect) {
+    case 'better': return within((what) => $localize`:@@campaign.panels.bondBetter:Brought you closer: ${what}:what:`, cause);
+    case 'worse': return within((what) => $localize`:@@campaign.panels.bondWorse:Drove you apart: ${what}:what:`, cause);
+    case 'mixed': return within((what) => $localize`:@@campaign.panels.bondMixed:Did both good and harm: ${what}:what:`, cause);
+  }
+}
+
+function bondCauseMessage(reason: PanelBondReason): Phrase {
+  switch (reason.cause) {
+    case 'spoken-to': return plain($localize`:@@campaign.panels.bondTalk:talking together`);
+    case 'gift': return plain($localize`:@@campaign.panels.bondGift:something you gave`);
+    case 'trade': return plain($localize`:@@campaign.panels.bondTrade:a trade`);
+    case 'promise-kept': return plain($localize`:@@campaign.panels.bondPromiseKept:a promise you kept`);
+    case 'promise-broken': return plain($localize`:@@campaign.panels.bondPromiseBroken:a promise you broke`);
+    case 'encounter-ended': return plain($localize`:@@campaign.panels.bondFight:how a fight ended`);
+    case 'deed': return plain($localize`:@@campaign.panels.bondDeed:what they saw you do`);
+    case 'quest-ended': return within((quest) => $localize`:@@campaign.panels.bondQuest:how the quest “${quest}:quest:” ended`,
+      [{ text: displayName(reason.questName, reason.questId ?? '?'), lang: reason.questName?.locale ?? null }]);
+  }
+}
+
+/** Return the label before the items somebody takes in one way. */
+export function tasteMessage(taste: PanelTaste['taste']): string {
+  switch (taste) {
+    case 'loved': return $localize`:@@campaign.panels.tasteLoved:Loves`;
+    case 'liked': return $localize`:@@campaign.panels.tasteLiked:Likes`;
+    case 'disliked': return $localize`:@@campaign.panels.tasteDisliked:Dislikes`;
+    case 'refuses': return $localize`:@@campaign.panels.tasteRefuses:Does not accept`;
+  }
 }
 
 /** Split world seconds into the calendar reading the server uses (86,400 seconds a day). */

@@ -270,6 +270,8 @@ The repository-license decision was resolved on 22 October 2026: project softwar
 | Asset/audio strategy | Default visual novel and complete graphic kit; stable saved portrait/item identities; bounded v1 runtime images under [ADR 0011](adr/0011-visual-novel-and-persistent-artwork.md); audio remains optional | P05, P17 | Capability, rights, privacy, identity/recovery and failure tests |
 | Backup retention path/settings | Owner data directory, rolling snapshots, independent daily backups | P16 | Disk usage and successful restore |
 | Semantic retrieval | Deferred | Only after measured recall failures | Structured/full-text benchmark and new dependency decision |
+| Romance module in v1 | Designed as optional, off by default, adults only, with explicit consent and no explicit scenes; nothing is built before the owner agrees | Owner, before P22.7 | [Design section 9](37-long-campaigns-and-social-play.md#9-bonds-social-links-and-romance) and a new ADR |
+| How much of P22 the v1 hardening waits for | P18 waits for P22.1–P22.9; the rest may follow v1 | Owner, before P18 | [Design section 15](37-long-campaigns-and-social-play.md#15-decisions-to-record-first) |
 | Visual authoring editor | Deferred beyond v1 | Separate initiative | File-contract stability and author feedback |
 
 ### Terms-review inputs for the second narration runtime

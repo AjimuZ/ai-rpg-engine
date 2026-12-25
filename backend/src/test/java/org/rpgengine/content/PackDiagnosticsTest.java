@@ -56,7 +56,7 @@ class PackDiagnosticsTest {
     /** Delete disposable rows after each case; TRUNCATE preserves immutable-row triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
                 + "ai_job_attempt, ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, "
                 + "operation_random_draw, campaign_random_seed, canonical_outbox, campaign_checkpoint, "
                 + "reward_settlement, campaign_event, operation_journal, actor_resource, actor, "
@@ -232,6 +232,24 @@ class PackDiagnosticsTest {
         assertNull(missing.dependencies().getFirst().installedHash());
         assertEquals(PackDiagnostics.Relation.NEW_PACK, missing.standing().relation());
         assertEquals(1, (int) jdbc.queryForObject("select count(*) from content_revision", Integer.class));
+    }
+
+    /** An update is higher than every registered version; equal precedence, legacy text and an unknown pack are none. */
+    @Test
+    void tellsAnUpdateFromTheRegisteredVersions() {
+        assertTrue(PackDiagnostics.updates("1.10.0", registered("1.2.0", "1.9.9")));
+        assertTrue(PackDiagnostics.updates("1.0.0", registered("1.0.0-rc.1", "legacy")));
+        assertFalse(PackDiagnostics.updates("1.2.0", registered("1.2.0")));
+        assertFalse(PackDiagnostics.updates("1.2.0+build.2", registered("1.2.0")));
+        assertFalse(PackDiagnostics.updates("1.5.0", registered("1.2.0", "2.0.0")));
+        assertFalse(PackDiagnostics.updates("1.0.0", registered()));
+        assertFalse(PackDiagnostics.updates("1.0.0", registered("legacy")));
+        assertFalse(PackDiagnostics.updates("legacy", registered("1.0.0")));
+    }
+
+    private static List<PackDiagnostics.RegisteredVersion> registered(String... versions) {
+        return java.util.Arrays.stream(versions).map(version -> new PackDiagnostics.RegisteredVersion(UUID.randomUUID(), version,
+                "0".repeat(64), true, 1, true, Instant.EPOCH, 0)).toList();
     }
 
     /** An unknown adventure is a caller error raised before the staging step runs. */

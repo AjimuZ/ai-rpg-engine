@@ -1,0 +1,338 @@
+package org.rpgengine.world;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import org.rpgengine.knowledge.KnowledgeLedger;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * What each person of the world was part of or saw (P22.6-B, ADR 0081). A commit writes one row for each person and public event
+ * they can remember; the event alone says what happened. Somebody without a row for an event does not remember it, so they can
+ * neither tell it nor be told to have been there. What happened before these rows existed has none, and nothing guesses it.
+ *
+ * <p><b>Who.</b> The people an event names, and everybody of the world who stands where the player's character is. Somebody hidden
+ * remembers too, and the row says that the player's character did not notice them. The dead remember nothing. Somebody a promise concerns learns how it ended wherever they are, as
+ * the ledger lets both parties know it, and the row says that they were told.
+ *
+ * <p><b>What.</b> Public events only: what a person says reaches the player, so nobody remembers here what the player could not
+ * know. Journeys, quests and what the player's character does with their own things are not remembered by anybody.
+ */
+public final class Episodes {
+    /** Most rows of one commit; whom something happened to comes before who only saw it. */
+    static final int MAX_ROWS = 256;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** How a person comes to remember something. The database pins the names. */
+    public enum Role {
+        /** It happened to this person, or with them. */
+        TARGET,
+        /** This person stood by. */
+        WITNESS,
+        /** It concerns this person, who was elsewhere. */
+        TOLD
+    }
+
+    /** What is remembered. The database pins the names. */
+    public enum Kind {
+        /** Words said to somebody, without anything that says more about them in the same commit. */
+        TALK(false, false),
+        /** Somebody told a fact or a rumor. */
+        LESSON(false, false),
+        GIFT(true, false),
+        /** The person was offered something and did not take it. */
+        DECLINED(false, false),
+        TRADE(false, false),
+        /** An ability or a thing used on somebody. */
+        DEED(false, false),
+        PROMISE_MADE(true, false),
+        PROMISE_KEPT(true, false),
+        PROMISE_BROKEN(true, false),
+        PROMISE_RELEASED(false, false),
+        /** The bond between the two became something more. */
+        DEEPENED(true, false),
+        TAKEN(true, true),
+        FREED(true, true),
+        WENT_AWAY(false, false),
+        CAME_BACK(false, false),
+        DIED(true, true),
+        /** A fight that ended where the person stood. */
+        FIGHT(false, false),
+        /** The person began to travel with the player's character. */
+        JOINED(true, false),
+        /** The person stopped travelling with them. */
+        LEFT(true, false);
+
+        private final boolean ownPinned;
+        private final boolean seenPinned;
+
+        Kind(boolean ownPinned, boolean seenPinned) {
+            this.ownPinned = ownPinned;
+            this.seenPinned = seenPinned;
+        }
+
+        /** @return whether later memories never crowd this one out, for a person who has it in that role */
+        boolean pinned(Role role) {
+            return role == Role.WITNESS ? seenPinned : ownPinned;
+        }
+
+        /** @return whether it is worth remembering for who stood by although it names nobody of the world who is alive */
+        boolean forWitnesses() {
+            return this == DIED || this == FIGHT;
+        }
+    }
+
+    /**
+     * One public event as something to remember.
+     *
+     * @param sequence campaign sequence of the event
+     * @param kind what it is
+     * @param people the people it names, the player's character possibly among them
+     * @param open whether somebody standing by notices it; the time of a promise runs out unseen
+     */
+    record Moment(long sequence, Kind kind, Set<UUID> people, boolean open) {
+        /** Freeze the people. */
+        Moment {
+            Objects.requireNonNull(kind, "kind");
+            people = Set.copyOf(people);
+        }
+    }
+
+    /**
+     * Somebody of the world an event names.
+     *
+     * @param here whether they stand where the player's character is
+     * @param met whether they already remember something that happened to them
+     */
+    record Known(boolean here, boolean met) { }
+
+    /**
+     * Somebody who began or stopped travelling with the player's character.
+     *
+     * @param person who
+     * @param sequence the event that brought it about
+     */
+    record Bond(UUID person, long sequence) { }
+
+    /**
+     * One memory.
+     *
+     * @param person whose
+     * @param sequence campaign sequence of the event
+     * @param role how they come to it
+     * @param kind what it is
+     * @param noticed whether the player's character saw the person there
+     * @param pinned whether later memories never crowd it out
+     */
+    record Row(UUID person, long sequence, Role role, Kind kind, boolean noticed, boolean pinned) { }
+
+    /** Static transaction participant only. */
+    private Episodes() { }
+
+    /**
+     * Record what this commit gives people to remember.
+     *
+     * @param jdbc JDBC access joined to the caller's locked transaction, after the operation's events and every rule of the world, so
+     *        that people stand where they are at the committed world time
+     * @param campaign campaign whose row the caller has locked
+     * @param player the player whose intention commits
+     * @param perceived whom the player's character sees where it is now
+     * @param at provenance of the committing operation
+     */
+    public static void recordWithin(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> perceived,
+            KnowledgeLedger.Provenance at) {
+        Objects.requireNonNull(campaign, "campaign");
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(at, "at");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("episodes require the caller's transaction");
+        }
+        var moments = new ArrayList<Moment>();
+        jdbc.query("select sequence, event_type, payload::text from campaign_event where campaign_id = ? and state_revision = ? and "
+                + "visibility = 'PUBLIC' order by sequence", row -> {
+                    var moment = moment(row.getLong(1), row.getString(2), JSON.readTree(row.getString(3)));
+                    if (moment != null) {
+                        moments.add(moment);
+                    }
+                }, campaign, at.revision());
+        var bonds = new HashMap<Bond, Kind>();
+        jdbc.query("select holder_actor_id, cause_event_sequence, membership from relationship_change where campaign_id = ? and "
+                + "changed_revision = ? and subject_actor_id = ? and membership is not null order by ordinal", row -> {
+                    bonds.put(new Bond(row.getObject(1, UUID.class), row.getLong(2)), Kind.valueOf(row.getString(3)));
+                }, campaign, at.revision(), player);
+        if (moments.isEmpty() && bonds.isEmpty()) {
+            return;
+        }
+        var located = jdbc.queryForList("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
+                player);
+        String here = located.isEmpty() ? null : located.getFirst();
+        var named = Stream.concat(moments.stream().flatMap(moment -> moment.people().stream()), bonds.keySet().stream().map(Bond::person))
+                .distinct().map(UUID::toString).toArray(String[]::new);
+        var people = new HashMap<UUID, Known>();
+        jdbc.query("select a.id, coalesce(a.location_id = ?, false), exists(select 1 from actor_episode p where p.campaign_id = "
+                + "a.campaign_id and p.actor_id = a.id and p.role = 'TARGET') from actor a where a.campaign_id = ? and a.kind = 'NPC' "
+                + "and a.life_status <> 'DEAD' and a.id = any(cast(? as uuid[]))", row -> {
+                    people.put(row.getObject(1, UUID.class), new Known(row.getBoolean(2), row.getBoolean(3)));
+                }, here, campaign, named);
+        List<UUID> present = here == null ? List.of() : jdbc.queryForList("select id from actor where campaign_id = ? and "
+                + "location_id = ? and kind = 'NPC' and life_status in ('ACTIVE', 'CAPTIVE') order by id limit ?", UUID.class,
+                campaign, here, KnowledgeLedger.MAX_OBSERVED + 1);
+        if (present.size() > KnowledgeLedger.MAX_OBSERVED) {
+            // Like the player's own perception, a crowd beyond the bound records nobody who only stood by.
+            present = List.of();
+        }
+        jdbc.batchUpdate("insert into actor_episode (campaign_id, actor_id, event_sequence, role, kind, noticed, pinned, location_id, "
+                + "episode_revision, episode_world_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                rows(moments, people, present, perceived, bonds).stream().map(row -> new Object[] {campaign, row.person(),
+                        row.sequence(), row.role().name(), row.kind().name(), row.noticed(), row.pinned(),
+                        row.role() == Role.TOLD ? null : here, at.revision(), at.worldTime()}).toList());
+    }
+
+    /**
+     * Read one public event as something to remember.
+     *
+     * @param sequence campaign sequence
+     * @param type event type
+     * @param payload its body
+     * @return the moment, or null when nobody of the world remembers such an event
+     */
+    static Moment moment(long sequence, String type, JsonNode payload) {
+        return switch (type) {
+            case "SPEECH_DELIVERED" -> new Moment(sequence, Kind.TALK, people(payload, "speakerActorId", "recipientActorId"), true);
+            case "FACT_LEARNED", "RUMOR_HEARD" -> new Moment(sequence, Kind.LESSON, people(payload, "informantActorId"), true);
+            case "ITEM_TRANSFERRED" -> new Moment(sequence, Kind.GIFT, people(payload, "fromActorId", "toActorId"), true);
+            case "GIFT_DECLINED" -> new Moment(sequence, Kind.DECLINED, people(payload, "fromActorId", "toActorId"), true);
+            case "BOND_DEEPENED" -> new Moment(sequence, Kind.DEEPENED, people(payload, "counterpartyActorId"), true);
+            case "ITEM_TRADED" -> new Moment(sequence, Kind.TRADE, people(payload, "actorId", "counterpartyActorId"), true);
+            case "ABILITY_USED", "ITEM_USED" -> {
+                var targets = new LinkedHashSet<UUID>();
+                payload.path("targetActorIds").forEach(target -> add(targets, target));
+                yield new Moment(sequence, Kind.DEED, targets, true);
+            }
+            case "PROMISE_MADE" -> promise(sequence, Kind.PROMISE_MADE, payload, true);
+            // Said or done before the person, unless a quest ended elsewhere keeps it.
+            case "PROMISE_KEPT" -> promise(sequence, Kind.PROMISE_KEPT, payload, !"quest".equals(token(payload, "basis")));
+            case "PROMISE_BROKEN" -> promise(sequence, Kind.PROMISE_BROKEN, payload, false);
+            case "PROMISE_RELEASED" -> promise(sequence, Kind.PROMISE_RELEASED, payload, true);
+            case "LIFE_CHANGED" -> {
+                var kind = life(token(payload, "before"), token(payload, "after"));
+                yield kind == null ? null : new Moment(sequence, kind, people(payload, "subjectActorId"), true);
+            }
+            case "ENCOUNTER_SETTLED" -> new Moment(sequence, Kind.FIGHT, Set.of(), true);
+            default -> null;
+        };
+    }
+
+    /**
+     * Decide who remembers what.
+     *
+     * @param moments what there is to remember, in the order it happened
+     * @param people the living people of the world the moments name; whoever is missing here remembers nothing of it
+     * @param present everybody of the world where the player's character is, in a fixed order
+     * @param perceived those of them the player's character sees
+     * @param bonds who began or stopped travelling with the player's character, and by which event
+     * @return the memories, at most {@value #MAX_ROWS}: first what happened to people, then what others saw, each in the order it
+     *         happened
+     */
+    static List<Row> rows(List<Moment> moments, Map<UUID, Known> people, List<UUID> present, Set<UUID> perceived,
+            Map<Bond, Kind> bonds) {
+        var own = new ArrayList<Row>();
+        var seen = new ArrayList<Row>();
+        var all = new ArrayList<>(moments);
+        // What begins or ends a journey together can be the end of a quest or a deed the person saw, which does not name them (P22.7-A).
+        bonds.keySet().stream().sorted(Comparator.comparing(Bond::person)).filter(bond -> moments.stream()
+                .noneMatch(moment -> moment.sequence() == bond.sequence() && moment.people().contains(bond.person())))
+                .forEach(bond -> all.add(new Moment(bond.sequence(), bonds.get(bond), Set.of(bond.person()), false)));
+        all.sort(Comparator.comparingLong(Moment::sequence));
+        for (Moment moment : all) {
+            var named = moment.people().stream().filter(people::containsKey).sorted().toList();
+            if (named.isEmpty() && !moment.kind().forWitnesses()) {
+                continue;
+            }
+            for (UUID person : named) {
+                // Only the end of a promise, or of what a bond hangs on, reaches somebody elsewhere; the rest happened face to face.
+                boolean there = people.get(person).here() || !ends(moment.kind());
+                var role = there ? Role.TARGET : Role.TOLD;
+                var kind = bonds.getOrDefault(new Bond(person, moment.sequence()), moment.kind());
+                // What happens openly is dealt with face to face; the rest is noticed only in somebody who is seen (P22.7-C).
+                own.add(new Row(person, moment.sequence(), role, kind, there && (moment.open() || perceived.contains(person)),
+                        kind.pinned(role)));
+            }
+            if (moment.open()) {
+                present.stream().filter(person -> !named.contains(person) && !bonds.containsKey(new Bond(person, moment.sequence())))
+                        .forEach(person -> seen.add(new Row(person, moment.sequence(), Role.WITNESS, moment.kind(),
+                                perceived.contains(person), moment.kind().pinned(Role.WITNESS))));
+            }
+        }
+        return Stream.concat(meetings(telling(own), people).stream(), telling(seen).stream()).limit(MAX_ROWS).toList();
+    }
+
+    /** Leave out plain words of a person who has something more telling from the same commit: they belong to it. */
+    private static List<Row> telling(List<Row> rows) {
+        var more = new HashSet<UUID>();
+        rows.stream().filter(row -> row.kind() != Kind.TALK).forEach(row -> more.add(row.person()));
+        return rows.stream().filter(row -> row.kind() != Kind.TALK || !more.contains(row.person())).toList();
+    }
+
+    /** Pin the first thing that ever happened to a person: they met the player's character with it. */
+    private static List<Row> meetings(List<Row> own, Map<UUID, Known> people) {
+        var met = new HashSet<UUID>();
+        return own.stream().map(row -> row.role() == Role.TARGET && !people.get(row.person()).met() && met.add(row.person())
+                ? new Row(row.person(), row.sequence(), row.role(), row.kind(), row.noticed(), true) : row).toList();
+    }
+
+    private static boolean ends(Kind kind) {
+        return kind == Kind.PROMISE_KEPT || kind == Kind.PROMISE_BROKEN || kind == Kind.PROMISE_RELEASED || kind == Kind.JOINED
+                || kind == Kind.LEFT;
+    }
+
+    private static Moment promise(long sequence, Kind kind, JsonNode payload, boolean open) {
+        return new Moment(sequence, kind, people(payload, "debtorActorId", "creditorActorId"), open);
+    }
+
+    /** What becomes of a person, or null for a payload that says no change. */
+    private static Kind life(String before, String after) {
+        return after == null ? null : switch (after) {
+            case "dead" -> Kind.DIED;
+            case "captive" -> Kind.TAKEN;
+            case "away" -> Kind.WENT_AWAY;
+            case "active" -> "captive".equals(before) ? Kind.FREED : Kind.CAME_BACK;
+            default -> null;
+        };
+    }
+
+    private static Set<UUID> people(JsonNode payload, String... fields) {
+        var people = new LinkedHashSet<UUID>();
+        for (String field : fields) {
+            add(people, payload.path(field));
+        }
+        return people;
+    }
+
+    /** Add the person an identity names; a value that is none is left out, because a memory must not refuse a commit. */
+    private static void add(Set<UUID> people, JsonNode identity) {
+        if (identity.isString()) {
+            try {
+                people.add(UUID.fromString(identity.asString()));
+            } catch (IllegalArgumentException notAPerson) {
+                return;
+            }
+        }
+    }
+
+    private static String token(JsonNode payload, String field) {
+        return payload.path(field).isString() ? payload.path(field).asString() : null;
+    }
+}

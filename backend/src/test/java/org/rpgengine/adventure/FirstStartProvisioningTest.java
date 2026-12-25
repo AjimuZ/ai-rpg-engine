@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,20 +20,27 @@ import org.rpgengine.assets.ManagedAssets;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CampaignProjectionService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
+import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.commands.CommandExecutionService;
 import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
+import org.rpgengine.content.PackRegistry;
+import org.rpgengine.content.PackStaging;
+import org.rpgengine.knowledge.KnowledgeChange;
+import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.memory.ResumeCards;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Real PostgreSQL acceptance of first-start provisioning (P14.1-A.1, ADR 0046, ADR 0055): the configured owner,
+ * Real PostgreSQL acceptance of first-start provisioning (P14.1-A.1, ADR 0046, ADR 0055, ADR 0071): the configured owner,
  * one workspace per bundled sample and their sealed adventures are created once and never again; an owner who
  * already has adventures gets no sample; a database of another owner refuses provisioning; a campaign created
  * from the provisioned fantasy revision enters the bundled encounter at its starting location through production
@@ -40,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest
 class FirstStartProvisioningTest {
     private static final UUID OWNER = UUID.fromString("00000000-0000-4000-8000-000000000146");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private FirstStartProvisioning provisioning;
     @Autowired private CampaignCreationService creation;
     @Autowired private CommandExecutionService executions;
@@ -49,6 +60,8 @@ class FirstStartProvisioningTest {
     @Autowired private ResumeCards resumeCards;
     @Autowired private PlayPanels playPanels;
     @Autowired private ManagedAssets assets;
+    @Autowired private KnowledgeView knowledge;
+    @Autowired private PackRegistry registry;
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     FirstStartProvisioningTest() { }
@@ -64,7 +77,7 @@ class FirstStartProvisioningTest {
     void clear() {
         jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
-                + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
+                + "memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
                 + "campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
@@ -92,10 +105,10 @@ class FirstStartProvisioningTest {
         assertEquals(unchanged, provisioning.provision(OWNER));
         assertEquals(unchanged, provisioning.provision(OWNER));
         assertEquals(List.of(OWNER), jdbc.queryForList("select id from identity_owner_profile", UUID.class));
-        assertEquals(java.util.Set.of(fantasy, city), java.util.Set.copyOf(
+        assertEquals(Set.of(fantasy, city), Set.copyOf(
                 jdbc.queryForList("select id from adventure_workspace where owner_id = ?", UUID.class, OWNER)));
-        assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.0.0"),
-                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.0.0")),
+        assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.1.0"),
+                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.1.0")),
                 jdbc.queryForList("select adventure_id, pack_id, pack_version from content_revision order by pack_id"));
         assertEquals(2, jdbc.queryForObject("select count(*) from content_revision_report", Integer.class),
                 "both revisions are sealed");
@@ -194,6 +207,64 @@ class FirstStartProvisioningTest {
         assertEquals(1, jdbc.queryForObject("select count(*) from adventure_workspace", Integer.class));
     }
 
+    /**
+     * A later image adds its newer sample beside the one an installation holds (ADR 0071): once, only to that sample's own
+     * workspace, and without moving the campaign that pins the earlier revision.
+     */
+    @Test
+    void aNewerSampleIsAddedBesideTheEarlierOne() throws Exception {
+        UUID fantasy = FirstStartProvisioning.sampleWorkspace(OWNER);
+        UUID earlier = installed("0.9.0");
+        UUID campaign = creation.create(OWNER, fantasy, new CampaignCreationService.Request(UUID.randomUUID(), earlier,
+                "Old watch", SupportedLocale.EN, new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null)))
+                .campaignId();
+        assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, true)),
+                fantasy), provisioning.provision(OWNER));
+        assertEquals(List.of("0.9.0", "1.1.0"), jdbc.queryForList("select pack_version from content_revision where "
+                + "adventure_id = ? order by pack_version", String.class, fantasy));
+        assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
+                fantasy), provisioning.provision(OWNER));
+        assertEquals(2, jdbc.queryForObject("select count(*) from content_revision", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(*) from adventure_workspace", Integer.class));
+        assertEquals(earlier, jdbc.queryForObject("select content_revision_id from campaign where id = ?", UUID.class, campaign));
+        send(campaign, 0, new TypedCommand.Wait(60));
+    }
+
+    /** An earlier image started on a newer installation adds nothing, and neither does the same version with other bytes. */
+    @Test
+    void anEqualOrLowerSampleIsNeverAdded() throws Exception {
+        for (String version : List.of("9.0.0", "1.1.0")) {
+            clear();
+            UUID held = installed(version);
+            var result = provisioning.provision(OWNER);
+            assertEquals(List.of(new FirstStartProvisioning.Sample(FirstStartProvisioning.sampleWorkspace(OWNER), false, false)),
+                    result.samples(), version);
+            assertEquals(List.of(held), jdbc.queryForList("select id from content_revision", UUID.class), version);
+        }
+    }
+
+    /**
+     * An installation provisioned by another image: the owner and the first sample's workspace, holding the bundled pack under
+     * the given version and with another summary.
+     *
+     * @return the sealed revision
+     */
+    private UUID installed(String version) throws Exception {
+        jdbc.update("insert into identity_owner_profile (id, display_name, ui_locale, created_at, updated_at) "
+                + "values (?, 'Owner', 'en', now(), now())", OWNER);
+        UUID fantasy = FirstStartProvisioning.sampleWorkspace(OWNER);
+        jdbc.update("insert into adventure_workspace (id, owner_id, title, genre, source_locale, created_at, updated_at) "
+                + "values (?, ?, 'Lantern Ford', 'travel', 'en', now(), now())", fantasy, OWNER);
+        var files = FirstStartProvisioning.sampleFiles(FirstStartProvisioning.SAMPLE_ROOTS.getFirst());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("version", version);
+        manifest.put("summary", "The sample of another image.");
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        return registry.register(fantasy, new PackStaging(PackStaging.Limits.standard())
+                .archive(new ByteArrayInputStream(ArmoryPack.zip(files)))).revisionId();
+    }
+
     /** An owner who already has an adventure is never given the sample, on any start. */
     @Test
     void anOwnerWithAdventuresGetsNoSample() {
@@ -233,7 +304,7 @@ class FirstStartProvisioningTest {
         var pack = listing.packs().getFirst();
         assertEquals(jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
                 provisioned.workspaceId()), pack.contentRevisionId());
-        assertEquals(List.of("sample:lantern-ford", "1.0.0", "Lantern Ford", "en", "MIT"),
+        assertEquals(List.of("sample:lantern-ford", "1.1.0", "Lantern Ford", "en", "MIT"),
                 List.of(pack.packId(), pack.packVersion(), pack.title(), pack.sourceLocale(), pack.license()));
         assertEquals(List.of("Project contributors"), pack.authors());
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
@@ -278,6 +349,57 @@ class FirstStartProvisioningTest {
         assertEquals("ENCOUNTER", jdbc.queryForObject("select mode from campaign where id = ?", String.class,
                 created.campaignId()));
         assertEquals("ford-camp", jdbc.queryForObject("select location_id from encounter", String.class));
+    }
+
+    /**
+     * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card by
+     * name from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00, and
+     * nobody has told the player his name (P22.4-B).
+     */
+    @Test
+    void thePeopleOfTheFirstSampleCanBeMet() {
+        var provisioned = provisioning.provision(OWNER);
+        UUID campaign = creation.create(OWNER, provisioned.workspaceId(), new CampaignCreationService.Request(
+                UUID.randomUUID(), jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
+                provisioned.workspaceId()), "Evening at the ford", SupportedLocale.EN,
+                new CharacterChoices("Player", "scout", Map.of(), Map.of(), null, null))).campaignId();
+        UUID keeper = CreatedNpcs.id(jdbc, campaign, "ferry-keeper");
+        UUID cutter = CreatedNpcs.id(jdbc, campaign, "reed-cutter");
+        assertEquals(List.of("ford-camp", "far-bank"), List.of(place(campaign, keeper), place(campaign, cutter)));
+
+        long revision = send(campaign, 0, new TypedCommand.Speak(keeper, "Is the ferry running?")).operation()
+                .committedRevision();
+        assertEquals(List.of(new ResumeCards.PresentActor(keeper, "Mara")),
+                resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors());
+        assertEquals(List.of(), knowledge.forActor(campaign, cutter).lastKnown());
+
+        revision = send(campaign, revision, new TypedCommand.Wait(4 * 3600)).operation().committedRevision();
+        var told = knowledge.forActor(campaign, cutter).lastKnown();
+        assertEquals(1, told.size());
+        assertEquals(List.of("ford-camp", KnowledgeChange.Acquisition.TOLD, keeper),
+                List.of(told.getFirst().locationId(), told.getFirst().acquisition(), told.getFirst().informantId()));
+        send(campaign, revision, new TypedCommand.Wait(2 * 3600));
+        assertEquals("ford-camp", place(campaign, cutter), "the reed cutter is at the camp from 06:00");
+        assertEquals(Set.of("Mara", "Man with the reed knife"), resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors()
+                .stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
+    }
+
+    /** The people of the second sample are described in Italian, and the technician takes a break at the stop at 04:00. */
+    @Test
+    void thePeopleOfTheSecondSampleCanBeMetInItalian() {
+        provisioning.provision(OWNER);
+        UUID city = FirstStartProvisioning.sampleWorkspace(OWNER, 1);
+        UUID campaign = creation.create(OWNER, city, new CampaignCreationService.Request(UUID.randomUUID(),
+                jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class, city),
+                "Turno di notte", SupportedLocale.IT, new CharacterChoices("Giocatore", null, Map.of(), Map.of(), null, null)))
+                .campaignId();
+        assertEquals(List.of("tram-stop", "data-dock"), List.of(place(campaign, CreatedNpcs.id(jdbc, campaign, "tram-clerk")),
+                place(campaign, CreatedNpcs.id(jdbc, campaign, "dock-technician"))));
+        var wait = new TypedCommand.Wait(4 * 3600);
+        assertEquals(OperationStatus.COMMITTED, executions.execute(OWNER, city, campaign, new OperationAdmissionService.Command(
+                UUID.randomUUID().toString(), 0, wait.type(), wait.payload())).operation().status());
+        assertEquals(Set.of("Impiegata della biglietteria", "Tecnico del molo"), resumeCards.read(OWNER, city, campaign).presentActors().stream()
+                .map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
     }
 
     /**
@@ -344,6 +466,12 @@ class FirstStartProvisioningTest {
                 + "and event_type = 'ENCOUNTER_SETTLED'", Integer.class, campaign));
         assertEquals(1, jdbc.queryForObject("select count(*) from campaign_event where campaign_id = ? "
                 + "and event_type = 'OFFER_ANSWERED'", Integer.class, campaign));
+    }
+
+    /** @return where an actor really is */
+    private String place(UUID campaign, UUID actor) {
+        return jdbc.queryForObject("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
+                actor);
     }
 
     private CommandExecutionService.Execution send(UUID campaign, long revision, TypedCommand command) {

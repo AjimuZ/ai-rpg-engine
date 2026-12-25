@@ -78,7 +78,7 @@ cannot add an event of its own to explain a change.
 - An NPC that joins the party travels with the player. Its schedule no longer applies until it leaves.
 - Not covered:
   - Production campaign creation still creates no NPC actors, so packaged play has no NPC these rules can change.
-  - No player command creates commitments, so `promise-kept` and `promise-broken` take effect only when trusted code
+  - No player command creates commitments (since P22.5-C one does, [ADR 0079](0079-a-promise-ends-by-what-the-engine-sees.md)), so `promise-kept` and `promise-broken` take effect only when trusted code
     resolves a commitment.
   - Companions do not join combat: `CapabilitySnapshot` membership, control policy and formation are not wired.
   - No panel, view or narration context shows relationship values or membership.

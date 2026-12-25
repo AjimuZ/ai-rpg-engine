@@ -94,7 +94,7 @@ class PresentationScopeResolverTest {
     /** Remove disposable rows; constraints and triggers remain installed. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, "
                 + "ai_job_attempt, ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, "
                 + "operation_random_draw, campaign_random_seed, canonical_outbox, campaign_checkpoint, "
                 + "reward_settlement, campaign_event, operation_journal, actor_resource, actor, "
@@ -115,6 +115,7 @@ class PresentationScopeResolverTest {
         UUID internalOnly = npc("keeper", "Vault Keeper");
         UUID unreferenced = npc("keeper", "Sleeper");
         UUID elsewhere = npc("keeper", "Traveller");
+        UUID promised = npc("keeper", "Creditor");
         UUID guard = npc("guard", "Guard");
         UUID drifter = npc(null, "Drifter");
         UUID unknown = UUID.randomUUID();
@@ -123,6 +124,10 @@ class PresentationScopeResolverTest {
         event(operation, "PUBLIC", "{\"actorId\":\"" + player + "\",\"targetActorIds\":[\"" + keeper + "\",\""
                 + guard + "\",\"" + drifter + "\",\"" + unknown + "\",\"not-an-id\"]}");
         event(operation, "INTERNAL", "{\"actorId\":\"" + internalOnly + "\"}");
+        // Somebody far away to whom a promise is broken, or kept by a quest, is not on stage.
+        String ended = "{\"debtorActorId\":\"" + player + "\",\"creditorActorId\":\"" + promised + "\",\"basis\":\"quest\"}";
+        event(operation, "PROMISE_BROKEN", "PUBLIC", ended);
+        event(operation, "PROMISE_KEPT", "PUBLIC", ended);
         event(operation(), "PUBLIC", "{\"actorId\":\"" + elsewhere + "\"}");
         String before = world();
 
@@ -130,7 +135,7 @@ class PresentationScopeResolverTest {
 
         assertEquals(new PublicPresentationScope(Set.of("harbor-dawn", "market-day"), Map.of(keeper, KEEPER_LOOKS),
                 Set.of("greeting.01", "farewell"), Set.of("harbor-backdrop", "greeting-voice")), scope);
-        for (UUID absent : List.of(player, internalOnly, unreferenced, elsewhere, guard, drifter, unknown)) {
+        for (UUID absent : List.of(player, internalOnly, unreferenced, elsewhere, promised, guard, drifter, unknown)) {
             assertFalse(scope.actors().containsKey(absent), absent.toString());
         }
         assertEquals(before, world(), "resolving never writes");
@@ -244,10 +249,14 @@ class PresentationScopeResolverTest {
 
     /** Append one event of the given visibility to a committed operation. */
     private void event(UUID operation, String visibility, String payload) {
+        event(operation, "TEST_EVENT", visibility, payload);
+    }
+
+    private void event(UUID operation, String type, String visibility, String payload) {
         jdbc.update("insert into campaign_event (id, campaign_id, sequence, operation_id, correlation_id, event_type, "
                 + "event_version, state_revision, world_time_seconds, ruleset_hash, visibility, payload_schema_version, "
-                + "payload, created_at) values (gen_random_uuid(), ?, ?, ?, gen_random_uuid(), 'TEST_EVENT', 1, ?, 0, "
-                + "?, ?, 1, ?::jsonb, now())", campaign, ++sequence, operation, revision, "b".repeat(64), visibility,
+                + "payload, created_at) values (gen_random_uuid(), ?, ?, ?, gen_random_uuid(), ?, 1, ?, 0, "
+                + "?, ?, 1, ?::jsonb, now())", campaign, ++sequence, operation, type, revision, "b".repeat(64), visibility,
                 payload);
     }
 

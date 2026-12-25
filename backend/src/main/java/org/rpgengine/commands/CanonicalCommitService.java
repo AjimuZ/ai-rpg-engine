@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -29,6 +30,7 @@ import org.rpgengine.quests.QuestWriter;
 import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.progression.RewardSettlement;
+import org.rpgengine.world.Episodes;
 import org.rpgengine.world.FactionClocks;
 import org.rpgengine.world.NpcWorld;
 import org.rpgengine.world.Relationships;
@@ -67,7 +69,7 @@ import tools.jackson.databind.json.JsonMapper;
  * a settlement's progress, which ends its own active encounter at {@code NARRATIVE_RESUME}; the V22 arrows allow that once.
  * Since P15.1-A every commit that carries the pinned catalog then applies the NPC world rules ({@link NpcWorld}):
  * schedules place NPCs for the committed world time, witnesses beside the acting player record where they saw it,
- * and due reports reach their recipients, all before the player's own observation and in the same transaction.
+ * due reports reach their recipients and rumors travel, all before the player's own observation and in the same transaction.
  * Since P15.1-B the relationship rules of an enabled {@code relationships} module run just before them
  * ({@link Relationships}): each change cites the event or commitment resolution that caused it, and companions follow
  * the player's move instead of their schedules. Since P15.2-B faction clocks run first in that group
@@ -75,6 +77,9 @@ import tools.jackson.databind.json.JsonMapper;
  * recorded in order, each with its cause, at most a bounded number per commit.
  * Since P13.6-C the experience a plan earned is written with the settlements that owe it: pool maxima rise with the resource
  * changes, and the standing in {@code character_state} is one compare-and-set on the row version the resolver read.
+ * Since P22.6-A the changes of people's lives that
+ * the plan resolved are stored before all of them ({@link Lives}). Since P22.6-B the people who are where the
+ * player's character is when all this is done remember the public events of its intention ({@link Episodes}).
  * This internal service has no controller, network port or callback.
  * Any validation, persistence, timeout or commit failure rolls back all its writes.
  */
@@ -341,6 +346,11 @@ public class CanonicalCommitService {
         // NPC world rules (P15.1-A) follow the committed world time before the player looks around, so the
         // player perceives whoever the schedules place here now; witnesses and reports read the same state.
         var pinned = rules.optional(campaign.getContentRevisionId());
+        if (!plan.lives().isEmpty()) {
+            // What becomes of people (P22.6-A) comes before every rule of the world, which then finds them away, held or dead.
+            scopes.addAll(Lives.applyWithin(jdbc, campaign.getId(), plan.lives(),
+                    rules.require(campaign.getContentRevisionId()), at));
+        }
         if (pinned != null) {
             // Faction clocks (P15.2-B) read the quest endings written above and the committed world time; causes beyond
             // the per-commit bound stay due for the next commit instead of being skipped.
@@ -351,6 +361,8 @@ public class CanonicalCommitService {
             scopes.addAll(bonds.scopes());
             scopes.addAll(NpcWorld.advanceWithin(jdbc, campaign.getId(), pinned.npcs(), player, at,
                     bonds.companions()));
+            // Rumors (P22.5-B) read what the player did, as committed above, and travel up to the committed world time.
+            scopes.addAll(Rumors.advanceWithin(jdbc, campaign.getId(), player, pinned, at));
         }
         if (player != null) {
             var perception = CommandRules.perceived(jdbc, campaign.getId(), player, rules);
@@ -358,6 +370,9 @@ public class CanonicalCommitService {
                 scopes.addAll(KnowledgeLedger.observeWithin(jdbc, campaign.getId(), player, perception.location(),
                         perception.actors(), at));
             }
+            // Whoever is there now remembers the public events of this commit (P22.6-B), also somebody the player does not notice.
+            Episodes.recordWithin(jdbc, campaign.getId(), player, perception == null ? Set.of() : Set.copyOf(perception.actors()),
+                    at);
         }
         for (String scope : scopes) {
             QueryEpochs.bump(jdbc, campaign.getId(), scope);

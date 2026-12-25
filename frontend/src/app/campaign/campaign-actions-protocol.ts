@@ -1,0 +1,240 @@
+/**
+ * Wire contract of `GET /api/v1/campaigns/{id}/actions` (P08.8, docs/13 "P08.8 exploration actions"): strict parsing of the list of
+ * what the player can do now outside a fight. A reply with another scope, an unknown value, a missing or extra field or an
+ * inconsistent combination is refused whole, so nothing the server did not promise reaches the screen.
+ */
+import { CampaignProtocolError, PanelText } from './campaign-protocol';
+
+/** Whether typed words can be interpreted; the page only reads it, no control depends on it yet. */
+export const INTERPRETATION_CAPABILITIES = ['enabled', 'disabled', 'unavailable'] as const;
+export type InterpretationCapability = (typeof INTERPRETATION_CAPABILITIES)[number];
+/** Who a use can be aimed at; `area` exists only in a fight, so the server always blocks it here. */
+export const TARGET_POLICIES = ['self', 'single', 'multiple', 'area'] as const;
+export type TargetPolicy = (typeof TARGET_POLICIES)[number];
+/** The one step a known quest allows now. */
+export const QUEST_STEPS = ['accept', 'suspend', 'resume'] as const;
+export type QuestStep = (typeof QUEST_STEPS)[number];
+
+export interface ActionPerson { readonly actorId: string; readonly name: string }
+/** A question the pack lets the player ask a listed person, shown only while the answer is new. */
+export interface ActionTopic {
+  readonly actorId: string;
+  readonly topicId: string;
+  readonly ask: PanelText;
+  /** Whether it is a scene that begins a new stage of the bond with the person; it can be played once (P22.7-C). */
+  readonly deepens: boolean;
+}
+/**
+ * That a listed person can be promised something now: on the player's word always, to come back when `comingBack`, or to complete one of
+ * the listed `quests`. `maxSeconds` is the longest time the promise may set, 0 when it can have none.
+ */
+export interface ActionPledge { readonly actorId: string; readonly comingBack: boolean; readonly quests: readonly string[]; readonly maxSeconds: number }
+/** An open promise with a listed person that the two can end by agreement; `keepable` when the player can say that it is kept. */
+export interface ActionPromise {
+  readonly commitmentId: string;
+  readonly actorId: string;
+  /** Whether the player owes it; otherwise the person does. */
+  readonly owed: boolean;
+  readonly words: string;
+  readonly locale: 'en' | 'it';
+  readonly keepable: boolean;
+}
+export interface ActionDestination { readonly destinationId: string; readonly name: PanelText | null; readonly travelSeconds: number }
+/** An amount of one resource, which an ability charges or a rest restores. */
+export interface ActionAmount { readonly resourceKey: string; readonly amount: number }
+/** Who a use may name; `blocked` is the server's code when it would be refused whoever is present, else null. */
+export interface ActionUse { readonly targetPolicy: TargetPolicy; readonly maxTargets: number; readonly blocked: string | null }
+export interface ActionAbility extends ActionUse {
+  readonly abilityId: string;
+  readonly name: PanelText | null;
+  readonly costs: readonly ActionAmount[];
+}
+export interface ActionItem {
+  /** The held stack, not its definition. */
+  readonly itemId: string;
+  readonly definitionId: string;
+  readonly name: PanelText | null;
+  readonly quantity: number;
+  readonly worn: boolean;
+  readonly use: (ActionUse & { readonly consumes: boolean }) | null;
+  /** Null when no slot takes the item; `blocked` refuses the change opposite to {@link worn}. */
+  readonly wear: { readonly blocked: string | null } | null;
+  /** Whether units of the stack can be given to anyone in `people`. */
+  readonly giveable: boolean;
+}
+export interface ActionQuest { readonly questId: string; readonly name: PanelText | null; readonly step: QuestStep }
+export interface ActionRest {
+  readonly restId: string;
+  readonly name: PanelText | null;
+  readonly seconds: number;
+  readonly interruptionPercent: number;
+  readonly restores: readonly ActionAmount[];
+}
+
+/** What the player can do at one committed revision. When `available` is false every list is empty and `reason` says why. */
+export interface ActionListing {
+  readonly stateRevision: number;
+  readonly locale: 'en' | 'it';
+  readonly available: boolean;
+  readonly reason: string | null;
+  readonly interpretation: InterpretationCapability;
+  readonly self: ActionPerson | null;
+  readonly destinations: readonly ActionDestination[];
+  readonly people: readonly ActionPerson[];
+  readonly topics: readonly ActionTopic[];
+  readonly pledges: readonly ActionPledge[];
+  readonly promises: readonly ActionPromise[];
+  readonly abilities: readonly ActionAbility[];
+  readonly items: readonly ActionItem[];
+  readonly quests: readonly ActionQuest[];
+  readonly rests: readonly ActionRest[];
+  /** Longest wait in seconds; 0 when no more time can pass. */
+  readonly maxWaitSeconds: number;
+}
+
+/** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
+const MAX_AMOUNTS = 64;
+/** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
+const MAX_TERMS = 4_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Canonical content IDs, `pack#id` for a dependency's definition. */
+const DEFINITION = /^[^\s\u0000-\u001f]{1,256}$/;
+const REFUSAL = /^COMMAND_[A-Z_]{2,55}$/;
+
+function invalid(field: string): never { throw new CampaignProtocolError('invalid', `Invalid action listing field: ${field}`); }
+
+/** An object with exactly the named keys, so a field the server adds (or a hidden one) is refused instead of shown. */
+function exact(value: unknown, keys: readonly string[], field: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) invalid(field);
+  const source = value as Record<string, unknown>;
+  return Object.keys(source).sort().join(',') === [...keys].sort().join(',') ? source : invalid(field);
+}
+
+function choice<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : invalid(field);
+}
+
+function match(value: unknown, form: RegExp, field: string): string {
+  return typeof value === 'string' && form.test(value) ? value : invalid(field);
+}
+
+function flag(value: unknown, field: string): boolean { return typeof value === 'boolean' ? value : invalid(field); }
+
+function integer(value: unknown, minimum: number, maximum: number, field: string): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= minimum && value <= maximum ? value : invalid(field);
+}
+
+function rows<T>(value: unknown, maximum: number, field: string, read: (row: unknown) => T): readonly T[] {
+  return Array.isArray(value) && value.length <= maximum ? value.map(read) : invalid(field);
+}
+
+function words(value: unknown, field: string, maximum = 500): string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= maximum ? value : invalid(field);
+}
+
+/** A public name with its language, or null when the pack has none. */
+function named(value: unknown): PanelText | null {
+  if (value === null) return null;
+  const source = exact(value, ['text', 'locale', 'fallback'], 'name');
+  return { text: words(source['text'], 'name'), locale: choice(source['locale'], ['en', 'it'], 'locale'), fallback: flag(source['fallback'], 'fallback') };
+}
+
+function refusal(value: unknown, field: string): string | null { return value === null ? null : match(value, REFUSAL, field); }
+
+function person(value: unknown): ActionPerson {
+  const row = exact(value, ['actorId', 'name'], 'person');
+  return { actorId: match(row['actorId'], UUID, 'actorId'), name: words(row['name'], 'name') };
+}
+
+function amounts(value: unknown, field: string): readonly ActionAmount[] {
+  return rows(value, MAX_AMOUNTS, field, (entry) => {
+    const row = exact(entry, ['resourceKey', 'amount'], field);
+    return { resourceKey: match(row['resourceKey'], DEFINITION, field), amount: integer(row['amount'], 1, Number.MAX_SAFE_INTEGER, field) };
+  });
+}
+
+function aim(row: Record<string, unknown>): ActionUse {
+  return { targetPolicy: choice(row['targetPolicy'], TARGET_POLICIES, 'targetPolicy'), maxTargets: integer(row['maxTargets'], 1, 64, 'maxTargets'),
+    blocked: refusal(row['blocked'], 'blocked') };
+}
+
+function item(value: unknown): ActionItem {
+  const row = exact(value, ['itemId', 'definitionId', 'name', 'quantity', 'worn', 'use', 'wear', 'giveable'], 'item');
+  const use = row['use'] === null ? null : exact(row['use'], ['targetPolicy', 'maxTargets', 'consumes', 'blocked'], 'use');
+  const wear = row['wear'] === null ? null : exact(row['wear'], ['blocked'], 'wear');
+  return { itemId: match(row['itemId'], UUID, 'itemId'), definitionId: match(row['definitionId'], DEFINITION, 'definitionId'), name: named(row['name']),
+    quantity: integer(row['quantity'], 1, 1_000_000, 'quantity'), worn: flag(row['worn'], 'worn'),
+    use: use === null ? null : { ...aim(use), consumes: flag(use['consumes'], 'consumes') },
+    wear: wear === null ? null : { blocked: refusal(wear['blocked'], 'blocked') }, giveable: flag(row['giveable'], 'giveable') };
+}
+
+/**
+ * Validate a listing against the route's scope.
+ *
+ * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
+ *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge or a promise
+ *   for somebody not listed or a pledge about a quest not listed
+ */
+export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
+  const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
+    'abilities', 'items', 'quests', 'rests', 'wait'], 'listing');
+  const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
+  if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
+  match(scope['contentRevisionId'], UUID, 'contentRevisionId');
+  const wait = source['wait'] === null ? null : exact(source['wait'], ['maxSeconds'], 'wait');
+  const listing: ActionListing = {
+    stateRevision: integer(scope['stateRevision'], 0, Number.MAX_SAFE_INTEGER, 'stateRevision'),
+    locale: choice(source['locale'], ['en', 'it'], 'locale'),
+    available: flag(source['available'], 'available'),
+    reason: refusal(source['reason'], 'reason'),
+    interpretation: choice(source['interpretation'], INTERPRETATION_CAPABILITIES, 'interpretation'),
+    self: source['self'] === null ? null : person(source['self']),
+    destinations: rows(source['destinations'], MAX_ROWS.destinations, 'destinations', (entry) => {
+      const row = exact(entry, ['destinationId', 'name', 'travelSeconds'], 'destination');
+      return { destinationId: match(row['destinationId'], DEFINITION, 'destinationId'), name: named(row['name']),
+        travelSeconds: integer(row['travelSeconds'], 0, Number.MAX_SAFE_INTEGER, 'travelSeconds') };
+    }),
+    people: rows(source['people'], MAX_ROWS.people, 'people', person),
+    topics: rows(source['topics'], MAX_ROWS.topics, 'topics', (entry) => {
+      const row = exact(entry, ['actorId', 'topicId', 'ask', 'deepens'], 'topic');
+      return { actorId: match(row['actorId'], UUID, 'actorId'), topicId: match(row['topicId'], DEFINITION, 'topicId'), ask: named(row['ask']) ?? invalid('ask'),
+        deepens: flag(row['deepens'], 'deepens') };
+    }),
+    pledges: rows(source['pledges'], MAX_ROWS.pledges, 'pledges', (entry) => {
+      const row = exact(entry, ['actorId', 'comingBack', 'quests', 'maxSeconds'], 'pledge');
+      return { actorId: match(row['actorId'], UUID, 'actorId'), comingBack: flag(row['comingBack'], 'comingBack'),
+        quests: rows(row['quests'], MAX_ROWS.quests, 'quests', (quest) => match(quest, DEFINITION, 'questId')),
+        maxSeconds: integer(row['maxSeconds'], 0, Number.MAX_SAFE_INTEGER, 'maxSeconds') };
+    }),
+    promises: rows(source['promises'], MAX_ROWS.promises, 'promises', (entry) => {
+      const row = exact(entry, ['commitmentId', 'actorId', 'owed', 'words', 'locale', 'keepable'], 'promise');
+      return { commitmentId: match(row['commitmentId'], UUID, 'commitmentId'), actorId: match(row['actorId'], UUID, 'actorId'), owed: flag(row['owed'], 'owed'),
+        words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable') };
+    }),
+    abilities: rows(source['abilities'], MAX_ROWS.abilities, 'abilities', (entry) => {
+      const row = exact(entry, ['abilityId', 'name', 'targetPolicy', 'maxTargets', 'costs', 'blocked'], 'ability');
+      return { ...aim(row), abilityId: match(row['abilityId'], DEFINITION, 'abilityId'), name: named(row['name']), costs: amounts(row['costs'], 'costs') };
+    }),
+    items: rows(source['items'], MAX_ROWS.items, 'items', item),
+    quests: rows(source['quests'], MAX_ROWS.quests, 'quests', (entry) => {
+      const row = exact(entry, ['questId', 'name', 'step'], 'quest');
+      return { questId: match(row['questId'], DEFINITION, 'questId'), name: named(row['name']), step: choice(row['step'], QUEST_STEPS, 'step') };
+    }),
+    rests: rows(source['rests'], MAX_ROWS.rests, 'rests', (entry) => {
+      const row = exact(entry, ['restId', 'name', 'seconds', 'interruptionPercent', 'restores'], 'rest');
+      return { restId: match(row['restId'], DEFINITION, 'restId'), name: named(row['name']), seconds: integer(row['seconds'], 0, Number.MAX_SAFE_INTEGER, 'seconds'),
+        interruptionPercent: integer(row['interruptionPercent'], 0, 100, 'interruptionPercent'), restores: amounts(row['restores'], 'restores') };
+    }),
+    maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
+  };
+  if (listing.available !== (listing.reason === null) || listing.available !== (listing.self !== null)) invalid('available');
+  const stranger = (row: { readonly actorId: string }): boolean => !listing.people.some((who) => who.actorId === row.actorId);
+  if (listing.topics.some(stranger)) invalid('topics');
+  if (listing.pledges.some((pledge) => stranger(pledge) || pledge.quests.some((id) => !listing.quests.some((quest) => quest.questId === id)))) invalid('pledges');
+  if (listing.promises.some(stranger)) invalid('promises');
+  const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
+    + listing.rests.length + listing.maxWaitSeconds;
+  if (!listing.available && offered > 0) invalid('available');
+  return listing;
+}
