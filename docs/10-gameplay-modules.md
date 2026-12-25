@@ -118,11 +118,20 @@ In every committed command, each declared cause found among that revision's type
 
 **Pacing (P22.7-A; written, not built, not run; [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)).** For the same NPC and cause, the first change in a world day counts in full, the second for 60 percent, the third for 30 percent, and later ones for nothing. A broken promise always counts in full. Each quest, fight and deed is a cause of its own. Companions follow the player's move before the causes are judged, so they see what happens on arrival, and whoever joins there stays where they are.
 
+**Stages and tastes (P22.7-B; written, not built, not run; [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)).** A bond may have up to ten
+stages, each with a name the author gives it. When the value is there and enough days have passed, the player is offered a scene with that
+person; choosing it begins the stage. A stage is never taken back. While the value is below what the latest stage asked for, the bond is
+strained, and the person meets the player as somebody who thinks worse of them until amends raise it again.
+
+A person may love, like, dislike or refuse items, or everything with a tag. The player sees at once how a gift is taken, and a cause `gift`
+can count for one of these only. A gift that is refused stays with the player. All gifts of a day share one pace. A `limit` counts what moved the value the
+same way.
+
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 
 Limits:
 
-- No view, panel or narration context shows these values yet, so they are hidden from every audience.
+- No view, panel or narration context shows these values yet, so they are hidden from every audience. What the player reads is a stage when it begins, and how a gift is taken; no page keeps either yet (P22.7-C, P22.9).
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.
 

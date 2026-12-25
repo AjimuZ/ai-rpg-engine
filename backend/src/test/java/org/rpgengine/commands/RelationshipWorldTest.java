@@ -26,16 +26,20 @@ import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.content.PackException;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
+import org.rpgengine.exports.CampaignExports;
+import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.Relationships;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * records nothing, that the change crossing the threshold is marked JOINED, that a companion follows the player's
  * move instead of its schedule, and that reads change nothing. Since P22.7-A it also proves that what is repeated on one
  * day counts less and less, and that the end of a quest or of a fight changes a bond by its name or by the deed the author sees in
- * it. The same pack without the module stores no relationship row, moves no companion and refuses the relationship field outright.
+ * it; since P22.7-B, that a bond grows by scenes and is never taken back, and that a gift counts by how it is taken. The same pack without the module stores no relationship row, moves no companion and refuses the relationship field outright.
  */
 @SpringBootTest
 class RelationshipWorldTest {
@@ -60,6 +64,9 @@ class RelationshipWorldTest {
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private KnowledgeView view;
+    @Autowired private CommandRuleCatalogs catalogs;
+    @Autowired private CampaignExports exports;
+    @Autowired private CampaignRestores restores;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -279,6 +286,176 @@ class RelationshipWorldTest {
                 + "value_after, changed_world_time) select campaign_id, changed_revision, ordinal + 1, holder_actor_id, "
                 + "subject_actor_id, dimension_id, 'DEED', cause_event_sequence, 1, 0, 1, changed_world_time from relationship_change "
                 + "where campaign_id = ? and changed_revision = ?", campaign, revision()), "a deed says which one it was");
+    }
+
+    /**
+     * A stage begins with its scene and with nothing else: not before the value is there, not on the same day as the one before it, and
+     * only once. What was reached stays when the bond suffers; until amends are made it is strained (P22.7-B).
+     */
+    @Test
+    void aBondGrowsBySceneAndIsNeverTakenBack() throws Exception {
+        start(staged(pack(fixture(), true, true)));
+        var road = new TypedCommand.Speak(guide, "Have you always walked this road?", "road");
+        var debt = new TypedCommand.Speak(guide, "Whom do you still owe?", "debt");
+        run(new TypedCommand.Wait(60));
+        assertEquals(List.of(), offered());
+        refused(road);
+
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        assertEquals(List.of("road"), offered());
+        refused(debt);
+        run(road);
+        assertEquals(List.of("known Familiar faces en"), stages());
+        assertEquals("TARGET DEEPENED true trailhead", episodes().getLast());
+        // The value for the next stage is there, but a bond takes its time.
+        assertEquals(List.of("SPOKEN_TO - 5 0 5 -", "SPOKEN_TO - 3 5 8 -"), causes(guide));
+        assertEquals(List.of(), offered());
+        refused(debt);
+        refused(road);
+
+        sleep();
+        assertEquals(List.of("debt"), offered());
+        run(debt);
+        assertEquals(List.of("known Familiar faces en", "friend Trail friends en"), stages());
+        assertEquals(List.of(), offered());
+        assertEquals(1, leaning());
+
+        run(promising(TypedCommand.Promise.Kept.WORD, 60L));
+        run(new TypedCommand.Wait(120));
+        assertEquals("PROMISE_BROKEN - -10 16 6 -", causes(guide).getLast());
+        var standing = Relationships.standing(jdbc, campaign, rules(), guide, player);
+        assertEquals(List.of(6, List.of("known", "friend")), List.of(standing.value(), List.copyOf(standing.reached())));
+        // The value alone would still say nothing; what the two already were to each other does.
+        assertEquals(-1, leaning());
+
+        var twice = assertThrows(DataAccessException.class, () -> jdbc.update("insert into campaign_event select "
+                + "(jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'sequence', e.sequence + 1000))).* from "
+                + "campaign_event e where e.campaign_id = ? and e.event_type = 'BOND_DEEPENED' order by e.sequence limit 1", campaign));
+        assertTrue(String.valueOf(twice.getMessage()).contains("campaign_event_bond_stage_uk"), twice.getMessage());
+
+        var export = exports.export(owner, adventure, campaign, CampaignExports.Audience.FULL_OWNER);
+        var copy = restores.restore(owner, adventure, export.document(), export.sha256(), CampaignRestores.Identities.FRESH);
+        assertEquals(standing, Relationships.standing(jdbc, copy.campaignId(), rules(), copy.identities().get(guide),
+                copy.identities().get(player)));
+    }
+
+    /**
+     * A gift counts by how the person takes it, and both see that at once. What they refuse stays with the player and changes nothing. An item
+     * named outright decides over its tags, and one bad tag over a good one (P22.7-B).
+     */
+    @Test
+    void aGiftCountsByHowItIsTaken() throws Exception {
+        start(tasted(pack(fixture(), true, true)));
+        run(new TypedCommand.Wait(60));
+        give("berries");
+        give("knife");
+        give("whistle");
+        give("kit");
+        assertEquals(List.of("GIFT - 5 0 5 -", "GIFT - -2 5 3 -"), causes(guide));
+        assertEquals(List.of("ITEM_TRANSFERRED loved", "GIFT_DECLINED -", "ITEM_TRANSFERRED disliked", "ITEM_TRANSFERRED -"),
+                jdbc.queryForList("select event_type || ' ' || coalesce(payload ->> 'reception', '-') from campaign_event where "
+                        + "campaign_id = ? and event_type in ('ITEM_TRANSFERRED', 'GIFT_DECLINED') order by sequence", String.class,
+                        campaign));
+        assertEquals(List.of("berries 2", "knife 1"), jdbc.queryForList("select definition_id || ' ' || quantity from item_instance "
+                + "where campaign_id = ? and actor_id = ? order by definition_id", String.class, campaign, player));
+
+        // The limit of eight has room for three more: what the whistle spoiled does not count against it.
+        sleep();
+        give("berries");
+        give("berries");
+        assertEquals(List.of("GIFT - 3 3 6 -"), causes(guide).subList(2, 3));
+        assertEquals(3, causes(guide).size());
+    }
+
+    /** Offer the guide one of an item the player holds. */
+    private void give(String item) {
+        run(new TypedCommand.TransferItem(jdbc.queryForObject("select id from item_instance where campaign_id = ? and actor_id = ? and "
+                + "definition_id = ?", UUID.class, campaign, player, item), guide, 1));
+    }
+
+    /** The stages that have begun, as identifier, name and language, in the order they did. */
+    private List<String> stages() {
+        return jdbc.queryForList("select (payload ->> 'stageId') || ' ' || (payload ->> 'name') || ' ' || (payload ->> 'locale') from "
+                + "campaign_event where campaign_id = ? and event_type = 'BOND_DEEPENED' order by sequence", String.class, campaign);
+    }
+
+    /** What the guide's pinned rules say. */
+    private RelationshipRules rules() {
+        return catalogs.pinned(owner, adventure, campaign).catalog().relationships().get("guide");
+    }
+
+    /** Which way the guide's bond with the player leans. */
+    private int leaning() {
+        return Relationships.leaning(jdbc, campaign, rules(), guide, player);
+    }
+
+    /** The topics the player can choose now, read as the page reads them. */
+    private List<String> offered() {
+        var content = catalogs.pinned(owner, adventure, campaign);
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)).options().topics().stream()
+                .map(ExplorationOptions.Topic::topicId).toList();
+    }
+
+    /** A command that is not possible yet, or no longer, is refused and leaves nothing behind. */
+    private void refused(TypedCommand command) {
+        long before = revision();
+        assertEquals(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, assertThrows(OperationAdmissionFailure.class,
+                () -> execution.execute(owner, adventure, campaign, new OperationAdmissionService.Command(
+                        UUID.randomUUID().toString(), revision(), command.type(), command.payload()))).kind());
+        assertEquals(before, revision());
+    }
+
+    /** The guide's bond has two stages, from trust 3 and from trust 8, and a scene for each; the second also tells something. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> staged(Map<String, byte[]> files) {
+        var npcs = (Map<String, Object>) JSON.readValue(files.get("npcs.json"), Map.class);
+        var guide = (Map<String, Object>) ((List<Map<String, Object>>) npcs.get("definitions")).getFirst().get("data");
+        guide.put("relationship", Map.of("dimensions", List.of(Map.of("id", "trust", "min", -20, "max", 20)), "causes", List.of(
+                Map.of("on", "spoken-to", "dimension", "trust", "delta", 5),
+                Map.of("on", "promise-broken", "dimension", "trust", "delta", -10)), "stages", Map.of("dimension", "trust", "steps",
+                List.of(Map.of("id", "known", "name", "Familiar faces", "atLeast", 3),
+                        Map.of("id", "friend", "name", "Trail friends", "atLeast", 8)))));
+        guide.put("facts", List.of(Map.of("id", "owed", "text", "The guide owes the miller a winter's work.", "visibility", "secret")));
+        guide.put("topics", List.of(Map.of("id", "road", "ask", "Have you always walked this road?", "deepens", "known"),
+                Map.of("id", "debt", "ask", "Whom do you still owe?", "deepens", "friend", "reveals", List.of(Map.of("fact", "owed")))));
+        files.put("npcs.json", JSON.writeValueAsBytes(npcs));
+        return files;
+    }
+
+    /**
+     * The guide loves food, dislikes noise, takes no knife and does not care about the rest. The player starts with three berries, a whistle
+     * that is food and noise at once, a noisy knife, and the kit.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> tasted(Map<String, byte[]> files) {
+        var items = (Map<String, Object>) JSON.readValue(files.get("items.json"), Map.class);
+        var things = (List<Map<String, Object>>) items.get("definitions");
+        var tags = new LinkedHashMap<String, List<String>>();
+        tags.put("berries", List.of("food"));
+        tags.put("whistle", List.of("food", "noise"));
+        tags.put("knife", List.of("noise"));
+        tags.forEach((id, marks) -> things.add(Map.of("id", id, "kind", "item", "data", Map.of("name", id, "description", "A plain thing.",
+                "itemType", "misc", "maxStack", 9, "rarity", "ordinary", "tags", marks, "appearance",
+                Map.of("id", id + ".plain", "summary", "Nothing special.")))));
+        files.put("items.json", JSON.writeValueAsBytes(items));
+        var creation = (Map<String, Object>) JSON.readValue(files.get("creation.json"), Map.class);
+        var start = (Map<String, Object>) ((List<Map<String, Object>>) creation.get("definitions")).getFirst().get("data");
+        tags.keySet().forEach(id -> ((List<Object>) start.get("startingItems")).add(Map.of("item", id, "quantity",
+                id.equals("berries") ? 3 : 1)));
+        files.put("creation.json", JSON.writeValueAsBytes(creation));
+        var npcs = (Map<String, Object>) JSON.readValue(files.get("npcs.json"), Map.class);
+        ((Map<String, Object>) ((List<Map<String, Object>>) npcs.get("definitions")).getFirst().get("data")).put("relationship", Map.of(
+                "dimensions", List.of(Map.of("id", "trust", "min", -20, "max", 20)), "causes", List.of(
+                        Map.of("on", "gift", "taste", "loved", "dimension", "trust", "delta", 5, "limit", 8),
+                        Map.of("on", "gift", "taste", "disliked", "dimension", "trust", "delta", -4),
+                        Map.of("on", "gift", "taste", "neutral", "dimension", "trust", "delta", 1)),
+                "tastes", Map.of("loved", List.of(Map.of("tag", "food")), "disliked", List.of(Map.of("tag", "noise")),
+                        "refuses", List.of(Map.of("item", "knife")))));
+        files.put("npcs.json", JSON.writeValueAsBytes(npcs));
+        return files;
     }
 
     /**

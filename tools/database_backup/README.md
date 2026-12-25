@@ -330,6 +330,10 @@ V47 scope (P22.7-A) adds one column to `relationship_change`, which says what qu
 its check. The table was already dumped whole and stays immutable, so a restore needs no new step. The offline checks in
 `test_backup.py` passed after the update; no live V47 dump/restore rehearsal has been run.
 
+V48 scope (P22.7-B) adds no table and no column: a unique index on `campaign_event` keeps two people from beginning the same stage of
+their bond twice, and the check of `actor_episode` knows two more kinds. Both belong to the schema part of the dump, so a restore needs no
+new step. The offline checks in `test_backup.py` passed after the update; no live V48 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

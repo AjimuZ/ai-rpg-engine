@@ -63,7 +63,7 @@ public class CharacterReplyAssembler {
     private static final String POLICY_HASH = NarrationContextAssembler.sha256(POLICY);
     /** What words to one person can do between the two. */
     private static final Set<String> BETWEEN = Set.of("NAME_LEARNED", "FACT_LEARNED", "RUMOR_HEARD", "PROMISE_MADE", "PROMISE_KEPT",
-            "PROMISE_BROKEN", "PROMISE_RELEASED");
+            "PROMISE_BROKEN", "PROMISE_RELEASED", "BOND_DEEPENED");
     /** Longest one statement of the snapshot may take: without the answer's context the narrator tells the operation. */
     private static final int STATEMENT_MILLIS = 1_500;
     private static final System.Logger LOG = System.getLogger(CharacterReplyAssembler.class.getName());
@@ -250,12 +250,15 @@ public class CharacterReplyAssembler {
         return person;
     }
 
-    /** Whether the person tells the player something in an event, or the two are the parties of its promise. */
+    /** Whether the person tells the player something in an event, or the two are the parties of its promise or its bond. */
     private static boolean between(CommittedOperation.Event event, String player, String person) {
         var payload = event.payload();
         if (event.type().startsWith("PROMISE_")) {
             return Set.of(player, person).equals(new HashSet<>(List.of(payload.path("debtorActorId").asString(""),
                     payload.path("creditorActorId").asString(""))));
+        }
+        if (event.type().equals("BOND_DEEPENED")) {
+            return person.equals(payload.path("counterpartyActorId").asString(""));
         }
         // Somebody who gives their own name is not called an informant.
         String teller = payload.path("informantActorId").asString("");

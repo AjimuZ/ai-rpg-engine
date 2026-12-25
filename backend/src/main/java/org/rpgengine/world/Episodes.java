@@ -52,6 +52,8 @@ public final class Episodes {
         /** Somebody told a fact or a rumor. */
         LESSON(false, false),
         GIFT(true, false),
+        /** The person was offered something and did not take it. */
+        DECLINED(false, false),
         TRADE(false, false),
         /** An ability or a thing used on somebody. */
         DEED(false, false),
@@ -59,6 +61,8 @@ public final class Episodes {
         PROMISE_KEPT(true, false),
         PROMISE_BROKEN(true, false),
         PROMISE_RELEASED(false, false),
+        /** The bond between the two became something more. */
+        DEEPENED(true, false),
         TAKEN(true, true),
         FREED(true, true),
         WENT_AWAY(false, false),
@@ -209,6 +213,8 @@ public final class Episodes {
             case "SPEECH_DELIVERED" -> new Moment(sequence, Kind.TALK, people(payload, "speakerActorId", "recipientActorId"), true);
             case "FACT_LEARNED", "RUMOR_HEARD" -> new Moment(sequence, Kind.LESSON, people(payload, "informantActorId"), true);
             case "ITEM_TRANSFERRED" -> new Moment(sequence, Kind.GIFT, people(payload, "fromActorId", "toActorId"), true);
+            case "GIFT_DECLINED" -> new Moment(sequence, Kind.DECLINED, people(payload, "fromActorId", "toActorId"), true);
+            case "BOND_DEEPENED" -> new Moment(sequence, Kind.DEEPENED, people(payload, "counterpartyActorId"), true);
             case "ITEM_TRADED" -> new Moment(sequence, Kind.TRADE, people(payload, "actorId", "counterpartyActorId"), true);
             case "ABILITY_USED", "ITEM_USED" -> {
                 var targets = new LinkedHashSet<UUID>();

@@ -215,9 +215,34 @@ public final class EventStatements {
                 String to = name(payload, "toActorId", names);
                 String item = token(payload, "definitionId");
                 Long quantity = number(payload, "quantity");
+                // P22.7-B: the person has a taste for it, which the player sees now.
+                String taste = !payload.has("reception") ? "" : switch (payload.path("reception").asString("")) {
+                    case "loved" -> it ? " " + to + " adora questo dono." : " " + to + " loves this gift.";
+                    case "liked" -> it ? " " + to + " gradisce questo dono." : " " + to + " likes this gift.";
+                    case "disliked" -> it ? " " + to + " non gradisce questo dono." : " " + to + " does not like this gift.";
+                    default -> null;
+                };
+                yield from == null || to == null || item == null || quantity == null || taste == null ? null
+                        : (it ? from + " dà " + quantity + " × " + item + " a " + to + "."
+                        : from + " gives " + quantity + " × " + item + " to " + to + ".") + taste;
+            }
+            case "GIFT_DECLINED" -> {
+                String from = name(payload, "fromActorId", names);
+                String to = name(payload, "toActorId", names);
+                String item = token(payload, "definitionId");
+                Long quantity = number(payload, "quantity");
                 yield from == null || to == null || item == null || quantity == null ? null
-                        : it ? from + " dà " + quantity + " × " + item + " a " + to + "."
-                        : from + " gives " + quantity + " × " + item + " to " + to + ".";
+                        : it ? from + " offre " + quantity + " × " + item + " a " + to + ", che non accetta questo dono."
+                        : from + " offers " + quantity + " × " + item + " to " + to + ", who does not accept this gift.";
+            }
+            case "BOND_DEEPENED" -> {
+                // P22.7-B: the author's name for the stage, in the language the campaign had when it began.
+                String actor = name(payload, "actorId", names);
+                String person = name(payload, "counterpartyActorId", names);
+                String stage = token(payload, "name");
+                yield actor == null || person == null || stage == null ? null
+                        : it ? "Il legame tra " + person + " e " + actor + " si fa più profondo: \"" + stage + "\"."
+                        : "The bond between " + person + " and " + actor + " grows deeper: \"" + stage + "\".";
             }
             case "ITEM_TRADED" -> {
                 String actor = name(payload, "actorId", names);

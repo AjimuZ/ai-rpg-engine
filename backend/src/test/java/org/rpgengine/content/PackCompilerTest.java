@@ -643,6 +643,92 @@ class PackCompilerTest {
         }
     }
 
+    /**
+     * A bond becomes something more in stages (P22.7-B): each asks for more than the one before and begins with exactly one topic, which may
+     * tell nothing. Its name is translated like other texts and is no public text of the pack.
+     */
+    @Test
+    void validatesTheStagesOfABond() {
+        String known = "{\"id\":\"known\",\"name\":\"Familiar faces\",\"atLeast\":2}";
+        String friend = "{\"id\":\"friend\",\"name\":\"Friends\",\"atLeast\":5,\"afterDays\":30}";
+        String steps = known + "," + friend;
+        String scene = "{\"id\":\"tea\",\"ask\":\"Shall we have tea?\",\"deepens\":\"known\"}";
+        String scenes = scene + "," + scene.replace("tea\"", "boat\"").replace("\"known\"", "\"friend\"");
+        var compiled = new PackCompiler().compile(parse(withStages(steps, scenes)));
+        assertEquals(List.of(), compiled.warnings());
+        var name = compiled.localization().resolve("keeper", "/relationship/stages/friend/name", "en");
+        assertEquals(List.of("Friends", "secret"), List.of(name.text(), name.visibility()));
+
+        for (String bad : List.of(known.replace("\"name\":\"Familiar faces\",", ""), known.replace("Familiar faces",
+                "f".repeat(PackCompiler.STAGE_NAME_MAX + 1)), known.replace("\"atLeast\":2", "\"atLeast\":\"2\""),
+                known.replace("\"id\"", "\"kind\":\"love\",\"id\""), known + "," + friend.replace("30", "31"),
+                known + "," + friend.replace("30", "-1"))) {
+            assertEquals("SCHEMA", failure(withStages(bad, scenes)), bad);
+        }
+        assertEquals("SCHEMA", failure(withStages("", scenes)));
+        assertEquals("DUPLICATE", failure(withStages(known + "," + friend.replace("friend", "known"), scenes)));
+        // From above the initial value, rising, to at most the maximum; and the first stage follows no other.
+        for (String bad : List.of(known.replace("\"atLeast\":2", "\"atLeast\":0"), friend + "," + known,
+                known + "," + friend.replace("\"atLeast\":5", "\"atLeast\":6"), friend)) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withStages(bad, scenes)), bad);
+        }
+        assertEquals("REFERENCE_UNKNOWN", failure(withStages(steps, scenes, "awe")));
+
+        assertEquals("CONSTRAINT_CONFLICT", failure(withStages(steps, scene)), "nothing begins the second stage");
+        assertEquals("DUPLICATE", failure(withStages(steps, scenes.replace("\"friend\"", "\"known\""))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withStages(steps, scenes.replace("\"friend\"", "\"family\""))));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withStages(steps, scenes.replace("\"deepens\":\"known\"",
+                "\"deepens\":\"known\",\"rumors\":true"))));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules("\"topics\":[" + scene + "],", "")), "a bond without stages");
+        assertEquals("SCHEMA", failure(withNpcRules("\"topics\":[" + scene.replace(",\"deepens\":\"known\"", "") + "],", "")));
+    }
+
+    /** The keeper with these stages of trust, which runs from -5 over 0 to 5, and these topics. */
+    private static Map<String, String> withStages(String steps, String topics) {
+        return withStages(steps, topics, "trust");
+    }
+
+    /** {@link #withStages(String, String)} over another dimension. */
+    private static Map<String, String> withStages(String steps, String topics, String dimension) {
+        return withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}",
+                "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}", null).replace("\"causes\"", "\"stages\":{\"dimension\":\""
+                + dimension + "\",\"steps\":[" + steps + "]},\"causes\"") + "\"topics\":[" + topics + "],");
+    }
+
+    /** A person has one taste for an item or a tag, and a cause can ask how a gift was taken (P22.7-B). */
+    @Test
+    void validatesTastesAndWhatAGiftCauses() {
+        String tastes = "\"loved\":[{\"tag\":\"music\"}],\"liked\":[{\"tag\":\"food\"}],\"disliked\":[{\"item\":\"rope\"}],"
+                + "\"refuses\":[{\"tag\":\"stolen\"}]";
+        String gift = "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}";
+        String loved = gift.replace("\"gift\"", "\"gift\",\"taste\":\"loved\"");
+        assertEquals(List.of(), new PackCompiler().compile(parse(withTastes(tastes, loved + ","
+                + loved.replace("loved", "neutral")))).warnings());
+
+        for (String bad : List.of("\"adored\":[]", "\"loved\":[{}]", "\"loved\":[{\"item\":\"rope\",\"tag\":\"music\"}]",
+                "\"loved\":[{\"tag\":\"music\",\"because\":\"she sings\"}]", "\"loved\":[\"rope\"]",
+                "\"loved\":[" + java.util.stream.IntStream.rangeClosed(0, 16).mapToObj(index -> "{\"tag\":\"t" + index + "\"}")
+                        .collect(java.util.stream.Collectors.joining(",")) + "]")) {
+            assertEquals("SCHEMA", failure(withTastes(bad, gift)), bad);
+        }
+        assertEquals("REFERENCE_UNKNOWN", failure(withTastes(tastes.replace("\"rope\"", "\"harp\""), gift)));
+        assertEquals("REFERENCE_KIND", failure(withTastes(tastes.replace("\"rope\"", "\"harbor\""), gift)));
+        assertEquals("DUPLICATE", failure(withTastes(tastes.replace("\"stolen\"", "\"music\""), gift)));
+
+        assertEquals("SCHEMA", failure(withTastes(tastes, loved.replace("loved", "refuses"))), "what is refused is no gift");
+        assertEquals("SCHEMA", failure(withTastes(tastes, loved.replace("\"on\":\"gift\"", "\"on\":\"trade\""))));
+        // Any gift shares a dimension with no gift of one taste.
+        for (String twice : List.of(gift + "," + loved, loved + "," + gift, loved + "," + loved)) {
+            assertEquals("DUPLICATE", failure(withTastes(tastes, twice)), twice);
+        }
+    }
+
+    /** The keeper with these tastes and relationship causes. */
+    private static Map<String, String> withTastes(String tastes, String causes) {
+        return withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}", causes, null).replace("\"causes\"",
+                "\"tastes\":{" + tastes + "},\"causes\""));
+    }
+
     /** The keeper with these relationship causes, and the ferry quest with these fields in its one outcome. */
     private static Map<String, String> withFerry(String causes, String outcome) {
         var files = withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5},{\"id\":\"awe\",\"min\":0,\"max\":5}", causes, null));

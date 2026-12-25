@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
+import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestChanges;
@@ -18,6 +19,7 @@ import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.world.LifeStatus;
+import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -600,6 +602,38 @@ class LocalActionResolverTest {
                 KnowledgeChange.Acquisition.TOLD, ALLY, null, hearsay, 1)), told.knowledge());
         assertThrows(IllegalArgumentException.class, () -> new Lessons.Lesson("trailhead/bridge", null, "location:trailhead", "Text.",
                 "en", true, null));
+    }
+
+    /**
+     * A gift the person refuses changes no hands and is told as an offer; one they have a taste for says how it was taken, and any other
+     * nothing (P22.7-B).
+     */
+    @Test
+    void aGiftIsTakenOrDeclined() {
+        UUID flute = UUID.randomUUID();
+        var stack = new InventoryModel.Stack(flute, PLAYER, "flute", 2, 5, 0);
+        var gift = new TypedCommand.TransferItem(flute, ALLY, 1);
+        var declined = LocalActionResolver.resolve(gift, offering(stack, RelationshipRules.Taste.REFUSED), null, (o, s) -> 1);
+        assertEquals(List.of("GIFT_DECLINED"), types(declined));
+        assertEquals("{\"fromActorId\":\"" + PLAYER + "\",\"toActorId\":\"" + ALLY + "\",\"definitionId\":\"flute\",\"quantity\":1}",
+                declined.events().getFirst().body().payload());
+        assertEquals(List.of(), declined.items().changes());
+        assertEquals("DECLINED", details(declined).path("items").get(0).path("kind").asString());
+
+        var loved = LocalActionResolver.resolve(gift, offering(stack, RelationshipRules.Taste.LOVED), null, (o, s) -> 1);
+        assertEquals(List.of("ITEM_TRANSFERRED"), types(loved));
+        assertEquals("loved", payload(loved, 0).path("reception").asString());
+        assertFalse(loved.items().changes().isEmpty());
+        assertFalse(payload(LocalActionResolver.resolve(gift, offering(stack, null), null, (o, s) -> 1), 0).has("reception"));
+    }
+
+    /** The standard snapshot, whose player holds a stack that the other person takes like this. */
+    private static LocalActionResolver.Snapshot offering(InventoryModel.Stack stack, RelationshipRules.Taste taste) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), List.of(stack), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(), List.of(), Promises.Ledger.NONE, List.of(), new Bonds.Turn(null, null, null, taste));
     }
 
     /** The same inputs and draws give byte-identical effects, events and receipt details. */

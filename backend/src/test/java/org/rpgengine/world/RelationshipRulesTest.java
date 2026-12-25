@@ -8,20 +8,27 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.world.RelationshipRules.Cause;
 import org.rpgengine.world.RelationshipRules.Companion;
 import org.rpgengine.world.RelationshipRules.Dimension;
+import org.rpgengine.world.RelationshipRules.Stage;
+import org.rpgengine.world.RelationshipRules.Stages;
+import org.rpgengine.world.RelationshipRules.Taste;
 import org.rpgengine.world.RelationshipRules.Trigger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pure proof of how declared bond rules are read, which way a bond leans (P22.6-C, ADR 0082), and how much a cause still counts
- * (P22.7-A, ADR 0083).
+ * (P22.7-A, ADR 0083), when a stage of a bond can begin, and what a gift is worth (P22.7-B, ADR 0084).
  */
 class RelationshipRulesTest {
     private static final RelationshipRules BOND = new RelationshipRules(
             Map.of("trust", new Dimension(-10, 20, 5), "resentment", new Dimension(0, 9, 0)),
             List.of(new Cause(Trigger.GIFT, "trust", 2), new Cause(Trigger.PROMISE_BROKEN, "trust", -4),
                     new Cause(Trigger.PROMISE_KEPT, "resentment", -1), new Cause(Trigger.PROMISE_BROKEN, "resentment", 3)), null);
+    /** One world day, in seconds. */
+    private static final long DAY = 86_400;
 
     /** What the pack declares is read whole; a value left out is zero. */
     @Test
@@ -46,7 +53,7 @@ class RelationshipRulesTest {
                 Map.of("on", "encounter-ended", "encounter", "ambush", "verdict", "hostileSurrender", "dimension", "trust", "delta", 3),
                 Map.of("on", "deed", "deed", "mercy", "dimension", "trust", "delta", 4, "limit", 8),
                 Map.of("on", "deed", "deed", "cruelty", "dimension", "trust", "delta", -4))),
-                id -> "harbor#" + id, Map.of("mercy", Set.of(mercy)));
+                id -> "harbor#" + id, Map.of("mercy", Set.of(mercy)), Map.of());
         assertEquals(List.of(1), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "done"));
         assertEquals(List.of(), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "lost"));
         assertEquals(List.of(), deltas(rules, Trigger.QUEST_ENDED, "ferry", "done"));
@@ -80,6 +87,80 @@ class RelationshipRulesTest {
         assertEquals(-3, RelationshipRules.share(limited, 0, 5));
         assertEquals(0, RelationshipRules.share(limited, 0, 8));
         assertEquals(0, RelationshipRules.share(limited, 0, 9));
+    }
+
+    /** The first stage waits for nothing and later ones longer and longer, unless the author names the days. */
+    @Test
+    void readsTheStagesOfABond() {
+        var steps = java.util.stream.IntStream.rangeClosed(1, 7).mapToObj(index -> index == 3
+                ? Map.of("id", "s3", "name", "Three", "atLeast", 3, "afterDays", 0)
+                : Map.of("id", "s" + index, "name", "Another", "atLeast", index)).toList();
+        var rules = RelationshipRules.of(Map.of("dimensions", List.of(Map.of("id", "trust", "min", 0, "max", 9)),
+                "causes", List.of(Map.of("on", "gift", "taste", "loved", "dimension", "trust", "delta", 2)),
+                "stages", Map.of("dimension", "trust", "steps", steps)));
+        assertEquals(List.of(0, 1, 0, 3, 5, 7, 7), rules.stages().steps().stream().map(Stage::afterDays).toList());
+        assertEquals("s4", rules.stages().latest(Set.of("s4", "s1")).id());
+        assertEquals(List.of(new Cause(Trigger.GIFT, "trust", 2, null, Set.of("loved"), 0)), rules.causes());
+
+        assertThrows(IllegalArgumentException.class, () -> new Stages("trust", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Stages("trust", List.of(new Stage("a", 2, 0), new Stage("a", 3, 1))));
+        assertThrows(IllegalArgumentException.class, () -> new Stages("trust", List.of(new Stage("a", 2, 0), new Stage("b", 2, 1))));
+        assertThrows(IllegalArgumentException.class, () -> new Stage("a", 2, RelationshipRules.MAX_STAGE_DAYS + 1));
+        // A stage at the value the bond begins with would ask for nothing.
+        assertThrows(IllegalArgumentException.class, () -> staged(new Stage("a", 0, 0)));
+        assertThrows(IllegalArgumentException.class, () -> staged(new Stage("a", 11, 0)));
+    }
+
+    /** Only the next stage can begin, from its value on and on a day late enough; days are those of the calendar. */
+    @Test
+    void aStageBeginsAfterTheOneBeforeIt() {
+        var rules = staged(new Stage("known", 2, 0), new Stage("friend", 5, 2));
+        assertTrue(rules.ready("known", Set.of(), 2, 0, 0));
+        assertFalse(rules.ready("known", Set.of(), 1, 0, 0));
+        assertFalse(rules.ready("friend", Set.of(), 9, 0, 9 * DAY));
+        assertFalse(rules.ready("known", Set.of("known"), 9, 0, 9 * DAY));
+        long evening = DAY - 60;
+        assertFalse(rules.ready("friend", Set.of("known"), 9, evening, 2 * DAY - 1));
+        assertTrue(rules.ready("friend", Set.of("known"), 5, evening, 2 * DAY));
+        assertFalse(rules.ready("friend", Set.of("known"), 4, evening, 2 * DAY));
+        assertFalse(rules.ready("friend", Set.of("known", "friend"), 9, evening, 9 * DAY));
+        assertFalse(BOND.ready("known", Set.of(), 9, 0, 0));
+    }
+
+    /** A stage that has begun stays; below what it asked for the bond is strained, whatever a later stage would ask. */
+    @Test
+    void aBondBelowItsStageIsStrained() {
+        var rules = staged(new Stage("known", 2, 0), new Stage("friend", 5, 2));
+        assertFalse(rules.strained(Set.of(), -10));
+        assertFalse(rules.strained(Set.of("known"), 2));
+        assertTrue(rules.strained(Set.of("known"), 1));
+        assertTrue(rules.strained(Set.of("known", "friend"), 4));
+        assertFalse(rules.strained(Set.of("known", "friend"), 5));
+        assertFalse(BOND.strained(Set.of("known"), -10));
+    }
+
+    /** A cause without a taste counts for every gift, one with a taste only for that; a gift that is nothing special is neutral. */
+    @Test
+    void aGiftCountsByHowItIsTaken() {
+        var rules = new RelationshipRules(Map.of("trust", new Dimension(-10, 10, 0)), List.of(new Cause(Trigger.GIFT, "trust", 1),
+                gift(Taste.LOVED.token(), 4), gift(Taste.DISLIKED.token(), -3), gift(RelationshipRules.NEUTRAL, 2)), null);
+        assertEquals(List.of(1, 4), rules.given("loved").stream().map(Cause::delta).toList());
+        assertEquals(List.of(1), rules.given("liked").stream().map(Cause::delta).toList());
+        assertEquals(List.of(1, -3), rules.given("disliked").stream().map(Cause::delta).toList());
+        assertEquals(List.of(1, 2), rules.given(null).stream().map(Cause::delta).toList());
+        // What a disliked gift lowers is something good.
+        var spoiled = new RelationshipRules(Map.of("trust", new Dimension(-10, 10, 0)), List.of(gift("disliked", -3)), null);
+        assertEquals(1, spoiled.leaning(Map.of("trust", 9)));
+    }
+
+    private static Cause gift(String taste, int delta) {
+        return new Cause(Trigger.GIFT, "trust", delta, null, Set.of(taste), 0);
+    }
+
+    /** Trust -10..10 from 0, with these stages. */
+    private static RelationshipRules staged(Stage... steps) {
+        return new RelationshipRules(Map.of("trust", new Dimension(-10, 10, 0)), List.of(new Cause(Trigger.GIFT, "trust", 1)), null,
+                new Stages("trust", List.of(steps)), Map.of());
     }
 
     /** How an ending is meant is not known, so it says nothing about whether a dimension measures something bad. */

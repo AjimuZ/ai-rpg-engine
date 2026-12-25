@@ -41,6 +41,8 @@ class EpisodesTest {
             "FACT_LEARNED|{'actorId':1,'informantActorId':2}|LESSON|2|true",
             "RUMOR_HEARD|{'actorId':1,'informantActorId':2}|LESSON|2|true",
             "ITEM_TRANSFERRED|{'fromActorId':1,'toActorId':2}|GIFT|1 2|true",
+            "GIFT_DECLINED|{'fromActorId':1,'toActorId':2}|DECLINED|1 2|true",
+            "BOND_DEEPENED|{'actorId':1,'counterpartyActorId':2}|DEEPENED|2|true",
             "ITEM_TRADED|{'actorId':1,'counterpartyActorId':2}|TRADE|1 2|true",
             "ABILITY_USED|{'actorId':1,'targetActorIds':[2,3]}|DEED|2 3|true",
             "ITEM_USED|{'actorId':1,'targetActorIds':[1]}|DEED|1|true",

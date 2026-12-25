@@ -227,6 +227,12 @@ public final class PackLocalization {
                 for (var topic : (List<Map<String, Object>>) data.getOrDefault("topics", List.of())) {
                     add(definition.id(), "/topics/" + topic.get("id"), topic, definition.id(), visibility, "npc", "ask");
                 }
+                // What a bond can become is read when it does (P22.7-B), so like a fact it is no public text of the pack.
+                if (data.get("relationship") instanceof Map<?, ?> bond && bond.get("stages") instanceof Map<?, ?> stages) {
+                    for (var stage : (List<Map<String, Object>>) stages.get("steps")) {
+                        add(definition.id(), "/relationship/stages/" + stage.get("id"), stage, definition.id(), "secret", "npc", "name");
+                    }
+                }
             }
             // A fact somebody can tell needs a translation, but it is never public text: the player reads it once it was told
             // (P22.5-A), whatever its own visibility is. A fact without an ID has no stable key and no translation.
@@ -386,7 +392,8 @@ public final class PackLocalization {
                 String text = entry.text("text", true);
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
                 int limit = key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
-                        : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX : Integer.MAX_VALUE;
+                        : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
+                        : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX : Integer.MAX_VALUE;
                 if (text.length() > limit) {
                     throw entry.fail("text", "Expected at most " + limit + " characters");
                 }

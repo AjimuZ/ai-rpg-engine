@@ -318,8 +318,10 @@ A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKN
   - `quest-ended` needs `quest`, a quest of this pack, and takes an `outcome` of that quest (`REFERENCE_UNKNOWN` when it has none of that name). Without `outcome` any ending counts, and no other cause of the same dimension may name that quest (`DUPLICATE`).
   - `encounter-ended` needs `encounter`, an encounter of this pack, and takes a `verdict`: `victory`, `hostileSurrender`, `objective`, `agreement`, `escape`, `stalemate`, `defeat` or `playerSurrender`. Without `verdict` any counts, as for quests.
   - `deed` needs `deed`, a lowercase identifier that an ending shows (below). When nothing in this pack shows it, the report warns with `DEED_NOT_SHOWN`; another pack of the campaign may show it.
+  - `gift` takes a `taste` (P22.7-B): `loved`, `liked`, `disliked` or `neutral`. Without it every gift the person takes counts, and no other `gift` cause of the same dimension is allowed (`DUPLICATE`).
   - Any of these fields on another trigger is `SCHEMA`.
 - `companion` (optional): `{dimension, atLeast}`. The dimension must be declared (`REFERENCE_UNKNOWN`). A threshold at or below the initial value, or above the maximum, is `CONSTRAINT_CONFLICT`.
+- `stages` and `tastes` (optional): see below.
 
 Example:
 
@@ -340,6 +342,41 @@ Example:
 - An encounter takes `deeds`: up to 4 entries `{deed, verdicts}`, one per deed, with at least one verdict of the list above, for example `"deeds": [{"deed": "mercy", "verdicts": ["hostileSurrender", "agreement"]}]`.
 
 The same cause counts less and less on one world day, so give `spoken-to` a small number and a `limit`, and let what the player does carry the bond.
+
+**Stages and tastes (P22.7-B; written, not built, not run).** [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)
+lets a bond become something more, and lets a person have tastes. Both are optional closed fields of `relationship`.
+
+`stages` is `{dimension, steps}`. `dimension` must be declared (`REFERENCE_UNKNOWN`). `steps` holds 1..10 closed entries, in order:
+
+| Field | Rule |
+| --- | --- |
+| `id` | Required, unique in the bond (`DUPLICATE`) |
+| `name` | Required: what the two are to each other from then on, at most 60 characters (`SCHEMA`). The player reads it when the stage begins, so it is in no public list of the pack's texts |
+| `atLeast` | Required: the value from which the stage can begin. It rises from stage to stage, from above the initial value to at most the maximum (`CONSTRAINT_CONFLICT`) |
+| `afterDays` | Optional, 0..30: world days since the stage before it. Without it 1, 2, 3 and 5 days, then 7 for every later stage. The first stage follows no other and takes none (`CONSTRAINT_CONFLICT`) |
+
+A stage begins with a scene: a topic of the same NPC with `deepens`. Each stage needs exactly one (`CONSTRAINT_CONFLICT` without it,
+`DUPLICATE` for a second one). The scene is offered once the value is there and the days have passed, and a stage that began is never taken
+back. When the value falls below what the latest stage asked for, the bond is strained, and the person is cool until it is back there.
+
+`tastes` has up to four lists, `loved`, `liked`, `disliked` and `refuses`, each with up to 16 entries `{item}` or `{tag}`. An item must exist
+(`REFERENCE_UNKNOWN`); a tag that no item has is not reported. An item or a tag has one taste (`DUPLICATE`). An item named outright decides
+over its tags, and among tags `refuses` and `disliked` decide over `loved` and `liked`. What a person refuses stays with the player. Without
+causes for them, tastes change only what the player reads.
+
+```json
+"relationship": {
+  "dimensions": [{"id": "trust", "min": -5, "max": 10}],
+  "causes": [{"on": "quest-ended", "quest": "ferry", "outcome": "done", "dimension": "trust", "delta": 3},
+             {"on": "gift", "taste": "loved", "dimension": "trust", "delta": 2, "limit": 4},
+             {"on": "gift", "taste": "disliked", "dimension": "trust", "delta": -1}],
+  "stages": {"dimension": "trust", "steps": [{"id": "known", "name": "Familiar faces", "atLeast": 2},
+                                             {"id": "friend", "name": "Friends", "atLeast": 6, "afterDays": 2}]},
+  "tastes": {"loved": [{"tag": "music"}], "refuses": [{"item": "stolen-seal"}]}
+},
+"topics": [{"id": "tea", "ask": "Shall we have tea?", "deepens": "known"},
+           {"id": "brother", "ask": "Who taught you to row?", "deepens": "friend", "reveals": [{"fact": "brother"}]}]
+```
 
 **Character card (P22.4-A; written, not built, not run).** [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)
 adds four optional NPC fields. They need no module. A wrong shape or a text that is too long is `SCHEMA`.
@@ -392,12 +429,14 @@ An NPC may have `topics`, up to 12 closed entries:
 | `id` | Required, unique in the NPC (`DUPLICATE`) |
 | `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
 | `when` | Optional condition over the player's quests, visits, belongings, standing and the time, in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
-| `reveals` | Required, unless the topic has `rumors`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE`. Since P22.5-B.2 an entry can be `{nameOf}` instead, and gives the name of another public NPC of this pack that has a `knownAs` label (anything else is `CONSTRAINT_CONFLICT`). The answer gives names before facts |
+| `reveals` | Required, unless the topic has `rumors` or `deepens`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE`. Since P22.5-B.2 an entry can be `{nameOf}` instead, and gives the name of another public NPC of this pack that has a `knownAs` label (anything else is `CONSTRAINT_CONFLICT`). The answer gives names before facts |
 | `rumors` | Boolean, default false. With `true` the answer is what the person has heard by then (below), and `reveals` is a `CONSTRAINT_CONFLICT` |
+| `deepens` | Optional: the stage of this NPC's bond that begins with the scene (P22.7-B, above). A stage the bond does not have is `REFERENCE_UNKNOWN`; together with `rumors` it is a `CONSTRAINT_CONFLICT`. A `when` applies as well |
 
-A topic is listed while it is open and has something new to tell. Several people may tell the same fact; the player learns it once.
+A topic is listed while it is open and has something new to tell, or a stage to begin. Several people may tell the same fact; the player learns it once.
 Write a fact as one or two plain sentences that stay true, because the player keeps them, and let nobody be named whom the player may
-not have met. An overlay translates `/topics/<id>/ask` and `/facts/<id>/text` within the same limits. Example:
+not have met. An overlay translates `/topics/<id>/ask`, `/facts/<id>/text` and
+`/relationship/stages/<id>/name` within the same limits. Example:
 
 ```json
 "facts": [{"id": "father", "text": "The reed cutter's father cut the same bank before him.", "visibility": "secret"}],

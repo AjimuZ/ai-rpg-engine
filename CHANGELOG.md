@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Bonds that become something more (P22.7-B), 25 December 2026
+
+- A bond can grow in stages. When somebody trusts you enough, you are offered a moment with them, such as a question you could not ask
+  before. If you choose it, the two of you are something more to each other from then on, and nothing takes that back.
+- If you let somebody down after that, the bond is strained: they are cool towards you until you make up for it.
+- People have tastes. You see at once whether somebody loves, likes or dislikes a gift. What they refuse stays with you.
+- Adventure authors: `relationship` takes `stages` and `tastes`, a topic takes `deepens`, and a `gift` cause takes `taste`. Every stage
+  needs a scene.
+- Database migration V48 adds an index and two kinds of memory. The backup tool expects V48 and refuses an older database.
+- Checked: read; the static analysis of the 835 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built, and
+  the migration was not applied to a database.
+
 ## Unreleased — Bonds follow what you do, not how often (P22.7-A), 25 December 2026
 
 - Doing the same thing for somebody again and again on one day counts less each time, and from the fourth time not at all. The next day it

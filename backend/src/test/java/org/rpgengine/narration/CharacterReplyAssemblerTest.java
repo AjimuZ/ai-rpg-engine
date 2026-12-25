@@ -34,6 +34,7 @@ class CharacterReplyAssemblerTest {
                 event("NAME_LEARNED", Map.of("actorId", PLAYER, "personActorId", TULLO, "informantActorId", MARA)),
                 event("FACT_LEARNED", Map.of("actorId", PLAYER, "informantActorId", MARA)),
                 event("RUMOR_HEARD", Map.of("actorId", PLAYER, "informantActorId", MARA)),
+                event("BOND_DEEPENED", Map.of("actorId", PLAYER, "counterpartyActorId", MARA)),
                 event("PROMISE_MADE", Map.of("debtorActorId", PLAYER, "creditorActorId", MARA)),
                 event("PROMISE_BROKEN", Map.of("debtorActorId", MARA, "creditorActorId", PLAYER)))) {
             assertEquals(MARA, addressed(SPOKEN, event), event.type());
@@ -50,6 +51,7 @@ class CharacterReplyAssemblerTest {
                 event("NAME_LEARNED", Map.of("actorId", PLAYER, "personActorId", TULLO)),
                 event("NAME_LEARNED", Map.of("actorId", PLAYER, "personActorId", MARA, "informantActorId", TULLO)),
                 event("FACT_LEARNED", Map.of("actorId", PLAYER, "informantActorId", TULLO)),
+                event("BOND_DEEPENED", Map.of("actorId", PLAYER, "counterpartyActorId", TULLO)),
                 event("PROMISE_BROKEN", Map.of("debtorActorId", PLAYER, "creditorActorId", TULLO)),
                 event("PROMISE_KEPT", Map.of("debtorActorId", TULLO, "creditorActorId", MARA)),
                 event("SPEECH_DELIVERED", Map.of("speakerActorId", PLAYER, "recipientActorId", TULLO)))) {

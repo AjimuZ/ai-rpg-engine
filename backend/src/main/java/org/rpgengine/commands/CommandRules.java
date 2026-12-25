@@ -777,7 +777,8 @@ final class CommandRules {
 
         /**
          * A topic must be one the pack gives that person, on a condition the player meets now (P22.5-A). An unknown topic and one
-         * whose condition is not met are the same refusal, so a refusal tells nothing about what the person knows.
+         * whose condition is not met are the same refusal, so a refusal tells nothing about what the person knows. The scene that
+         * begins a stage also needs the bond to be ready for it (P22.7-B), with the same refusal.
          */
         void topic(UUID person, String topicId) {
             // Read only after the person was perceived, so the row exists.
@@ -786,7 +787,8 @@ final class CommandRules {
             var rules = origin == null ? null : catalog().topics().get(origin);
             var topic = rules == null ? null : rules.topic(topicId).orElse(null);
             if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests()),
-                    Lives.pending(jdbc, campaign, catalog()))) {
+                    Lives.pending(jdbc, campaign, catalog())) || topic.deepens() != null && !Relationships.ready(jdbc, campaign,
+                            catalog().relationships().get(origin), person, player, topic.deepens().id(), now())) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
         }

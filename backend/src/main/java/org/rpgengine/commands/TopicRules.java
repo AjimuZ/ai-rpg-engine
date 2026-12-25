@@ -39,9 +39,10 @@ record TopicRules(List<Topic> topics) {
      * @param names canonical definition IDs of the people whose name the answer gives (P22.5-B.2); with the facts 1..4, or none when
      *        it passes on rumors
      * @param rumors whether the answer is what the person has heard by then instead (P22.5-B)
+     * @param deepens the stage of the bond that begins with this scene, or null for a question like any other (P22.7-B)
      */
     record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts, List<String> names,
-            boolean rumors) {
+            boolean rumors, Stage deepens) {
         /** Require an ID and freeze the parts. */
         Topic {
             Objects.requireNonNull(id, "id");
@@ -54,11 +55,26 @@ record TopicRules(List<Topic> topics) {
          * @param world what the player did
          * @param pending facts of what has not happened yet ({@link Lives#pending})
          * @return whether the player can bring the topic up on these committed facts; a question whose whole answer has not happened
-         *         yet does not exist, because asking it would already say something
+         *         yet does not exist, because asking it would already say something. A scene also needs the bond to be ready
+         *         ({@link org.rpgengine.world.Relationships#ready})
          */
         boolean available(QuestPredicate.Facts world, Set<String> pending) {
-            return (when == null || when.test(world)) && (rumors || !names.isEmpty()
+            return (when == null || when.test(world)) && (rumors || deepens != null || !names.isEmpty()
                     || facts.stream().anyMatch(fact -> !pending.contains(fact.ref())));
+        }
+    }
+
+    /**
+     * A stage of a bond (P22.7-B, ADR 0084).
+     *
+     * @param id identifier local to the NPC
+     * @param name what the two are to each other from then on, by language
+     */
+    record Stage(String id, Map<String, Wording> name) {
+        /** Require an ID and freeze the texts. */
+        Stage {
+            Objects.requireNonNull(id, "id");
+            name = Map.copyOf(name);
         }
     }
 
@@ -119,7 +135,8 @@ record TopicRules(List<Topic> topics) {
             }).toList();
             return new Topic(id, wordings(texts, npc, "/topics/" + id + "/ask"),
                     topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts, names,
-                    Boolean.TRUE.equals(topic.get("rumors")));
+                    Boolean.TRUE.equals(topic.get("rumors")), topic.get("deepens") instanceof String stage
+                            ? new Stage(stage, wordings(texts, npc, "/relationship/stages/" + stage + "/name")) : null);
         }).toList());
     }
 

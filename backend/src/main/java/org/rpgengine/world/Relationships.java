@@ -43,7 +43,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       is a companion of the player exactly while the latest recorded value is at least the threshold. Its schedule is
  *       suspended while it is one, so the returned set must be passed to {@link NpcWorld}.</li>
  * </ol>
- * A campaign whose pinned content declares no relationship rules returns before any query and writes nothing, so a
+ * The stages of a bond (P22.7-B, ADR 0084) are not written here: the player's command begins one with a {@code BOND_DEEPENED} event, and
+ * {@link #standing} reads those events back. A campaign whose pinned content declares no relationship rules returns before any query and writes nothing, so a
  * pack that does not enable the module behaves exactly as before the module existed. Reads never call this class.
  */
 public final class Relationships {
@@ -92,7 +93,7 @@ public final class Relationships {
 
     /**
      * One typed fact of this revision that may cause a change. {@code commitment} is set for promises only. The end of a quest or of a
-     * fight has no holder, because everybody whose rules name it holds it, and says what ended and how.
+     * fight has no holder, because everybody whose rules name it holds it, and says what ended and how. A gift says how it was taken.
      */
     private record Occurrence(long sequence, RelationshipRules.Trigger trigger, UUID holder, UUID subject,
             UUID commitment, String ended, String how) {
@@ -193,7 +194,65 @@ public final class Relationships {
                 row -> {
                     values.put(row.getString(1), row.getInt(2));
                 }, campaign, npc, player);
-        return rules.leaning(values);
+        var standing = standing(jdbc, campaign, rules, npc, player);
+        return standing != null && rules.strained(standing.reached(), standing.value()) ? -1 : rules.leaning(values);
+    }
+
+    /**
+     * Where a bond with stages stands.
+     *
+     * @param value current value of the stages' dimension
+     * @param reached the stages that have begun, in the order they did
+     * @param since world time of the latest one, 0 without any
+     */
+    public record Standing(int value, Set<String> reached, long since) {
+        /** Freeze the stages, keeping their order. */
+        public Standing {
+            reached = Collections.unmodifiableSet(new LinkedHashSet<>(reached));
+        }
+    }
+
+    /**
+     * Read where an NPC's bond with a player stands.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction or snapshot
+     * @param campaign campaign scope
+     * @param rules what the pinned content declares for that NPC, or null
+     * @param npc NPC actor
+     * @param player player actor
+     * @return the standing, or null for a bond without stages
+     */
+    public static Standing standing(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player) {
+        if (rules == null || rules.stages() == null) {
+            return null;
+        }
+        var reached = new LinkedHashSet<String>();
+        long[] since = {0};
+        jdbc.query("select payload ->> 'stageId', world_time_seconds from campaign_event where campaign_id = ? and event_type = "
+                + "'BOND_DEEPENED' and payload ->> 'counterpartyActorId' = ? and payload ->> 'actorId' = ? order by sequence", row -> {
+                    reached.add(row.getString(1));
+                    since[0] = row.getLong(2);
+                }, campaign, npc.toString(), player.toString());
+        return new Standing(value(jdbc, campaign, new Npc(npc, rules, null, 0, true), player, rules.stages().dimension(),
+                new HashMap<>()), reached, since[0]);
+    }
+
+    /**
+     * Whether the scene that begins a stage can be played now; see {@link RelationshipRules#ready}.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction or snapshot
+     * @param campaign campaign scope
+     * @param rules what the pinned content declares for that NPC, or null
+     * @param npc NPC actor
+     * @param player player actor
+     * @param stage the stage the scene begins
+     * @param now world time
+     * @return true when it is the next one and everything it needs is there
+     */
+    public static boolean ready(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player, String stage,
+            long now) {
+        var standing = standing(jdbc, campaign, rules, npc, player);
+        return standing != null && rules.ready(stage, standing.reached(), standing.value(), standing.since(), now);
     }
 
     /** Read every living NPC actor whose definition has relationship rules, in identity order. */
@@ -222,7 +281,7 @@ public final class Relationships {
             jdbc.query("select sequence, event_type, case event_type "
                     + "when 'SPEECH_DELIVERED' then payload ->> 'recipientActorId' "
                     + "when 'ITEM_TRANSFERRED' then payload ->> 'toActorId' "
-                    + "else payload ->> 'counterpartyActorId' end from campaign_event "
+                    + "else payload ->> 'counterpartyActorId' end, payload ->> 'reception' from campaign_event "
                     + "where campaign_id = ? and state_revision = ? and actor_id = ? "
                     + "and event_type in ('SPEECH_DELIVERED', 'ITEM_TRANSFERRED', 'ITEM_TRADED') order by sequence",
                     row -> {
@@ -233,7 +292,8 @@ public final class Relationships {
                                 case "ITEM_TRANSFERRED" -> RelationshipRules.Trigger.GIFT;
                                 default -> RelationshipRules.Trigger.TRADE;
                             };
-                            found.add(new Occurrence(row.getLong(1), trigger, UUID.fromString(other), player, null));
+                            found.add(new Occurrence(row.getLong(1), trigger, UUID.fromString(other), player, null, null,
+                                    row.getString(4)));
                         }
                     }, campaign, at.revision(), player);
             jdbc.query("select e.sequence, e.event_type, coalesce(e.payload ->> 'questId', f.template_id), coalesce(e.payload ->> "
@@ -279,6 +339,7 @@ public final class Relationships {
                 }
                 var causes = occurrence.holder() == null
                         ? holder.rules.causesOf(occurrence.trigger(), occurrence.ended(), occurrence.how())
+                        : occurrence.trigger() == RelationshipRules.Trigger.GIFT ? holder.rules.given(occurrence.how())
                         : holder.rules.causesOf(occurrence.trigger());
                 for (RelationshipRules.Cause cause : causes) {
                     // A deed is judged by who sees it; what the author names reaches the person wherever they are.
@@ -319,14 +380,18 @@ public final class Relationships {
         return true;
     }
 
-    /** What is left of a change after what the same cause already did today and in all. */
+    /**
+     * What is left of a change after what the same cause already did today and in all. All gifts share the pace of a day; a limit counts
+     * what moved the value the same way, so a gift the person dislikes uses up nothing of what a good one may still do.
+     */
     private static int share(JdbcTemplate jdbc, UUID campaign, UUID holder, Occurrence occurrence, RelationshipRules.Cause cause,
             KnowledgeLedger.Provenance at) {
         var earlier = jdbc.queryForObject("select count(distinct cause_event_sequence) filter (where changed_world_time >= ? and "
-                + "cause_event_sequence <> ?), coalesce(sum(abs(value_after - value_before)) filter (where dimension_id = ?), 0) from "
+                + "cause_event_sequence <> ?), coalesce(sum(abs(value_after - value_before)) filter (where dimension_id = ? and "
+                + "(delta > 0) = ?), 0) from "
                 + "relationship_change where campaign_id = ? and holder_actor_id = ? and subject_actor_id = ? and cause = ? and "
                 + "cause_ref is not distinct from ?", (row, index) -> new int[] {row.getInt(1), row.getInt(2)},
-                at.worldTime() / WorldClock.DAY * WorldClock.DAY, occurrence.sequence(), cause.dimension(), campaign, holder,
+                at.worldTime() / WorldClock.DAY * WorldClock.DAY, occurrence.sequence(), cause.dimension(), cause.delta() > 0, campaign, holder,
                 occurrence.subject(), cause.on().name(), cause.about());
         return RelationshipRules.share(cause, earlier[0], earlier[1]);
     }

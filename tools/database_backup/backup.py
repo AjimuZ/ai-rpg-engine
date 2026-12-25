@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 POSTGRES_VERSION = "18.6"
-SCHEMA_VERSION = "47"
+SCHEMA_VERSION = "48"
 # Flyway versions this tool understands; test_backup.py fails when a new backend
 # migration or table appears, so the archive scope can never silently drift.
 # V40-V42 are reserved for work that is not in this tree; remove each one here when its file arrives.

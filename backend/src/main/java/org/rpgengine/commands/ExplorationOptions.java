@@ -14,6 +14,7 @@ import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.Relationships;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -299,7 +300,7 @@ public final class ExplorationOptions {
         long now = now(jdbc, campaign);
         return new Reading(new Options(new Person(player, row[0]), location,
                 destinations(jdbc, campaign, player, content, catalog, location), people,
-                topics(jdbc, campaign, player, catalog, people), pledges(jdbc, campaign, player, content, people, quests, open, now),
+                topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
                 promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
                 Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now))), null);
@@ -372,10 +373,10 @@ public final class ExplorationOptions {
     /**
      * Topics of the listed people that are available and still teach something. The condition is the one the rule gate tests, read
      * once for all of them; a topic whose facts and names the player knows, or a question about rumors to somebody who heard nothing new, is
-     * left out, although asking would be admitted.
+     * left out, although asking would be admitted. A scene that begins a stage of the bond is listed while it can be played (P22.7-B).
      */
     private static List<Topic> topics(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog,
-            List<Person> people) {
+            List<Person> people, long now) {
         if (catalog.topics().isEmpty() || people.isEmpty()) {
             return List.of();
         }
@@ -391,7 +392,9 @@ public final class ExplorationOptions {
         for (Person person : people) {
             var rules = origins.containsKey(person.actorId()) ? catalog.topics().get(origins.get(person.actorId())) : null;
             if (rules != null) {
-                rules.topics().stream().filter(topic -> topic.available(facts, pending))
+                rules.topics().stream().filter(topic -> topic.available(facts, pending) && (topic.deepens() == null
+                        || Relationships.ready(jdbc, campaign, catalog.relationships().get(origins.get(person.actorId())),
+                                person.actorId(), player, topic.deepens().id(), now)))
                         .forEach(topic -> asked.add(new Asked(person.actorId(), topic)));
             }
         }
@@ -402,7 +405,8 @@ public final class ExplorationOptions {
                 asked.stream().flatMap(entry -> entry.topic().names().stream()).toList());
         String locale = Lessons.locale(jdbc, campaign);
         return asked.stream().filter(entry -> entry.topic().rumors() ? gossips.contains(entry.person())
-                : entry.topic().names().stream().anyMatch(strangers::contains) || entry.topic().facts().stream()
+                : entry.topic().deepens() != null || entry.topic().names().stream().anyMatch(strangers::contains)
+                        || entry.topic().facts().stream()
                         .filter(fact -> !pending.contains(fact.ref())).map(fact -> held.get(fact.ref()))
                         .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
                     var ask = entry.topic().ask().get(locale);

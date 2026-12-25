@@ -46,6 +46,18 @@ class EventStatementsTest {
         String given = "{\"fromActorId\":\"" + PLAYER + "\",\"toActorId\":\"" + WARDEN + "\",\"definitionId\":\"kit\",\"quantity\":1}";
         assertEquals("Mira gives 1 × kit to Warden.", state(SupportedLocale.EN, "ITEM_TRANSFERRED", given));
         assertEquals("Mira dà 1 × kit a Warden.", state(SupportedLocale.IT, "ITEM_TRANSFERRED", given));
+        // How the other person takes it, when they have a taste for it (P22.7-B).
+        String taken = given.replace("}", ",\"reception\":\"loved\"}");
+        assertEquals("Mira gives 1 × kit to Warden. Warden loves this gift.", state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken));
+        assertEquals("Mira dà 1 × kit a Warden. Warden adora questo dono.", state(SupportedLocale.IT, "ITEM_TRANSFERRED", taken));
+        assertEquals("Mira gives 1 × kit to Warden. Warden does not like this gift.",
+                state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken.replace("loved", "disliked")));
+        assertEquals("Mira dà 1 × kit a Warden. Warden gradisce questo dono.",
+                state(SupportedLocale.IT, "ITEM_TRANSFERRED", taken.replace("loved", "liked")));
+        assertEquals(null, state(SupportedLocale.EN, "ITEM_TRANSFERRED", taken.replace("loved", "stolen")));
+        assertEquals("Mira offers 1 × kit to Warden, who does not accept this gift.",
+                state(SupportedLocale.EN, "GIFT_DECLINED", given));
+        assertEquals("Mira offre 1 × kit a Warden, che non accetta questo dono.", state(SupportedLocale.IT, "GIFT_DECLINED", given));
 
         String trade = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN + "\","
                 + "\"offered\":[{\"definitionId\":\"arrows\",\"quantity\":10}],"
@@ -516,6 +528,19 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "QUEST_OBJECTIVE_SATISFIED", "{\"questId\":\"survey\"}"));
         assertEquals(null, state(SupportedLocale.EN, "QUEST_COMPLETED", "{\"questId\":\"survey\"}"));
         assertEquals(null, state(SupportedLocale.EN, "QUEST_RESUMED", "{\"actorId\":\"" + UUID.randomUUID() + "\",\"questId\":\"q\"}"));
+    }
+
+    /** A new stage of a bond is named by the author's words for it, and both people are looked up for it (P22.7-B). */
+    @Test
+    void namesWhatABondHasBecome() {
+        String deeper = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN
+                + "\",\"stageId\":\"friend\",\"name\":\"Trail friends\",\"locale\":\"en\"}";
+        assertEquals("The bond between Warden and Mira grows deeper: \"Trail friends\".",
+                state(SupportedLocale.EN, "BOND_DEEPENED", deeper));
+        assertEquals("Il legame tra Warden e Mira si fa più profondo: \"Trail friends\".",
+                state(SupportedLocale.IT, "BOND_DEEPENED", deeper));
+        assertEquals(null, state(SupportedLocale.EN, "BOND_DEEPENED", deeper.replace("\"name\"", "\"other\"")));
+        assertEquals(List.of(PLAYER, WARDEN), EventStatements.referencedActors(JSON.readTree(deeper)));
     }
 
     /** An unknown actor, a missing field or an empty trade side yields no statement, never an invented one. */

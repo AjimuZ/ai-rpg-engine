@@ -50,7 +50,7 @@ running.
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
-| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A). Open: stage, taste, consent and player view (P22.7) |
+| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B). Open: player view (P22.7-C) and consent (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
@@ -206,13 +206,15 @@ may also declare a limit. Quest endings, encounter outcomes and the deeds an aut
 causes, so bonds follow what the player does and not how often they say hello [W2]. Still open: a page shows words and
 reasons, not points: "Mara trusts you a little more: you kept your word."
 
-**Stages.** An NPC may declare up to ten ordered stages of any kind: friendship, rivalry, mentorship or romance. Reaching the value
+**Stages (P22.7-B; written, not executed; [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)).** An NPC may declare
+up to ten ordered stages, and the author's names for them say whether it is a friendship, a rivalry or a mentorship. Reaching the value
 makes a scene *available*. The stage rises only when the player starts that scene and it is committed. A minimum world time
 separates two stages (*start*: 1, 2, 3, 5 and 7 days). A stage never falls by arithmetic; harm marks the bond as strained until
-amends are made. Bonds unlock small things: a secret, a place, a contact, +1 on a social check with that person.
+amends are made. A scene can open small things: a secret, a place, a contact. Still open: +1 on a social check with that person
+(P22.12).
 
-**Tastes.** `loved`, `liked`, `disliked` and `refuses` list items or tags. A gift's price never matters. A taste learned is written
-in the book, and it never turns a no into a yes.
+**Tastes (P22.7-B; written, not executed).** `loved`, `liked`, `disliked` and `refuses` list items or tags. A gift's price never matters,
+and a taste never turns a no into a yes: what is refused stays with the player. Still open: a taste learned is written in the book (P22.9).
 
 **Romance is a separate module, off by default**, and needs both the pack and the player to switch it on:
 

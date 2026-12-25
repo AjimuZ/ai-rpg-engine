@@ -8930,8 +8930,25 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, and migration V47 against a database.
     - **Left open.** The three percentages are first values. A deed outside a quest or a fight needs choices (P22.11). A rumor moves no
       bond. Neither sample declares a bond yet.
-    - **Next.** P22.7-B: stages, a strained bond, and tastes. The romance module waits for the owner's decision
-      ([docs/17](17-risks-and-open-decisions.md)).
+    - **Next.** P22.7-B.
+  - P22.7-B, stages and tastes, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A bond has up to ten named stages. The value and the days since the last one open a scene, a topic with `deepens`, and
+      the stage begins when the player chooses it. It is never taken back; below its value the bond is strained, and the person is cool
+      ([ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)). People love, like, dislike or refuse items and tags, the player sees at once
+      how a gift is taken, and a `gift` cause can count for one taste. Migration V48 adds a unique index and two kinds of memory.
+    - **Found while writing.** The event of a new stage first named the person in a field that no text reader looks up, so the player would
+      have read nothing about it. A limit on good gifts would also have counted the bad ones. Both are fixed and have a test.
+    - **Different from the design.** A stage has no kind, because the engine would do nothing with the word. A scene opens secrets and names
+      through the facts it tells; +1 on a social check waits for social checks (P22.12).
+    - Tests (new and changed, not executed): `RelationshipRulesTest`, `RelationshipWorldTest`, `PackCompilerTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `EpisodesTest` and `CharacterReplyAssemblerTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 835 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool pass.
+    - Not proven: every test, and migration V48 against a database.
+    - **Left open.** The days between stages are first values. A tag that no item has is not reported. No page keeps a stage or a taste.
+      Neither sample declares a bond yet.
+    - **Next.** P22.7-C: what the player sees of a bond, in words and with reasons, and what the narrator is told. The romance module waits
+      for the owner's decision ([docs/17](17-risks-and-open-decisions.md)).
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and

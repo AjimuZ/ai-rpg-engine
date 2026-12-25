@@ -38,6 +38,7 @@ import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -198,13 +199,26 @@ final class LocalActionResolver {
      * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
      * @param promises the player's open promises, and the language of a new one (P22.5-C)
      * @param people everybody whose life can still change (P22.6-A)
+     * @param bond the stage this talk begins, or how the person takes this gift (P22.7-B)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
-            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people) {
+            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond) {
+        /** Snapshot in which no bond has a stage or a taste, the shape used before P22.7-B. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, Bonds.Turn.NONE);
+        }
+
         /** Snapshot in which nobody's life can change, the shape used before P22.6. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -309,6 +323,7 @@ final class LocalActionResolver {
             lessons = List.copyOf(lessons);
             Objects.requireNonNull(promises, "promises");
             people = List.copyOf(people);
+            Objects.requireNonNull(bond, "bond");
         }
     }
 
@@ -491,6 +506,7 @@ final class LocalActionResolver {
                     if (speech.topicId() != null) {
                         details.put("topicId", speech.topicId());
                         snapshot.lessons().forEach(lesson -> told(lesson, speech.recipientActorId()));
+                        deepened(speech.recipientActorId());
                     }
                     if (speech.promise() != null) {
                         promised(speech);
@@ -599,6 +615,16 @@ final class LocalActionResolver {
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
                     lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
                     KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
+        }
+
+        /** The scene just played begins a stage of the bond (P22.7-B, ADR 0084). The event is its only record, and nothing takes it back. */
+        private void deepened(UUID person) {
+            var bond = snapshot.bond();
+            if (bond.stageId() != null) {
+                event("BOND_DEEPENED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                        .put("counterpartyActorId", person.toString()).put("stageId", bond.stageId()).put("name", bond.name())
+                        .put("locale", bond.locale()));
+            }
         }
 
         /**
@@ -1284,12 +1310,33 @@ final class LocalActionResolver {
 
         /** Gift units of an instance to the recipient. */
         private void give(TypedCommand.TransferItem gift) {
+            var taste = snapshot.bond().taste();
+            if (taste == RelationshipRules.Taste.REFUSED) {
+                declined(gift);
+                return;
+            }
             var stack = move(gift.itemInstanceId(), gift.quantity(), snapshot.player(), gift.recipientActorId());
             details.put("recipientActorId", gift.recipientActorId().toString());
-            event("ITEM_TRANSFERRED", EventVisibility.PUBLIC, payload().put("fromActorId", snapshot.player().toString())
+            var given = payload().put("fromActorId", snapshot.player().toString())
                     .put("toActorId", gift.recipientActorId().toString()).put("itemInstanceId", stack.id().toString())
-                    .put("definitionId", stack.definition()).put("quantity", gift.quantity()));
+                    .put("definitionId", stack.definition()).put("quantity", gift.quantity());
+            if (taste != null) {
+                // The player sees how the person takes it, which is how a taste is learned (P22.7-B).
+                given.put("reception", taste.token());
+            }
+            event("ITEM_TRANSFERRED", EventVisibility.PUBLIC, given);
             line("GIVEN", stack.definition(), stack.id(), gift.quantity());
+        }
+
+        /** The person does not take what the player offers: nothing changes hands, and both know it (P22.7-B). */
+        private void declined(TypedCommand.TransferItem gift) {
+            var stack = inventory.find(gift.itemInstanceId())
+                    .orElseThrow(() -> new IllegalStateException("validated item instance is missing"));
+            details.put("recipientActorId", gift.recipientActorId().toString());
+            event("GIFT_DECLINED", EventVisibility.PUBLIC, payload().put("fromActorId", snapshot.player().toString())
+                    .put("toActorId", gift.recipientActorId().toString()).put("definitionId", stack.definition())
+                    .put("quantity", gift.quantity()));
+            line("DECLINED", stack.definition(), stack.id(), gift.quantity());
         }
 
         /**

@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 
+import org.rpgengine.rules.WorldClock;
+
 /**
  * Prose-free relationship rules of one NPC definition (P15.1-B), compiled only from a pack that enables the
  * {@code relationships} module and keyed by the NPC's canonical definition ID in the pinned rule catalog. Every
@@ -22,12 +24,18 @@ import java.util.function.UnaryOperator;
  * then less ({@link #share}), and may have a limit. Besides what is done to the person, the end of a quest or of a fight is a cause, by
  * name or by the deed the author sees in it.
  *
+ * <p>A bond may also have stages (P22.7-B, ADR 0084). A stage begins with a scene the player starts, once the value and the days allow
+ * it, and is never taken back; while the value is below what the latest stage asked for, the bond is strained.
+ *
  * @param dimensions bounded dimensions by local identifier, for example {@code trust}; 1..{@value #MAX_DIMENSIONS}
  * @param causes how typed committed facts change those dimensions; 1..{@value #MAX_CAUSES}, one per trigger, target and
  *        dimension
  * @param companion threshold that makes the NPC a companion, or null when it never joins the party
+ * @param stages what the bond can become, or null without stages
+ * @param tastes how the NPC takes an item, by canonical item ID; an item that is not here leaves it as a gift without a taste
  */
-public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> causes, Companion companion) {
+public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> causes, Companion companion, Stages stages,
+        Map<String, Taste> tastes) {
     /** Most dimensions one NPC declares; equal to the pack compiler's bound. */
     public static final int MAX_DIMENSIONS = 4;
     /** Most causes one NPC declares; equal to the pack compiler's bound. */
@@ -40,6 +48,14 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     public static final int CAUSE_LIMIT = 2 * VALUE_LIMIT;
     /** Percent of a change that counts the first, second and third time in a world day; after that nothing does. */
     private static final int[] SHARES = {100, 60, 30};
+    /** Most stages of one bond. */
+    public static final int MAX_STAGES = 10;
+    /** Most days between two stages. */
+    public static final int MAX_STAGE_DAYS = 30;
+    /** Days between a stage and the next one where the author names none; the last number holds for all later ones. */
+    private static final int[] STAGE_DAYS = {1, 2, 3, 5, 7};
+    /** What a gift without a taste is to a cause that asks for one. */
+    public static final String NEUTRAL = "neutral";
     /** Stands for whichever way a quest or a fight ends. */
     private static final String ANY = "*";
 
@@ -96,6 +112,26 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         }
     }
 
+    /** How somebody takes a gift. */
+    public enum Taste {
+        LOVED("loved"),
+        LIKED("liked"),
+        DISLIKED("disliked"),
+        /** The person does not take it at all. */
+        REFUSED("refuses");
+
+        private final String token;
+
+        Taste(String token) {
+            this.token = token;
+        }
+
+        /** @return the authored spelling, which the event of a gift carries too */
+        public String token() {
+            return token;
+        }
+    }
+
     /**
      * One bounded dimension.
      *
@@ -125,8 +161,10 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
      * @param dimension local identifier of a declared dimension
      * @param delta signed change before pacing and clamping, non-zero and at most {@code DELTA_LIMIT} in magnitude
      * @param about canonical ID of the quest or fight, or the deed, exactly when the trigger {@link Trigger#ends}
-     * @param endings the endings that count ({@link #ending}); a deed that nothing of the closure is marked with has none
-     * @param limit most this cause moves the value in all, 1..{@value #CAUSE_LIMIT}, or 0 without a limit
+     * @param endings the endings that count ({@link #ending}); a deed that nothing of the closure is marked with has none. For a gift the
+     *        one taste that counts, or none for any
+     * @param limit most this cause moves the value in all, 1..{@value #CAUSE_LIMIT}, or 0 without a limit; gifts that move it the same way
+     *        count together, whatever their taste
      */
     public record Cause(Trigger on, String dimension, int delta, String about, Set<String> endings, int limit) {
         /** Require a trigger, a dimension, a bounded non-zero change and a target exactly for an ending. */
@@ -137,7 +175,7 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
             if (delta == 0 || Math.abs(delta) > DELTA_LIMIT) {
                 throw new IllegalArgumentException("a cause changes a value by 1.." + DELTA_LIMIT + " in either direction");
             }
-            if (on.ends() != (about != null) || !on.ends() && !endings.isEmpty()) {
+            if (on.ends() != (about != null) || !on.ends() && on != Trigger.GIFT && !endings.isEmpty()) {
                 throw new IllegalArgumentException("a cause names a target exactly when it is an ending");
             }
             if (limit < 0 || limit > CAUSE_LIMIT) {
@@ -170,8 +208,63 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         }
     }
 
+    /**
+     * What a bond can become, in order.
+     *
+     * @param dimension local identifier of the dimension whose value opens the stages
+     * @param steps the stages, 1..{@value #MAX_STAGES}, each asking for more than the one before
+     */
+    public record Stages(String dimension, List<Stage> steps) {
+        /** Require the dimension and rising stages with an identity of their own. */
+        public Stages {
+            Objects.requireNonNull(dimension, "dimension");
+            steps = List.copyOf(steps);
+            if (steps.isEmpty() || steps.size() > MAX_STAGES || steps.stream().map(Stage::id).distinct().count() != steps.size()) {
+                throw new IllegalArgumentException("a bond has 1.." + MAX_STAGES + " different stages");
+            }
+            for (int index = 1; index < steps.size(); index++) {
+                if (steps.get(index).atLeast() <= steps.get(index - 1).atLeast()) {
+                    throw new IllegalArgumentException("each stage asks for more than the one before");
+                }
+            }
+        }
+
+        /** @return the first stage that has not begun, or null when all have */
+        private Stage next(Set<String> reached) {
+            return steps.stream().filter(step -> !reached.contains(step.id())).findFirst().orElse(null);
+        }
+
+        /** @return the last stage that has begun, or null */
+        public Stage latest(Set<String> reached) {
+            return steps.stream().filter(step -> reached.contains(step.id())).reduce((earlier, later) -> later).orElse(null);
+        }
+    }
+
+    /**
+     * One stage of a bond.
+     *
+     * @param id identifier local to the NPC
+     * @param atLeast value from which its scene can be played
+     * @param afterDays world days since the stage before it, 0..{@value #MAX_STAGE_DAYS}
+     */
+    public record Stage(String id, int atLeast, int afterDays) {
+        /** Require an identity and a bounded pause. */
+        public Stage {
+            Objects.requireNonNull(id, "id");
+            if (afterDays < 0 || afterDays > MAX_STAGE_DAYS) {
+                throw new IllegalArgumentException("stages are 0.." + MAX_STAGE_DAYS + " days apart");
+            }
+        }
+    }
+
+    /** Rules without stages and tastes, the shape used before P22.7-B. */
+    public RelationshipRules(Map<String, Dimension> dimensions, List<Cause> causes, Companion companion) {
+        this(dimensions, causes, companion, null, Map.of());
+    }
+
     /** Freeze the rules; an unknown dimension, a repeated cause or an unreachable threshold is a construction defect. */
     public RelationshipRules {
+        tastes = Map.copyOf(tastes);
         dimensions = Map.copyOf(dimensions);
         causes = List.copyOf(causes);
         if (dimensions.isEmpty() || dimensions.size() > MAX_DIMENSIONS || causes.isEmpty()
@@ -192,6 +285,48 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
                 throw new IllegalArgumentException("a companion threshold lies above the initial value, within bounds");
             }
         }
+        if (stages != null) {
+            Dimension bound = dimensions.get(stages.dimension());
+            if (bound == null || stages.steps().getFirst().atLeast() <= bound.initial()
+                    || stages.steps().getLast().atLeast() > bound.max()) {
+                throw new IllegalArgumentException("stages lie above the initial value of a declared dimension, within bounds");
+            }
+        }
+    }
+
+    /**
+     * Whether the scene that begins a stage can be played. Nothing here falls back: a stage that has begun is over with.
+     *
+     * @param stage the stage the scene begins
+     * @param reached the stages that have begun
+     * @param value current value of the stages' dimension
+     * @param since world time of the latest stage, ignored before the first
+     * @param now world time
+     * @return true when it is the next stage, the value is enough and the days have passed
+     */
+    public boolean ready(String stage, Set<String> reached, int value, long since, long now) {
+        Stage next = stages == null ? null : stages.next(reached);
+        return next != null && next.id().equals(stage) && value >= next.atLeast()
+                && (reached.isEmpty() || now / WorldClock.DAY - since / WorldClock.DAY >= next.afterDays());
+    }
+
+    /**
+     * @param reached the stages that have begun
+     * @param value current value of the stages' dimension
+     * @return whether the bond is below what its latest stage asked for: it is strained until amends bring it back there
+     */
+    public boolean strained(Set<String> reached, int value) {
+        Stage latest = stages == null ? null : stages.latest(reached);
+        return latest != null && value < latest.atLeast();
+    }
+
+    /**
+     * @param reception how the NPC took the gift ({@link Taste#token}), or null without a taste
+     * @return the causes of a gift like that, in authored order
+     */
+    public List<Cause> given(String reception) {
+        return causes.stream().filter(cause -> cause.on() == Trigger.GIFT && (cause.endings().isEmpty()
+                || cause.endings().contains(reception == null ? NEUTRAL : reception))).toList();
     }
 
     /** @return the causes of one trigger, in authored order */
@@ -257,10 +392,10 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
      * has already checked bounds, references, uniqueness and the companion threshold, and that the pack enables the module.
      *
      * @param declared the definition's {@code relationship} value
-     * @return the rules, for a definition of the root pack; what deeds stand for is left out, because only a commit asks
+     * @return the rules, for a definition of the root pack; what deeds stand for and tastes are left out, because only a commit asks
      */
     public static RelationshipRules of(Map<?, ?> declared) {
-        return of(declared, UnaryOperator.identity(), Map.of());
+        return of(declared, UnaryOperator.identity(), Map.of(), Map.of());
     }
 
     /**
@@ -269,9 +404,11 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
      * @param declared the definition's {@code relationship} value
      * @param canonical turns an ID local to the declaring pack into the canonical one
      * @param deeds the endings of the whole closure by the deed the author marked them with ({@link #ending})
+     * @param tastes how the NPC takes the items of the closure, by canonical ID
      * @return the rules
      */
-    public static RelationshipRules of(Map<?, ?> declared, UnaryOperator<String> canonical, Map<String, Set<String>> deeds) {
+    public static RelationshipRules of(Map<?, ?> declared, UnaryOperator<String> canonical, Map<String, Set<String>> deeds,
+            Map<String, Taste> tastes) {
         var dimensions = new HashMap<String, Dimension>();
         for (Map<?, ?> dimension : objects(declared.get("dimensions"))) {
             dimensions.put((String) dimension.get("id"), new Dimension(number(dimension.get("min")), number(dimension.get("max")),
@@ -290,6 +427,7 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
                 case QUEST_ENDED -> Set.of(ending(on, about, (String) cause.get("outcome")));
                 case ENCOUNTER_ENDED -> Set.of(ending(on, about, verdict((String) cause.get("verdict"))));
                 case DEED -> deeds.getOrDefault(about, Set.of());
+                case GIFT -> cause.get("taste") instanceof String taste ? Set.of(taste) : Set.of();
                 default -> Set.of();
             };
             causes.add(new Cause(on, (String) cause.get("dimension"), number(cause.get("delta")), about, endings,
@@ -297,7 +435,21 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         }
         Companion companion = declared.get("companion") instanceof Map<?, ?> threshold
                 ? new Companion((String) threshold.get("dimension"), number(threshold.get("atLeast"))) : null;
-        return new RelationshipRules(dimensions, causes, companion);
+        Stages stages = null;
+        if (declared.get("stages") instanceof Map<?, ?> bond) {
+            var steps = new ArrayList<Stage>();
+            for (Map<?, ?> step : objects(bond.get("steps"))) {
+                steps.add(new Stage((String) step.get("id"), number(step.get("atLeast")), step.get("afterDays") == null
+                        ? stageDays(steps.size()) : number(step.get("afterDays"))));
+            }
+            stages = new Stages((String) bond.get("dimension"), steps);
+        }
+        return new RelationshipRules(dimensions, causes, companion, stages, tastes);
+    }
+
+    /** Days before the stage at this place in the order, where the author names none; the first waits for nothing. */
+    private static int stageDays(int index) {
+        return index == 0 ? 0 : STAGE_DAYS[Math.min(index, STAGE_DAYS.length) - 1];
     }
 
     /**
@@ -328,7 +480,8 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     /** @return whether what is good for the other person lowers the dimension; how an ending is meant is not known, so it does not count */
     private boolean harmful(String dimension) {
         return causes.stream().filter(cause -> cause.dimension().equals(dimension) && !cause.on().ends())
-                .mapToInt(cause -> cause.on() == Trigger.PROMISE_BROKEN ? -cause.delta() : cause.delta()).sum() < 0;
+                .mapToInt(cause -> cause.on() == Trigger.PROMISE_BROKEN || cause.endings().contains(Taste.DISLIKED.token())
+                        ? -cause.delta() : cause.delta()).sum() < 0;
     }
 
     /** @return the maps of a validated list, or none when it is absent */

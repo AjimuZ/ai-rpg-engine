@@ -80,6 +80,12 @@ public final class PackCompiler {
             "defeat", "playerSurrender");
     /** Most deeds one ending is marked with, and most marks of one fight. */
     private static final int MAX_DEEDS = 4;
+    /** Longest name of a stage of a bond (P22.7-B), and most items and tags of one taste. */
+    public static final int STAGE_NAME_MAX = 60;
+    private static final int TASTE_MAX = 16;
+    /** What the taste of a gift is to a cause that names one. */
+    private static final Set<String> GIFT_TASTES = Set.of(RelationshipRules.Taste.LOVED.token(), RelationshipRules.Taste.LIKED.token(),
+            RelationshipRules.Taste.DISLIKED.token(), RelationshipRules.NEUTRAL);
     /** A challenge or lot ID: it ends a settlement key, so it holds no colon and the key reads back in one way. */
     private static final Pattern KEY_ID = Pattern.compile("[a-z][a-z0-9._-]{0,63}");
     /** What {@link #KEY_ID} expects, as an author reads it. */
@@ -1613,9 +1619,15 @@ public final class PackCompiler {
          *
          * <p>Instead of a fact an entry may give a name (P22.5-B.2): {@code nameOf} is another public NPC of this pack with a
          * {@code knownAs} label. The NPC's own name needs no topic, because the first talk gives it.
+         *
+         * <p>A topic with {@code deepens} is the scene that begins a stage of the NPC's bond (P22.7-B, ADR 0084). It may tell nothing, and
+         * every stage has exactly one, because a stage nobody can begin would end the bond there.
+         *
+         * @param stages the stages of the NPC's bond
          */
-        private void topics(Fields f, Definition self) {
+        private void topics(Fields f, Definition self, List<String> stages) {
             Set<String> ids = new HashSet<>();
+            Set<String> begun = new HashSet<>();
             for (Fields topic : f.objects("topics", 0, TOPICS_MAX)) {
                 if (!ids.add(topic.id("id", true))) {
                     throw topic.fail("DUPLICATE", "id", "Duplicate topic ID");
@@ -1629,8 +1641,20 @@ public final class PackCompiler {
                 if (hearsay && topic.has("reveals")) {
                     throw topic.fail("CONSTRAINT_CONFLICT", "reveals", "A topic tells either facts or rumors");
                 }
+                String stage = topic.id("deepens", false);
+                if (stage != null) {
+                    if (!stages.contains(stage)) {
+                        throw topic.fail("REFERENCE_UNKNOWN", "deepens", "The relationship of this NPC has no stage '" + stage + "'");
+                    }
+                    if (hearsay) {
+                        throw topic.fail("CONSTRAINT_CONFLICT", "deepens", "A scene of the bond passes on no rumors");
+                    }
+                    if (!begun.add(stage)) {
+                        throw topic.fail("DUPLICATE", "deepens", "One topic begins a stage");
+                    }
+                }
                 Set<String> told = new HashSet<>();
-                for (Fields reveal : topic.objects("reveals", hearsay ? 0 : 1, TOPIC_FACTS_MAX)) {
+                for (Fields reveal : topic.objects("reveals", hearsay || stage != null ? 0 : 1, TOPIC_FACTS_MAX)) {
                     String person = reveal.ref("nameOf", Set.of("npc"), false);
                     if (person != null) {
                         Definition named = byId.get(person);
@@ -1670,6 +1694,11 @@ public final class PackCompiler {
                     reveal.close();
                 }
                 topic.close();
+            }
+            for (String stage : stages) {
+                if (!begun.contains(stage)) {
+                    throw f.fail("CONSTRAINT_CONFLICT", "topics", "No topic begins the stage '" + stage + "' of the relationship");
+                }
             }
         }
 
@@ -1874,11 +1903,11 @@ public final class PackCompiler {
                 // Only a witness records sightings, so a route from anyone else would never carry anything.
                 throw f.fail("CONSTRAINT_CONFLICT", "reports", "Only an NPC marked as a witness can report what it saw");
             }
-            relationship(f);
+            List<String> stages = relationship(f);
             merchant(f);
             card(f);
             facts(f);
-            topics(f, self);
+            topics(f, self, stages);
             life(f, self);
             nameGivenAway(f, self);
         }
@@ -2107,11 +2136,14 @@ public final class PackCompiler {
          * bounded dimensions, 1..{@value RelationshipRules#MAX_CAUSES} causes that each name a known trigger, its target and a
          * dimension once with a non-zero bounded delta and an optional limit, and an optional companion threshold above the dimension's
          * initial value. The field exists only for a pack that enables the {@code relationships} module; any other
-         * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing.
+         * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing. {@code stages} and {@code tastes}
+         * (P22.7-B) are described at {@link #stages} and {@link #tastes}.
+         *
+         * @return the stages of the bond in their order, possibly none
          */
-        private void relationship(Fields f) {
+        private List<String> relationship(Fields f) {
             if (!f.has("relationship")) {
-                return;
+                return List.of();
             }
             if (!moduleEnabled(RELATIONSHIPS_MODULE)) {
                 throw f.fail("MODULE_DISABLED", "relationship",
@@ -2171,13 +2203,85 @@ public final class PackCompiler {
                 }
                 companion.close();
             }
+            List<String> stages = stages(bond, dimensions);
+            tastes(bond);
             bond.close();
+            return stages;
+        }
+
+        /**
+         * What a bond can become (P22.7-B, ADR 0084): 1..{@value RelationshipRules#MAX_STAGES} stages over one dimension, in order, each
+         * with a name, the value it asks for, which rises from above the initial value to at most the maximum, and optionally the days
+         * since the stage before. The first stage waits for nothing, so it names no days.
+         *
+         * @return the identifiers of the stages, possibly none
+         */
+        private List<String> stages(Fields bond, Map<String, int[]> dimensions) {
+            Fields stages = bond.object("stages", false);
+            if (stages == null) {
+                return List.of();
+            }
+            String dimension = stages.id("dimension", true);
+            int[] range = dimensions.get(dimension);
+            if (range == null) {
+                throw stages.fail("REFERENCE_UNKNOWN", "dimension", "Unknown relationship dimension");
+            }
+            List<String> ids = new ArrayList<>();
+            int before = range[2];
+            for (Fields step : stages.objects("steps", 1, RelationshipRules.MAX_STAGES)) {
+                String id = step.id("id", true);
+                if (ids.contains(id)) {
+                    throw step.fail("DUPLICATE", "id", "Duplicate stage ID");
+                }
+                atMost(step, "name", step.text("name", true), STAGE_NAME_MAX);
+                int atLeast = step.integer("atLeast", -RelationshipRules.VALUE_LIMIT, RelationshipRules.VALUE_LIMIT, null);
+                if (atLeast <= before || atLeast > range[1]) {
+                    throw step.fail("CONSTRAINT_CONFLICT", "atLeast",
+                            "Each stage asks for more than the one before, from above the initial value to at most the maximum");
+                }
+                before = atLeast;
+                if (step.has("afterDays")) {
+                    if (ids.isEmpty()) {
+                        throw step.fail("CONSTRAINT_CONFLICT", "afterDays", "The first stage follows no other");
+                    }
+                    step.integer("afterDays", 0, RelationshipRules.MAX_STAGE_DAYS, null);
+                }
+                step.close();
+                ids.add(id);
+            }
+            stages.close();
+            return ids;
+        }
+
+        /**
+         * How an NPC takes gifts (P22.7-B): up to {@value #TASTE_MAX} entries for each taste, each naming an item or an item tag. An item or
+         * a tag has one taste.
+         */
+        private void tastes(Fields bond) {
+            Fields tastes = bond.object("tastes", false);
+            if (tastes == null) {
+                return;
+            }
+            Set<String> named = new HashSet<>();
+            for (var taste : RelationshipRules.Taste.values()) {
+                for (Fields entry : tastes.objects(taste.token(), 0, TASTE_MAX)) {
+                    if (entry.has("item") == entry.has("tag")) {
+                        throw entry.fail("item", "A taste names exactly one of 'item' or 'tag'");
+                    }
+                    String what = entry.has("item") ? "item " + entry.ref("item", ITEM, true) : "tag " + entry.id("tag", true);
+                    if (!named.add(what)) {
+                        throw entry.fail("DUPLICATE", entry.has("item") ? "item" : "tag", "An item or a tag has one taste");
+                    }
+                    entry.close();
+                }
+            }
+            tastes.close();
         }
 
         /**
          * Read what a relationship cause is about (P22.7-A): a quest of this pack with an optional outcome, a fight of this pack with an
-         * optional verdict, or a deed, which quests and fights of any pack of the closure may show. Something done to the NPC names
-         * nothing more, and the closing check of the cause then refuses these fields.
+         * optional verdict, or a deed, which quests and fights of any pack of the closure may show. A gift may name the taste it counts for
+         * (P22.7-B). Anything else done to the NPC names nothing more, and the closing check of the cause then refuses these fields.
          */
         private Target target(Fields cause, RelationshipRules.Trigger on) {
             switch (on) {
@@ -2209,6 +2313,9 @@ public final class PackCompiler {
                     String deed = cause.id("deed", true);
                     deedUses.add(new DeedUse(cause, deed));
                     return new Target(deed, "");
+                }
+                case GIFT -> {
+                    return new Target("", cause.has("taste") ? cause.choice("taste", GIFT_TASTES, null) : "*");
                 }
                 default -> {
                     return new Target("", "");

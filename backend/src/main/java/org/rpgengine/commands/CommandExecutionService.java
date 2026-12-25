@@ -280,6 +280,7 @@ public class CommandExecutionService {
         var recipes = tactical ? List.<LearnedRecipes.Stored>of() : LearnedRecipes.latest(jdbc, campaign, player);
         var introductions = new ArrayList<KnownNames.Introduction>();
         var lessons = List.<Lessons.Lesson>of();
+        var bond = Bonds.Turn.NONE;
         if (command instanceof TypedCommand.Speak speech) {
             UUID person = speech.recipientActorId();
             // The name of the person spoken to, when the player does not know it yet (P22.4-B).
@@ -290,7 +291,12 @@ public class CommandExecutionService {
                         String.class, campaign, person)).topic(speech.topicId()).orElseThrow();
                 introductions.addAll(KnownNames.told(jdbc, campaign, player, person, topic.names()));
                 lessons = Lessons.of(jdbc, campaign, player, person, topic, catalog);
+                bond = Bonds.scene(topic, Lessons.locale(jdbc, campaign));
             }
+        }
+        if (command instanceof TypedCommand.TransferItem gift) {
+            String item = stacks.stream().filter(stack -> stack.id().equals(gift.itemInstanceId())).findFirst().orElseThrow().definition();
+            bond = Bonds.gift(jdbc, campaign, gift.recipientActorId(), item, catalog);
         }
         // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
         var promises = tactical ? Promises.Ledger.NONE
@@ -301,7 +307,7 @@ public class CommandExecutionService {
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
                 stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises,
-                people);
+                people, bond);
     }
 
     /**
