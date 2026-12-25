@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Help while you play (P15.3-B.4), 25 December 2026
+
+- A saved playthrough has a new "Help" section. It explains how the game works in ten short topics, and you can ask a question about
+  the game or about what your character has already discovered ([details](docs/13-api-and-ui.md#p153-b-in-game-help)).
+- Asking never changes the story or the time. The help cannot act for you, and it does not reveal hidden quests.
+- The built-in help uses no AI service. Written answers by the narration runtime are off by default, and the packaged installation
+  has no setting for them yet.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the section.
+
 ## Unreleased — Clearer waiting at the end of a combat turn (P12.3-B.3), 25 December 2026
 
 - While you end your turn or roll initiative, the page now says that the other participants act next and that it can take up to a

@@ -8830,5 +8830,167 @@
       <target>Dopo questa azione agiscono gli altri partecipanti. Può richiedere fino a un minuto.</target>
       </segment>
     </unit>
+    <unit id="campaign.guide.title">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:22</note>
+      </notes>
+      <segment>
+        <source>Help</source>
+      <target>Aiuto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.intro">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:23</note>
+      </notes>
+      <segment>
+        <source>Ask how the game works, or about what your character has already discovered. Asking never changes the story or the time.</source>
+      <target>Chiedi come funziona il gioco, oppure di ciò che il tuo personaggio ha già scoperto. Chiedere non cambia mai la storia né il tempo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.aiNotice">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:25</note>
+      </notes>
+      <segment>
+        <source>Your question and what your character knows are sent to the configured AI service. Do not write personal information.</source>
+      <target>La tua domanda e ciò che il tuo personaggio sa vengono inviati al servizio di IA configurato. Non scrivere informazioni personali.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.label">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:28</note>
+      </notes>
+      <segment>
+        <source>Your question</source>
+      <target>La tua domanda</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.ask">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:31</note>
+      </notes>
+      <segment>
+        <source>Ask</source>
+      <target>Chiedi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.asking">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:34</note>
+      </notes>
+      <segment>
+        <source>Looking for an answer…</source>
+      <target>Cerco una risposta…</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.failed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:35</note>
+      </notes>
+      <segment>
+        <source>The question could not be answered and nothing changed. Asking again is safe.</source>
+      <target>Non è stato possibile rispondere alla domanda e non è cambiato nulla. Puoi chiedere di nuovo senza rischi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.busy">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:37</note>
+      </notes>
+      <segment>
+        <source>Another question is still being answered. Try again in a moment.</source>
+      <target>È ancora in corso la risposta a un’altra domanda. Riprova tra un momento.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.answer">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:40</note>
+      </notes>
+      <segment>
+        <source>Answer</source>
+      <target>Risposta</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.uncertain">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:42</note>
+      </notes>
+      <segment>
+        <source>The guide is not certain about this answer.</source>
+      <target>La guida non è certa di questa risposta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.sources">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:44</note>
+      </notes>
+      <segment>
+        <source>Based on</source>
+      <target>In base a</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.suggestions">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:48</note>
+      </notes>
+      <segment>
+        <source>You could</source>
+      <target>Potresti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.suggestionsHelp">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:49</note>
+      </notes>
+      <segment>
+        <source>These are only ideas; nothing is sent.</source>
+      <target>Sono solo idee; non viene inviato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.fallback">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:55</note>
+      </notes>
+      <segment>
+        <source>No written answer is available now, so only the matching entries are shown.</source>
+      <target>Ora non è disponibile una risposta scritta, quindi sono mostrate solo le voci corrispondenti.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.matches">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:56</note>
+      </notes>
+      <segment>
+        <source>What you can read about this</source>
+      <target>Cosa puoi leggere a riguardo</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.noMatches">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:64</note>
+      </notes>
+      <segment>
+        <source>Nothing here answers this. Read the topics below, or ask in other words.</source>
+      <target>Qui non c’è una risposta. Leggi gli argomenti qui sotto, oppure chiedi con altre parole.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.topics">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:69</note>
+      </notes>
+      <segment>
+        <source>Topics</source>
+      <target>Argomenti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.guide.kindTopic">
+      <notes>
+        <note category="location">src/app/campaign/campaign-guide.ts:144</note>
+      </notes>
+      <segment>
+        <source>How the game works</source>
+      <target>Come funziona il gioco</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

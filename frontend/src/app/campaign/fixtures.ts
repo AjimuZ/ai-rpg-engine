@@ -185,6 +185,18 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
       statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore } };
 }
 
+/** Help section of the campaign (P15.3-B); by default the built-in help in English with two topics. */
+export function guideBody(change: object = {}): object {
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, locale: 'en', mode: 'help', answers: 'disabled',
+    topics: [{ id: 'topic:time', title: 'Time', text: 'Time passes only when you act.' },
+      { id: 'topic:quests', title: 'Quests', text: 'The journal lists your open quests.' }], ...change };
+}
+
+/** Reply to a question (P15.3-B); by default nothing matches and nothing is written. */
+export function guideReply(change: object = {}): object {
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, outcome: 'help', answer: null, matches: [], ...change };
+}
+
 /** Scriptable fake server for the campaign endpoints. */
 export class CampaignServer {
   readonly calls: string[] = [];
@@ -218,6 +230,12 @@ export class CampaignServer {
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
   imageReply: () => Response = () => json({ code: 'ARTWORK_SUBJECT_UNAVAILABLE' }, 404);
+  /** Help section (P15.3-B); null answers 404, as for a server without the route, so other screen tests see no help. */
+  guideBody: unknown = null;
+  /** Questions received (P15.3-B) with their CSRF header and decoded body, in order. */
+  readonly guideAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
+  /** Reply to a question; throwing a TypeError models a lost reply. */
+  guideReply: () => Response | Promise<Response> = () => json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404);
 
   readonly fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -247,6 +265,13 @@ export class CampaignServer {
         try { return Promise.resolve(this.imageReply()); } catch (error) { return Promise.reject(error); }
       }
       return Promise.resolve(this.imageRequestsBody === null ? json({ code: 'ARTWORK_SUBJECT_UNAVAILABLE' }, 404) : json(this.imageRequestsBody()));
+    }
+    if (url.includes('/guide?')) {
+      if (init?.method === 'POST') {
+        this.guideAsks.push({ csrf: (init.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body: JSON.parse(String(init.body)) });
+        try { return Promise.resolve(this.guideReply()); } catch (error) { return Promise.reject(error); }
+      }
+      return Promise.resolve(this.guideBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.guideBody));
     }
     if (url.includes('/artwork?')) return Promise.resolve(json(this.artworkBody));
     if (url.includes('/music?')) return Promise.resolve(json(this.musicBody));

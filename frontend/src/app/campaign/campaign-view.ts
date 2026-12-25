@@ -27,6 +27,7 @@ import { CampaignPanels } from './campaign-panels';
 import { ArtworkIndex } from './campaign-artwork';
 import { CombatPanel } from './combat-panel';
 import { CampaignCues } from './campaign-cues';
+import { CampaignGuide } from './campaign-guide';
 import { CampaignStory } from './campaign-story';
 import { RuntimeArtwork } from './runtime-artwork';
 import { OfferedReply, offeredReplies, replyRecipient, speakCommand, storyEntries } from './campaign-story-model';
@@ -60,7 +61,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
-  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
+  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -138,6 +139,8 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
       <app-campaign-cues [cues]="cues()" />
 
       <app-music [scope]="musicScope()" [mood]="mood()" [tracks]="packMusic()?.tracks ?? null" />
+
+      <app-campaign-guide [scope]="scope()" [active]="view() !== null" />
 
       <h3 i18n="@@campaign.view.operations">Actions</h3>
       <p role="status" aria-live="polite" data-connection>{{ connectionMessage() }}</p>

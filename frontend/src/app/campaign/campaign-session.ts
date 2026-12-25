@@ -14,8 +14,9 @@
  * ({@link CampaignSession.readNarration}, P17.3-B). There are exactly three writes: {@link CampaignTransport.submit}, called after an explicit
  * confirmation of a previewed tactical action (P12.2-A), {@link CampaignTransport.create}, called only when the player
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
- * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Nothing
- * here submits a draft or anything on its own.
+ * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. A question
+ * to the help section ({@link CampaignTransport.askGuide}, P15.3-B) is a POST as well, but writes nothing. Nothing here submits a
+ * draft or anything on its own.
  */
 import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { SavedLibraryClient, LIBRARY_FETCH } from '../library/saved-library-client';
@@ -24,6 +25,7 @@ import {
   OperationPresentation, OperationStatus, OperationView, parseCampaignView, parseCombatView, parseArtwork, parseCursor, parseOperation, parsePlayPanels, parseResumeCard, PlayPanels, PublicReceipt, ResumeCard,
   PresentationCue, StreamEvent,
 } from './campaign-protocol';
+import { GuideReply, GuideView, parseGuideReply, parseGuideView } from './campaign-guide-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
@@ -173,6 +175,32 @@ export class CampaignTransport {
     let reply: unknown;
     try { reply = await response.json(); } catch { throw new CampaignProtocolError(signal.aborted ? 'aborted' : 'unavailable', 'Image reply lost'); }
     return parseImageAnswer(reply);
+  }
+
+  /** Read the in-game help of one scope (P15.3-B): what it offers and its built-in topics. Reading it asks no runtime. */
+  async guide(scope: CampaignScope, signal: AbortSignal): Promise<GuideView> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/guide?adventureId=${scope.adventureId}`, signal);
+    return parseGuideView(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Ask the in-game help one question (P15.3-B), called only from the player's submit in the help section. It changes nothing in
+   * the campaign, so it carries no request identity and may be repeated after a lost reply. A 403 renews the session once.
+   *
+   * @throws CampaignProtocolError `api` with the stable code for a refusal, `unavailable` when the request could not be made or its
+   *   reply was lost, `invalid` for a reply that is not the documented answer
+   */
+  async askGuide(scope: CampaignScope, question: string, signal: AbortSignal): Promise<GuideReply> {
+    const path = `/api/v1/campaigns/${scope.campaignId}/guide?adventureId=${scope.adventureId}`;
+    let response = await this.post(path, { question }, await this.csrf(false, signal), signal);
+    if (response.status === 403) response = await this.post(path, { question }, await this.csrf(true, signal), signal);
+    if (response.status !== 200) throw await this.failure(response);
+    if (!(response.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) {
+      throw new CampaignProtocolError('invalid', 'Reply is not JSON');
+    }
+    let reply: unknown;
+    try { reply = await response.json(); } catch { throw new CampaignProtocolError(signal.aborted ? 'aborted' : 'unavailable', 'Guide reply lost'); }
+    return parseGuideReply(reply, scope.adventureId, scope.campaignId);
   }
 
   /** Read and validate the player-safe combat projection of one scope (P12.1); reading it never advances time or submits anything. */

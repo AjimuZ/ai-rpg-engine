@@ -100,7 +100,9 @@ The adventure files of the library page (P16.2-E) add 68 `library.*` and `saved.
 The Runtime section of Settings (P20.3-D) adds 28 `runtime.*` messages and removes `settings.noRuntime`, so the catalog then held
 1069 units. Their targets had one author pass and no independent review.
 The notices of combat assistance (P12.3-B.3) add three `campaign.receipt.tactic*` messages and `combat.othersActing`, so the
-catalog now holds 1073 units, again with one author pass only.
+catalog then held 1073 units, again with one author pass only.
+The help section of a playthrough (P15.3-B.4) adds 18 `campaign.guide.*` messages, so the catalog now holds 1091 units, with a
+single author pass and no independent review.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

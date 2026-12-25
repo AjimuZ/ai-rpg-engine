@@ -908,8 +908,19 @@ so asking again is safe, but in the mode `ai` each question can use the provider
 
 Errors use existing codes: 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed identity, body or question; 404
 `CAMPAIGN_SCOPE_UNAVAILABLE` for a missing, foreign or mismatched scope and for a question while the mode is `off`; 413
-`COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission. No error repeats the question. No page uses
-the routes yet.
+`COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission. No error repeats the question.
+
+**On the page (P15.3-B.4; types analysed, not built, not run).** A playthrough has a "Help" section with the topics, one field and
+one button:
+
+- The page reads the section once per playthrough. With the mode `off`, a server without the route or an unreadable reply it shows no
+  section, and play goes on.
+- A question is sent only when the player submits it, and one at a time. The field keeps its text after a reply and after a failure.
+- In the mode `ai` the section says that the question and what the character knows go to the configured AI service. If no written
+  answer came, it says so above the matching entries. A busy guide and a question without a match have their own sentence.
+- An answer, its sources and its suggestions are plain text. None is a link or a button, so the player still acts through the ordinary
+  controls.
+- A reply for another playthrough, or with a missing, extra or unknown field, is refused whole.
 
 ## 4. Stream contract
 

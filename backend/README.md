@@ -1726,7 +1726,7 @@ player's own panels without inference. With `engine.guide.mode=ai` it also asks 
 and guarded by `ContextAssembler.withheldPhrases`. It writes no campaign row and neither stores nor logs the question. Whatever
 prevents a valid answer gives the matching entries. The behavior is in
 [docs/10 section 10](../docs/10-gameplay-modules.md#10-guide-persona-module). `GuideController` answers `GET` and `POST`
-`/api/v1/campaigns/{id}/guide` ([API](../docs/13-api-and-ui.md#p153-b-in-game-help)).
+`/api/v1/campaigns/{id}/guide` ([API](../docs/13-api-and-ui.md#p153-b-in-game-help)), which the "Help" section of a playthrough uses.
 
 Tests (written, not executed): `GuideSettingsTest`, `GuideHelpTest`, `GuideKnowledgeTest`, `GuideServiceTest` and `GuideHttpTest`.
 

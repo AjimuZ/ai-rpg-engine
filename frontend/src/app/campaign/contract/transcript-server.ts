@@ -67,6 +67,11 @@ export class TranscriptServer {
     this.calls.push(`${method} ${path}`);
     const answer = EXCHANGES.filter(/** Fixture writes are never served to the interface. */ (entry) => entry.client === 'page' &&
       entry.method === method && entry.path === path && PHASES.indexOf(entry.phase) <= this.phase).at(-1);
+    if (!answer && method === 'GET' && path === `/api/v1/campaigns/${CAMPAIGN}/guide?adventureId=${ADVENTURE}`) {
+      // The help section (P15.3-B) postdates the transcript. It is answered as switched off by the owner, so no topic is invented.
+      return Promise.resolve(new Response(JSON.stringify({ scope: { ...SCOPE, stateRevision: 0 }, locale: 'it', mode: 'off', answers: 'disabled',
+        topics: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (!answer && method === 'GET' && path === `/api/v1/campaigns/${CAMPAIGN}/artwork?adventureId=${ADVENTURE}`) {
       // The artwork listing (P17.1-B) postdates the recorded transcript and its producer test does not record it yet, so this
       // one read is answered with the empty listing the real route returns for a campaign without artwork. Nothing else is invented.

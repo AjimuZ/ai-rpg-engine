@@ -6674,7 +6674,19 @@ this update. No combat runtime/browser result is claimed.
     - **Tests (not executed).** `GuideHttpTest` (7): shapes, language, scopes, bodies, the mode `off` and a written answer's shape.
     - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
       `python -B tools/repository_checks/checks.py all` with 0 findings.
-    - **Not checked.** A real build and every test. No page uses the route yet, and Compose does not pass the settings.
+    - **Not checked.** A real build and every test. No page used the route at this point, and Compose does not pass the settings.
+  - P15.3-B.4, the help section, 25 December 2026 (written, types analysed, not built and not run).
+    - **Page.** `app-campaign-guide` shows the topics, asks one question at a time and shows the answer, what it rests on and the
+      matching entries, all as plain text. Without help on the server it shows nothing. The behavior is in
+      [docs/13](13-api-and-ui.md#p153-b-in-game-help).
+    - **Replies.** `campaign-guide-protocol.ts` accepts only the documented shapes for the shown playthrough.
+    - **Catalog.** 18 `campaign.guide.*` messages with one author pass in Italian; 1091 units.
+    - **Tests (not executed).** `campaign-guide-protocol.spec.ts` (21 cases), `campaign-guide.spec.ts` (11 cases) and one Italian case
+      in `italian-variant.spec.ts`. The recorded-transcript server answers the new read as switched off.
+    - **Checked.** A compiler front end analysed the types of all frontend sources and specs without building them and found no
+      error; `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader. Compose does not pass the
+      settings yet, so a packaged installation has the built-in help only.
 - [x] P15.4 Add creative ability drafting, validation preview, explicit execution, learned recipes, and bounded high-power profiles.
   - P15.4-A (21 November 2026; partial, the box stays unchecked). This adds the draft and its validation preview as pure
     code in the new package `org.rpgengine.creative`. It adds no migration, route, command, pack field or page.

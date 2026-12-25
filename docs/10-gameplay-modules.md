@@ -183,7 +183,7 @@ A guide can provide onboarding, rule explanations, remembered discoveries, risk 
 
 Default behavior is reactive assistance. Advice cannot spend resources, complete quests, move the player, or execute a drafted ability. A guide may recommend a legal action but must require the player's ordinary submit flow. It must explain uncertainty rather than pretending to know hidden world truth.
 
-Implemented since P15.3-A (contract only): the `guide` task kind in [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a). A persona answers in its own `character:guide:<persona>` session from the facts and offered actions its caller supplies. The answer has no field that can carry a command, a draft or a state change, and a suggestion is only the identity of an offered action. Not implemented: authored persona data in packs, a `guide` module switch, a panel, and ability-drafting assistance.
+Implemented since P15.3-A (contract only): the `guide` task kind in [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a). A persona answers in its own `character:guide:<persona>` session from the facts and offered actions its caller supplies. The answer has no field that can carry a command, a draft or a state change, and a suggestion is only the identity of an offered action. Not implemented: authored persona data in packs, a `guide` module switch, and ability-drafting assistance.
 
 Since P15.3-B.1 (written, not built and not run) the package `org.rpgengine.guide` holds the part of the help that needs no inference:
 
@@ -202,7 +202,7 @@ Since P15.3-B.2 (written, not built and not run) `GuideService` answers a questi
 - **Language.** The help uses the campaign's narrative language, as the panels do.
 
 Since P15.3-B.3 (written, not built and not run) the browser can reach it through
-[two routes](13-api-and-ui.md#p153-b-in-game-help). No page offers the help yet.
+[two routes](13-api-and-ui.md#p153-b-in-game-help). Since P15.3-B.4 (types analysed, not built and not run) the playthrough page has a "Help" section that uses them.
 
 ## 11. Media and atmosphere
 

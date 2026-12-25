@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1073);
+    expect(CATALOG.size).toBe(1091);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -704,6 +704,37 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(text('[data-reaction="parry"]')).toContain(message('combat.policyHealth', { value: '50' }));
     expect([...englishLeftovers(panel), ...englishText(panel)]).toEqual([]);
     expect(accessibilityProblems(panel)).toEqual([]);
+  });
+
+  it('renders the in-game help with the reviewed Italian wording and no English leftovers', /** P15.3-B.4. */ async () => {
+    const { fixtures } = modules;
+    const server = new fixtures.CampaignServer();
+    server.guideBody = fixtures.guideBody({ locale: 'it', mode: 'ai', answers: 'enabled',
+      topics: [{ id: 'topic:time', title: 'Il tempo', text: 'Il tempo passa solo quando agisci.' }] });
+    server.guideReply = () => fixtures.json(fixtures.guideReply({ outcome: 'answered',
+      answer: { text: 'Il tempo avanza quando aspetti.', uncertain: true, sources: [{ id: 'topic:time', label: 'Il tempo' }],
+        suggestions: [{ id: 'wait', label: 'Aspettare' }] },
+      matches: [{ id: 'topic:time', kind: 'topic', title: 'Il tempo', text: 'Il tempo passa solo quando agisci.' },
+        { id: 'place', kind: 'knowledge', title: 'Rifugio della Lanterna', text: 'Ti trovi qui.' }] }));
+    configure(server);
+    const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
+    const root = fixture.nativeElement as HTMLElement;
+    await until(fixture, () => root.querySelector('[data-guide]') !== null, 'help section');
+    const guide = root.querySelector('[data-guide]')!;
+    const field = guide.querySelector('#guide-question') as HTMLInputElement;
+    field.value = 'Come passa il tempo?';
+    field.dispatchEvent(new Event('input'));
+    guide.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await until(fixture, () => guide.querySelector('[data-guide-answer]') !== null, 'written answer');
+    const text = (selector: string) => normalize(guide.querySelector(selector)?.textContent ?? '');
+    expect(text('#guide-title')).toBe(message('campaign.guide.title'));
+    expect(text('[data-guide-notice]')).toBe(message('campaign.guide.aiNotice'));
+    expect(text('[data-guide-ask]')).toBe(message('campaign.guide.ask'));
+    expect(text('[data-guide-uncertain]')).toBe(message('campaign.guide.uncertain'));
+    expect(text('[data-guide-matches] [data-kind="topic"] dt')).toContain(message('campaign.guide.kindTopic'));
+    expect(text('[data-guide-matches] [data-kind="knowledge"] dt')).toContain(message('campaign.panels.knowledge'));
+    expect([...englishLeftovers(guide), ...englishText(guide)]).toEqual([]);
+    expect(accessibilityProblems(guide)).toEqual([]);
   });
 
   it('formats Italian receipts with the committed numbers and only locale digit grouping', /** Same mechanics as English. */ () => {
