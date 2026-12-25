@@ -199,7 +199,8 @@ archetypes and custom allocations are not offered, because no read API projects 
 
 An import has two steps, so the owner reads what would be installed before anything is written. `PackImports` holds one
 checked upload for the whole installation, in memory only. A new upload replaces it, a restart forgets it, and it
-expires after `engine.imports.preview-minutes` (15, 1 to 60). The page for these routes is a later step.
+expires after `engine.imports.preview-minutes` (15, 1 to 60). The [library page](#library-page-for-adventure-files-p162-e)
+uses these routes since P16.2-E.
 
 | Route | Success | Refusals |
 | --- | --- | --- |
@@ -227,7 +228,29 @@ expires after `engine.imports.preview-minutes` (15, 1 to 60). The page for these
 - **One at a time.** Uploading, confirming, discarding and the making of both exports share one permit. A second request gets
   429 at once and can be repeated.
 - **Downloads** carry the SHA-256 of their bytes in `X-Content-SHA256`. In a file name, every character other than letters,
-  digits, `.`, `_` and `-` becomes `-`.
+  digits, `.`, `_` and `-` becomes `-`. Refusals are JSON, so a caller of the bundle route accepts `application/json` too.
+
+### Library page for adventure files (P16.2-E)
+
+`/library` holds the import (`library/pack-import.ts`) and `/saved/{adventureId}` the downloads
+(`library/adventure-downloads.ts`). Both use `library/pack-import-client.ts`, which validates every reply before a screen sees it.
+
+- **On load** the library page asks once for the size limit and a checked file that still waits. A reload during the decision
+  therefore shows the same report again. Nothing else is requested before the player chooses a file.
+- **Checking.** The page compares the size with `maximumBytes` before it sends the file. It renews its CSRF proof first, because an
+  engine that refuses an old proof answers before it has read the file. The destination is a new adventure or one that the list
+  above has loaded.
+- **Report.** The page shows each pack with its license, authors, origin, languages, dependencies, size and standing, then the
+  SHA-256 and the time until which the engine keeps the file. Author texts are plain text in the pack's language, and diagnostics
+  are English. A report with `blocking` has no confirm button.
+- **Confirming** sends the digest of the report shown. After a lost reply, `IMPORT_BUSY` or `IMPORT_STORAGE_UNAVAILABLE` the report
+  stays, so the player can repeat it. After `IMPORT_EXPIRED`, `IMPORT_CHANGED` or `IMPORT_DESTINATION_UNAVAILABLE` the player chooses
+  a file again. The library then reads its list again.
+- **Downloads.** The installed packs are read only when the player opens "Download and share". Each file is saved under the name the
+  engine declared, and its SHA-256 is shown. Two buttons separate the player copy from the full copy with its secrets.
+- **Codes.** `library/pack-import-messages.ts` explains every code of the two controllers;
+  `python tools/repository_checks/checks.py localization` fails when one is missing.
+- **Limits.** The page shows no progress of a long upload and offers no restore. Neither page was run in a browser.
 
 ## 1. Contract status
 ## 1. Contract status

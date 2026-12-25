@@ -329,10 +329,11 @@ class ImagePinTest(unittest.TestCase):
 
 
 class LocalizationCodeTest(unittest.TestCase):
-    """Campaign and model settings error codes must stay explained in the browser interface."""
+    """Campaign, model settings and adventure-file error codes must stay explained in the browser interface."""
 
     MESSAGES = "  COMMAND_INVALID: () => $localize`x`,\n  STREAM_CAPACITY_EXCEEDED: () => $localize`y`,\n"
     MODEL_MESSAGES = "  MODEL_SLOT_NOT_ASSIGNED: () => $localize`x`,\n  FALLBACK_CLASS_CROSSING: () => $localize`y`,\n"
+    FILE_MESSAGES = "  IMPORT_BUSY: () => $localize`x`,\n  EXPORT_REFUSED: () => $localize`y`,\n"
 
     def _write(self, root: Path, name: str, content: str) -> None:
         """Write one fixture file, creating its directory."""
@@ -341,7 +342,8 @@ class LocalizationCodeTest(unittest.TestCase):
         target.write_text(content, encoding="utf-8")
 
     def _repository(self, controller: str, messages: str | None, model_controller: str = "",
-                    model_messages: str | None = MODEL_MESSAGES) -> Path:
+                    model_messages: str | None = MODEL_MESSAGES, file_controller: str = "",
+                    file_messages: str | None = FILE_MESSAGES) -> Path:
         """Build a minimal fixture repository under scratch with the controllers and optional message modules."""
         SCRATCH.mkdir(parents=True, exist_ok=True)
         root = Path(tempfile.mkdtemp(dir=SCRATCH))
@@ -350,11 +352,26 @@ class LocalizationCodeTest(unittest.TestCase):
             self._write(root, name, controller)
         for name in checks.MODELS_CONTROLLERS:
             self._write(root, name, model_controller)
+        for name in checks.PACK_FILE_CONTROLLERS:
+            self._write(root, name, file_controller)
         if messages is not None:
             self._write(root, checks.CAMPAIGN_MESSAGES, messages)
         if model_messages is not None:
             self._write(root, checks.MODELS_MESSAGES, model_messages)
+        if file_messages is not None:
+            self._write(root, checks.PACK_FILE_MESSAGES, file_messages)
         return root
+
+    def test_adventure_file_codes_need_a_message_too(self) -> None:
+        """An import or export code without a library sentence, or a moved module, is a finding."""
+        good = 'return error(429, "IMPORT_BUSY");\nreturn error(422, "EXPORT_REFUSED");\n'
+        self.assertEqual([], checks.check_localization(self._repository("", self.MESSAGES, file_controller=good)))
+        findings = checks.check_localization(self._repository(
+            "", self.MESSAGES, file_controller=good + 'return error(410, "EXPORT_NEW_FAILURE");\n'))
+        self.assertEqual(["%s:3: error code has no localized browser message" % name
+                          for name in checks.PACK_FILE_CONTROLLERS], findings)
+        self.assertEqual(["%s:1: adventure file message module is missing" % checks.PACK_FILE_MESSAGES],
+                         checks.check_localization(self._repository("", self.MESSAGES, file_messages=None)))
 
     def test_model_settings_codes_need_a_message_too(self) -> None:
         """A new owner API code without a panel sentence is a finding naming file and line, never the code."""

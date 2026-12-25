@@ -21,7 +21,8 @@ The P05.6 roadmap box stays unchecked until a reviewer fills sections 2 and 4 an
 - Review the Italian text in section 2 against its English source. The source is authoritative; the
   catalog is `frontend/src/locale/messages.it.xlf` (433 units at the time of writing, checked by
   `npm run check:i18n`; since P11.5-B the catalog has 516, and the 82 `models.*` units of the Settings → Models panel are
-  not in the section 2 table yet and need adding before the review). Write the verdict in the last column of each row: `OK`, or the change you ask for
+  not in the section 2 table yet and need adding before the review; P16.2-E removed three `library.*` units from the catalog and
+  from the table and added 68 for adventure files, which are also missing here). Write the verdict in the last column of each row: `OK`, or the change you ask for
   with a reason. Mark a row `?` when the meaning depends on context you cannot see.
 - Placeholders such as `{INTERPOLATION}`, `{path}` or `{day}` are values inserted at runtime. Their order may
   change in Italian; their number and names may not. `{VAR_PLURAL, plural, ...}` is an ICU plural. `<pc></pc>`
@@ -221,14 +222,11 @@ Context: shared terms used by the character, inventory and journal panels; the n
 | library.title | Your adventures | Le tue avventure | |
 | library.intro | Independent worlds, each with its own playthroughs. | Mondi indipendenti, ciascuno con le proprie partite. | |
 | library.notice | Preview samples below are local to this interface and are never saved. | Gli esempi di anteprima qui sotto sono locali all’interfaccia e non vengono mai salvati. | |
-| library.new | New adventure | Nuova avventura | |
 | library.noSave | No saved playthrough connected | Nessuna partita salvata collegata | |
 | library.open | Open story preview | Apri l’anteprima della storia | |
 | library.create | New playthrough preview | Anteprima di una nuova partita | |
 | library.packs | Installed packs | Pacchetti installati | |
 | library.packIntro | Reusable content sources are managed separately from adventures. | Le fonti di contenuto riutilizzabili sono gestite separatamente dalle avventure. | |
-| library.packUnavailable | Pack management is not connected in this preview. | La gestione dei pacchetti non è collegata in questa anteprima. | |
-| library.import | Import pack | Importa pacchetto | |
 | workspace.preview | Preview | Anteprima | |
 | workspace.navigation | Adventure | Avventura | |
 | workspace.missing | Adventure unavailable | Avventura non disponibile | |

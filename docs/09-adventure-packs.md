@@ -619,7 +619,8 @@ Since P16.2-C an author can hand over the pack as one ZIP: `adventure.json` or `
 one folder as "compress folder" tools produce it, with no `bundle.json`. The import service checks and compiles it like a
 [bundle](#14-portable-stories-and-person-to-person-sharing). The ZIP brings no dependency, so every pack that it pins must
 already be sealed in the destination adventure. Since P16.2-D the engine takes the file over HTTP
-([docs/13](13-api-and-ui.md#import-and-export-routes-p162-d)); no page offers it yet.
+([docs/13](13-api-and-ui.md#import-and-export-routes-p162-d)), and since P16.2-E the
+[library page](13-api-and-ui.md#library-page-for-adventure-files-p162-e) offers it. A refused file shows the line to correct.
 
 ### 11.1 Manual file authoring guide
 
@@ -739,7 +740,7 @@ Install content immutably, then create a new local adventure/campaign with local
 IDs. No recipient account, active world or save is replaced by import.
 
 P16.2-B (21 November 2026) implements the interchange as the backend service `exports.AdventureBundles`. P16.2-D adds the
-[routes](13-api-and-ui.md#import-and-export-routes-p162-d); there is no page yet.
+[routes](13-api-and-ui.md#import-and-export-routes-p162-d) and P16.2-E the [page](13-api-and-ui.md#library-page-for-adventure-files-p162-e).
 - **Layout.** A bundle is one ZIP. `bundle.json` sits at its root, and the folders `pack-1` … `pack-n` each hold the
   exact sealed files of one revision of the exported revision's pinned dependency closure. Dependencies come first and
   the root last, with at most 32 packs.

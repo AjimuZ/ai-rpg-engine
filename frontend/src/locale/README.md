@@ -94,7 +94,9 @@ the same single author pass and no independent review.
 The refusal of a loot claim (P13.6-E) adds one more, which made 927 units, again with a single author pass.
 The two sentences on the style of an image model (P21.5-H) make 929.
 The downloads section of Settings → Models (P21.3-F.11) adds 48 `models.*` messages and rewords `models.advice.installed.no`, so
-the catalog now holds 977 units, with a single author pass and no independent review.
+the catalog then held 977 units, with a single author pass and no independent review.
+The adventure files of the library page (P16.2-E) add 68 `library.*` and `saved.*` messages and remove `library.new`,
+`library.packUnavailable` and `library.import`, so the catalog now holds 1042 units, again with one author pass only.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

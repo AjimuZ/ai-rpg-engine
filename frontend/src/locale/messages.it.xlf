@@ -1231,15 +1231,6 @@
       <target>Gli esempi di anteprima qui sotto sono locali all’interfaccia e non vengono mai salvati.</target>
       </segment>
     </unit>
-    <unit id="library.new">
-      <notes>
-        <note category="location">src/app/preview/library.ts:13,14</note>
-      </notes>
-      <segment>
-        <source>New adventure</source>
-      <target>Nuova avventura</target>
-      </segment>
-    </unit>
     <unit id="library.noSave">
       <notes>
         <note category="location">src/app/preview/library.ts:19,20</note>
@@ -1283,24 +1274,6 @@
       <segment>
         <source>Reusable content sources are managed separately from adventures.</source>
       <target>Le fonti di contenuto riutilizzabili sono gestite separatamente dalle avventure.</target>
-      </segment>
-    </unit>
-    <unit id="library.packUnavailable">
-      <notes>
-        <note category="location">src/app/preview/library.ts:27</note>
-      </notes>
-      <segment>
-        <source>Pack management is not connected in this preview.</source>
-      <target>La gestione dei pacchetti non è collegata in questa anteprima.</target>
-      </segment>
-    </unit>
-    <unit id="library.import">
-      <notes>
-        <note category="location">src/app/preview/library.ts:27,29</note>
-      </notes>
-      <segment>
-        <source>Import pack</source>
-      <target>Importa pacchetto</target>
       </segment>
     </unit>
     <unit id="panels.noCharacter">
@@ -7963,6 +7936,618 @@
       <segment>
         <source>Use in paid services is not allowed.</source>
       <target>L’uso in servizi a pagamento non è consentito.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.importInput">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:14</note>
+      </notes>
+      <segment>
+        <source>The engine did not accept this request. Reload the page and choose the file again.</source>
+      <target>Il motore non ha accettato la richiesta. Ricarica la pagina e scegli di nuovo il file.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.importDestination">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:15</note>
+      </notes>
+      <segment>
+        <source>The chosen adventure is no longer available. Choose where to add the file and check it again.</source>
+      <target>L’avventura scelta non è più disponibile. Scegli dove aggiungere il file e controllalo di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="library.importExpired">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:16</note>
+      </notes>
+      <segment>
+        <source>This check has expired. Choose the file again.</source>
+      <target>Questo controllo è scaduto. Scegli di nuovo il file.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.importChanged">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:17</note>
+      </notes>
+      <segment>
+        <source>Another file was checked after this one. Choose the file again.</source>
+      <target>Dopo questo è stato controllato un altro file. Scegli di nuovo il file.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.importTooLarge">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:18</note>
+      </notes>
+      <segment>
+        <source>The file is larger than this installation accepts.</source>
+      <target>Il file è più grande di quanto questa installazione accetti.</target>
+      </segment>
+    </unit>
+    <unit id="library.importBlocked">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:19</note>
+      </notes>
+      <segment>
+        <source>This file cannot be imported.</source>
+      <target>Questo file non può essere importato.</target>
+      </segment>
+    </unit>
+    <unit id="library.importBusy">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:20</note>
+      </notes>
+      <segment>
+        <source>Another import or download is running. Try again in a moment.</source>
+      <target>È in corso un’altra importazione o un altro download. Riprova tra poco.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.importStorage">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:21</note>
+      </notes>
+      <segment>
+        <source>The engine could not read or save its data. You can try again; an interrupted import may leave an incomplete new adventure in your library.</source>
+      <target>Il motore non ha potuto leggere o salvare i suoi dati. Puoi riprovare; un’importazione interrotta può lasciare nella libreria una nuova avventura incompleta.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.zipRequired">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:22</note>
+      </notes>
+      <segment>
+        <source>Only a .zip file can be checked.</source>
+      <target>Si può controllare solo un file .zip.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.exportInput">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:23</note>
+      </notes>
+      <segment>
+        <source>The engine did not accept this download request. Reload the page and try again.</source>
+      <target>Il motore non ha accettato la richiesta di download. Ricarica la pagina e riprova.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.exportScope">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:24</note>
+      </notes>
+      <segment>
+        <source>This adventure or playthrough is no longer available. Reload the page.</source>
+      <target>Questa avventura o questa partita non è più disponibile. Ricarica la pagina.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.exportRefused">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:25</note>
+      </notes>
+      <segment>
+        <source>This download cannot be made: a stored file did not pass its check, or the content is larger than a download may be.</source>
+      <target>Il download non può essere creato: un file salvato non ha superato il controllo, oppure il contenuto è troppo grande per un download.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.exportStorage">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:27</note>
+      </notes>
+      <segment>
+        <source>The engine could not read its data. Nothing was changed. Try again.</source>
+      <target>Il motore non ha potuto leggere i suoi dati. Nulla è stato modificato. Riprova.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.capacity">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:29</note>
+      </notes>
+      <segment>
+        <source>The engine is answering too many requests. Try again in a moment.</source>
+      <target>Il motore sta rispondendo a troppe richieste. Riprova tra poco.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.reply">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:39</note>
+      </notes>
+      <segment>
+        <source>The engine sent a reply this page cannot verify, so it was not used.</source>
+      <target>Il motore ha inviato una risposta che questa pagina non può verificare, quindi non è stata usata.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.openFailed">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:42</note>
+      </notes>
+      <segment>
+        <source>Importing is unavailable right now.</source>
+      <target>Al momento non è possibile importare.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.checkFailed">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:43</note>
+      </notes>
+      <segment>
+        <source>The file could not be checked. Nothing was added. Try again.</source>
+      <target>Non è stato possibile controllare il file. Nulla è stato aggiunto. Riprova.</target>
+      </segment>
+    </unit>
+    <unit id="library.importFailed">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:44</note>
+      </notes>
+      <segment>
+        <source>The import could not be completed. Try again: an import that already finished is not repeated.</source>
+      <target>Non è stato possibile completare l’importazione. Riprova: un’importazione già terminata non viene ripetuta.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.discardFailed">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:45</note>
+      </notes>
+      <segment>
+        <source>The engine did not confirm that it forgot the file. Nothing was added, and the check expires on its own.</source>
+      <target>Il motore non ha confermato di aver dimenticato il file. Nulla è stato aggiunto e il controllo scade da solo.</target>
+      </segment>
+    </unit>
+    <unit id="library.error.downloadFailed">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:46</note>
+      </notes>
+      <segment>
+        <source>The download could not be completed. Try again.</source>
+      <target>Non è stato possibile completare il download. Riprova.</target>
+      </segment>
+    </unit>
+    <unit id="library.importAt">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:52</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="file" disp="diagnostic.file"/>, line <ph id="1" equiv="line" disp="diagnostic.line"/></source>
+      <target><ph id="0" equiv="file" disp="diagnostic.file"/>, riga <ph id="1" equiv="line" disp="diagnostic.line"/></target>
+      </segment>
+    </unit>
+    <unit id="library.importStandingNew">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:64</note>
+      </notes>
+      <segment>
+        <source>It will be added.</source>
+      <target>Verrà aggiunto.</target>
+      </segment>
+    </unit>
+    <unit id="library.importInstalled">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:65</note>
+      </notes>
+      <segment>
+        <source>Already in this adventure; it will be reused.</source>
+      <target>Già presente in questa avventura; verrà riutilizzato.</target>
+      </segment>
+    </unit>
+    <unit id="library.importStandingConflict">
+      <notes>
+        <note category="location">src/app/library/pack-import-messages.ts:66</note>
+      </notes>
+      <segment>
+        <source>This adventure already has this version with different files.</source>
+      <target>Questa avventura ha già questa versione con file diversi.</target>
+      </segment>
+    </unit>
+    <unit id="library.importTitle">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:29</note>
+      </notes>
+      <segment>
+        <source>Import an adventure</source>
+      <target>Importa un’avventura</target>
+      </segment>
+    </unit>
+    <unit id="library.importRetry">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:37</note>
+      </notes>
+      <segment>
+        <source>Try again</source>
+      <target>Riprova</target>
+      </segment>
+    </unit>
+    <unit id="library.importHelp">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:40</note>
+      </notes>
+      <segment>
+        <source>Choose an adventure file (.zip). It is checked first; nothing is added until you confirm.</source>
+      <target>Scegli un file di avventura (.zip). Prima viene controllato; nulla viene aggiunto finché non confermi.</target>
+      </segment>
+    </unit>
+    <unit id="library.importFile">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:41</note>
+      </notes>
+      <segment>
+        <source>Adventure file</source>
+      <target>File dell’avventura</target>
+      </segment>
+    </unit>
+    <unit id="library.importWhere">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:44</note>
+      </notes>
+      <segment>
+        <source>Add it to</source>
+      <target>Aggiungi a</target>
+      </segment>
+    </unit>
+    <unit id="library.importNew">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:46</note>
+      </notes>
+      <segment>
+        <source>A new adventure</source>
+      <target>Una nuova avventura</target>
+      </segment>
+    </unit>
+    <unit id="library.importCheck">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:52</note>
+      </notes>
+      <segment>
+        <source>Check the file</source>
+      <target>Controlla il file</target>
+      </segment>
+    </unit>
+    <unit id="library.importReview">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:57</note>
+      </notes>
+      <segment>
+        <source>Check before importing</source>
+      <target>Controlla prima di importare</target>
+      </segment>
+    </unit>
+    <unit id="library.importIdentity">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:68</note>
+      </notes>
+      <segment>
+        <source>Pack and version</source>
+      <target>Pacchetto e versione</target>
+      </segment>
+    </unit>
+    <unit id="library.importLanguages">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:69</note>
+      </notes>
+      <segment>
+        <source>Languages</source>
+      <target>Lingue</target>
+      </segment>
+    </unit>
+    <unit id="library.importLicense">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:70</note>
+      </notes>
+      <segment>
+        <source>License</source>
+      <target>Licenza</target>
+      </segment>
+    </unit>
+    <unit id="library.importAuthors">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:71</note>
+      </notes>
+      <segment>
+        <source>Authors</source>
+      <target>Autori</target>
+      </segment>
+    </unit>
+    <unit id="library.importOrigin">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:72</note>
+      </notes>
+      <segment>
+        <source>Origin</source>
+      <target>Origine</target>
+      </segment>
+    </unit>
+    <unit id="library.importNotice">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:73</note>
+      </notes>
+      <segment>
+        <source>Notice</source>
+      <target>Avviso</target>
+      </segment>
+    </unit>
+    <unit id="library.importNeeds">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:75</note>
+      </notes>
+      <segment>
+        <source>Needs</source>
+      <target>Richiede</target>
+      </segment>
+    </unit>
+    <unit id="library.importFiles">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:78</note>
+      </notes>
+      <segment>
+        <source>Files</source>
+      <target>File</target>
+      </segment>
+    </unit>
+    <unit id="library.importStanding">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:79</note>
+      </notes>
+      <segment>
+        <source>What happens</source>
+      <target>Che cosa succede</target>
+      </segment>
+    </unit>
+    <unit id="library.importRuleset">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:81</note>
+      </notes>
+      <segment>
+        <source>Made with another version of the rules. The engine checks it again while importing.</source>
+      <target>Creato con un’altra versione delle regole. Il motore lo ricontrolla durante l’importazione.</target>
+      </segment>
+    </unit>
+    <unit id="library.importTarget">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:85</note>
+      </notes>
+      <segment>
+        <source>It will be added to:</source>
+      <target>Verrà aggiunto a:</target>
+      </segment>
+    </unit>
+    <unit id="library.importWarnings">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:89</note>
+      </notes>
+      <segment>
+        <source>Notes for the author</source>
+      <target>Note per l’autore</target>
+      </segment>
+    </unit>
+    <unit id="library.importDigest">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:94</note>
+      </notes>
+      <segment>
+        <source>Check value of the file (SHA-256):</source>
+      <target>Valore di controllo del file (SHA-256):</target>
+      </segment>
+    </unit>
+    <unit id="library.importConfirm">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:97</note>
+      </notes>
+      <segment>
+        <source>Import this adventure</source>
+      <target>Importa questa avventura</target>
+      </segment>
+    </unit>
+    <unit id="library.importDiscard">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:98</note>
+      </notes>
+      <segment>
+        <source>Discard</source>
+      <target>Annulla</target>
+      </segment>
+    </unit>
+    <unit id="library.importOpen">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:105</note>
+      </notes>
+      <segment>
+        <source>Open the adventure</source>
+      <target>Apri l’avventura</target>
+      </segment>
+    </unit>
+    <unit id="library.importAnother">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:108</note>
+      </notes>
+      <segment>
+        <source>Import another file</source>
+      <target>Importa un altro file</target>
+      </segment>
+    </unit>
+    <unit id="library.importChecking">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:153</note>
+      </notes>
+      <segment>
+        <source>Checking the file…</source>
+      <target>Controllo del file…</target>
+      </segment>
+    </unit>
+    <unit id="library.importWorking">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:154</note>
+      </notes>
+      <segment>
+        <source>Importing…</source>
+      <target>Importazione…</target>
+      </segment>
+    </unit>
+    <unit id="library.importDone">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:155</note>
+      </notes>
+      <segment>
+        <source>Imported. Your existing playthroughs were not changed.</source>
+      <target>Importata. Le partite esistenti non sono state modificate.</target>
+      </segment>
+    </unit>
+    <unit id="library.importTooLarge">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:198</note>
+      </notes>
+      <segment>
+        <source>The file is larger than <ph id="0" equiv="limit" disp="limit"/> MB.</source>
+      <target>Il file supera <ph id="0" equiv="limit" disp="limit"/> MB.</target>
+      </segment>
+    </unit>
+    <unit id="library.importUntil">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:273</note>
+      </notes>
+      <segment>
+        <source>The engine keeps this check until <ph id="0" equiv="time" disp="formatDate(report.expiresAt, 'shortTime', this.locale)"/>.</source>
+      <target>Il motore conserva questo controllo fino alle <ph id="0" equiv="time" disp="formatDate(report.expiresAt, 'shortTime', this.locale)"/>.</target>
+      </segment>
+    </unit>
+    <unit id="library.importNotesCount">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:277</note>
+      </notes>
+      <segment>
+        <source>The first <ph id="0" equiv="shown" disp="report.warnings.length"/> of <ph id="1" equiv="total" disp="report.warningsTotal"/> notes are listed.</source>
+      <target>Sono elencate le prime <ph id="0" equiv="shown" disp="report.warnings.length"/> note su <ph id="1" equiv="total" disp="report.warningsTotal"/>.</target>
+      </segment>
+    </unit>
+    <unit id="library.importReference">
+      <notes>
+        <note category="location">src/app/library/pack-import.ts:281</note>
+      </notes>
+      <segment>
+        <source>Reference <ph id="0" equiv="reference" disp="id.slice(0, 8)"/></source>
+      <target>Riferimento <ph id="0" equiv="reference" disp="id.slice(0, 8)"/></target>
+      </segment>
+    </unit>
+    <unit id="saved.share">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:28</note>
+      </notes>
+      <segment>
+        <source>Download and share</source>
+      <target>Scarica e condividi</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareBundleHelp">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:29</note>
+      </notes>
+      <segment>
+        <source>The file holds the whole adventure, including its secrets, but no playthrough.</source>
+      <target>Il file contiene l’intera avventura, segreti compresi, ma nessuna partita.</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareLoading">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:30</note>
+      </notes>
+      <segment>
+        <source>Reading the installed content…</source>
+      <target>Lettura del contenuto installato…</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareFailed">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:32</note>
+      </notes>
+      <segment>
+        <source>The installed content could not be read.</source>
+      <target>Non è stato possibile leggere il contenuto installato.</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareNone">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:39</note>
+      </notes>
+      <segment>
+        <source>This adventure has no installed content.</source>
+      <target>Questa avventura non ha contenuto installato.</target>
+      </segment>
+    </unit>
+    <unit id="saved.sharePlayer">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:43</note>
+      </notes>
+      <segment>
+        <source>Download this playthrough without secrets</source>
+      <target>Scarica questa partita senza segreti</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareOwnerHelp">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:44</note>
+      </notes>
+      <segment>
+        <source>A full copy contains hidden facts of the story. Do not open it if you are still playing.</source>
+      <target>La copia completa contiene fatti nascosti della storia. Non aprirla se stai ancora giocando.</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareOwner">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:45</note>
+      </notes>
+      <segment>
+        <source>Download a full copy, secrets included</source>
+      <target>Scarica una copia completa, segreti compresi</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareSelect">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:46</note>
+      </notes>
+      <segment>
+        <source>Select a playthrough above to download it.</source>
+      <target>Seleziona una partita qui sopra per scaricarla.</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareBundle">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:89</note>
+      </notes>
+      <segment>
+        <source>Download <ph id="0" equiv="title" disp="pack.title"/> <ph id="1" equiv="version" disp="pack.packVersion"/></source>
+      <target>Scarica <ph id="0" equiv="title" disp="pack.title"/> <ph id="1" equiv="version" disp="pack.packVersion"/></target>
+      </segment>
+    </unit>
+    <unit id="saved.shareWorking">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:107</note>
+      </notes>
+      <segment>
+        <source>Preparing the file…</source>
+      <target>Preparazione del file…</target>
+      </segment>
+    </unit>
+    <unit id="saved.shareDigest">
+      <notes>
+        <note category="location">src/app/library/adventure-downloads.ts:111</note>
+      </notes>
+      <segment>
+        <source>Downloaded <ph id="0" equiv="name" disp="file.name"/>. Keep this check value with the file: <ph id="1" equiv="sha256" disp="file.sha256"/></source>
+      <target><ph id="0" equiv="name" disp="file.name"/> è stato scaricato. Conserva questo valore di controllo insieme al file: <ph id="1" equiv="sha256" disp="file.sha256"/></target>
       </segment>
     </unit>
   </file>

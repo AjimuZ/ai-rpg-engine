@@ -7061,6 +7061,21 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** Compilation, every test, a browser upload, and the time and memory that an archive near the limit needs.
     - **Remaining.** The page: import with its report in the library, and both downloads.
+  - P16.2-E, the page for importing and sharing, 25 December 2026 (written, not built and not run).
+    - **Import.** The library page uploads a ZIP into a new or an existing adventure, shows the report and then confirms or discards
+      it. A blocked file has no confirm button. A lost reply, a busy engine and a storage failure keep the report; an expired or
+      replaced check returns to the choice. A pending check is shown again after a reload.
+    - **Downloads.** The saved-adventure page downloads an installed revision as a bundle, and the selected playthrough as a player copy
+      or a full copy. The installed packs are read only when the section is opened.
+    - **Removed.** The inactive "New adventure" and "Import pack" buttons and the sentence that pack management is not connected.
+    - **Italian.** 68 units added and three removed, so the catalog holds 1,042. One author pass, no independent review.
+    - **Repository check.** The localization check now covers the codes of both controllers.
+    - **Unchanged.** No route, migration, setting or bundle format changed. A restore still has no route or page.
+    - **Tests (not executed).** `pack-import.spec.ts` (13 cases), one new case each in `saved-library.spec.ts`,
+      `italian-variant.spec.ts` and `test_checks.py`.
+    - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings, and a type analysis of all 93 frontend source files
+      against small hand-written definitions of the libraries, with no finding. It does not cover the templates.
+    - **Not checked.** The build with its template checks, every test, an upload or a saved file in a browser, and a screen reader.
 - [x] P16.3 Add migration/correction previews, dependency impact, backup, audit, and stale-memory invalidation.
   - P16.3-A (21 November 2026). Canon corrections of knowledge claims, as a backend service, with migration V36. No
     route, page, setting or command changed. Content-revision migration previews are not started.

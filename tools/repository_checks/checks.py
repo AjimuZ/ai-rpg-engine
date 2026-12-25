@@ -495,10 +495,19 @@ MODELS_CONTROLLERS = (
 MODELS_MESSAGES = "frontend/src/app/models/models-messages.ts"
 MODELS_CODE = re.compile(r'"((?:MODEL|SLOT|FALLBACK|CLASS|LOCAL)_[A-Z0-9_]+)"')
 
+# Adventure files (P16.2-E): the import and export routes, and the module the library page maps their codes in.
+PACK_FILE_CONTROLLERS = (
+    "backend/src/main/java/org/rpgengine/exports/PackImportController.java",
+    "backend/src/main/java/org/rpgengine/exports/ExportController.java",
+)
+PACK_FILE_MESSAGES = "frontend/src/app/library/pack-import-messages.ts"
+PACK_FILE_CODE = re.compile(r'"((?:IMPORT|EXPORT|LOCAL)_[A-Z0-9_]+)"')
+
 # (label, controllers, message module, code pattern) of each screen whose backend codes must be explained.
 LOCALIZED_SURFACES = (
     ("campaign", CAMPAIGN_CONTROLLERS, CAMPAIGN_MESSAGES, CAMPAIGN_CODE),
     ("model settings", MODELS_CONTROLLERS, MODELS_MESSAGES, MODELS_CODE),
+    ("adventure file", PACK_FILE_CONTROLLERS, PACK_FILE_MESSAGES, PACK_FILE_CODE),
 )
 
 
@@ -507,10 +516,10 @@ def check_localization(root: Path = ROOT) -> list[str]:
 
     Every string literal matching a surface's code pattern in its controllers is a public code
     (campaign: ``COMMAND_*``, ``CAMPAIGN_*``, ``STREAM_*``, ``LOCAL_*``; model settings:
-    ``MODEL_*``, ``SLOT_*``, ``FALLBACK_*``, ``CLASS_*``, ``LOCAL_*``). Each must appear as a key of
-    the ``ERRORS`` table in that surface's message module; the i18n tooling then guarantees an
-    Italian target. A missing controller or message module is itself a finding, so moving a file
-    cannot disable the check.
+    ``MODEL_*``, ``SLOT_*``, ``FALLBACK_*``, ``CLASS_*``, ``LOCAL_*``; adventure files: ``IMPORT_*``,
+    ``EXPORT_*``, ``LOCAL_*``). Each must appear as a key of the ``ERRORS`` table in that surface's
+    message module; the i18n tooling then guarantees an Italian target. A missing controller or
+    message module is itself a finding, so moving a file cannot disable the check.
     """
     findings: list[str] = []
     for label, controllers, messages_file, pattern in LOCALIZED_SURFACES:

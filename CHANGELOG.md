@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Import and share adventures from the library page (P16.2-E), 25 December 2026
+
+- The library page can now import an adventure. Choose a `.zip` file and press "Check the file": the page shows its title, authors,
+  license, languages, what it needs and every problem. Nothing is added until you press "Import this adventure".
+- You can add the file to a new adventure or to one you already have. A file with a blocking problem says which line of which file is
+  wrong and cannot be imported. If you reload the page while you decide, the check is still there.
+- A saved adventure has a new section "Download and share". It saves the adventure as a file for another person, and the selected
+  playthrough without its secrets or as a full copy. The page says which files contain secrets
+  ([details](docs/13-api-and-ui.md#import-and-export-routes-p162-d)).
+- The "New adventure" and "Import pack" buttons, which never worked, are gone. To add an adventure, import it.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser uploaded or saved a file.
+
 ## Unreleased — Download local models in the application (P21.3-F.9 to P21.3-F.11), 25 December 2026
 
 - If you use local models, Settings → Models can now download them. Read the license of a model, tick its box and press

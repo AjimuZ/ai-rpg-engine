@@ -44,7 +44,7 @@ entry.
 | Quick-reply suggestions | Not proven | Need live narration. |
 | Progression after a fight (QA-15) | **Open** | Since P13.6-C the code pays experience and levels when a fight settles or a quest ends, but it was not compiled or run. Since P13.6-D a command spends the points and since P13.6-E another takes what a defeated opponent carried, also not run; no page offers them yet, and no sample adventure declares progression. |
 | Author-fixed characters and facts (QA-34) | **Open** | The combat-profile half is tested; no test covers fixed NPCs and facts. |
-| Change adventure files without editing engine source | Backend import only | Packs import through the backend compiler and tests; there is no import in the packaged interface. |
+| Change adventure files without editing engine source | **Written, not run** | The backend compiler and its tests import packs. Since P16.2-E the library page uploads, checks and imports a file, but neither the page nor its routes were run. |
 | Advanced planning | Deferred, off by default | The playable baseline needs no planner. |
 | Other runtimes, local models, image generation, speech, editor | Planned, not implemented | See the roadmap. |
 

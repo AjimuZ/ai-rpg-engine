@@ -342,9 +342,18 @@ const MODELS_DOWNLOADS = JSON.stringify({ service: 'ready', freeBytes: 52_300_00
       notes: ['nsfw-capable', 'unheard-of-download-note'] },
   ] });
 
+/** Import body shaped like the real `GET /api/v1/packs/imports` reply: a checked file with a blocking problem still waits. */
+const PACK_IMPORTS = JSON.stringify({ maximumBytes: 67_108_864, pending: {
+  importId: '00000000-0000-4000-8000-0000000000e1', sha256: 'ab'.repeat(32), expiresAt: PROBED_AT, kind: 'BUNDLE', destination: null,
+  packs: [{ id: 'demo.lantern', version: '1.2.0', title: 'The Lantern', summary: 'A light in the fog.', sourceLocale: 'en', overlays: ['it'],
+    license: 'CC BY 4.0', authors: ['Ada Example'], provenance: { source: 'Written for this test.', notice: null },
+    dependencies: [{ id: 'demo.base', version: '1.0.0' }], fileCount: 12, bytes: 2_621_440, rulesetMatches: false, standing: 'CONFLICT' }],
+  warnings: [{ code: 'UNUSED', file: 'pack.yaml', line: 2, message: 'Unused entry.' }], warningsTotal: 140,
+  blocking: { code: 'BUNDLE_CONFLICT', file: 'bundle.json', line: 7, column: 1, message: 'This version is already installed with other files.' } } });
+
 /**
  * Configure the Italian variant with the replaying origin. The library list is answered with the
- * recorded adventure so the library cards render, the model status, advice, backends and downloads with the fixtures above, and
+ * recorded adventure so the library cards render, the model status, advice, backends, downloads and pending import with the fixtures above, and
  * every other request goes to the strict replay.
  */
 function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void {
@@ -355,6 +364,8 @@ function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void 
     : String(input) === '/api/v1/models/advice' ? json(MODELS_ADVICE)
     : String(input) === '/api/v1/models/backends' ? json(MODELS_BACKENDS)
     : String(input) === '/api/v1/models/downloads' ? json(MODELS_DOWNLOADS)
+    : String(input) === '/api/v1/packs/imports' ? json(PACK_IMPORTS)
+    : String(input).startsWith('/api/v1/packs/imports/') ? Promise.resolve(new Response(null, { status: 204 }))
     // Any save is answered like the real server answers a class change that was not acknowledged.
     : String(input) === '/api/v1/settings/models' && init?.method === 'PUT'
       ? Promise.resolve(new Response('{"code":"CLASS_ACKNOWLEDGEMENT_REQUIRED","from":"local","to":"metered"}', { status: 409, headers: { 'Content-Type': 'application/json' } }))
@@ -397,7 +408,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(977);
+    expect(CATALOG.size).toBe(1042);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -441,7 +452,8 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
       configure(new TranscriptServer());
       const fixture = await shell(url);
       if (url === '/library') {
-        await until(fixture, () => fixture.nativeElement.querySelector('.saved-card') !== null, 'library cards');
+        await until(fixture, () => fixture.nativeElement.querySelector('.saved-library .saved-card') !== null, 'library cards');
+        await until(fixture, () => fixture.nativeElement.querySelector('[data-import-review]') !== null, 'pending import');
         // Author metadata stays literal and is announced in the adventure's own language.
         expect(fixture.nativeElement.querySelector('.saved-card h3').getAttribute('lang')).toBe('en');
         expect(fixture.nativeElement.querySelector('.saved-card .badge').getAttribute('lang')).toBe('en');
@@ -539,6 +551,30 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(modules.modelsErrorMessage('NOT_A_REAL_CODE')).toBe(message('models.error.generic'));
     expect(modules.modelsErrorMessage('constructor')).toBe(message('models.error.generic'));
     expect(modules.modelsErrorMessage(null)).toBe(message('models.error.generic'));
+  });
+
+  it('imports an adventure file with the Italian wording and keeps author text in its own language', /** P16.2-E. */ async () => {
+    configure(new TranscriptServer());
+    const fixture = await shell('/library');
+    const root = fixture.nativeElement as HTMLElement;
+    const text = (selector: string) => normalize(root.querySelector(selector)?.textContent ?? '');
+    await until(fixture, () => root.querySelector('[data-import-review]') !== null, 'pending import');
+    expect(text('[data-import-review]')).toBe(message('library.importReview'));
+    expect(text('[data-import-blocked]')).toContain(message('library.importAt', { file: 'bundle.json', line: '7' }));
+    expect(text('[data-import-blocked]')).toContain(message('library.importBlocked'));
+    expect(root.querySelector('[data-import-blocked] [lang=en]')).not.toBeNull();
+    expect(text('[data-import-standing]')).toBe(message('library.importStandingConflict'));
+    expect(text('[data-import-notes] p')).toBe(message('library.importNotesCount', { shown: '1', total: '140' }));
+    expect(text('[data-import-pack] dl')).toContain('inglese, italiano');
+    expect(text('[data-import-pack] dl')).toContain('2,5');
+    expect(root.querySelector('[data-import-confirm]')).toBeNull();
+    (root.querySelector('[data-import-discard]') as HTMLButtonElement).click();
+    await until(fixture, () => root.querySelector('#pack-import-file') !== null, 'empty choice');
+    expect(text('[data-import-check]')).toBe(message('library.importCheck'));
+    expect(text('label[for="pack-import-destination"]')).toBe(message('library.importWhere'));
+    expect(text('#pack-import-destination option')).toBe(message('library.importNew'));
+    expect([...englishLeftovers(root), ...englishText(root)]).toEqual([]);
+    expect(accessibilityProblems(root)).toEqual([]);
   });
 
   it('renders recorded real replies with the reviewed Italian statuses, receipts and notices', /** Same bytes as the contract spec. */ async () => {

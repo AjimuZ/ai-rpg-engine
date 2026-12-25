@@ -6,7 +6,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../app.routes';
 import { LIBRARY_FETCH, parseAdventure, parseAdventurePage, parsePlaythroughs, SavedLibraryClient } from './saved-library-client';
 
@@ -16,6 +16,7 @@ const FANTASY_RUN = '00000000-0000-4000-8000-0000000000a1';
 const CYBER_RUN = '00000000-0000-4000-8000-0000000000b1';
 const REVISION = '00000000-0000-4000-8000-0000000000ff';
 const AT = '2026-10-25T10:00:00Z';
+const DIGEST = 'cd'.repeat(32);
 
 /** Build an adventure summary; both test adventures deliberately share one title. */
 function adventure(adventureId: string, genre: string) {
@@ -26,6 +27,12 @@ function adventure(adventureId: string, genre: string) {
 function playthrough(campaignId: string, adventureId: string) {
   return { campaignId, adventureId, contentRevisionId: REVISION, title: 'Mara', mode: 'EXPLORATION', stateRevision: 1,
     gameTurn: 3, worldTimeSeconds: 0, eventSequence: 2, updatedAt: AT, pendingDecisionAvailable: false };
+}
+
+/** Build the row of one installed revision. */
+function installed(adventureId: string) {
+  return { contentRevisionId: REVISION, adventureId, packId: 'demo.lantern', packVersion: '1.2.0', sourceLocale: 'en', admittedAt: AT,
+    title: 'The Lantern', summary: 'A light in the fog.', authors: ['Ada Example'], license: 'CC BY 4.0' };
 }
 
 /** Return a JSON response with the server's content type. */
@@ -71,6 +78,13 @@ class FakeServer {
     if (url.startsWith('/api/v1/adventures?')) return json({ adventures: [adventure(FANTASY, 'Fantasy'), adventure(CYBER, 'Cyberpunk')], nextAfter: null });
     if (url === `/api/v1/adventures/${FANTASY}`) return json(adventure(FANTASY, 'Fantasy'));
     if (url === `/api/v1/adventures/${CYBER}`) return json(adventure(CYBER, 'Cyberpunk'));
+    if (url === '/api/v1/packs/imports') return json({ maximumBytes: 1_048_576, pending: null });
+    if (url.startsWith('/api/v1/packs?')) return json({ packs: [installed(FANTASY)], nextAfter: null });
+    if (url.includes('/bundle?') || url.includes('/export?')) {
+      const name = url.includes('/bundle?') ? 'demo.lantern-1.2.0.zip' : `playthrough-${url.includes('full-owner') ? 'full-owner' : 'player'}.json`;
+      return new Response('content', { headers: { 'Content-Type': name.endsWith('.zip') ? 'application/zip' : 'application/json',
+        'Content-Disposition': `attachment; filename="${name}"`, 'X-Content-SHA256': DIGEST } });
+    }
     if (url.includes(`adventureId=${FANTASY}`)) return json({ campaigns: [playthrough(FANTASY_RUN, FANTASY)], nextAfter: null });
     if (url.includes(`adventureId=${CYBER}`)) return json({ campaigns: [playthrough(CYBER_RUN, CYBER)], nextAfter: null });
     return json({ code: 'ADVENTURE_SCOPE_UNAVAILABLE' }, 404);
@@ -163,6 +177,46 @@ describe('Saved library', /** Register persisted-library isolation checks. */ ()
     expect(root.querySelector('.saved-heading')!.textContent).toContain('Cyberpunk');
     expect(root.querySelector('.saved-heading')!.textContent).not.toContain('Fantasy');
     expect([...root.querySelectorAll('li[data-campaign-id]')].map(/** Only this adventure's rows. */ (row) => row.getAttribute('data-campaign-id'))).toEqual([CYBER_RUN]);
+  });
+
+  it('reads the installed content only when the section is opened and saves each file under its declared name', /** P16.2-E. */ async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(/** Record instead of navigating. */ function (this: HTMLAnchorElement) { saved.push(this.download); });
+    const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    const revoked: string[] = [];
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = (url: string) => { revoked.push(url); };
+    try {
+      const harness = await RouterTestingHarness.create(`/saved/${FANTASY}`);
+      const root = harness.routeNativeElement!;
+      await settle(harness, () => !!root.querySelector('[data-share]'));
+      const packReads = () => server.calls.filter(/** Any route of the installed packs. */ (url) => url.startsWith('/api/v1/packs'));
+      expect(packReads()).toEqual([]);
+      // Without a selected playthrough only the adventure itself can be downloaded.
+      expect(root.querySelector('[data-share-player], [data-share-owner]')).toBeNull();
+      const section = root.querySelector<HTMLDetailsElement>('[data-share]')!;
+      section.open = true;
+      section.dispatchEvent(new Event('toggle'));
+      await settle(harness, () => !!root.querySelector('[data-share-bundle]'));
+      expect(packReads()).toHaveLength(1);
+      root.querySelector<HTMLButtonElement>('[data-share-bundle]')!.click();
+      await settle(harness, () => saved.length === 1 && !!root.querySelector('[data-share-status]')?.textContent?.includes(DIGEST));
+      expect(server.calls.at(-1)).toBe(`/api/v1/packs/${REVISION}/bundle?adventureId=${FANTASY}`);
+      await harness.navigateByUrl(`/saved/${FANTASY}?playthrough=${FANTASY_RUN}`);
+      await settle(harness, () => !!root.querySelector('[data-share-player]'));
+      for (const [button, audience] of [['[data-share-player]', 'player'], ['[data-share-owner]', 'full-owner']]) {
+        await settle(harness, () => !root.querySelector<HTMLButtonElement>(button)!.disabled);
+        root.querySelector<HTMLButtonElement>(button)!.click();
+        await settle(harness, () => saved.includes(`playthrough-${audience}.json`));
+        expect(server.calls).toContain(`/api/v1/campaigns/${FANTASY_RUN}/export?adventureId=${FANTASY}&audience=${audience}`);
+      }
+      expect(saved).toEqual(['demo.lantern-1.2.0.zip', 'playthrough-player.json', 'playthrough-full-owner.json']);
+      expect(revoked).toHaveLength(3);
+    } finally {
+      URL.createObjectURL = original.create;
+      URL.revokeObjectURL = original.revoke;
+      vi.restoreAllMocks();
+    }
   });
 
   it('refuses a non-canonical adventure identity without contacting the server', /** Route IDs are UUIDs. */ async () => {

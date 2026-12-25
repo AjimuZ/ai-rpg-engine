@@ -412,6 +412,8 @@ P16.2-B (`exports.AdventureBundles`; routes since P16.2-D) applies this as follo
     export is made. Expired bytes are freed at the next import request, not by a timer.
   - A refusal names the pack's own file and line and never a host path. Exception texts are not returned.
   - A campaign export needs a named audience. The `full-owner` file contains the campaign's secrets and is not for sharing.
+  - The library page (P16.2-E) shows the texts of a file as plain text and never as markup or a link. It confirms only the digest it has
+    shown, and it says before each download whether the file contains secrets.
 - `AdventureBundlesTest` checks that none of ten hostile or inconsistent archives writes a row. It also checks that a
   recipient's save and conflicting revision are unchanged afterwards.
 - Media are still checked by header only, and the pack contract has no per-asset rights records. Sharing rights

@@ -1,19 +1,19 @@
-/** Library shell lists saved adventures, local previews and, separately, reusable installed packs. */
+/** Library shell lists saved adventures and local previews, and imports adventures from files. */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PreviewState } from './preview-state';
+import { PackImport } from '../library/pack-import';
 import { SavedLibrary } from '../library/saved-library';
 
-/** Render saved adventures and local samples; no link here creates or selects saved state. */
+/** Render saved adventures, local samples and the import section; only a confirmed import saves anything. */
 @Component({
-  selector: 'app-library', imports: [RouterLink, SavedLibrary], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-library', imports: [RouterLink, SavedLibrary, PackImport], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="page-heading"><h1 i18n="@@library.title">Your adventures</h1>
       <p i18n="@@library.intro">Independent worlds, each with its own playthroughs.</p>
       <p class="notice" i18n="@@library.notice">Preview samples below are local to this interface and are never saved.</p>
-      <button disabled i18n="@@library.new">New adventure</button>
     </section>
-    <app-saved-library />
+    <app-saved-library #saved />
     <div class="library-grid">
       @for (adventure of state.adventures; track adventure.id) {
         <article class="adventure-card">
@@ -26,7 +26,7 @@ import { SavedLibrary } from '../library/saved-library';
       }
     </div>
     <section class="panel"><h2 i18n="@@library.packs">Installed packs</h2><p i18n="@@library.packIntro">Reusable content sources are managed separately from adventures.</p>
-      <p i18n="@@library.packUnavailable">Pack management is not connected in this preview.</p><button disabled i18n="@@library.import">Import pack</button>
+      <app-pack-import [adventures]="saved.adventures()" (completed)="saved.reload()" />
     </section>
   `,
 })

@@ -14,6 +14,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, resou
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CampaignPlaythrough } from '../campaign/campaign-view';
+import { AdventureDownloads } from './adventure-downloads';
 import {
   isUuid, SavedAdventure, SavedLibraryClient, SavedLibraryError, SavedLibraryFailure, SavedPlaythrough,
 } from './saved-library-client';
@@ -73,18 +74,32 @@ export class SavedLibrary {
   readonly loadingMore = signal(false);
   readonly moreFailure = signal('');
   readonly tag = identityTag;
+  // Number of the current first-page read; a reply that belongs to an older one is ignored.
+  private attempt = 0;
 
   /** Start the first page read and tie its cancellation to the component lifetime. */
   constructor() {
     inject(DestroyRef).onDestroy(/** Detach pending reads when navigating away. */ () => this.lifetime.abort());
+    this.reload();
+  }
+
+  /**
+   * Read the first page again, for example after an import. The cards stay until the reply replaces them, and pages loaded
+   * by {@link more} are dropped: the new list starts from the beginning.
+   */
+  reload(): void {
+    const attempt = ++this.attempt;
+    this.loadingMore.set(false);
+    this.moreFailure.set('');
     this.client.adventures(null, this.lifetime.signal).then(
       /** Publish the validated page; aborted reads never reach this branch. */ (page) => {
+        if (attempt !== this.attempt) return;
         this.adventures.set(page.adventures);
         this.nextAfter.set(page.nextAfter);
         this.status.set('ready');
       },
       /** Show a localized failure unless the screen is already gone. */ (error: unknown) => {
-        if (this.lifetime.signal.aborted) return;
+        if (this.lifetime.signal.aborted || attempt !== this.attempt) return;
         this.failure.set(failureMessage(error));
         this.status.set('failed');
       });
@@ -94,17 +109,19 @@ export class SavedLibrary {
   more(): void {
     const after = this.nextAfter();
     if (!after || this.loadingMore()) return;
+    const attempt = this.attempt;
     this.loadingMore.set(true);
     this.moreFailure.set('');
     this.client.adventures(after, this.lifetime.signal).then(
-      /** Merge by identity, never by title. */ (page) => {
+      /** Merge by identity, never by title; a list that was read again meanwhile keeps its own pages. */ (page) => {
+        if (attempt !== this.attempt) return;
         const known = new Set(this.adventures().map(/** Existing identities. */ (item) => item.adventureId));
         this.adventures.update(/** Keep server order. */ (list) => [...list, ...page.adventures.filter(/** Drop repeats. */ (item) => !known.has(item.adventureId))]);
         this.nextAfter.set(page.nextAfter);
         this.loadingMore.set(false);
       },
       /** Keep the loaded cards and explain the failed continuation. */ (error: unknown) => {
-        if (this.lifetime.signal.aborted) return;
+        if (this.lifetime.signal.aborted || attempt !== this.attempt) return;
         this.moreFailure.set(failureMessage(error));
         this.loadingMore.set(false);
       });
@@ -124,7 +141,7 @@ interface SavedScope {
  * optional `playthrough` query parameter. Neither is written to the server.
  */
 @Component({
-  selector: 'app-saved-adventure', imports: [RouterLink, CampaignPlaythrough], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-saved-adventure', imports: [RouterLink, CampaignPlaythrough, AdventureDownloads], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (scope(); as current) {
       <header class="workspace-heading saved-heading" [attr.data-adventure-id]="current.adventure.adventureId">
@@ -151,6 +168,7 @@ interface SavedScope {
           }
         </ul>
         <p><a [routerLink]="['/adventures', current.adventure.adventureId, 'create']" i18n="@@saved.newPlaythrough">Create a new playthrough</a></p>
+        <app-adventure-downloads [adventureId]="current.adventure.adventureId" [campaignId]="selected()?.campaignId ?? null" />
         <a routerLink="/library" i18n="@@workspace.return">Return to library</a>
       </section>
       @if (selected(); as playthrough) {

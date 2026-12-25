@@ -1716,11 +1716,14 @@ does not compile and leaves no workspace. P16.2-D adds the routes and two suites
 (8 cases, no database) checks the held preview: confirmation once by digest, expiry, replacement, a blocked archive and one
 operation at a time. `PackImportHttpTest` (4 cases, HTTP and PostgreSQL) uploads, previews, confirms and plays a pack, refuses
 oversize, hostile and misaddressed uploads without a row, re-imports a downloaded bundle with the same content hash and
-requires a named audience for a campaign export. `LocalHttpAdmissionTest` gains the upload path. Not covered:
+requires a named audience for a campaign export. `LocalHttpAdmissionTest` gains the upload path. P16.2-E adds the page with `pack-import.spec.ts` (13 cases), one case
+in `saved-library.spec.ts` and one in `italian-variant.spec.ts`, also not executed. They check that nothing is sent before a
+choice, that a confirmation names the digest shown, that a blocked file cannot be confirmed, and what follows an expired check, a lost
+reply and a reload. Not covered:
 - a second installation in a separate process or container (the clean recipient is a truncated database);
 - unshareable-asset handling, which the pack contract cannot express;
 - a planted private playthrough on the sender side (bundles read only pack files, so absence is by source);
-- any page, and the memory that an archive near the limits needs.
+- the page in a real browser, and the memory that an archive near the limits needs.
 
 QA-27 is covered for knowledge-claim corrections since P16.3-A, at backend level. `CanonCorrectionsTest`
 (PostgreSQL, 2 cases) corrects a TRUE claim that the player knows and an NPC believes to FALSE:
