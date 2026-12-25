@@ -274,7 +274,7 @@ final class RecallReader {
 
     /**
      * Promises of the player that share a clue, and the newest broken one with somebody the events name, which needs none.
-     * An open promise the scene card already tells is left out.
+     * An open promise the scene card already tells is left out, and so is one that ends in the narrated commit, whose event tells it.
      */
     private void promises(Moment moment, String[] terms, Set<UUID> involved, Set<UUID> people,
             List<SceneCard.Promise> told, List<Candidate> matches, List<Candidate> called, Map<String, Memory> ready) {
@@ -284,7 +284,7 @@ final class RecallReader {
                 + shared("to_tsvector(" + config("c.terms_locale") + ", c.terms)") + " from actor_commitment c join actor d on "
                 + "d.campaign_id = c.campaign_id and d.id = c.debtor_actor_id join actor r on r.campaign_id = c.campaign_id "
                 + "and r.id = c.creditor_actor_id where c.campaign_id = ? and (c.debtor_actor_id = ? or "
-                + "c.creditor_actor_id = ?) order by c.made_revision desc, c.id limit ?",
+                + "c.creditor_actor_id = ?) and c.resolved_revision is distinct from ? order by c.made_revision desc, c.id limit ?",
                 row -> {
                     UUID debtor = row.getObject(3, UUID.class);
                     UUID creditor = row.getObject(5, UUID.class);
@@ -316,7 +316,8 @@ final class RecallReader {
                     ready.put(Kind.PROMISE + ":" + id, new Recall.Promise(day(row.getLong(11)),
                             CommitmentKind.valueOf(row.getString(2)), debtorName, creditorName,
                             new SceneCard.Text(text, SupportedLocale.fromTag(row.getString(8))), status, endedDay));
-                }, moment.player(), moment.player(), terms, moment.campaign(), moment.player(), moment.player(), MAX_ROWS);
+                }, moment.player(), moment.player(), terms, moment.campaign(), moment.player(), moment.player(), moment.revision(),
+                        MAX_ROWS);
     }
 
     /** Current statements the player holds or everybody knows that share a word. */

@@ -90,8 +90,9 @@ export function speechKey(recipientActorId: string, text: string): string { retu
 export function requestKey(choice: ActionChoice): string {
   switch (choice.kind) {
     case 'say': return speechKey(choice.recipientActorId, choice.text);
-    case 'ask': return `${rowKey(choice)}:${choice.text}`;
-    case 'promise': return `${rowKey(choice)}:${choice.kept}:${choice.seconds ?? ''}:${choice.questId ?? ''}:${choice.text}`;
+    // A content ID may contain the separator, so it is encoded before the player's words follow it.
+    case 'ask': return `ask:${choice.recipientActorId}:${encodeURIComponent(choice.topicId)}:${choice.text}`;
+    case 'promise': return `${rowKey(choice)}:${choice.kept}:${choice.seconds ?? ''}:${encodeURIComponent(choice.questId ?? '')}:${choice.text}`;
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
     case 'use': return `${rowKey(choice)}:${choice.targetActorIds.join(',')}`;

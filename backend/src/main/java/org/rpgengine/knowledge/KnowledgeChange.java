@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public sealed interface KnowledgeChange {
     /** Operation events a change may cite; equal to the resolved-commit event bound. */
-    int MAX_EVENTS = 128;
+    int MAX_EVENTS = 256;
 
     /** @return 0-based index of the citing operation's event that is this change's provenance */
     int sourceEvent();

@@ -8827,6 +8827,17 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** Ended promises are only in the journal. The times to choose from are fixed on the page. A name that is still a label
       reads without an article in Italian ("Prometti a Guardiano"), as in P22.4-B.
     - All parts of P22.5 are written. Its box waits for the tests. **Next.** P22.6.
+  - P22.5-C, repairs after an independent read of both steps, 25 December 2026 (written, not built and not run).
+    - **Repaired.** A change of knowledge could cite only the first 128 events of a commit, which holds 256: with very many quests
+      falling due at once, a promise ending after them would have refused every later command. A promise that ends no longer comes back
+      to the narrator as a memory in the same scene, and somebody far away to whom a promise is broken is no longer on stage. Two
+      choices could share one request identity when a content ID contained a colon; the ID is now encoded.
+    - Tests (changed, not executed): `PromisesInPlayTest`, one of whose times could not have passed, because the fixture's way back
+      takes no time; `ResolvedCommitTest`, `PresentationScopeResolverTest` and `campaign-actions.spec.ts`, where one case did not wait
+      for the reply.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error, and it does not read SQL; the
+      static type check of the page sources and specs finds nothing new; `python -B tools/repository_checks/checks.py all` printed
+      `all: 0 finding(s)`. **Next.** P22.6.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

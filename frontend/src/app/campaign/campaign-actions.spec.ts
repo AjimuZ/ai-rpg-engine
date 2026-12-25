@@ -174,6 +174,11 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
         requestKey({ kind: 'promise', recipientActorId: SPEAKER, text: 'Hello', kept, questId, seconds })),
       requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW })];
     expect(new Set(keys).size).toBe(keys.length);
+    // An ID that contains the separator does not run into the words.
+    const vow = { kind: 'promise', recipientActorId: SPEAKER, kept: 'quest', seconds: null } as const;
+    expect(requestKey({ ...vow, questId: 'gate', text: 'b:Hello' })).not.toBe(requestKey({ ...vow, questId: 'gate:b', text: 'Hello' }));
+    const ask = { kind: 'ask', recipientActorId: SPEAKER } as const;
+    expect(requestKey({ ...ask, topicId: 'stones', text: 'b:Hello' })).not.toBe(requestKey({ ...ask, topicId: 'stones:b', text: 'Hello' }));
   });
 
   it('writes lengths of time in words of the locale', /** Zero units are left out. */ () => {
@@ -409,6 +414,9 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     confirm().click();
     await until(() => server.commands.length === 2);
     expect(server.commands[1].body).toEqual(server.commands[0].body);
+    // The draft goes when the reply has arrived; new words written before that would go with it.
+    await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '' && find('[data-action-review]') === null
+      && action('wait:600')?.getAttribute('aria-disabled') === null);
     // The same words under other terms are another promise.
     await write('I will feed the dog.');
     await until(() => !action(`promise:${SPEAKER}`)!.disabled);

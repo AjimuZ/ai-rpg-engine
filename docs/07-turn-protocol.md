@@ -613,7 +613,7 @@ Decision: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md). Writte
 
 | Type | Exact payload | Rules, in order; the first failure wins |
 | --- | --- | --- |
-| `SPEAK` with `promise` | `text` of at most 500 UTF-16 units and `promise` {`kept`: `word`, `return` or `quest`; `questId` (1..256) for `quest` only; optional `dueInSeconds`, 60..2,592,000}, never beside `topicId` | The time fits the world clock (`TIME_ILLEGAL`); the quest is pinned, not hidden, known and not ended (`QUEST_UNAVAILABLE`); the player owes fewer than 8 open promises, fewer than 3 to this person and none to them with the same condition, and a `return` is not promised to a companion (`PREREQUISITE_UNMET`) |
+| `SPEAK` with `promise` | `text` of at most 500 UTF-16 units and `promise` {`kept`: `word`, `return` or `quest`; `questId` (1..256) for `quest` only; optional `dueInSeconds`, 60..2,592,000}, never beside `topicId` | The time fits the world clock (`TIME_ILLEGAL`); the quest is pinned, not hidden, known and not ended (`QUEST_UNAVAILABLE`); the player owes fewer than 8 open promises, fewer than 3 to this person, no other `return` to them and no other promise to them about the same quest, and a `return` is not promised to a companion (`PREREQUISITE_UNMET`) |
 | `KEEP_PROMISE` | `commitmentId` | An open `PROMISE` the player owes on their word and whose time is not over (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
 | `RELEASE_PROMISE` | `commitmentId` | An open `PROMISE` between the player and somebody, in time when the player owes it (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
 

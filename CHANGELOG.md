@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Repairs to promises (P22.5-C), 25 December 2026
+
+- A promise that ends is told once. The narrator no longer also gets it as an old memory in the same scene.
+- When a promise to somebody far away is broken, that person no longer counts as present on the stage.
+- Adventures with a very large number of quests that end together no longer block every later action when a promise ends after them.
+- Two different promises or questions can no longer be mistaken for a repeat of each other after a lost reply.
+- Checked: read, after an independent review; the static analysis of the backend sources, which builds nothing and does not read SQL,
+  reports no error; the static type check of the page sources and tests finds nothing new; the repository checks pass. Not checked:
+  the changed tests were not executed and nothing was built.
+
 ## Unreleased — Make and keep promises from the page (P22.5-C.2), 25 December 2026
 
 - Write your words, choose "Promise it to…" and say what keeps the promise: only your word, coming back, or completing a quest, with or

@@ -164,6 +164,8 @@ class ResolvedCommitTest {
                 Collections.nCopies(ResolvedCommit.MAX_EVENTS, event), List.of(), "{}", false).events().size());
         assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(),
                 Collections.nCopies(ResolvedCommit.MAX_EVENTS + 1, event), List.of(), "{}", false));
+        assertEquals(ResolvedCommit.MAX_EVENTS, org.rpgengine.knowledge.KnowledgeChange.MAX_EVENTS,
+                "knowledge can cite every event of a commit");
         var cost = new ResolvedCommit.ResourceChange(UUID.randomUUID(), 0, -1);
         assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(cost, cost),
                 List.of(event), List.of(), "{}", false));

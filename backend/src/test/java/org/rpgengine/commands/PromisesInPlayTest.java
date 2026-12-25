@@ -108,12 +108,15 @@ class PromisesInPlayTest extends NarrationCampaign {
         execute(promising(world.warden(), "I will be quick.", new Promise(Kept.WORD, null, 600L)));
         execute(new TypedCommand.Wait(600));
         assertEquals(1, promises().size());
+        var broken = narrated(execute(new TypedCommand.Move("grove")));
         assertEquals("The time is over and Player breaks this promise to Warden: \"I will be quick.\"",
-                told(new TypedCommand.Move("grove")).getLast());
+                broken.events().getLast().text());
+        // The event says it, so no memory repeats it.
+        assertEquals(List.of(), facts(broken).stream().filter(fact -> fact.contains("promise of")).toList());
         assertEquals(List.of("BROKEN"), ended());
 
-        // The way back takes too long, so being there again does not count.
-        execute(promising(hermit, "I will come back soon.", new Promise(Kept.RETURN, null, 3_599L)));
+        // The walk back to the grove takes a second too long, so being there again does not count.
+        execute(promising(hermit, "I will come back soon.", new Promise(Kept.RETURN, null, 1_799L)));
         execute(new TypedCommand.Move("trailhead"));
         execute(new TypedCommand.Move("grove"));
         assertEquals(List.of("BROKEN", "BROKEN"), ended());
