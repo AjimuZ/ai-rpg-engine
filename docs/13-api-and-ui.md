@@ -303,6 +303,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/stream` | Resumable authorized event stream | Transport delivery only |
 | `GET /api/v1/campaigns/{id}/encounter` | Public current combat projection (P12.1-A): initiative, action points, zones and passages, standings and conditions, the player's own values, defenses known from assessments, objectives, legal candidates with costs and targets, the verdict awaiting settlement | No advancement or write; no raw enemy secrets ([details](#p121-a-combat-projection)) |
 | `GET /api/v1/campaigns/{id}/encounter/plan`, `POST /api/v1/campaigns/{id}/encounter/plan` | Preparation of one fight (P13.2-C.6): read where it stands; ask for one | No advancement or campaign write, and no fight starts; an ask queues background work that may use the provider's allowance; off by default ([details](#p132-c6-preparing-a-fight)) |
+| `GET /api/v1/campaigns/{id}/shops` | The merchants the player can deal with now, their goods with prices, and what they would buy (P17.1-D.4; written, not built, not run) | No advancement or write; empty when nobody trades here, during a fight or while the campaign is paused ([details](#p171-d4-shops)) |
 | `POST /api/v1/campaigns/{id}/ai-session/renew` | Renew every AI session of an idle campaign (P09.4) | Does not advance the world or change the transcript; 409 while anything of the campaign runs |
 | `GET /api/v1/campaigns/{id}/resume` | Short factual resume card (P09.5) | No advancement or write; shows missing pinned content and the mutation pause |
 | `GET /api/v1/runtime/status` | Selected narration runtime (Codex or Claude) with its version, billing, readiness, sign-in word, holds, estimated cost and last change. Implemented (P20.3-C); Settings shows it (P20.3-D) | Owner-only and read-only; sends nothing to the runtime; no credentials, account, model or raw RPC identifiers; the runtime is changed through the launcher ([details](#p203-c-narration-runtime-status)) |
@@ -686,6 +687,22 @@ name.
 The playthrough view has a closed section, "Book". Opening it reads the places. A page is shown over the index, links lead to other pages, and
 Back returns the same way with the focus on the entry it was opened from. What is open stays until the next reply is there, also when a read
 fails, and is read again when the playthrough moves to a newer revision.
+
+### P17.1-D.4 shops
+
+`GET /api/v1/campaigns/{campaignId}/shops?adventureId={uuid}` (`ShopPanels`) uses the admission, `no-store` policy and error codes of the
+other campaign reads. It answers 200 with one repeatable-read snapshot: `scope`, the `locale` of the names and `shops`, ordered by the
+merchant's identity. A merchant is listed exactly while `BUY_ITEMS` and `SELL_ITEMS` would deal with it: it is here, the player perceives
+it, it is not held captive, and no fight goes on. Each shop has:
+
+- `merchantActorId` and `name`, which is the merchant's label until the player learns the name;
+- `currencyId`, `currencyName`, `purse` (the merchant's money) and `wallet` (the player's);
+- `stock`, what it sells, and `purchases`, what the player holds that it would buy. A ware has `itemId`, `definitionId`, `name`, `rarity`,
+  `rarityName`, `quantity` and `unitPrice` in units of the money. At most 200 stacks are listed on each side; `stockTotal` and
+  `purchasesTotal` give the number, counted up to 1,000 stacks.
+
+Worn things, the money itself and goods without a price of at least one unit are on neither side. The percentages, what the pack says
+about the merchant otherwise, and what a person holds who trades nothing are never returned. Reading writes nothing.
 
 ### P12.1-A combat projection
 

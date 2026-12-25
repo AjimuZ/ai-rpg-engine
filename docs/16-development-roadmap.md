@@ -7971,6 +7971,12 @@ this update. No combat runtime/browser result is claimed.
     - Tests written, not executed: `ShopCommandsTest` (8, on PostgreSQL), one case in `InventoryModelTest`, new inputs in
       `TypedCommandTest`.
     - Checked: a Java compiler front end analysed all sources without errors; the repository checks. Not built, not run.
+  - P17.1-D.4 (25 December 2026). Partial: the player's side of a shop can be read. The P17.1 box stays unchecked: no screen shows it.
+    - Delivered. `GET /api/v1/campaigns/{id}/shops` ([docs/13](13-api-and-ui.md#p171-d4-shops)): the merchants the commands would deal with
+      now, chosen by the gate itself (`ShopOffers`), their goods and what they would buy, with the price of one unit, both sides' money and
+      the public names. A merchant whose name is not known yet is called by its label.
+    - Tests written, not executed: `ShopPanelsTest` (4, on PostgreSQL and HTTP).
+    - Checked: a Java compiler front end analysed all sources without errors; the repository checks. Not built, not run.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

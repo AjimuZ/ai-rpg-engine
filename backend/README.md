@@ -1339,6 +1339,13 @@ in the journal lines came with P22.9, below.
 Tests, not executed: `BookTest` (real PostgreSQL: secret and revealed places, search, things, quests, fights, turns, parts, 5,000 events,
 scope, routes) and `EventWordingTest`. Limits: no people, facts, bonds or factions yet; the time of a page was not measured.
 
+### Shops (P17.1-D.4)
+
+`GET /api/v1/campaigns/{id}/shops?adventureId=…` ([API](../docs/13-api-and-ui.md#p171-d4-shops)) lists the merchants the player can deal
+with now. `commands.ShopOffers` chooses them with the gates of the commands (`CommandSemantics.explorer`, `CommandRules.merchants`), and
+`panels.ShopPanels` reads the goods and prices them with `MerchantRules`, as the commands do. Test: `ShopPanelsTest` (4), written and not
+executed.
+
 ### Combat projection (P12.1-A)
 
 `GET /api/v1/campaigns/{id}/encounter?adventureId=…` ([API](../docs/13-api-and-ui.md#p121-a-combat-projection)) is the

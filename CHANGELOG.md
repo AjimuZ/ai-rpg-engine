@@ -6,7 +6,8 @@
   ([details](docs/07-turn-protocol.md#p102-item-intentions)).
 - The prices come from the adventure only. The merchant pays with the money it holds, and what it has sold is gone.
 - A bought item is the same item the merchant held, so it keeps its picture. Buying something and selling it back never gains money.
-- There is no shop screen yet; it is the next step.
+- The engine can list the merchants where you are, their goods and what they would buy, with prices
+  ([details](docs/13-api-and-ui.md#p171-d4-shops)). There is no shop screen yet; it is the next step.
 - Checked: a compiler front end analysed the code without building it; the repository checks pass. Not checked: the new tests were not
   executed.
 

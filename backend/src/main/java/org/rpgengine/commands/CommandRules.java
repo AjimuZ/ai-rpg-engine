@@ -481,6 +481,52 @@ final class CommandRules {
         return List.copyOf(offered);
     }
 
+    /**
+     * The merchants at the player's location that {@code BUY_ITEMS} and {@code SELL_ITEMS} would address now, chosen by the gate
+     * itself: perceived, free and with pinned prices (P17.1-D.4). A read-only snapshot is enough.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign already authorized by the caller
+     * @param player the campaign's creation player, already checked to be a character by the caller
+     * @param content catalog preloaded outside the caller's transaction
+     * @return the merchants; none without a pinned catalog of this revision (including a paused campaign) or without a location
+     */
+    static ShopOffers.Here merchants(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content) {
+        if (content.catalog() == null) {
+            return ShopOffers.Here.NOBODY;
+        }
+        var check = new Check(jdbc, campaign, player, content);
+        CommandRuleCatalog catalog;
+        try {
+            catalog = check.catalog();
+        } catch (OperationAdmissionFailure unavailable) {
+            // A catalog of another revision cannot decide a deal for this campaign.
+            return ShopOffers.Here.NOBODY;
+        }
+        if (catalog.merchants().isEmpty() || check.here() == null) {
+            return ShopOffers.Here.NOBODY;
+        }
+        var trading = new java.util.ArrayList<ShopOffers.Merchant>();
+        for (UUID actor : jdbc.queryForList("select id from actor where campaign_id = ? and location_id = ? and id <> ? "
+                + "and definition_id = any(?) order by id", UUID.class, campaign, check.here(), player,
+                catalog.merchants().keySet().toArray(new String[0]))) {
+            try {
+                check.perceivable(actor);
+                check.trades(actor);
+                trading.add(new ShopOffers.Merchant(actor, check.prices(actor)));
+            } catch (OperationAdmissionFailure refused) {
+                // A concealed or captive merchant is simply not listed; the reason stays private.
+            }
+        }
+        var values = new HashMap<String, Integer>();
+        catalog.items().forEach((id, item) -> {
+            if (item.value() != null) {
+                values.put(id, item.value());
+            }
+        });
+        return new ShopOffers.Here(player, trading, values);
+    }
+
     /** Build a sanitized category for {@code throw}; the caller's transaction rolls back every write. */
     private static OperationAdmissionFailure fail(OperationAdmissionFailure.Kind kind) {
         return new OperationAdmissionFailure(kind);
