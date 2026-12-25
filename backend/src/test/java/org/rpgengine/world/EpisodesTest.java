@@ -132,13 +132,21 @@ class EpisodesTest {
                 List.of(), Set.of(), Map.of()).stream().map(Row::pinned).toList());
     }
 
-    /** What made somebody join or leave is remembered by them as that, and by others as what it was. */
+    /**
+     * What made somebody join or leave is remembered by them as that, and by others as what it was. It need not name them: a deed they saw
+     * counts too, and the end of a quest reaches them elsewhere (P22.7-A).
+     */
     @Test
     void joiningAndLeavingReplaceTheirCause() {
         var moments = List.of(with(7, Kind.GIFT, MARA));
         assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.JOINED, true, true), new Row(OSWIN, 7, Role.WITNESS, Kind.GIFT, true, false)),
                 Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN), Map.of(new Bond(MARA, 7),
-                        Kind.JOINED, new Bond(OSWIN, 7), Kind.LEFT, new Bond(MARA, 6), Kind.LEFT)));
+                        Kind.JOINED)));
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.GIFT, true, false), new Row(OSWIN, 7, Role.TARGET, Kind.LEFT, true, true)),
+                Episodes.rows(moments, Map.of(MARA, HERE, OSWIN, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN),
+                        Map.of(new Bond(OSWIN, 7), Kind.LEFT)));
+        assertEquals(List.of(new Row(OSWIN, 9, Role.TOLD, Kind.JOINED, false, true)), Episodes.rows(List.of(),
+                Map.of(OSWIN, new Known(false, true)), List.of(MARA), Set.of(MARA), Map.of(new Bond(OSWIN, 9), Kind.JOINED)));
     }
 
     /** One commit writes a bounded number of rows, and whom something happened to never gives way to who only saw it. */

@@ -2,6 +2,7 @@ package org.rpgengine.commands;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -239,6 +240,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var rests = new HashMap<String, RestRules.Policy>();
         var npcs = new HashMap<String, NpcRules>();
         var relationships = new HashMap<String, RelationshipRules>();
+        var deeds = deeds(snapshot);
         var clocks = new HashMap<FactionClockRules.Key, FactionClockRules.Clock>();
         var creative = new HashMap<String, CreativeProfile>();
         var topics = new HashMap<String, TopicRules>();
@@ -292,7 +294,8 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                             npcs.put(id, world);
                         }
                         if (data.get("relationship") instanceof Map<?, ?> declared) {
-                            relationships.put(id, RelationshipRules.of(declared));
+                            relationships.put(id, RelationshipRules.of(declared,
+                                    local -> pack == snapshot.root() ? local : packId + "#" + local, deeds));
                         }
                         var asked = objects(data.get("topics"));
                         if (!asked.isEmpty()) {
@@ -326,6 +329,34 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
                 relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics, rumors,
                 lives);
+    }
+
+    /**
+     * Read which endings of quests and fights the authors of a closure marked with a deed (P22.7-A). A deed is a word shared by all its
+     * packs, so somebody of one pack can judge what happens in another.
+     */
+    private static Map<String, Set<String>> deeds(CampaignPackSnapshot snapshot) {
+        var deeds = new HashMap<String, Set<String>>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (Definition definition : pack.definitions()) {
+                String id = pack == snapshot.root() ? definition.id() : pack.parsed().manifest().id() + "#" + definition.id();
+                if (definition.kind().equals("quest")) {
+                    for (Map<?, ?> outcome : objects(definition.data().get("outcomes"))) {
+                        if (outcome.get("deeds") instanceof List<?> marked) {
+                            marked.forEach(deed -> deeds.computeIfAbsent((String) deed, key -> new HashSet<>()).add(
+                                    RelationshipRules.ending(RelationshipRules.Trigger.QUEST_ENDED, id, (String) outcome.get("id"))));
+                        }
+                    }
+                } else if (definition.kind().equals("encounter")) {
+                    for (Map<?, ?> marked : objects(definition.data().get("deeds"))) {
+                        ((List<?>) marked.get("verdicts")).forEach(word -> deeds.computeIfAbsent((String) marked.get("deed"),
+                                key -> new HashSet<>()).add(RelationshipRules.ending(RelationshipRules.Trigger.ENCOUNTER_ENDED, id,
+                                        RelationshipRules.verdict((String) word))));
+                    }
+                }
+            }
+        }
+        return deeds;
     }
 
     /**

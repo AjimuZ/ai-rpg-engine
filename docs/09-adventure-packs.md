@@ -314,7 +314,11 @@ A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKN
 **NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`. The field holds:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. Values lie in -100..100 (outside is `SCHEMA`), and `initial` defaults to 0. A min not below max, or an initial value outside the bounds, is `CONSTRAINT_CONFLICT`. A repeated `id` is `DUPLICATE`.
-- `causes`: 1..16 entries `{on, dimension, delta}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept` or `promise-broken` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). A repeated trigger and dimension pair is `DUPLICATE`.
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended` or `deed` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`.
+  - `quest-ended` needs `quest`, a quest of this pack, and takes an `outcome` of that quest (`REFERENCE_UNKNOWN` when it has none of that name). Without `outcome` any ending counts, and no other cause of the same dimension may name that quest (`DUPLICATE`).
+  - `encounter-ended` needs `encounter`, an encounter of this pack, and takes a `verdict`: `victory`, `hostileSurrender`, `objective`, `agreement`, `escape`, `stalemate`, `defeat` or `playerSurrender`. Without `verdict` any counts, as for quests.
+  - `deed` needs `deed`, a lowercase identifier that an ending shows (below). When nothing in this pack shows it, the report warns with `DEED_NOT_SHOWN`; another pack of the campaign may show it.
+  - Any of these fields on another trigger is `SCHEMA`.
 - `companion` (optional): `{dimension, atLeast}`. The dimension must be declared (`REFERENCE_UNKNOWN`). A threshold at or below the initial value, or above the maximum, is `CONSTRAINT_CONFLICT`.
 
 Example:
@@ -322,11 +326,20 @@ Example:
 ```json
 "relationship": {
   "dimensions": [{"id": "trust", "min": -5, "max": 5}],
-  "causes": [{"on": "spoken-to", "dimension": "trust", "delta": 2},
-             {"on": "promise-broken", "dimension": "trust", "delta": -3}],
+  "causes": [{"on": "spoken-to", "dimension": "trust", "delta": 1, "limit": 2},
+             {"on": "promise-broken", "dimension": "trust", "delta": -3},
+             {"on": "quest-ended", "quest": "ferry", "outcome": "done", "dimension": "trust", "delta": 2},
+             {"on": "deed", "deed": "mercy", "dimension": "trust", "delta": 1}],
   "companion": {"dimension": "trust", "atLeast": 4}
 }
 ```
+
+**Deeds (P22.7-A; written, not built, not run).** [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md) lets an author say what an ending shows about the player. The word is yours; the engine gives it no meaning, and no text the player reads contains it. People who stand where the player is judge it if their `relationship` names it. No module is needed to mark an ending.
+
+- A quest outcome takes `deeds`: up to 4 unique lowercase identifiers, for example `"deeds": ["mercy"]`.
+- An encounter takes `deeds`: up to 4 entries `{deed, verdicts}`, one per deed, with at least one verdict of the list above, for example `"deeds": [{"deed": "mercy", "verdicts": ["hostileSurrender", "agreement"]}]`.
+
+The same cause counts less and less on one world day, so give `spoken-to` a small number and a `limit`, and let what the player does carry the bond.
 
 **Character card (P22.4-A; written, not built, not run).** [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)
 adds four optional NPC fields. They need no module. A wrong shape or a text that is too long is `SCHEMA`.

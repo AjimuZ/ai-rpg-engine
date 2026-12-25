@@ -613,6 +613,47 @@ class PackCompilerTest {
     }
 
     /**
+     * A bond can also hang on how a quest of the pack ends, or on a deed that an ending shows (P22.7-A). A cause names what it is about
+     * once, and only what its trigger takes; "any ending" shares a quest with no other cause of the same dimension.
+     */
+    @Test
+    void validatesWhatEndingsAndDeedsCause() {
+        String quest = "{\"on\":\"quest-ended\",\"quest\":\"ferry\",\"outcome\":\"done\",\"dimension\":\"trust\",\"delta\":3}";
+        String deed = "{\"on\":\"deed\",\"deed\":\"care\",\"dimension\":\"trust\",\"delta\":2,\"limit\":6}";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withFerry(quest + "," + deed, "\"deeds\":[\"care\"],"))).warnings());
+        String other = quest.replace(",\"outcome\":\"done\"", "").replace("\"trust\"", "\"awe\"");
+        assertNotNull(new PackCompiler().compile(parse(withFerry(quest + "," + other, ""))));
+        // Another pack may show the deed, so a word that nothing shows here is a warning.
+        var warned = new PackCompiler().compile(parse(withFerry(deed, ""))).warnings();
+        assertEquals(List.of("DEED_NOT_SHOWN"), warned.stream().map(PackWarning::code).toList());
+
+        for (String bad : List.of(quest.replace("\"quest\":\"ferry\",", ""), quest.replace("quest-ended", "gift"),
+                quest.replace("\"outcome\"", "\"verdict\""), deed.replace("\"deed\":\"care\",", ""), deed.replace("care", "Care"),
+                deed.replace("\"limit\":6", "\"limit\":0"), deed.replace("\"limit\":6", "\"limit\":201"))) {
+            assertEquals("SCHEMA", failure(withFerry(bad, "")), bad);
+        }
+        assertEquals("SCHEMA", failure(withFerry(quest, "\"deeds\":[\"a\",\"b\",\"c\",\"d\",\"e\"],")));
+        assertEquals("DUPLICATE", failure(withFerry(quest, "\"deeds\":[\"care\",\"care\"],")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withFerry(quest.replace("done", "lost"), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withFerry(quest.replace("\"ferry\"", "\"toll\""), "")));
+        assertEquals("REFERENCE_KIND", failure(withFerry(quest.replace("\"ferry\"", "\"keeper\""), "")));
+        String any = quest.replace(",\"outcome\":\"done\"", "");
+        for (String twice : List.of(quest + "," + quest, quest + "," + any, any + "," + quest, any + "," + any, deed + "," + deed)) {
+            assertEquals("DUPLICATE", failure(withFerry(twice, "")), twice);
+        }
+    }
+
+    /** The keeper with these relationship causes, and the ferry quest with these fields in its one outcome. */
+    private static Map<String, String> withFerry(String causes, String outcome) {
+        var files = withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5},{\"id\":\"awe\",\"min\":0,\"max\":5}", causes, null));
+        files.put("adventure.json", files.get("adventure.json").replace("{\"path\":\"generation.json\"",
+                "{\"path\":\"quests.json\",\"category\":\"quests\"},{\"path\":\"generation.json\""));
+        files.put("quests.json", envelope(quest("ferry", "{\"visited\":\"market\"}").replace("\"id\":\"done\",",
+                "\"id\":\"done\"," + outcome)));
+        return files;
+    }
+
+    /**
      * A character card is closed and bounded. Its voice is player text of the NPC's own visibility; its persona and boundaries
      * are in no text catalog.
      */

@@ -1,6 +1,7 @@
 package org.rpgengine.world;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -162,13 +163,19 @@ public final class Episodes {
                         moments.add(moment);
                     }
                 }, campaign, at.revision());
-        if (moments.isEmpty()) {
+        var bonds = new HashMap<Bond, Kind>();
+        jdbc.query("select holder_actor_id, cause_event_sequence, membership from relationship_change where campaign_id = ? and "
+                + "changed_revision = ? and subject_actor_id = ? and membership is not null order by ordinal", row -> {
+                    bonds.put(new Bond(row.getObject(1, UUID.class), row.getLong(2)), Kind.valueOf(row.getString(3)));
+                }, campaign, at.revision(), player);
+        if (moments.isEmpty() && bonds.isEmpty()) {
             return;
         }
         var located = jdbc.queryForList("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
                 player);
         String here = located.isEmpty() ? null : located.getFirst();
-        var named = moments.stream().flatMap(moment -> moment.people().stream()).distinct().map(UUID::toString).toArray(String[]::new);
+        var named = Stream.concat(moments.stream().flatMap(moment -> moment.people().stream()), bonds.keySet().stream().map(Bond::person))
+                .distinct().map(UUID::toString).toArray(String[]::new);
         var people = new HashMap<UUID, Known>();
         jdbc.query("select a.id, coalesce(a.location_id = ?, false), exists(select 1 from actor_episode p where p.campaign_id = "
                 + "a.campaign_id and p.actor_id = a.id and p.role = 'TARGET') from actor a where a.campaign_id = ? and a.kind = 'NPC' "
@@ -182,11 +189,6 @@ public final class Episodes {
             // Like the player's own perception, a crowd beyond the bound records nobody who only stood by.
             present = List.of();
         }
-        var bonds = new HashMap<Bond, Kind>();
-        jdbc.query("select holder_actor_id, cause_event_sequence, membership from relationship_change where campaign_id = ? and "
-                + "changed_revision = ? and subject_actor_id = ? and membership is not null order by ordinal", row -> {
-                    bonds.put(new Bond(row.getObject(1, UUID.class), row.getLong(2)), Kind.valueOf(row.getString(3)));
-                }, campaign, at.revision(), player);
         jdbc.batchUpdate("insert into actor_episode (campaign_id, actor_id, event_sequence, role, kind, noticed, pinned, location_id, "
                 + "episode_revision, episode_world_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 rows(moments, people, present, perceived, bonds).stream().map(row -> new Object[] {campaign, row.person(),
@@ -242,20 +244,26 @@ public final class Episodes {
             Map<Bond, Kind> bonds) {
         var own = new ArrayList<Row>();
         var seen = new ArrayList<Row>();
-        for (Moment moment : moments) {
+        var all = new ArrayList<>(moments);
+        // What begins or ends a journey together can be the end of a quest or a deed the person saw, which does not name them (P22.7-A).
+        bonds.keySet().stream().sorted(Comparator.comparing(Bond::person)).filter(bond -> moments.stream()
+                .noneMatch(moment -> moment.sequence() == bond.sequence() && moment.people().contains(bond.person())))
+                .forEach(bond -> all.add(new Moment(bond.sequence(), bonds.get(bond), Set.of(bond.person()), false)));
+        all.sort(Comparator.comparingLong(Moment::sequence));
+        for (Moment moment : all) {
             var named = moment.people().stream().filter(people::containsKey).sorted().toList();
             if (named.isEmpty() && !moment.kind().forWitnesses()) {
                 continue;
             }
             for (UUID person : named) {
-                // Only the end of a promise reaches somebody elsewhere; anything else happened face to face.
+                // Only the end of a promise, or of what a bond hangs on, reaches somebody elsewhere; the rest happened face to face.
                 boolean there = people.get(person).here() || !ends(moment.kind());
                 var role = there ? Role.TARGET : Role.TOLD;
                 var kind = bonds.getOrDefault(new Bond(person, moment.sequence()), moment.kind());
                 own.add(new Row(person, moment.sequence(), role, kind, there, kind.pinned(role)));
             }
             if (moment.open()) {
-                present.stream().filter(person -> !named.contains(person))
+                present.stream().filter(person -> !named.contains(person) && !bonds.containsKey(new Bond(person, moment.sequence())))
                         .forEach(person -> seen.add(new Row(person, moment.sequence(), Role.WITNESS, moment.kind(),
                                 perceived.contains(person), moment.kind().pinned(Role.WITNESS))));
             }
@@ -278,7 +286,8 @@ public final class Episodes {
     }
 
     private static boolean ends(Kind kind) {
-        return kind == Kind.PROMISE_KEPT || kind == Kind.PROMISE_BROKEN || kind == Kind.PROMISE_RELEASED;
+        return kind == Kind.PROMISE_KEPT || kind == Kind.PROMISE_BROKEN || kind == Kind.PROMISE_RELEASED || kind == Kind.JOINED
+                || kind == Kind.LEFT;
     }
 
     private static Moment promise(long sequence, Kind kind, JsonNode payload, boolean open) {

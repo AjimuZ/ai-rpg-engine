@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Bonds follow what you do, not how often (P22.7-A), 25 December 2026
+
+- Doing the same thing for somebody again and again on one day counts less each time, and from the fourth time not at all. The next day it
+  counts in full again. A broken promise always counts in full.
+- How a quest or a fight ends can now change what somebody thinks of you. Who the story says it concerns hears of it wherever they are.
+- Adventure authors can mark an ending with a deed, such as mercy or cruelty. Only people who are there judge it, and each in their own way.
+- A companion who travels with you now arrives before anything is judged, so they see what happens there. Somebody you win over at
+  the end of a journey stays where they are, instead of being carried along the way you have just come.
+- Adventure authors: the new causes are `quest-ended`, `encounter-ended` and `deed`, and any cause may have a `limit`. A second talk on
+  one day now moves a bond less, so a pack that counted on repetition needs larger numbers.
+- Database migration V47 adds what a bond change was about. The backup tool expects V47 and refuses an older database.
+- Checked: read; the static analysis of the 834 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built, and
+  the migration was not applied to a database.
+
 ## Unreleased — Whoever you speak to answers for themselves (P22.6-C), 25 December 2026
 
 - When you say something to one person and nothing else happens, that person answers, instead of the narrator speaking for them. They

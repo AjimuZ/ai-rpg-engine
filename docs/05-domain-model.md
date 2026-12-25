@@ -237,7 +237,9 @@ the companion stands, the commit moves the companion to the same destination und
 `PROMISE_BROKEN`), `cause_event_sequence` (an event of the same revision, checked by trigger), `commitment_id` (set
 exactly for promises), `delta`, `value_before`, `value_after` (different, both in -100..100), `membership` (`JOINED`,
 `LEFT` or null) and `changed_world_time`. Rows are immutable. The current value is `value_after` of the latest row, or
-the authored initial value when there is none. Companion membership is derived from that value, so no separate table
+the authored initial value when there is none. V47 (P22.7-A) adds the causes `QUEST_ENDED`, `ENCOUNTER_ENDED` and `DEED`, and `cause_ref`,
+which names the quest, the fight or the deed exactly for those three; `ordinal` goes up to 255
+([ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)). Companion membership is derived from that value, so no separate table
 records it ([ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md)). Only
 content that enables the `relationships` module writes here.
 

@@ -326,6 +326,10 @@ V46 scope (P22.6-B) adds the immutable table `actor_episode`: which public event
 role, the kind and the place as references and never as text. It is dumped whole, and a restore needs no retirement step. The offline
 checks in `test_backup.py` passed after the update; no live V46 dump/restore rehearsal has been run.
 
+V47 scope (P22.7-A) adds one column to `relationship_change`, which says what quest, fight or deed changed a bond, and three causes to
+its check. The table was already dumped whole and stays immutable, so a restore needs no new step. The offline checks in
+`test_backup.py` passed after the update; no live V47 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.rules.WorldClock;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -24,27 +25,30 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p>In this order:
  * <ol>
+ *   <li><b>Following.</b> Each companion of the acting player that stood where the player's {@code ACTOR_MOVED}
+ *       event started moves to where it ended, guarded by the actor's row version. Those are the companions before this commit:
+ *       who travels along sees what happens on arrival, and who joins there was not on the road (P22.7-A).</li>
  *   <li><b>Causes.</b> The typed facts of this revision that a rule can name are read in event-sequence order:
  *       the acting player's {@code SPEECH_DELIVERED}, {@code ITEM_TRANSFERRED} and {@code ITEM_TRADED} events toward
  *       an NPC, and every commitment resolved FULFILLED or BROKEN at this revision whose creditor is an NPC, except a promise
- *       that is kept only because the player says so (P22.5-C). For each
- *       cause the NPC's rules declare, the value of that dimension toward the other actor moves by the declared
- *       delta, clamped to its bounds. A change that leaves the value as it was is not recorded. Every recorded
- *       change is one immutable {@code relationship_change} row that cites its cause event (and, for a promise, the
- *       commitment), with the value before and after; the database refuses a cited event of another revision.</li>
+ *       that is kept only because the player says so (P22.5-C). Since P22.7-A the end of a quest or of a fight is one too, for
+ *       every NPC whose rules name it, and for those who stand where the player is when it is marked with a deed they judge. For
+ *       each cause the NPC's rules declare, the value of that dimension toward the other actor moves by the declared
+ *       delta, paced and limited by {@link RelationshipRules#share} and clamped to its bounds. A change that leaves the value as it
+ *       was is not recorded. Every recorded change is one immutable {@code relationship_change} row that cites its cause event (and,
+ *       for a promise, the commitment, for an ending what ended or the deed), with the value before and after; the database refuses
+ *       a cited event of another revision.</li>
  *   <li><b>Membership.</b> A change that brings a companion dimension to its threshold toward that actor is marked
  *       JOINED, and one that takes it below is marked LEFT. Membership is never stored apart from these rows: an NPC
- *       is a companion of the player exactly while the latest recorded value is at least the threshold.</li>
- *   <li><b>Following.</b> Each companion of the acting player that stood where the player's {@code ACTOR_MOVED}
- *       event started moves to where it ended, guarded by the actor's row version. Its schedule is suspended while
- *       it is a companion, so the returned set must be passed to {@link NpcWorld}.</li>
+ *       is a companion of the player exactly while the latest recorded value is at least the threshold. Its schedule is
+ *       suspended while it is one, so the returned set must be passed to {@link NpcWorld}.</li>
  * </ol>
  * A campaign whose pinned content declares no relationship rules returns before any query and writes nothing, so a
  * pack that does not enable the module behaves exactly as before the module existed. Reads never call this class.
  */
 public final class Relationships {
-    /** Most changes one commit records; more means the operation is not one a player command can produce. */
-    public static final int MAX_CHANGES = 64;
+    /** Most changes one commit records: everybody at one place judging one deed. Later ones are left out, never the command. */
+    public static final int MAX_CHANGES = 256;
 
     /** Static transaction participant only. */
     private Relationships() { }
@@ -86,9 +90,17 @@ public final class Relationships {
         }
     }
 
-    /** One typed fact of this revision that may cause a change; {@code commitment} is set for promises only. */
+    /**
+     * One typed fact of this revision that may cause a change. {@code commitment} is set for promises only. The end of a quest or of a
+     * fight has no holder, because everybody whose rules name it holds it, and says what ended and how.
+     */
     private record Occurrence(long sequence, RelationshipRules.Trigger trigger, UUID holder, UUID subject,
-            UUID commitment) { }
+            UUID commitment, String ended, String how) {
+        /** Something done to one NPC. */
+        private Occurrence(long sequence, RelationshipRules.Trigger trigger, UUID holder, UUID subject, UUID commitment) {
+            this(sequence, trigger, holder, subject, commitment, null, null);
+        }
+    }
 
     /** Relationship key: who holds it, toward whom, along which dimension. */
     private record Key(UUID holder, UUID subject, String dimension) { }
@@ -103,8 +115,8 @@ public final class Relationships {
      *        only resolved commitments can cause changes and nobody follows)
      * @param at provenance of the committing operation
      * @return the written scopes and the acting player's companions; {@link Outcome#NONE} when no rules exist
-     * @throws IllegalStateException when more than {@link NpcWorld#MAX_ACTORS} NPC actors have relationship rules,
-     *         more than {@link #MAX_CHANGES} changes would be recorded, or a companion row changed since it was read
+     * @throws IllegalStateException when more than {@link NpcWorld#MAX_ACTORS} NPC actors have relationship rules, or a companion
+     *         row changed since it was read
      */
     public static Outcome applyWithin(JdbcTemplate jdbc, UUID campaign, Map<String, RelationshipRules> rules,
             UUID actingPlayer, KnowledgeLedger.Provenance at) {
@@ -122,22 +134,25 @@ public final class Relationships {
         }
         var scopes = new LinkedHashSet<String>();
         var values = new HashMap<Key, Integer>();
-        record(jdbc, campaign, npcs, occurrences(jdbc, campaign, actingPlayer, at), values, at, scopes);
-        if (actingPlayer == null) {
-            return new Outcome(scopes, Set.of());
+        var walking = companions(jdbc, campaign, npcs, actingPlayer, values);
+        if (!walking.isEmpty()) {
+            follow(jdbc, campaign, npcs, walking, actingPlayer, at, scopes);
         }
+        record(jdbc, campaign, npcs, occurrences(jdbc, campaign, actingPlayer, at), values, at, scopes);
+        return new Outcome(scopes, companions(jdbc, campaign, npcs, actingPlayer, values));
+    }
+
+    /** The companions of a player by the values known so far; none without a player. */
+    private static Set<UUID> companions(JdbcTemplate jdbc, UUID campaign, Map<UUID, Npc> npcs, UUID player, Map<Key, Integer> values) {
         var companions = new LinkedHashSet<UUID>();
         for (Npc npc : npcs.values()) {
             var companion = npc.rules.companion();
-            if (companion != null && npc.free && companion.holds(value(jdbc, campaign, npc, actingPlayer, companion.dimension(),
-                    values))) {
+            if (player != null && companion != null && npc.free
+                    && companion.holds(value(jdbc, campaign, npc, player, companion.dimension(), values))) {
                 companions.add(npc.id);
             }
         }
-        if (!companions.isEmpty()) {
-            follow(jdbc, campaign, npcs, companions, actingPlayer, at, scopes);
-        }
-        return new Outcome(scopes, companions);
+        return companions;
     }
 
     /**
@@ -221,6 +236,17 @@ public final class Relationships {
                             found.add(new Occurrence(row.getLong(1), trigger, UUID.fromString(other), player, null));
                         }
                     }, campaign, at.revision(), player);
+            jdbc.query("select e.sequence, e.event_type, coalesce(e.payload ->> 'questId', f.template_id), coalesce(e.payload ->> "
+                    + "'outcomeId', e.payload ->> 'outcome') from campaign_event e left join encounter f on f.campaign_id = "
+                    + "e.campaign_id and f.id::text = e.payload ->> 'encounterId' where e.campaign_id = ? and e.state_revision = ? "
+                    + "and e.actor_id = ? and e.event_type in ('QUEST_COMPLETED', 'QUEST_FAILED', 'ENCOUNTER_SETTLED') order by "
+                    + "e.sequence", row -> {
+                        if (row.getString(3) != null && row.getString(4) != null) {
+                            found.add(new Occurrence(row.getLong(1), row.getString(2).equals("ENCOUNTER_SETTLED")
+                                    ? RelationshipRules.Trigger.ENCOUNTER_ENDED : RelationshipRules.Trigger.QUEST_ENDED, null,
+                                    player, null, row.getString(3), row.getString(4)));
+                        }
+                    }, campaign, at.revision(), player);
         }
         // A promise that only the debtor says is kept moves no value (P22.5-C, ADR 0079): the engine did not see it kept.
         jdbc.query("select c.resolved_event_sequence, c.status, c.creditor_actor_id, c.debtor_actor_id, c.id from "
@@ -241,39 +267,68 @@ public final class Relationships {
     private static void record(JdbcTemplate jdbc, UUID campaign, Map<UUID, Npc> npcs, List<Occurrence> occurrences,
             Map<Key, Integer> values, KnowledgeLedger.Provenance at, Set<String> scopes) {
         int ordinal = 0;
+        String here = occurrences.stream().noneMatch(occurrence -> occurrence.holder() == null) ? null
+                : jdbc.queryForObject("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
+                        occurrences.stream().filter(occurrence -> occurrence.holder() == null).findFirst().orElseThrow().subject());
         for (Occurrence occurrence : occurrences) {
-            Npc holder = npcs.get(occurrence.holder());
-            if (holder == null || holder.id.equals(occurrence.subject())) {
-                continue;
-            }
-            for (RelationshipRules.Cause cause : holder.rules.causesOf(occurrence.trigger())) {
-                var dimension = holder.rules.dimensions().get(cause.dimension());
-                int before = value(jdbc, campaign, holder, occurrence.subject(), cause.dimension(), values);
-                int after = dimension.clamp((long) before + cause.delta());
-                if (after == before) {
+            var holders = occurrence.holder() == null ? npcs.values()
+                    : npcs.containsKey(occurrence.holder()) ? List.of(npcs.get(occurrence.holder())) : List.<Npc>of();
+            for (Npc holder : holders) {
+                if (holder.id.equals(occurrence.subject())) {
                     continue;
                 }
-                if (ordinal == MAX_CHANGES) {
-                    throw new IllegalStateException("more relationship changes than one commit records");
+                var causes = occurrence.holder() == null
+                        ? holder.rules.causesOf(occurrence.trigger(), occurrence.ended(), occurrence.how())
+                        : holder.rules.causesOf(occurrence.trigger());
+                for (RelationshipRules.Cause cause : causes) {
+                    // A deed is judged by who sees it; what the author names reaches the person wherever they are.
+                    if (ordinal == MAX_CHANGES || cause.on() == RelationshipRules.Trigger.DEED
+                            && (here == null || !here.equals(holder.location))) {
+                        continue;
+                    }
+                    if (change(jdbc, campaign, holder, occurrence, cause, values, at, ordinal)) {
+                        scopes.add(scope(holder.id));
+                        ordinal++;
+                    }
                 }
-                String membership = null;
-                var companion = holder.rules.companion();
-                if (companion != null && companion.dimension().equals(cause.dimension())
-                        && companion.holds(before) != companion.holds(after)) {
-                    membership = companion.holds(after) ? "JOINED" : "LEFT";
-                }
-                jdbc.update("insert into relationship_change (campaign_id, changed_revision, ordinal, holder_actor_id, "
-                        + "subject_actor_id, dimension_id, cause, cause_event_sequence, commitment_id, delta, "
-                        + "value_before, value_after, membership, changed_world_time) "
-                        + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", campaign, at.revision(), ordinal,
-                        holder.id, occurrence.subject(), cause.dimension(), occurrence.trigger().name(),
-                        occurrence.sequence(), occurrence.commitment(), cause.delta(), before, after, membership,
-                        at.worldTime());
-                values.put(new Key(holder.id, occurrence.subject(), cause.dimension()), after);
-                scopes.add(scope(holder.id));
-                ordinal++;
             }
         }
+    }
+
+    /** Record what one cause changes, if it still changes anything. */
+    private static boolean change(JdbcTemplate jdbc, UUID campaign, Npc holder, Occurrence occurrence, RelationshipRules.Cause cause,
+            Map<Key, Integer> values, KnowledgeLedger.Provenance at, int ordinal) {
+        int delta = share(jdbc, campaign, holder.id, occurrence, cause, at);
+        int before = value(jdbc, campaign, holder, occurrence.subject(), cause.dimension(), values);
+        int after = holder.rules.dimensions().get(cause.dimension()).clamp((long) before + delta);
+        if (after == before) {
+            return false;
+        }
+        String membership = null;
+        var companion = holder.rules.companion();
+        if (companion != null && companion.dimension().equals(cause.dimension())
+                && companion.holds(before) != companion.holds(after)) {
+            membership = companion.holds(after) ? "JOINED" : "LEFT";
+        }
+        jdbc.update("insert into relationship_change (campaign_id, changed_revision, ordinal, holder_actor_id, subject_actor_id, "
+                + "dimension_id, cause, cause_ref, cause_event_sequence, commitment_id, delta, value_before, value_after, membership, "
+                + "changed_world_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", campaign, at.revision(), ordinal,
+                holder.id, occurrence.subject(), cause.dimension(), cause.on().name(), cause.about(), occurrence.sequence(),
+                occurrence.commitment(), delta, before, after, membership, at.worldTime());
+        values.put(new Key(holder.id, occurrence.subject(), cause.dimension()), after);
+        return true;
+    }
+
+    /** What is left of a change after what the same cause already did today and in all. */
+    private static int share(JdbcTemplate jdbc, UUID campaign, UUID holder, Occurrence occurrence, RelationshipRules.Cause cause,
+            KnowledgeLedger.Provenance at) {
+        var earlier = jdbc.queryForObject("select count(distinct cause_event_sequence) filter (where changed_world_time >= ? and "
+                + "cause_event_sequence <> ?), coalesce(sum(abs(value_after - value_before)) filter (where dimension_id = ?), 0) from "
+                + "relationship_change where campaign_id = ? and holder_actor_id = ? and subject_actor_id = ? and cause = ? and "
+                + "cause_ref is not distinct from ?", (row, index) -> new int[] {row.getInt(1), row.getInt(2)},
+                at.worldTime() / WorldClock.DAY * WorldClock.DAY, occurrence.sequence(), cause.dimension(), campaign, holder,
+                occurrence.subject(), cause.on().name(), cause.about());
+        return RelationshipRules.share(cause, earlier[0], earlier[1]);
     }
 
     /** Current value of one relationship: this commit's latest change, else the latest recorded one, else initial. */

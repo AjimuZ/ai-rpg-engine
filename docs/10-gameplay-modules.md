@@ -102,22 +102,27 @@ Relationship dimensions are pack-defined bounded values, such as trust or respec
 **Relationship causes and companions (P15.1-B, implemented; [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md)).** This is the engine's first optional module. A pack enables it with `"modules": [{"id": "relationships"}]`. An NPC definition of that pack may then declare `relationship`:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. The bounds lie within -100..100 with min below max, and `initial` defaults to 0.
-- `causes`: 1..16 entries `{on, dimension, delta}`, one per trigger and dimension. `delta` is 1..10 in either direction. `on` is one of:
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`, one per trigger, target and dimension. `delta` is 1..10 in either direction.
+  `limit` (optional) is the most the cause moves its dimension in all. `on` is one of:
   - `spoken-to`: the player addressed the NPC;
   - `gift`: the player gave it units of an item;
   - `trade`: the player traded with it;
   - `promise-kept` or `promise-broken`: a commitment owed to the NPC was resolved FULFILLED or BROKEN. A promise kept only on the
-    character's word is not such a cause (P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)).
+    character's word is not such a cause (P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md));
+  - `quest-ended`: a quest the rules name ended, with the named outcome or any, wherever the NPC is (P22.7-A);
+  - `encounter-ended`: a fight the rules name ended, with the named verdict or any, wherever the NPC is (P22.7-A);
+  - `deed`: a quest or a fight ended in a way its author marked with this word, for example `mercy`, where the NPC stands (P22.7-A).
 - `companion` (optional): `{dimension, atLeast}`. The threshold must lie above the initial value.
 
-In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 64 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion. Since P22.6-A somebody away, held captive or dead does not travel along; the bond stays, and a companion who is free again goes along again ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
+In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 256 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion. Since P22.6-A somebody away, held captive or dead does not travel along; the bond stays, and a companion who is free again goes along again ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
+
+**Pacing (P22.7-A; written, not built, not run; [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)).** For the same NPC and cause, the first change in a world day counts in full, the second for 60 percent, the third for 30 percent, and later ones for nothing. A broken promise always counts in full. Each quest, fight and deed is a cause of its own. Companions follow the player's move before the causes are judged, so they see what happens on arrival, and whoever joins there stays where they are.
 
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 
 Limits:
 
 - No view, panel or narration context shows these values yet, so they are hidden from every audience.
-- No player command creates commitments yet.
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.
 

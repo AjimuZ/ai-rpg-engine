@@ -50,7 +50,7 @@ running.
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
-| Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
+| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A). Open: stage, taste, consent and player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
@@ -200,10 +200,11 @@ P22.7 arrive.
 
 ## 9. Bonds, social links and romance
 
-**Pacing (P22.7).** Repeated acts count less: 100, 60, 30, then 0 percent of the declared change for the same cause and person
-within one world day (*start*). Each cause may also declare a limit. Quest endings, encounter outcomes and declared choice tags
-(mercy, cruelty, honesty) become causes, so bonds follow what the player does and not how often they say hello
-[W2]. A page shows words and reasons, not points: "Mara trusts you a little more: you kept your word."
+**Pacing (P22.7-A; written, not executed; [ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)).** Repeated acts
+count less: 100, 60, 30, then 0 percent of the declared change for the same cause and person within one world day (*start*). Each cause
+may also declare a limit. Quest endings, encounter outcomes and the deeds an author marks them with (mercy, cruelty, honesty) are
+causes, so bonds follow what the player does and not how often they say hello [W2]. Still open: a page shows words and
+reasons, not points: "Mara trusts you a little more: you kept your word."
 
 **Stages.** An NPC may declare up to ten ordered stages of any kind: friendship, rivalry, mentorship or romance. Reaching the value
 makes a scene *available*. The stage rises only when the player starts that scene and it is committed. A minimum world time

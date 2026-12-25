@@ -75,6 +75,11 @@ public final class PackCompiler {
     /** Verdicts a challenge may be earned by; a defeat or a surrender of the player never earns one. */
     private static final Set<String> EARNING = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape",
             "stalemate");
+    /** Every verdict of a fight, which a bond or a deed may name (P22.7-A); a defeat or a surrender counts here too. */
+    private static final Set<String> VERDICTS = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape", "stalemate",
+            "defeat", "playerSurrender");
+    /** Most deeds one ending is marked with, and most marks of one fight. */
+    private static final int MAX_DEEDS = 4;
     /** A challenge or lot ID: it ends a settlement key, so it holds no colon and the key reads back in one way. */
     private static final Pattern KEY_ID = Pattern.compile("[a-z][a-z0-9._-]{0,63}");
     /** What {@link #KEY_ID} expects, as an author reads it. */
@@ -249,6 +254,18 @@ public final class PackCompiler {
         /** Effect nodes counted so far in the current ability effect list or condition tick list. */
         private int effectNodes;
 
+        /** Deeds that the endings of this pack's quests and fights show, and the relationship causes that name one (P22.7-A). */
+        private final Set<String> deeds = new HashSet<>();
+        private final List<DeedUse> deedUses = new ArrayList<>();
+
+        /** What a relationship cause is about: a quest, a fight or a deed, empty for none, and the ending, {@code *} for any. */
+        private record Target(String about, String how) {
+        }
+
+        /** One relationship cause that names a deed, kept with its position for the diagnostic. */
+        private record DeedUse(Fields at, String deed) {
+        }
+
         /** One quest ending's reference to a challenge, kept with its position for the diagnostic. */
         private record ChallengeUse(Fields at, String challenge) {
         }
@@ -300,6 +317,7 @@ public final class PackCompiler {
             GenerationPolicy policy = generationPolicy();
             reachability();
             cast();
+            deedsShown();
             return new CompiledPack(pack, all, byId, policy, PackLocalization.compile(pack, byId),
                     PackPresentation.compile(pack, byId), warnings);
         }
@@ -827,6 +845,26 @@ public final class PackCompiler {
         }
 
         /**
+         * What the ways a fight can end say about the player (P22.7-A, ADR 0083): up to {@value #MAX_DEEDS} entries, each a deed and the
+         * verdicts it is seen in. A verdict can show several deeds.
+         */
+        private void deeds(Fields f) {
+            Set<String> named = new HashSet<>();
+            for (Fields mark : f.objects("deeds", 0, MAX_DEEDS)) {
+                String deed = mark.id("deed", true);
+                if (!named.add(deed)) {
+                    throw mark.fail("DUPLICATE", "deed", "One entry per deed");
+                }
+                deeds.add(deed);
+                List<String> verdicts = mark.matchingAll("verdicts", EARNING_WORD, VERDICTS.size(), "Expected a verdict of a fight");
+                if (verdicts.isEmpty() || !VERDICTS.containsAll(verdicts)) {
+                    throw mark.fail("verdicts", "Unsupported value; expected some of " + new TreeSet<>(VERDICTS));
+                }
+                mark.close();
+            }
+        }
+
+        /**
          * The fields a weapon and a template attack share (P11.3, docs/11 sections 8-9), every value bounded here so a
          * frozen attack never depends on an unchecked number: the ruleset role added to the score, the damage dice with
          * their attribute contribution ({@code none} for no attribute, the attack's own when omitted) and flat modifier,
@@ -1232,6 +1270,7 @@ public final class PackCompiler {
             if (reward != null) {
                 reward(reward);
             }
+            deeds(f);
             int party = 1 + participants.size() - hostiles;
             if (hostiles == 0) {
                 throw f.fail("CONSTRAINT_CONFLICT", "participants", "An encounter needs at least one hostile participant");
@@ -2065,8 +2104,8 @@ public final class PackCompiler {
 
         /**
          * Validate an NPC's optional {@code relationship} rules (P15.1-B): 1..{@value RelationshipRules#MAX_DIMENSIONS}
-         * bounded dimensions, 1..{@value RelationshipRules#MAX_CAUSES} causes that each name a known trigger and
-         * dimension once with a non-zero bounded delta, and an optional companion threshold above the dimension's
+         * bounded dimensions, 1..{@value RelationshipRules#MAX_CAUSES} causes that each name a known trigger, its target and a
+         * dimension once with a non-zero bounded delta and an optional limit, and an optional companion threshold above the dimension's
          * initial value. The field exists only for a pack that enables the {@code relationships} module; any other
          * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing.
          */
@@ -2095,7 +2134,7 @@ public final class PackCompiler {
                 }
                 dimension.close();
             }
-            Set<String> pairs = new HashSet<>();
+            Map<String, Set<String>> named = new HashMap<>();
             for (Fields cause : bond.objects("causes", 1, RelationshipRules.MAX_CAUSES)) {
                 String on = cause.choice("on", RELATIONSHIP_TRIGGERS, null);
                 String dimension = cause.id("dimension", true);
@@ -2106,8 +2145,14 @@ public final class PackCompiler {
                 if (delta == 0) {
                     throw cause.fail("delta", "A cause must change the value: expected a non-zero delta");
                 }
-                if (!pairs.add(on + "|" + dimension)) {
-                    throw cause.fail("DUPLICATE", "on", "One cause per trigger and dimension");
+                if (cause.has("limit")) {
+                    cause.integer("limit", 1, RelationshipRules.CAUSE_LIMIT, null);
+                }
+                Target target = target(cause, RelationshipRules.Trigger.of(on));
+                // "*" stands for any ending; it cannot share a quest or a fight with another cause of the dimension.
+                Set<String> endings = named.computeIfAbsent(on + "|" + dimension + "|" + target.about(), key -> new HashSet<>());
+                if (endings.contains("*") || target.how().equals("*") && !endings.isEmpty() || !endings.add(target.how())) {
+                    throw cause.fail("DUPLICATE", "on", "One cause per trigger, target and dimension");
                 }
                 cause.close();
             }
@@ -2127,6 +2172,59 @@ public final class PackCompiler {
                 companion.close();
             }
             bond.close();
+        }
+
+        /**
+         * Read what a relationship cause is about (P22.7-A): a quest of this pack with an optional outcome, a fight of this pack with an
+         * optional verdict, or a deed, which quests and fights of any pack of the closure may show. Something done to the NPC names
+         * nothing more, and the closing check of the cause then refuses these fields.
+         */
+        private Target target(Fields cause, RelationshipRules.Trigger on) {
+            switch (on) {
+                case QUEST_ENDED -> {
+                    String quest = cause.ref("quest", Set.of("quest"), true);
+                    Set<String> outcomes = outcomes(quest);
+                    if (outcomes == null) {
+                        throw cause.fail("quest", "Relationship causes may only name quests defined in this pack");
+                    }
+                    String outcome = cause.id("outcome", false);
+                    if (outcome != null && !outcomes.contains(outcome)) {
+                        throw cause.fail("REFERENCE_UNKNOWN", "outcome", "Quest '" + quest + "' has no outcome '" + outcome + "'");
+                    }
+                    return new Target(quest, outcome == null ? "*" : outcome);
+                }
+                case ENCOUNTER_ENDED -> {
+                    String encounter = cause.ref("encounter", Set.of("encounter"), true);
+                    if (!byId.containsKey(encounter)) {
+                        throw cause.fail("encounter", "Relationship causes may only name encounters defined in this pack");
+                    }
+                    String verdict = cause.has("verdict") ? cause.matching("verdict", EARNING_WORD, true, "Expected a verdict of a fight")
+                            : "*";
+                    if (!verdict.equals("*") && !VERDICTS.contains(verdict)) {
+                        throw cause.fail("verdict", "Unsupported value; expected one of " + new TreeSet<>(VERDICTS));
+                    }
+                    return new Target(encounter, verdict);
+                }
+                case DEED -> {
+                    String deed = cause.id("deed", true);
+                    deedUses.add(new DeedUse(cause, deed));
+                    return new Target(deed, "");
+                }
+                default -> {
+                    return new Target("", "");
+                }
+            }
+        }
+
+        /** Warn about a deed that nothing of this pack shows: it is a slip of the pen, unless another pack shows it. */
+        private void deedsShown() {
+            for (DeedUse use : deedUses) {
+                if (!deeds.contains(use.deed())) {
+                    warnings.add(new PackWarning("DEED_NOT_SHOWN", use.at().document().location(use.at().at("deed")),
+                            "No quest or encounter of this pack shows the deed '" + use.deed()
+                                    + "', so only another pack used together with it can cause this"));
+                }
+            }
         }
 
         /** True when this pack's own manifest enables the module; a dependency's modules do not count. */
@@ -2578,6 +2676,8 @@ public final class PackCompiler {
                 String kind = outcome.choice("kind", Set.of("success", "failure", "alternative"), null);
                 success |= kind.equals("success");
                 outcome.text("description", false);
+                // What this ending says about the player, for those who see it (P22.7-A).
+                deeds.addAll(outcome.ids("deeds", MAX_DEEDS));
                 questCondition(outcome, "when", self);
                 Fields settlement = outcome.object("settlement", false);
                 if (settlement != null) {

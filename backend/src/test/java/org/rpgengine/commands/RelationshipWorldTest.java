@@ -21,6 +21,8 @@ import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.campaign.CreatedNpcs;
+import org.rpgengine.combat.EncounterPack;
+import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.content.PackException;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
@@ -45,8 +47,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * rises when the player speaks to it, with a companion threshold; the guide's schedule keeps it at the trailhead. The
  * suite proves that every change is one immutable row citing the event of its own revision, that a clamped no-op
  * records nothing, that the change crossing the threshold is marked JOINED, that a companion follows the player's
- * move instead of its schedule, and that reads change nothing. The same pack without the module stores no
- * relationship row, moves no companion and refuses the relationship field outright.
+ * move instead of its schedule, and that reads change nothing. Since P22.7-A it also proves that what is repeated on one
+ * day counts less and less, and that the end of a quest or of a fight changes a bond by its name or by the deed the author sees in
+ * it. The same pack without the module stores no relationship row, moves no companion and refuses the relationship field outright.
  */
 @SpringBootTest
 class RelationshipWorldTest {
@@ -98,9 +101,9 @@ class RelationshipWorldTest {
     }
 
     /**
-     * Speaking to the guide raises its trust 0, 2, 4 (JOINED), 5 (clamped) and then not at all; each change cites
-     * the SPEECH_DELIVERED event of its own revision. As a companion the guide walks to the grove with the player and
-     * stays there although its schedule says trailhead; the rows cannot be edited or removed.
+     * Speaking to the guide raises its trust 0, 2, 3 (JOINED), 4 and then not at all on the same day, and on the next one to 5
+     * (clamped); each change cites the SPEECH_DELIVERED event of its own revision. As a companion the guide walks to the grove with
+     * the player and stays there although its schedule says trailhead; the rows cannot be edited or removed.
      */
     @Test
     void causedChangesAreRecordedAndCompanionsFollowThePlayer() throws Exception {
@@ -128,7 +131,7 @@ class RelationshipWorldTest {
 
         run(new TypedCommand.Speak(guide, "Will you come along?"));
         var joined = changes().get(1);
-        assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 2, 2, 4, "JOINED", "trust"), joined.subList(0, 8));
+        assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 1, 2, 3, "JOINED", "trust"), joined.subList(0, 8));
         assertEquals(List.of("SPEECH_DELIVERED", revision()), cause((Long) joined.get(8)));
         // The guide remembers the first words and that it joined, both for good (P22.6-B).
         assertEquals(List.of("TARGET TALK true trailhead", "TARGET JOINED true trailhead"), episodes());
@@ -145,13 +148,19 @@ class RelationshipWorldTest {
         run(new TypedCommand.Wait(60));
         assertEquals("grove", location(guide));
 
-        // 4 + 2 clamps to the maximum 5; a further cause that cannot move the value records nothing.
+        // The third time on one day counts for little and the fourth for nothing, however often the player tries (P22.7-A).
         run(new TypedCommand.Speak(guide, "Thank you"));
         assertEquals("TARGET TALK false grove", episodes().getLast());
-        assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 2, 4, 5, "", "trust"), changes().get(2).subList(0, 8));
+        assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 1, 3, 4, "", "trust"), changes().get(2).subList(0, 8));
         run(new TypedCommand.Speak(guide, "Again"));
         assertEquals(3, changes().size());
-        assertEquals(3L, epoch(Relationships.scope(guide)));
+        // The next day it counts in full, but 4 + 2 clamps to the maximum 5; a cause that cannot move the value records nothing.
+        sleep();
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        assertEquals(List.of(revision(), 0L, "SPOKEN_TO", 2, 4, 5, "", "trust"), changes().get(3).subList(0, 8));
+        run(new TypedCommand.Speak(guide, "Again"));
+        assertEquals(4, changes().size());
+        assertEquals(4L, epoch(Relationships.scope(guide)));
         // The caused history and the companion's move were deterministic rules of the commits alone (P15.6-A fallback).
         DirectionFallback.assertNoDirectionWork(jdbc, campaign);
 
@@ -175,7 +184,7 @@ class RelationshipWorldTest {
 
         run(promising(TypedCommand.Promise.Kept.WORD, 60L));
         run(new TypedCommand.Wait(120));
-        assertEquals(List.of(revision(), 0L, "PROMISE_BROKEN", -4, 4, 0, "LEFT", "trust"), changes().getLast().subList(0, 8));
+        assertEquals(List.of(revision(), 0L, "PROMISE_BROKEN", -4, 3, -1, "LEFT", "trust"), changes().getLast().subList(0, 8));
         assertEquals(List.of("PROMISE_BROKEN", revision()), cause((Long) changes().getLast().get(8)));
         assertEquals("TARGET LEFT true trailhead", episodes().getLast());
 
@@ -183,10 +192,13 @@ class RelationshipWorldTest {
         run(new TypedCommand.Move("grove"));
         run(new TypedCommand.Move("trailhead"));
         run(new TypedCommand.Speak(guide, "Here I am."));
-        assertEquals(List.of(revision(), 1L, "PROMISE_KEPT", 1, 4, 5, "", "trust"), changes().getLast().subList(0, 8));
+        assertEquals(List.of(revision(), 0L, "PROMISE_KEPT", 1, 0, 1, "", "trust"), changes().getLast().subList(0, 8));
         assertEquals(List.of("PROMISE_KEPT", revision()), cause((Long) changes().getLast().get(8)));
 
-        // The guide now travels along, so coming back to them would mean nothing.
+        // Once the guide travels along, coming back to them would mean nothing.
+        sleep();
+        run(new TypedCommand.Speak(guide, "Will you come along?"));
+        assertEquals("JOINED", changes().getLast().get(6));
         var back = promising(TypedCommand.Promise.Kept.RETURN, null);
         assertEquals(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, assertThrows(OperationAdmissionFailure.class,
                 () -> execution.execute(owner, adventure, campaign, new OperationAdmissionService.Command(
@@ -212,6 +224,127 @@ class RelationshipWorldTest {
         run(new TypedCommand.Move("grove"));
         assertEquals("grove", location(guide));
         assertEquals(2, changes().size());
+    }
+
+    /**
+     * The end of a quest reaches the person whose rules name it, wherever they are; a deed is judged only by who saw it. Who is won over
+     * by the news was not on the road, so they stay where they are and remember it as something they heard (P22.7-A).
+     */
+    @Test
+    void theEndOfAQuestReachesWhoItConcernsAndADeedWhoSawIt() throws Exception {
+        start(judged(pack(fixture(), true, true)));
+        UUID ranger = CreatedNpcs.id(jdbc, campaign, "ranger");
+        run(new TypedCommand.AcceptQuest("survey"));
+        run(new TypedCommand.Move("grove"));
+        assertEquals(List.of("QUEST_ENDED survey 4 0 4 JOINED"), causes(guide));
+        assertEquals(List.of("QUEST_COMPLETED", revision()), cause((Long) only(changes()).get(8)));
+        assertEquals(List.of("DEED care 3 0 3 JOINED"), causes(ranger));
+        assertEquals("trailhead", location(guide));
+        assertEquals(List.of("TOLD JOINED true -"), episodes());
+    }
+
+    /** A companion who walks along sees what happens on arrival and judges it there. */
+    @Test
+    void aCompanionJudgesWhatHappensOnArrival() throws Exception {
+        start(judged(pack(fixture(), true, true)));
+        run(new TypedCommand.Wait(60));
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        run(new TypedCommand.Speak(guide, "Will you come along?"));
+        run(new TypedCommand.AcceptQuest("survey"));
+        run(new TypedCommand.Move("grove"));
+        assertEquals("grove", location(guide));
+        assertEquals(List.of("SPOKEN_TO - 2 0 2 -", "SPOKEN_TO - 1 2 3 JOINED", "QUEST_ENDED survey 4 3 7 -", "DEED care 3 7 10 -"),
+                causes(guide));
+    }
+
+    /**
+     * A fight changes a bond by how it ended: the verdict the rules name, and the deed the author sees in it. The same again on one day
+     * counts less, and a cause with a limit stops there.
+     */
+    @Test
+    void aFightIsJudgedByHowItEnded() throws Exception {
+        start(fought(EncounterPack.tactics()), "warden");
+        var judged = List.of("ENCOUNTER_ENDED trail-ambush 2 0 2 -", "DEED flight -3 2 -1 -", "ENCOUNTER_ENDED trail-ambush 1 -1 0 -",
+                "DEED flight -1 0 -1 -", "ENCOUNTER_ENDED trail-ambush 1 -1 0 -");
+        for (int seen : List.of(2, 4, 5)) {
+            run(new TypedCommand.Engage("trail-ambush", null));
+            run(new TypedCommand.RollInitiative());
+            run(new TypedCommand.MoveZone("escape-route"));
+            run(new TypedCommand.SettleEncounter(EncounterWriter.active(jdbc, campaign).orElseThrow().id()));
+            assertEquals(judged.subList(0, seen), causes(guide));
+        }
+        assertEquals(List.of("ENCOUNTER_SETTLED", revision()), cause((Long) changes().getLast().get(8)));
+        assertThrows(DataAccessException.class, () -> jdbc.update("insert into relationship_change (campaign_id, changed_revision, "
+                + "ordinal, holder_actor_id, subject_actor_id, dimension_id, cause, cause_event_sequence, delta, value_before, "
+                + "value_after, changed_world_time) select campaign_id, changed_revision, ordinal + 1, holder_actor_id, "
+                + "subject_actor_id, dimension_id, 'DEED', cause_event_sequence, 1, 0, 1, changed_world_time from relationship_change "
+                + "where campaign_id = ? and changed_revision = ?", campaign, revision()), "a deed says which one it was");
+    }
+
+    /**
+     * The survey ends with a deed of care. The guide's rules name the quest and the deed, and a ranger at the grove judges the deed only;
+     * both would travel along from trust 3 of 20.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> judged(Map<String, byte[]> files) {
+        var quests = (Map<String, Object>) JSON.readValue(files.get("quests.json"), Map.class);
+        var survey = (Map<String, Object>) ((List<Map<String, Object>>) quests.get("definitions")).getFirst().get("data");
+        ((List<Map<String, Object>>) survey.get("outcomes")).getFirst().put("deeds", List.of("care"));
+        files.put("quests.json", JSON.writeValueAsBytes(quests));
+        var npcs = (Map<String, Object>) JSON.readValue(files.get("npcs.json"), Map.class);
+        var people = (List<Map<String, Object>>) npcs.get("definitions");
+        var deed = Map.<String, Object>of("on", "deed", "deed", "care", "dimension", "trust", "delta", 3);
+        ((Map<String, Object>) people.getFirst().get("data")).put("relationship", bond(
+                Map.of("on", "spoken-to", "dimension", "trust", "delta", 2),
+                Map.of("on", "quest-ended", "quest", "survey", "outcome", "surveyed", "dimension", "trust", "delta", 4), deed));
+        people.add(Map.of("id", "ranger", "kind", "npc", "data", Map.of("name", "Ranger", "role", "Keeper of the grove", "location",
+                "grove", "relationship", bond(deed))));
+        files.put("npcs.json", JSON.writeValueAsBytes(npcs));
+        return files;
+    }
+
+    /** The warden likes that the player gets away from the ambush, and minds the flight itself, but only up to a point. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> fought(Map<String, byte[]> files) {
+        var encounters = (Map<String, Object>) JSON.readValue(files.get("encounters.json"), Map.class);
+        var ambush = ((List<Map<String, Object>>) encounters.get("definitions")).stream()
+                .filter(definition -> definition.get("id").equals("trail-ambush")).findFirst().orElseThrow();
+        ((Map<String, Object>) ambush.get("data")).put("deeds", List.of(Map.of("deed", "flight", "verdicts", List.of("escape"))));
+        files.put("encounters.json", JSON.writeValueAsBytes(encounters));
+        var npcs = (Map<String, Object>) JSON.readValue(files.get("npcs.json"), Map.class);
+        var warden = ((List<Map<String, Object>>) npcs.get("definitions")).stream()
+                .filter(definition -> definition.get("id").equals("warden")).findFirst().orElseThrow();
+        ((Map<String, Object>) warden.get("data")).put("relationship", bond(
+                Map.of("on", "encounter-ended", "encounter", "trail-ambush", "verdict", "escape", "dimension", "trust", "delta", 2),
+                Map.of("on", "encounter-ended", "encounter", "trail-ambush", "verdict", "victory", "dimension", "trust", "delta", 5),
+                Map.of("on", "deed", "deed", "flight", "dimension", "trust", "delta", -3, "limit", 4)));
+        files.put("npcs.json", JSON.writeValueAsBytes(npcs));
+        var manifest = (Map<String, Object>) JSON.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("modules", List.of(Map.of("id", "relationships")));
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        return files;
+    }
+
+    /** Trust -20..20 from 0, moved by these causes, and company from 3. */
+    @SafeVarargs
+    private static Map<String, Object> bond(Map<String, Object>... causes) {
+        return Map.of("dimensions", List.of(Map.of("id", "trust", "min", -20, "max", 20)), "causes", List.of(causes),
+                "companion", Map.of("dimension", "trust", "atLeast", 3));
+    }
+
+    /** What changed a holder's bond with the player: cause, what it names, change, value before and after, and membership. */
+    private List<String> causes(UUID holder) {
+        return jdbc.queryForList("select cause || ' ' || coalesce(cause_ref, '-') || ' ' || delta || ' ' || value_before || ' ' || "
+                + "value_after || ' ' || coalesce(membership, '-') from relationship_change where campaign_id = ? and "
+                + "holder_actor_id = ? and subject_actor_id = ? order by changed_revision, ordinal", String.class, campaign, holder,
+                player);
+    }
+
+    /** Let a whole day pass, in waits as long as a player's may be. */
+    private void sleep() {
+        for (int wait = 0; wait < 6; wait++) {
+            run(new TypedCommand.Wait(14_400));
+        }
     }
 
     /** The guide is taken at one o'clock, where it stands, and is free again at two. */
@@ -268,13 +401,18 @@ class RelationshipWorldTest {
 
     /** {@link #start(boolean)} with these pack files. */
     private void start(Map<String, byte[]> files) throws Exception {
+        start(files, "guide");
+    }
+
+    /** {@link #start(Map)} with another NPC of the pack in the part of the guide. */
+    private void start(Map<String, byte[]> files, String npc) throws Exception {
         UUID revision = register(files).revisionId();
         var created = creation.create(owner, adventure, new CampaignCreationService.Request(UUID.randomUUID(),
                 revision, "Campaign", SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(),
                 Map.of(), null, null)));
         campaign = created.campaignId();
         player = created.actorId();
-        guide = CreatedNpcs.id(jdbc, campaign, "guide");
+        guide = CreatedNpcs.id(jdbc, campaign, npc);
     }
 
     /** The single element of a list. */
@@ -298,7 +436,7 @@ class RelationshipWorldTest {
 
     /** What the guide remembers, in the order it happened: role, kind, whether it is pinned, and the place. */
     private List<String> episodes() {
-        return jdbc.queryForList("select role || ' ' || kind || ' ' || pinned || ' ' || location_id from actor_episode where "
+        return jdbc.queryForList("select role || ' ' || kind || ' ' || pinned || ' ' || coalesce(location_id, '-') from actor_episode where "
                 + "campaign_id = ? and actor_id = ? order by event_sequence", String.class, campaign, guide);
     }
 
@@ -357,7 +495,7 @@ class RelationshipWorldTest {
      *
      * @param module whether the manifest enables the relationships module
      * @param rules whether the guide declares relationship rules: trust -5..5 from 0, +2 when spoken to, +1 for a kept and
-     *        -4 for a broken promise, companion from 4
+     *        -4 for a broken promise, companion from 3
      */
     private static Map<String, byte[]> pack(Map<String, byte[]> fixture, boolean module, boolean rules) {
         var files = new TreeMap<>(fixture);
@@ -370,7 +508,7 @@ class RelationshipWorldTest {
                     "causes", List.of(Map.of("on", "spoken-to", "dimension", "trust", "delta", 2),
                             Map.of("on", "promise-kept", "dimension", "trust", "delta", 1),
                             Map.of("on", "promise-broken", "dimension", "trust", "delta", -4)),
-                    "companion", Map.of("dimension", "trust", "atLeast", 4)));
+                    "companion", Map.of("dimension", "trust", "atLeast", 3)));
         }
         files.put("npcs.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions",
                 List.of(Map.of("id", "guide", "kind", "npc", "data", guide)))));

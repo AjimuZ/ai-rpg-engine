@@ -449,6 +449,45 @@ class CombatPackTest {
         assertEquals(code, failure.code(), failure.getMessage());
     }
 
+    /** The ways a fight can end show deeds, and a bond names the fight with a verdict, one with a deed, or both (P22.7-A). */
+    @Test
+    void readsWhatTheEndOfAFightSays() throws Exception {
+        String mark = "\"deeds\":[{\"deed\":\"mercy\",\"verdicts\":[\"hostileSurrender\",\"playerSurrender\"]}],";
+        String cause = "{\"on\":\"encounter-ended\",\"encounter\":\"toll-parley\",\"verdict\":\"defeat\",\"dimension\":\"trust\",\"delta\":-1}";
+        String deed = "{\"on\":\"deed\",\"deed\":\"mercy\",\"dimension\":\"trust\",\"delta\":2}";
+        assertTrue(compile(judged(mark, cause + "," + deed)).warnings().stream().noneMatch(warning -> warning.code().equals(
+                "DEED_NOT_SHOWN")));
+        assertEquals("SCHEMA", refused(judged(mark, cause.replace("defeat", "triumph"))));
+        assertEquals("REFERENCE_KIND", refused(judged(mark, cause.replace("toll-parley", "warden"))));
+        assertEquals("DUPLICATE", refused(judged(mark, cause + "," + cause.replace(",\"verdict\":\"defeat\"", ""))));
+        assertEquals("SCHEMA", refused(judged(mark.replace("hostileSurrender", "kindness"), cause)));
+        assertEquals("SCHEMA", refused(judged(mark.replace("\"hostileSurrender\",\"playerSurrender\"", ""), cause)));
+        assertEquals("SCHEMA", refused(judged(mark.replace("]}],", "],\"text\":\"Kind.\"}],"), cause)));
+        assertEquals("DUPLICATE", refused(judged(mark.replace("]}],", "]},{\"deed\":\"mercy\",\"verdicts\":[\"escape\"]}],"), cause)));
+    }
+
+    /** The fixture with these marks on the toll fight and a warden whose trust these causes move. */
+    private static Map<String, byte[]> judged(String mark, String causes) throws Exception {
+        var files = text(EncounterPack.files());
+        String fight = "{\"id\":\"toll-parley\",\"kind\":\"encounter\",\"data\":{";
+        String warden = "{\"id\":\"warden\",\"kind\":\"npc\",\"data\":{";
+        assertTrue(files.get("encounters.json").contains(fight) && files.get("npcs.json").contains(warden), "mutation target missing");
+        files.put("encounters.json", files.get("encounters.json").replace(fight, fight + mark));
+        files.put("npcs.json", files.get("npcs.json").replace(warden, warden + "\"relationship\":{\"dimensions\":[{\"id\":\"trust\","
+                + "\"min\":-5,\"max\":5}],\"causes\":[" + causes + "]},"));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = json.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("modules", java.util.List.of(Map.of("id", "relationships")));
+        files.put("adventure.json", json.writeValueAsString(manifest));
+        return bytes(files);
+    }
+
+    /** The code of the diagnostic that refuses these files. */
+    private static String refused(Map<String, byte[]> files) {
+        return assertThrows(PackException.class, () -> compile(files)).code();
+    }
+
     private static Map<String, byte[]> withNerve(int max, String resolveMapping) throws Exception {
         var files = text(EncounterPack.files());
         String resolve = "{\"id\":\"resolve\",\"name\":\"Resolve\",\"min\":0,\"max\":4}";

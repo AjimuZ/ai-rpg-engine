@@ -8915,6 +8915,23 @@ old packs working unchanged, and ships in English and Italian.
     - All parts of P22.6 are written. Its box waits for the tests. **Next.** P22.7.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
   with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
+  - P22.7-A, pacing and causes, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The same cause moves a bond by 100, 60, 30 and then 0 percent on one world day, a broken promise always in full, and
+      a cause may have a limit ([ADR 0083](adr/0083-bonds-follow-what-the-player-does-not-how-often.md)). New causes are the end of a
+      named quest or fight, for the person it concerns wherever they are, and a deed the author marks an ending with, for whoever stands
+      there ([docs/09](09-adventure-packs.md)). Migration V47 adds `cause_ref` and the three causes.
+    - **Found while writing.** Companions followed the player after the causes were judged. A companion would therefore not have seen
+      what happened on arrival, and somebody won over at the end of a journey would have been carried along it. They now follow first.
+    - Tests (new and changed, not executed): `RelationshipRulesTest`, `RelationshipWorldTest`, `EpisodesTest`, `PackCompilerTest` and
+      `CombatPackTest`. The first of these changes the numbers `RelationshipWorldTest` expected, because a second talk on one day now
+      counts less.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 834 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`; the offline checks of the backup tool pass.
+    - Not proven: every test, and migration V47 against a database.
+    - **Left open.** The three percentages are first values. A deed outside a quest or a fight needs choices (P22.11). A rumor moves no
+      bond. Neither sample declares a bond yet.
+    - **Next.** P22.7-B: stages, a strained bond, and tastes. The romance module waits for the owner's decision
+      ([docs/17](17-risks-and-open-decisions.md)).
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
