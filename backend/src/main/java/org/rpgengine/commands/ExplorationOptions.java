@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestFacts;
@@ -354,11 +353,10 @@ public final class ExplorationOptions {
                         .forEach(topic -> asked.add(new Asked(person.actorId(), topic)));
             }
         }
-        var held = Lessons.held(jdbc, campaign, player, asked.stream().flatMap(entry -> entry.topic().facts().stream())
-                .map(fact -> Lessons.claim(campaign, fact)).collect(Collectors.toSet()));
+        var held = Lessons.held(jdbc, campaign, player, asked.stream().flatMap(entry -> entry.topic().facts().stream()).toList());
         String locale = Lessons.locale(jdbc, campaign);
-        return asked.stream().filter(entry -> entry.topic().facts().stream()
-                .anyMatch(fact -> !Boolean.TRUE.equals(held.get(Lessons.claim(campaign, fact))))).limit(MAX_TOPICS).map(entry -> {
+        return asked.stream().filter(entry -> entry.topic().facts().stream().map(fact -> held.get(fact.ref()))
+                .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
                     var ask = entry.topic().ask().get(locale);
                     return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
                 }).toList();

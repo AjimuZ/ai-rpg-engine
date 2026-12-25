@@ -477,6 +477,12 @@ class KnowledgeLedgerTest {
                 .map(KnowledgeView.LastKnown::subjectId).toList());
     }
 
+    /** One statement about the grove that is a fact of the pack. */
+    private static KnowledgeChange.Claim fact(UUID id, String reference) {
+        return new KnowledgeChange.Claim(id, "location:grove", Predicate.STATEMENT, null, null, null, "The lamp is dark.", "en",
+                Disclosure.HOLDERS, Truth.TRUE, null, 0, reference);
+    }
+
     /** The database repeats the structural rules for any client that bypasses the ledger. */
     @Test
     void databaseGuardsKnowledgeInvariants() {
@@ -511,6 +517,19 @@ class KnowledgeLedgerTest {
         assertThrows(DataAccessException.class, () -> jdbc.update("update knowledge_claim set subject_ref = "
                 + "'location:ridge', row_version = row_version + 1 where id = ?", claim));
         assertThrows(DataAccessException.class, () -> jdbc.update("delete from knowledge_claim where id = ?", claim));
+        // A fact of the pack is one claim of the campaign, and a claim never becomes the statement of a fact (V44).
+        internal(1, List.of(fact(UUID.randomUUID(), "keeper/lamp")));
+        assertThrows(DataAccessException.class, () -> internal(1, List.of(fact(UUID.randomUUID(), "keeper/lamp"))));
+        assertThrows(DataAccessException.class, () -> jdbc.update("update knowledge_claim set fact_ref = 'keeper/oil', "
+                + "row_version = row_version + 1 where campaign_id = ? and fact_ref = 'keeper/lamp'", campaign));
+        assertThrows(DataAccessException.class, () -> jdbc.update("insert into knowledge_claim (id, campaign_id, "
+                + "subject_ref, predicate, disclosure, truth, established_revision, established_world_time, "
+                + "established_event_sequence, truth_revision, truth_event_sequence, fact_ref) values (?, ?, 'location:ridge', "
+                + "'EXISTS', 'COMMON', 'TRUE', ?, 0, ?, ?, ?, 'keeper/oil')", UUID.randomUUID(), campaign, first, sequence,
+                first, sequence));
+        for (String malformed : List.of("keeper", "keeper/", "Keeper/lamp", "keeper/lamp/oil")) {
+            assertThrows(IllegalArgumentException.class, () -> fact(UUID.randomUUID(), malformed), malformed);
+        }
         // KNOWS needs a current TRUE claim; a belief's stance is frozen; supersession stays with its holder.
         UUID undetermined = UUID.randomUUID();
         internal(1, List.of(exists(undetermined, "location:ridge", Disclosure.HOLDERS, Truth.UNDETERMINED, null, 0)));

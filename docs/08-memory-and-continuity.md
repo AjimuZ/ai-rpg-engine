@@ -94,7 +94,8 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   still do not confirm that a hidden location or actor exists.
 - **Facts of a pack (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)).** A fact with an ID becomes a
   `TRUE`, `HOLDERS` claim when somebody first tells it to the player, who then `KNOWS` it, `TOLD` by
-  that person. A fact nobody was told is pack content, not a row: the player's readers never show it.
+  that person. `fact_ref` (V44) says which fact it is, as a content reference that a restored copy
+  keeps. A fact nobody was told is pack content, not a row: the player's readers never show it.
   One the player holds, a `COMMON` one and a superseded or untrue one are not told again.
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or

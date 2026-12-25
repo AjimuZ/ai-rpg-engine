@@ -8,11 +8,16 @@
   leaves the list once it has nothing new to teach you.
 - The answers are written by the adventure's author. The narrator only words them, and nothing it says can add something you know.
 - The four residents of Lantern Ford and Neon Alley can be asked nine things in all.
+- "What you know" says who told you each thing and when, and marks hearsay as not verified.
+- A playthrough restored from a backup as a copy keeps what you were told.
 - Adventure authors can give a fact an ID and write `topics` for a person.
+- Database migration V44 records which fact of the adventure each piece of knowledge is. The backup tool expects V44 and refuses an
+  older database.
 - Playthroughs that already exist keep the version they started with, without questions.
 - Checked: read; a static analysis of all 806 backend sources, which builds nothing and does not read SQL, reports no error; the
-  static type check of the page sources finds nothing new; the repository checks pass. Not checked: the new tests were not executed,
-  the page was not opened in a browser, and no language model was used. The Italian texts had no independent review.
+  static type check of the page sources finds nothing new; the repository checks and the offline checks of the backup tool pass. Not
+  checked: the new tests were not executed, the migration was not applied to a database, the page was not opened in a browser, and no
+  language model was used. The Italian texts had no independent review.
 
 ## Unreleased — You learn who people are by talking to them (P22.4-B), 25 December 2026
 

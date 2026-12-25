@@ -288,28 +288,30 @@ public class PlayPanels {
     /** What the player knows and has promised, from the typed records only, newest first and capped. */
     private Knowledge knowledge(UUID campaign, UUID player, long revision) {
         var audience = knowledge.forActorWithin(campaign, player);
+        var people = new LinkedHashSet<UUID>();
+        audience.beliefs().stream().map(KnowledgeView.HeldBelief::informantId).filter(Objects::nonNull).forEach(people::add);
+        audience.commitments().forEach(commitment -> {
+            people.add(commitment.debtorId());
+            people.add(commitment.creditorId());
+        });
+        var names = KnownNames.of(jdbc, campaign, player, people);
         var found = new ArrayList<Discovery>();
         for (var belief : audience.beliefs()) {
             if (belief.claim().statement() != null) {
                 found.add(new Discovery(belief.claim().claimId(), belief.stance().name(), belief.acquisition().name(),
+                        belief.informantId() == null ? null : names.get(belief.informantId()),
                         belief.claim().statement(), belief.claim().statementLocale(), belief.learnedRevision(),
                         belief.learnedWorldTime()));
             }
         }
         for (var common : audience.common()) {
             if (common.claim().statement() != null) {
-                found.add(new Discovery(common.claim().claimId(), "COMMON", null, common.claim().statement(),
+                found.add(new Discovery(common.claim().claimId(), "COMMON", null, null, common.claim().statement(),
                         common.claim().statementLocale(), common.establishedRevision(), 0));
             }
         }
         found.sort(Comparator.comparingLong(Discovery::learnedRevision).reversed()
                 .thenComparing(Discovery::claimId));
-        var parties = new LinkedHashSet<UUID>();
-        audience.commitments().forEach(commitment -> {
-            parties.add(commitment.debtorId());
-            parties.add(commitment.creditorId());
-        });
-        var names = KnownNames.of(jdbc, campaign, player, parties);
         var promises = new ArrayList<Promise>();
         for (var commitment : audience.commitments()) {
             String direction = commitment.debtorId().equals(player) ? "YOU_OWE"
@@ -457,9 +459,15 @@ public class PlayPanels {
     public record Quest(String id, Text name, Text summary, String status, long updatedRevision,
             List<Objective> objectives, Outcome outcome) { }
 
-    /** A known statement with the stance the player holds toward it, never whether it is true. */
-    public record Discovery(UUID claimId, String stance, String acquisition, String statement, String statementLocale,
-            long learnedRevision, long learnedWorldTime) { }
+    /**
+     * A known statement with the stance the player holds toward it, never whether it is true.
+     *
+     * @param acquisition how the player learned it, or null for common knowledge
+     * @param informant what the player calls whoever told it, or null when nobody did
+     * @param learnedWorldTime when the player learned it, or 0 for common knowledge
+     */
+    public record Discovery(UUID claimId, String stance, String acquisition, String informant, String statement,
+            String statementLocale, long learnedRevision, long learnedWorldTime) { }
 
     /** An open promise, obligation or agreement the player is party to or that is common knowledge. */
     public record Promise(UUID commitmentId, String kind, String direction, String debtor, String creditor,

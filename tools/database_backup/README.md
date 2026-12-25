@@ -313,6 +313,10 @@ read the knowledge ledger. There is no new table, and the row was already dumped
 V40–V42 are reserved for work that is not in this tree, so the tool expects a history without them and refuses a database that has
 them. The offline checks in `test_backup.py` passed after the update; no live V43 dump/restore rehearsal has been run.
 
+V44 scope (P22.5-A) adds the column `fact_ref` to `knowledge_claim`: which fact of the adventure's pack a claim states, as a content
+reference and never as text. There is no new table, and the row was already dumped whole, so a restore needs no retirement step.
+The offline checks in `test_backup.py` passed after the update; no live V44 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

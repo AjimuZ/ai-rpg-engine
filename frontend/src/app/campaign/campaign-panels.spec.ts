@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
 import { CampaignProtocolError, parsePlayPanels } from './campaign-protocol';
-import { clockMessage, conditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
+import { clockMessage, conditionMessage, informantMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
 import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, panelsBody, syncProvider } from './fixtures';
 
 /** Wait until the routed screen satisfies a predicate. */
@@ -48,6 +48,7 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     ['a foreign campaign', (body) => { body['scope']['campaignId'] = '00000000-0000-4000-8000-0000000000ff'; }],
     ['an unknown quest status', (body) => { body['quests'][0]['status'] = 'undiscovered'; }],
     ['an unknown stance', (body) => { body['knowledge']['discoveries'][0]['stance'] = 'CERTAIN'; }],
+    ['a negative time of learning', (body) => { body['knowledge']['discoveries'][0]['learnedWorldTime'] = -1; }],
     ['an impossible hour', (body) => { body['clock']['hour'] = 24; }],
     ['a negative quantity', (body) => { body['inventory'][0]['quantity'] = -1; }],
     ['a non-integer value', (body) => { body['resources'][0]['current'] = 1.5; }],
@@ -72,6 +73,9 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     const panels = parsePlayPanels(panelsBody(), ADVENTURE, CAMPAIGN);
     expect(conditionMessage(panels.conditions[0], 'en')).toBe('Dazed ×1, 3 rounds left');
     expect(stanceMessage('RUMORED')).toBe('A rumor you heard');
+    expect(informantMessage(panels.discoveries[0], 'en')).toBe('Heard from Warden, Day 1, 00:01. Not verified.');
+    expect(informantMessage({ ...panels.discoveries[0], stance: 'KNOWS' }, 'en')).toBe('Told by Warden, Day 1, 00:01');
+    expect(informantMessage({ ...panels.discoveries[0], informant: null }, 'en')).toBeNull();
     expect(promiseMessage(panels.promises[0])).toBe('Promise · you owe Warden');
     expect(promiseDueMessage(panels.promises[0], 'en')).toBe('Due Day 2, 03:46');
     expect(promiseDueMessage({ ...panels.promises[0], overdue: true }, 'en')).toBe('Overdue since Day 2, 03:46');
@@ -120,6 +124,7 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     expect(gate.querySelector('[data-outcome]')!.textContent).toContain('Success');
     expect(gate.querySelector('.rewards')!.textContent).toContain('Coin × 5');
     expect(root.querySelector('[data-stance="RUMORED"]')!.textContent).toContain('A rumor you heard');
+    expect(root.querySelector('[data-stance="RUMORED"] [data-informant]')!.textContent).toBe('Heard from Warden, Day 1, 00:01. Not verified.');
     expect(root.querySelector('[data-direction="YOU_OWE"]')!.textContent).toContain('you owe Warden');
     expect([...root.querySelectorAll('[data-event]')].map((node) => node.getAttribute('data-event'))).toEqual(['4', '3']);
     expect(root.querySelector('[data-older]')).toBeNull();

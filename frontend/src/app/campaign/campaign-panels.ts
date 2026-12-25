@@ -20,7 +20,7 @@ import { ItemArt } from './item-art';
 import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
 import {
   attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
-  promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
+  informantMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
 } from './campaign-messages';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
@@ -157,7 +157,8 @@ import {
           @if (current.discoveries.length === 0) { <p class="muted" i18n="@@campaign.panels.noKnowledge">No recorded discoveries.</p> }
           <ul>
             @for (discovery of current.discoveries; track discovery.claimId) {
-              <li [attr.data-stance]="discovery.stance"><span class="muted">{{ stance(discovery.stance) }}</span> · <span [attr.lang]="discovery.statementLocale">{{ discovery.statement }}</span></li>
+              <li [attr.data-stance]="discovery.stance"><span class="muted">{{ stance(discovery.stance) }}</span> · <span [attr.lang]="discovery.statementLocale">{{ discovery.statement }}</span>
+                @if (told(discovery); as by) { <p class="muted" data-informant>{{ by }}</p> }</li>
             }
           </ul>
           @if (current.discoveriesTotal > current.discoveries.length) {
@@ -282,6 +283,9 @@ export class CampaignPanels {
 
   /** Localized due line of a promise, or null without a deadline. */
   due(promise: Parameters<typeof promiseDueMessage>[0]): string | null { return promiseDueMessage(promise, this.locale); }
+
+  /** Who told a statement and when, or null. */
+  told(discovery: Parameters<typeof informantMessage>[0]): string | null { return informantMessage(discovery, this.locale); }
 
   /** Whether any text of a quest is shown in another language than the panels' narrative language. */
   hasFallback(quest: PanelQuest): boolean { return this.fallbackLocale(quest) !== null; }

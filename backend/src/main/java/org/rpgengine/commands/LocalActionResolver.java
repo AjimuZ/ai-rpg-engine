@@ -547,13 +547,15 @@ final class LocalActionResolver {
                     .put("informantActorId", informant.toString()).put("statement", lesson.statement())
                     .put("locale", lesson.locale()));
             int source = events.size() - 1;
-            if (!lesson.registered()) {
-                knowledge.add(new KnowledgeChange.Claim(lesson.claimId(), lesson.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
+            UUID claim = lesson.claimId();
+            if (claim == null) {
+                claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/fact/" + lesson.factRef()).getBytes(StandardCharsets.UTF_8));
+                knowledge.add(new KnowledgeChange.Claim(claim, lesson.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
                         null, null, null, lesson.statement(), lesson.locale(), KnowledgeChange.Disclosure.HOLDERS,
-                        KnowledgeChange.Truth.TRUE, null, source));
+                        KnowledgeChange.Truth.TRUE, null, source, lesson.factRef()));
             }
-            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.claimId())
-                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), lesson.claimId(), KnowledgeChange.Stance.KNOWS,
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.factRef())
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
                     KnowledgeChange.Acquisition.TOLD, informant, null, null, source));
         }
 

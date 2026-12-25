@@ -353,8 +353,11 @@ class PlayPanelsTest {
         JsonNode told = byField(panels.at("/knowledge/discoveries"), "statement", "The warden hides a key.");
         assertEquals("RUMORED", told.get("stance").asText());
         assertEquals("TOLD", told.get("acquisition").asText());
-        assertEquals("COMMON", byField(panels.at("/knowledge/discoveries"), "statement",
-                "The grove is safe by day.").get("stance").asText());
+        assertEquals("Warden", told.get("informant").asText());
+        assertEquals(60, told.get("learnedWorldTime").asInt());
+        JsonNode everybodys = byField(panels.at("/knowledge/discoveries"), "statement", "The grove is safe by day.");
+        assertEquals("COMMON", everybodys.get("stance").asText());
+        assertTrue(everybodys.get("informant").isNull());
         assertEquals(2, panels.at("/knowledge/promisesTotal").asInt());
         assertEquals("OWED_TO_YOU", byField(panels.at("/knowledge/promises"), "terms", "Bring lamp oil.")
                 .get("direction").asText());

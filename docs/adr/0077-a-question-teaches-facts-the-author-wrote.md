@@ -21,8 +21,9 @@ nothing could unlock one, translate one or say that it was known.
    Without a topic, words teach nothing, whatever they say.
 4. **The engine writes what is learned**: for each fact that is new to the character, the public event `FACT_LEARNED`, the claim if
    the campaign does not hold it yet, and the player's belief `KNOWS`, told by that person.
-5. **A fact is one claim for the whole campaign**, whoever tells it: its identity is derived from the campaign and the fact. A fact
-   the character knows, one that is common knowledge and one the world has corrected are not told again.
+5. **A fact is one claim for the whole campaign**, whoever tells it. The claim stores which fact of the pack it states (V44,
+   `knowledge_claim.fact_ref`), and a unique index keeps it single. A fact the character knows, one that is common knowledge and one
+   the world has corrected are not told again.
 6. **Only a topic that still teaches something is listed.** Asking a known one again is admitted and teaches nothing.
 7. **An unknown topic, one of somebody else and one whose condition is not met are the same refusal**, `PREREQUISITE_UNMET`, so a
    refusal says nothing about what a person knows.
@@ -39,6 +40,8 @@ nothing could unlock one, translate one or say that it was known.
   topic whose answer the world has not given yet.
 - Let the narrator answer and extract facts from its prose: an invented sentence would become something the world holds true.
 - Match typed words to topics: it needs an interpretation that does not exist (P08.8), and a wrong match would tell a secret.
+- An identity derived from the campaign and the fact, as first written: a playthrough restored as a copy gets new identities, so it
+  would have offered every question again and recorded each fact a second time. Repaired on the day it was found.
 - One claim for each person who tells it: a correction would have to find all of them, and the page would show the fact twice.
 - A new command `ASK`: it would repeat the rules of `SPEAK` for perception, bonds and learned names.
 - A refusal that says a topic is closed: it would confirm that the person has something to say about it.
@@ -49,6 +52,7 @@ nothing could unlock one, translate one or say that it was known.
   are also in Italian. Playthroughs that already exist keep the version they started with, without topics.
 - The catalog of command rules now holds the questions and the answers in both languages. It is private to the engine.
 - A fact stays true as told. Nothing in play corrects one yet, except the owner's correction.
+- "What you know" says who told each thing and when. A person whose name is not learned stands there under the label.
 - `NAME_GIVEN_AWAY` also reads the questions, because they are listed before the name is learned. It does not read the facts: an
   author may want one to give a name away, which so far does not teach the name.
 - Hearsay comes with P22.5-B: today everything a person tells is known, never only heard.
@@ -57,6 +61,6 @@ nothing could unlock one, translate one or say that it was known.
 ## Verification
 
 `TopicsInPlayTest` plays the questions on a real campaign: what is listed, what is learned, once and from whom, what stays hidden,
-the refusals and a corrected fact. `PackCompilerTest`, `PackLocalizationTest`, `TypedCommandTest`, `LocalActionResolverTest`,
-`EventStatementsTest`, `ActionsHttpTest` and `campaign-actions.spec.ts` have new cases. Written, not executed. A static analysis of the
+the refusals, a corrected fact and a playthrough restored as a copy. `KnowledgeLedgerTest`, `PlayPanelsTest`, `PackCompilerTest`, `PackLocalizationTest`, `TypedCommandTest`, `LocalActionResolverTest`,
+`EventStatementsTest`, `ActionsHttpTest`, `campaign-actions.spec.ts` and `campaign-panels.spec.ts` have new cases. Written, not executed. A static analysis of the
 sources reports no error; it builds nothing and does not read SQL.

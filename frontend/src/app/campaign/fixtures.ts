@@ -175,7 +175,7 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
         { id: 'provisions', description: text('Carry two potions.'), optional: true, satisfied: false }], outcome: null },
     { id: 'gate', name: text('Light the Gate'), summary: text('Bring oil to the gate lamp.'), status: 'completed', updatedRevision: 2,
       objectives: [], outcome: { id: 'lit', kind: 'success', description: null, rewards: [{ itemId: 'coin', name: text('Coin'), quantity: 5 }] } }],
-    knowledge: { discoveriesTotal: 1, discoveries: [{ claimId: OP1, stance: 'RUMORED', acquisition: 'TOLD', statement: 'The warden hides a key.',
+    knowledge: { discoveriesTotal: 1, discoveries: [{ claimId: OP1, stance: 'RUMORED', acquisition: 'TOLD', informant: 'Warden', statement: 'The warden hides a key.',
       statementLocale: 'en', learnedRevision: 1, learnedWorldTime: 60 }],
       promisesTotal: 1, promises: [{ commitmentId: OP2, kind: 'PROMISE', direction: 'YOU_OWE', debtor: 'Mara', creditor: 'Warden',
         terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1 }] },

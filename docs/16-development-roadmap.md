@@ -8755,7 +8755,13 @@ old packs working unchanged, and ships in English and Italian.
       had no second reader.
     - **Left open.** Everything told is known, never only heard (P22.5-B). Typed words are not matched to a topic. A fact can say
       somebody's name, but it does not teach that name.
-    - **Next.** P22.5-B: rumours with a source.
+    - **Repaired the same day.** Reading back the code showed that the identity of a claim came from the campaign's own, so a
+      playthrough restored as a copy would have offered every question again. V44 stores which pack fact a claim states. The
+      changelog also said that "What you know" shows who told each thing, and the page did not: now it does, with the time. New
+      cases, not executed: a restore in `TopicsInPlayTest`, the guards of V44 in `KnowledgeLedgerTest`, and the source in
+      `PlayPanelsTest` and `campaign-panels.spec.ts`. The offline checks of the backup tool, updated for V44, pass with one skipped,
+      which needs symbolic links. V44 was not applied to a database.
+    - **Next.** P22.5-B: rumors with a source.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

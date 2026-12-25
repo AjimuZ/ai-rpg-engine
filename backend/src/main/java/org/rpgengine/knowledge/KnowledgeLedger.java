@@ -255,11 +255,11 @@ public final class KnowledgeLedger {
         }
         jdbc.update("insert into knowledge_claim (id, campaign_id, subject_ref, predicate, object_ref, qualifier, "
                 + "property_value, statement, statement_locale, disclosure, truth, established_revision, "
-                + "established_world_time, established_event_sequence, truth_revision, truth_event_sequence, supersedes) "
-                + "values (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", claim.claimId(), campaign,
+                + "established_world_time, established_event_sequence, truth_revision, truth_event_sequence, supersedes, "
+                + "fact_ref) values (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", claim.claimId(), campaign,
                 claim.subjectRef(), claim.predicate().name(), claim.objectRef(), claim.qualifier(), claim.valueJson(),
                 claim.statement(), claim.statementLocale(), claim.disclosure().name(), claim.truth().name(),
-                at.revision(), at.worldTime(), sequence, at.revision(), sequence, predecessor);
+                at.revision(), at.worldTime(), sequence, at.revision(), sequence, predecessor, claim.factRef());
     }
 
     /** Close an optional predecessor of the same holder, refuse a second current belief, then insert. */

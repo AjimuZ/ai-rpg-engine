@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.PackLocalization;
+import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.quests.QuestPredicate;
 
 /**
@@ -63,6 +64,11 @@ record TopicRules(List<Topic> topics) {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(id, "id");
             text = Map.copyOf(text);
+        }
+
+        /** @return the reference a claim about this fact stores */
+        String ref() {
+            return KnowledgeRefs.fact(owner, id);
         }
     }
 

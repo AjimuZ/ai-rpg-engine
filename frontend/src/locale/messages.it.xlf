@@ -3567,6 +3567,24 @@
       <target>Scadenza: <ph id="0" equiv="due" disp="clock" /></target>
       </segment>
     </unit>
+    <unit id="campaign.panels.heardFrom">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:330</note>
+      </notes>
+      <segment>
+        <source>Heard from <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" />. Not verified.</source>
+      <target>Sentito da <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" />. Non verificato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.toldBy">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:331</note>
+      </notes>
+      <segment>
+        <source>Told by <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" /></source>
+      <target>Riferito da <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" /></target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.title">
       <notes>
         <note category="location">src/app/campaign/campaign-panels.ts:25,26</note>

@@ -520,7 +520,8 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   `optional`, `satisfied`) and, once ended, an `outcome` (`id`, `kind`, `description`, `rewards` of item units).
   Undiscovered quests and hidden background quests that have not ended are never listed.
 - `knowledge`: `discoveries` (typed statements with `stance` KNOWS, BELIEVES, RUMORED, SUSPECTS, DOUBTS or COMMON,
-  `acquisition`, `statement` and its language; never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
+  `acquisition`, `informant` (what the player calls whoever told it, or null), `learnedWorldTime`, `statement` and its language;
+  never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
   BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`), newest first, at most 100 each, with the full
   `discoveriesTotal` and `promisesTotal`.
 - `journal`: `entries` (`sequence`, `type`, `stateRevision`, the `clock` reading and a `statement` worded by the
@@ -775,7 +776,7 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
 - Asking (P22.5-A) sends the question the author wrote, which the review card shows in the language it is written in. The words in the
-  composer stay. The answer appears in "What you know" as told by that person, and the question leaves the list.
+  composer stay. The answer appears in "What you know" with who told it and when, and the question leaves the list.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same

@@ -1,6 +1,5 @@
 package org.rpgengine.commands;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -14,7 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What the player's character still has to learn from a topic of conversation (P22.5-A, ADR 0077). A fact is one claim for the
- * whole campaign, whoever tells it, because its identity is derived from the campaign and the fact. A fact is never told twice:
+ * whole campaign, whoever tells it, found by the pack fact it states (V44). A fact is never told twice:
  * one the character already holds, one that is common knowledge and one the world corrected are left out.
  */
 final class Lessons {
@@ -24,26 +23,29 @@ final class Lessons {
     /**
      * One fact about to be learned.
      *
-     * @param claimId identity of the fact in this campaign
-     * @param registered whether the claim is stored already, because somebody else learned it
+     * @param factRef the pack fact ({@link KnowledgeRefs#fact})
+     * @param claimId the stored claim, because somebody else learned it, or null when nobody did
      * @param subjectRef typed reference of the place or person it is about
      * @param statement the fact as it is told
      * @param locale language of the statement
      */
-    record Lesson(UUID claimId, boolean registered, String subjectRef, String statement, String locale) {
-        /** Require every part. */
+    record Lesson(String factRef, UUID claimId, String subjectRef, String statement, String locale) {
+        /** Require every part except the stored claim. */
         Lesson {
-            Objects.requireNonNull(claimId, "claimId");
+            Objects.requireNonNull(factRef, "factRef");
             KnowledgeRefs.require(subjectRef, "subjectRef");
             Objects.requireNonNull(statement, "statement");
             Objects.requireNonNull(locale, "locale");
         }
     }
 
-    /** @return the identity of one fact in one campaign */
-    static UUID claim(UUID campaign, TopicRules.Fact fact) {
-        return UUID.nameUUIDFromBytes((campaign + "/fact/" + fact.owner() + "/" + fact.id()).getBytes(StandardCharsets.UTF_8));
-    }
+    /**
+     * One fact as the campaign holds it.
+     *
+     * @param claimId its claim
+     * @param known whether there is nothing new to tell about it
+     */
+    record Held(UUID claimId, boolean known) { }
 
     /** @return the language the campaign is told in, {@code en} or {@code it} */
     static String locale(JdbcTemplate jdbc, UUID campaign) {
@@ -53,23 +55,23 @@ final class Lessons {
     }
 
     /**
-     * Read which facts are stored, and which of them cannot be told to the player any more.
+     * Read which facts the campaign holds, and which of them cannot be told to the player any more.
      *
      * @param jdbc JDBC access joined to the caller's transaction
      * @param campaign campaign scope
      * @param player the player's actor
-     * @param claims identities from {@link #claim}
-     * @return true for a fact with nothing new, false for one only somebody else holds; a fact nobody holds is absent
+     * @param facts facts of the pinned pack
+     * @return the facts by {@link TopicRules.Fact#ref()}; one nobody was told is absent
      */
-    static Map<UUID, Boolean> held(JdbcTemplate jdbc, UUID campaign, UUID player, Collection<UUID> claims) {
-        var held = new HashMap<UUID, Boolean>();
-        if (!claims.isEmpty()) {
-            jdbc.query("select c.id, c.superseded_revision is not null or c.truth <> 'TRUE' or c.disclosure = 'COMMON' or "
+    static Map<String, Held> held(JdbcTemplate jdbc, UUID campaign, UUID player, Collection<TopicRules.Fact> facts) {
+        var held = new HashMap<String, Held>();
+        if (!facts.isEmpty()) {
+            jdbc.query("select c.fact_ref, c.id, c.superseded_revision is not null or c.truth <> 'TRUE' or c.disclosure = 'COMMON' or "
                     + "exists(select 1 from knowledge_belief b where b.campaign_id = c.campaign_id and b.claim_id = c.id and "
                     + "b.holder_actor_id = ? and b.superseded_revision is null) from knowledge_claim c where c.campaign_id = ? "
-                    + "and c.id = any(?)", row -> {
-                        held.put(row.getObject(1, UUID.class), row.getBoolean(2));
-                    }, player, campaign, claims.toArray(new UUID[0]));
+                    + "and c.fact_ref = any(cast(? as text[]))", row -> {
+                        held.put(row.getString(1), new Held(row.getObject(2, UUID.class), row.getBoolean(3)));
+                    }, player, campaign, facts.stream().map(TopicRules.Fact::ref).distinct().toArray(String[]::new));
         }
         return held;
     }
@@ -86,14 +88,14 @@ final class Lessons {
      */
     static List<Lesson> of(JdbcTemplate jdbc, UUID campaign, UUID player, TopicRules.Topic topic, CommandRuleCatalog catalog) {
         String locale = locale(jdbc, campaign);
-        var held = held(jdbc, campaign, player, topic.facts().stream().map(fact -> claim(campaign, fact)).toList());
+        var held = held(jdbc, campaign, player, topic.facts());
         var lessons = new ArrayList<Lesson>();
         for (TopicRules.Fact fact : topic.facts()) {
-            UUID claim = claim(campaign, fact);
-            if (!Boolean.TRUE.equals(held.get(claim))) {
+            var stored = held.get(fact.ref());
+            if (stored == null || !stored.known()) {
                 var text = fact.text().get(locale);
-                lessons.add(new Lesson(claim, held.containsKey(claim), subject(jdbc, campaign, fact, catalog), text.text(),
-                        text.locale()));
+                lessons.add(new Lesson(fact.ref(), stored == null ? null : stored.claimId(),
+                        subject(jdbc, campaign, fact, catalog), text.text(), text.locale()));
             }
         }
         return List.copyOf(lessons);

@@ -6,6 +6,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.exports.CampaignExports;
+import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeChange.Disclosure;
@@ -35,6 +37,8 @@ class TopicsInPlayTest extends NarrationCampaign {
     private static final String PAID = "Somebody is paid to count the travellers.";
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private PlayPanels panels;
+    @Autowired private CampaignExports exports;
+    @Autowired private CampaignRestores restores;
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     TopicsInPlayTest() { }
@@ -94,7 +98,7 @@ class TopicsInPlayTest extends NarrationCampaign {
         var told = narrated(execute(question));
         assertEquals(List.of("Player says to Warden: \"Who moved the stones?\"", "Warden tells Player: \"" + STONES + "\"",
                 "Warden tells Player: \"" + SPRING + "\""), told.events().stream().map(PublicFact::text).toList());
-        assertEquals(List.of(List.of("KNOWS", "TOLD", STONES), List.of("KNOWS", "TOLD", SPRING)), known());
+        assertEquals(List.of(List.of("KNOWS", "Warden", STONES), List.of("KNOWS", "Warden", SPRING)), known());
         assertEquals(List.of(), offered());
 
         assertEquals(1, narrated(execute(question)).events().size());
@@ -108,7 +112,7 @@ class TopicsInPlayTest extends NarrationCampaign {
         execute(new TypedCommand.Move("grove"));
         assertEquals(List.of("news: Any news of the stones?"), offered());
         execute(new TypedCommand.Speak(hermit, "Any news of the stones?", "news"));
-        assertEquals(List.of(List.of("KNOWS", "TOLD", STONES)), known());
+        assertEquals(List.of(List.of("KNOWS", "Hermit", STONES)), known());
         assertEquals("actor:" + world.warden(), jdbc.queryForObject("select subject_ref from knowledge_claim where campaign_id = ? "
                 + "and predicate = 'STATEMENT'", String.class, world.campaign()));
         assertEquals(hermit, jdbc.queryForObject("select informant_actor_id from knowledge_belief where campaign_id = ?",
@@ -185,20 +189,37 @@ class TopicsInPlayTest extends NarrationCampaign {
         assertEquals(1, narrated(execute(new TypedCommand.Speak(hermit, "Any news of the stones?", "news"))).events().size());
     }
 
+    /** A playthrough restored as a copy has new identities and the same facts: what the character knows is not offered again. */
+    @Test
+    void aRestoredCopyKeepsWhatWasTold() {
+        execute(new TypedCommand.Speak(world.warden(), "Who moved the stones?", "stones"));
+        var export = exports.export(world.owner(), world.adventure(), world.campaign(), CampaignExports.Audience.FULL_OWNER);
+        UUID copy = restores.restore(world.owner(), world.adventure(), export.document(), export.sha256(),
+                CampaignRestores.Identities.FRESH).campaignId();
+        assertEquals(List.of("trailhead/spring", "warden/stones"), jdbc.queryForList("select fact_ref from knowledge_claim where "
+                + "campaign_id = ? and predicate = 'STATEMENT' order by fact_ref", String.class, copy));
+        assertEquals(List.of(), offered(copy));
+    }
+
     /** What the player can ask now, as {@code topic: question}, read as the page reads it. */
     private List<String> offered() {
-        var content = catalogs.pinned(world.owner(), world.adventure(), world.campaign());
+        return offered(world.campaign());
+    }
+
+    /** What the player of one playthrough can ask now. */
+    private List<String> offered(UUID campaign) {
+        var content = catalogs.pinned(world.owner(), world.adventure(), campaign);
         var snapshot = new TransactionTemplate(manager);
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(), content)))
+        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, campaign, content)))
                 .options().topics().stream().map(topic -> topic.topicId() + ": " + topic.ask()).toList();
     }
 
-    /** What the player knows, as stance, acquisition and statement, in the order of the text. */
+    /** What the player knows, as stance, informant and statement, in the order of the text. */
     private List<List<String>> known() {
         return panels.read(world.owner(), world.adventure(), world.campaign(), null, 20).knowledge().discoveries().stream()
-                .map(fact -> List.of(fact.stance(), fact.acquisition(), fact.statement()))
+                .map(fact -> List.of(fact.stance(), fact.informant(), fact.statement()))
                 .sorted(java.util.Comparator.comparing(entry -> entry.getLast().equals(STONES) ? 0 : 1)).toList();
     }
 

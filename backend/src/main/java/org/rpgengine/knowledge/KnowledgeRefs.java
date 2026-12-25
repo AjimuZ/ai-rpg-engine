@@ -16,6 +16,7 @@ public final class KnowledgeRefs {
     private static final String CONTENT_ID = "[a-z][a-z0-9._:-]{0,127}(?:#[a-z][a-z0-9._:-]{0,127})?";
     private static final Pattern REFERENCE = Pattern.compile("(?:(actor|item):"
             + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(location|definition):" + CONTENT_ID + ")");
+    private static final Pattern FACT = Pattern.compile(CONTENT_ID + "/[a-z][a-z0-9._:-]{0,127}");
 
     /** Static helpers only. */
     private KnowledgeRefs() { }
@@ -50,6 +51,26 @@ public final class KnowledgeRefs {
     /** @return the canonical reference of a pinned location id */
     public static String location(String locationId) {
         return require("location:" + locationId, "locationId");
+    }
+
+    /**
+     * The reference of one fact of the pinned pack (V44). It names content, so it is the same in every copy of a campaign.
+     *
+     * @param ownerId canonical ID of the place or NPC that declares the fact
+     * @param factId identifier local to the owner
+     * @return {@code <owner>/<fact>}
+     * @throws IllegalArgumentException when a part is malformed
+     */
+    public static String fact(String ownerId, String factId) {
+        return requireFact(ownerId + "/" + factId);
+    }
+
+    /** Return the fact reference unchanged when it is well formed; it is not a typed reference of {@link #valid}. */
+    static String requireFact(String reference) {
+        if (!FACT.matcher(reference).matches()) {
+            throw new IllegalArgumentException("invalid factRef");
+        }
+        return reference;
     }
 
     /**

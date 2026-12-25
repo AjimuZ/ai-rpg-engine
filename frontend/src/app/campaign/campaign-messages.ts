@@ -322,6 +322,16 @@ export function stanceMessage(stance: PanelDiscovery['stance']): string {
   }
 }
 
+/** Return who told the player a statement and when, or null when nobody did. Hearsay is marked as such; nothing says if it is true. */
+export function informantMessage(discovery: PanelDiscovery, locale: string): string | null {
+  const informant = discovery.informant;
+  if (informant === null) return null;
+  const clock = clockMessage(readClock(discovery.learnedWorldTime), locale);
+  return discovery.stance === 'RUMORED'
+    ? $localize`:@@campaign.panels.heardFrom:Heard from ${informant}:informant:, ${clock}:clock:. Not verified.`
+    : $localize`:@@campaign.panels.toldBy:Told by ${informant}:informant:, ${clock}:clock:`;
+}
+
 /** Return who owes what to whom for a promise, with the kind of commitment. */
 export function promiseMessage(promise: PanelPromise): string {
   const debtor = promise.debtor ?? '?';

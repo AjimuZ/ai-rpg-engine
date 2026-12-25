@@ -663,9 +663,13 @@ export interface PanelDiscovery {
   readonly claimId: string;
   readonly stance: (typeof STANCES)[number];
   readonly acquisition: string | null;
+  /** What the player calls whoever told it; null when nobody did, and from a server that does not say. */
+  readonly informant: string | null;
   readonly statement: string;
   readonly statementLocale: 'en' | 'it';
   readonly learnedRevision: number;
+  /** World seconds at which the player learned it. */
+  readonly learnedWorldTime: number;
 }
 export interface PanelPromise {
   readonly commitmentId: string;
@@ -777,8 +781,9 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
   const discoveries = list(knowledge, 'discoveries', MAX_KNOWLEDGE_ROWS).map((entry): PanelDiscovery => {
     const row = record(entry, 'discoveries');
     return { claimId: uuid(row, 'claimId'), stance: choice(row, 'stance', STANCES), acquisition: optionalToken(row, 'acquisition', 32),
+      informant: optionalToken(row, 'informant', 200),
       statement: statement(row, 'statement'), statementLocale: choice(row, 'statementLocale', ['en', 'it'] as const),
-      learnedRevision: count(row, 'learnedRevision') };
+      learnedRevision: count(row, 'learnedRevision'), learnedWorldTime: count(row, 'learnedWorldTime') };
   });
   const promises = list(knowledge, 'promises', MAX_KNOWLEDGE_ROWS).map((entry): PanelPromise => {
     const row = record(entry, 'promises');
