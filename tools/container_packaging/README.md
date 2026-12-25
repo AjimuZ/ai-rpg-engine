@@ -13,12 +13,12 @@ in [ADR 0009](../../docs/adr/0009-toolchain-baseline.md):
 py -B -m unittest discover -s tools/container_packaging -v
 ```
 
-Four context checks copy only the ignore policies into neutral fixture trees
+Five context checks copy only the ignore policies into neutral fixture trees
 under `.local/scratch/`, then export actual BuildKit contexts and compare exact
 file sets. The root policy admits frontend/backend inputs, the engine
 Dockerfile and one probe file, `tools/runtime_probe/fixtures/0.164.0/neutral-session.json`,
 which the backend's drift check needs. The independent runtime policy admits its Dockerfile and five
-reviewed managed-profile files, the gateway's policy admits its Dockerfile and one source file, and the image worker's admits its Dockerfile, one source file and two lock files, and `test_build_context.py` also runs the builder's own check on that Dockerfile, which builds nothing. All exclude nested private paths. New inputs
+reviewed managed-profile files, the gateway's policy admits its Dockerfile and one source file, and the image worker's admits its Dockerfile, one source file and two lock files. The second narration runtime's policy (P20.2-B) admits its Dockerfile and six reviewed files. `test_build_context.py` also runs the builder's own check on the image worker's Dockerfile, which builds nothing. All exclude nested private paths. New inputs
 must update the relevant policy and fixtures. These checks do not inspect account
 files or detect secrets embedded in otherwise admitted source files.
 `test_compose.py` checks rendered service boundaries without starting services,
@@ -98,6 +98,12 @@ every input of the image is pinned by digest, version or hash. `test_image_worke
 it and runs the image's real tokenizers and text encoder classes on the CPU with no weights. It never builds the image, which is about
 3 GB. An absent image skips with a reason, even under `PACKAGING_DOCKER=1`, because `verify.sh containers` must not demand an optional
 build; `PACKAGING_IMAGE_WORKER=1` makes it fail instead. To run it, use `docker compose --profile images build image-worker` first; `./start.sh --with-images` builds the same image.
+`test_claude_runtime.py` (P20.2-B) checks `docker/claude-runtime/runtime_server.py` in process: the start guard, the request header, the
+sign-in word, the image's pins and its file list on every host, and on a POSIX host the relay over a real Unix socket with a scripted
+supervisor in its own process group. It needs no Docker and no client. `test_claude_runtime_container.py` runs the real image without a
+network, an account or a task. It never builds the image, which fetches the client from the public registry. An absent image skips with a reason, even under
+`PACKAGING_DOCKER=1`; `PACKAGING_CLAUDE_RUNTIME=1` makes it fail instead. To run it, use
+`docker build --tag rpg-engine/claude-runtime:2.1.323 docker/claude-runtime` first. These cases have not been run.
 `test_launcher.py` checks the root `start.sh` contract (static rules, redaction,
 refusal paths, read-only `--check` and, with a recording stand-in for Docker, that `--stop` selects every long-running
 profile declared in `compose.yaml`) without starting or stopping services.

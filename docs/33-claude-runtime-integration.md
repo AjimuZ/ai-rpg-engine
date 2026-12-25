@@ -73,7 +73,7 @@ Every row describes client 2.1.323 run through the fixed profile of section 4 ag
 
 ## 4. Fixed launch profile and supervisor protocol
 
-P20.1-C fixed the profile for client 2.1.323 as [`docker/claude-runtime/supervisor/supervise.sh`](../docker/claude-runtime/supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. P20.2-A moved it from the runtime probe into the build context of the runtime image, so the probe checks the file that will be shipped. The image itself is still P20.2 work, and P20.3 makes the backend's adapter its only caller. The caller sends only task data. It never sends flags, paths or environment.
+P20.1-C fixed the profile for client 2.1.323 as [`docker/claude-runtime/supervisor/supervise.sh`](../docker/claude-runtime/supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. P20.2-A moved it from the runtime probe into the build context of the runtime image, so the probe checks the file that is shipped. Section 4.1 describes the image around it, and P20.3 makes the backend's adapter its only caller. The caller sends only task data. It never sends flags, paths or environment.
 
 **Protocol.** One supervisor process per operation:
 
@@ -104,6 +104,28 @@ The container configuration, never the caller, sets `SUPERVISOR_AUTH_MODE` (`api
 
 The client is installed unmodified, as published by Anthropic, at an exact version with an integrity check. The installation method is recorded in P20.1 and in [ADR 0009](adr/0009-toolchain-baseline.md#decision-second-narration-client-pin-and-installation-p201-a). P20.1-A pins npm `@anthropic-ai/claude-code` 2.1.323 with its `linux-x64` platform package. A runtime-probe image build ([`tools/runtime_probe/claude_client/`](../tools/runtime_probe/claude_client/Dockerfile)) checks both registry archives against their SHA-512 integrity, then extracts the platform binary with `tar`. The image has no Node.js or npm, so no `postinstall` or other lifecycle script runs. On 22 November 2026 the image was built and its Docker checks passed in `sh .agents/ralph/verify.sh containers` (runtime-probe-docker: 125 tests, OK, no skips): the selftest stage's rejections, the byte-identical binary and `claude --version` offline as an unprivileged user. The repository does not redistribute the binary. The container follows ADR 0013: read-only root filesystem, dropped capabilities, `no-new-privileges`, an unprivileged UID, a private account volume and IPC, and no route to PostgreSQL.
 
+### 4.1 Runtime image and socket protocol (P20.2-B)
+
+Written on 25 December 2026. The image has not been built and no test of it has run.
+
+The image ([`docker/claude-runtime`](../docker/claude-runtime/Dockerfile)) holds the client, the supervisor's three files and [`runtime_server.py`](../docker/claude-runtime/runtime_server.py), which is its only process between tasks. The server listens on the Unix socket `/run/claude-ipc/runtime.sock` (mode 0600 in a directory of mode 0700, UID 10001). The engine opens one connection per operation and writes one JSON line of at most 4,096 bytes. Request objects are closed: a missing, unknown or mistyped member is refused.
+
+| `op` | Members besides `v` (1) and `op` | Followed by | Last line of the answer |
+| --- | --- | --- | --- |
+| `status` | none | — | `status {"v":1,"client":"2.1.323","authMode":…,"signIn":…,"loginExpiresAt":…,"busy":…,"pairs":[…]}` |
+| `run` | `task` (UUID), `session` (`none`, `new:UUID`, `resume:UUID`), `model`, `effort`, `schemaBytes` (1 to 65,536), `promptBytes` (1 to 262,144) | exactly that many bytes of schema, then of prompt | `exit {"code":…,"signal":…,"reason":…,"stderrBytes":…}` |
+| `retire` | `session` (UUID) | — | `done {"removed":0 or 1}` |
+| `purge` | none | — | `done {"removed":N}` |
+
+- During `run`, each event of the client is one line `event JSON`, unchanged. Any operation can end with `refused {"reason":…}` instead: `busy`, `header`, `body` or `version` mean that nothing was started, and `left` means that a deletion was incomplete.
+- `reason` in `exit` is null when the client ended by itself. Otherwise it is `interrupted`, `peer-closed`, `shutdown`, `event-too-large` (over 1 MiB), `turn-too-large` (over 8 MiB), `output-invalid`, `not-started`, or the supervisor's own word as `refused-WORD` or `guard-WORD`.
+- One task runs at a time, in its own process group. The engine's line `interrupt`, a closed connection and a stopped container end it: SIGINT at once, SIGTERM after 3 seconds, SIGKILL after 6. The closing line is sent after the runtime is free, so the next task cannot meet `busy`.
+- The client's stderr never leaves the container: the engine gets its size. Log lines hold fixed words, counts and exit codes.
+- `signIn` is one word: `signed-in`, `signed-out`, `unsupported` (another sign-in method than the subscription's), `api-key` or `unknown`. It comes from the client's `auth status` command, is refreshed once a minute and after a failed authentication, and is never refreshed beside a task.
+- `pairs` are the `ready` pairs of section 8, from `qualified-pairs.txt` in the image.
+
+The same file is the image's command line: `serve` (default), `--health`, `signin-state` (prints the word above), `login` (hands the terminal to the client's own `auth login`) and `purge`. The start guard of section 5 runs before `serve` and `login`. It prints one fixed word per reason and exits 78: `auth-mode`, `environment`, `api-key-in-subscription-mode`, `login-in-api-key-mode`, `api-key-file`, `profile`, `home-settings`, `home-extensions`, `home-servers`, `workspace` or `client-version`. It is a deny list, because the files the client keeps for itself are known only from P20.1-C. Whether a real sign-in writes a file that the guard then refuses is unproven.
+
 ## 5. Authentication, billing and terms
 
 | Mode | Credentials | Billing | Status |
@@ -114,7 +136,7 @@ The client is installed unmodified, as published by Anthropic, at an exact versi
 Rules that hold in both modes:
 
 - The engine, launcher and backend never read, copy, log, display, transmit or provision credentials, and they do not provision long-lived tokens. The sign-in command of the launcher only runs Anthropic's flow in a one-off runtime container.
-- **Startup guard.** The runtime refuses to start when credentials of the other kind are present. In subscription mode this covers `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, cloud-provider variables and Anthropic profiles. In API-key mode it covers a stored subscription login. It also refuses to start when the home directory holds settings, instructions, hooks, skills, agents, plugins or MCP files. Only the credential file and engine-managed session state may exist. The guard is the engine's own check and does not modify or restrict the client's built-in authentication methods. The P20.1-C probe supervisor already applies the credential part to each task. In API-key mode it refuses a stored login, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`. In subscription mode it refuses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and a present key file (exit 66, fixture `check_refusals`). Its `env -i` drops cloud-provider variables and profiles. The home-directory check, and the refusal at runtime start rather than per task, are P20.2 work.
+- **Startup guard.** The runtime refuses to start when credentials of the other kind are present. In subscription mode this covers `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, cloud-provider variables and Anthropic profiles. In API-key mode it covers a stored subscription login. It also refuses to start when the home directory holds settings, instructions, hooks, skills, agents, plugins or MCP files. Only the credential file and engine-managed session state may exist. The guard is the engine's own check and does not modify or restrict the client's built-in authentication methods. The P20.1-C probe supervisor already applies the credential part to each task. In API-key mode it refuses a stored login, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`. In subscription mode it refuses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and a present key file (exit 66, fixture `check_refusals`). Its `env -i` drops cloud-provider variables and profiles. The home-directory check, and the refusal at runtime start as well as per task, are in the runtime's server since P20.2-B (section 4.1).
 - **Terms review.** Before Claude is called supported, the owner reviews the [Consumer](https://www.anthropic.com/legal/consumer-terms) or [Commercial](https://www.anthropic.com/legal/commercial-terms) terms for the chosen mode and records the outcome in [the risk register](17-risks-and-open-decisions.md). The documentation does not decide whether a use is permitted.
 - **First selection.** The owner acknowledges the billing mode, plan limits, data handling and terms link before the first Claude task.
 - **Naming.** Documentation and the interface may state in plain text that the engine runs Claude Code. They must not use Anthropic names or logos in the product name or suggest endorsement ([publication](18-github-publication.md)).

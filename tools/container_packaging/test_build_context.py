@@ -116,6 +116,15 @@ class BuildContextTest(unittest.TestCase):
                              "keys/scripted", "secrets/gateway/scripted", ".local/secrets/gateway/scripted",
                              "nested/gateway.py", "nested/Dockerfile"})
 
+    def test_claude_runtime_context(self) -> None:
+        """Admit only the second runtime's Dockerfile and reviewed files, so no key or sign-in file can reach an image."""
+        self.verify_context(ROOT / "docker/claude-runtime/.dockerignore",
+                            {"Dockerfile", "verify-sri.sh", "runtime_server.py", "qualified-pairs.txt", "supervisor/supervise.sh",
+                             "supervisor/settings.json", "supervisor/engine-instructions.md"},
+                            {".env", "README.md", "api-key", ".credentials.json", ".claude/.credentials.json", ".claude.json",
+                             "supervisor/api-key", "supervisor/.credentials.json", "supervisor/schemas/neutral-check.json",
+                             "supervisor/nested/supervise.sh", "home/transcript.jsonl", "nested/Dockerfile"})
+
     def test_image_worker_context(self) -> None:
         """Admit only the worker's Dockerfile, source and locks, so no weights can reach an image."""
         self.verify_context(ROOT / "docker/image-worker/.dockerignore",

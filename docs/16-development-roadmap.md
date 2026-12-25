@@ -8550,6 +8550,19 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       `python -B tools/repository_checks/checks.py all` with 0 findings.
     - Not checked: the offline tests and the Docker cases have not run since the move. The readiness and signal tables
       were recorded with the earlier one-line prompt.
+  - 2026-12-25 P20.2-B (code written, not run; the P20.2 task is not done): the runtime image and its socket server.
+    - Delivered: `docker/claude-runtime/` gains the `Dockerfile` (the probe image's pins and `fetch` stage, the
+      gateway's Python base), `runtime_server.py`, `qualified-pairs.txt` and an ignore file that admits exactly those
+      files and the supervisor's. The server refuses to start beside foreign credentials, settings, extensions or
+      another client version, runs one client at a time through `supervise.sh`, forwards its events unchanged, stops
+      it on request or when the engine goes away, and deletes transcripts. The protocol is in docs/33 section 4.1.
+    - Tests written: `test_claude_runtime.py` (39 cases, 17 of them only on a POSIX host),
+      `test_claude_runtime_container.py` (5 cases, only where the image exists), one context case in
+      `test_build_context.py` and one case in `test_claude_client.py` that compares the two images' pins.
+    - Checked: a type analysis of the server and a Python parse of every changed file, the equality of the two `fetch`
+      stages by a script, and `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - Not checked: no test has run and the image has not been built. The real client's reaction to SIGINT, its `auth
+      status` output for a real account and a real sign-in through the image are unproven.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 

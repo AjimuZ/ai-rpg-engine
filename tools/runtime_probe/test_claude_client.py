@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CONTEXT = HERE / 'claude_client'
 DOCKERFILE = CONTEXT / 'Dockerfile'
+PACKAGED = ROOT / 'docker' / 'claude-runtime'
 ADR = ROOT / 'docs' / 'adr' / '0009-toolchain-baseline.md'
 DOCKER = os.environ.get('RUNTIME_PROBE_DOCKER')
 
@@ -101,6 +102,21 @@ class ClientPinTests(unittest.TestCase):
         self.assertNotIn('\r', script)
         self.assertIn('sha512sum', script)
         self.assertNotRegex(script, r'sha(1|256|384)sum|md5sum')
+
+    def test_the_packaged_runtime_installs_the_same_verified_client(self):
+        """The runtime image repeats this image's pins, verifier and whole fetch stage, byte for byte."""
+        probe = DOCKERFILE.read_text(encoding='utf-8')
+        packaged = (PACKAGED / 'Dockerfile').read_text(encoding='utf-8')
+        self.assertEqual(probe.split('\n', 1)[0], packaged.split('\n', 1)[0])
+        pins = re.compile(r'^ARG BASE_IMAGE=.*?(?=^FROM )', re.M | re.S)
+        self.assertEqual(pins.search(probe).group(0), pins.search(packaged).group(0))
+        fetch = re.compile(r'^FROM \$\{BASE_IMAGE\} AS fetch\n.*?(?=^FROM )', re.M | re.S)
+        self.assertEqual(fetch.search(probe).group(0), fetch.search(packaged).group(0))
+        self.assertEqual((CONTEXT / 'verify-sri.sh').read_bytes(), (PACKAGED / 'verify-sri.sh').read_bytes())
+        # The runtime image takes one file from that stage and fetches nothing else.
+        self.assertEqual(re.findall(r'^COPY --from=(\S+) (\S+) (\S+)$', packaged, re.M),
+                         [('fetch', '/fetch/claude', '/usr/local/bin/claude')])
+        self.assertEqual(packaged.count('https://'), 2)
 
 
 # The Docker checks exist only when RUNTIME_PROBE_DOCKER names the Docker CLI, which
