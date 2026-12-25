@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,6 +20,7 @@ import org.rpgengine.knowledge.KnowledgeChange.Stance;
 import org.rpgengine.memory.TokenEstimator;
 import org.rpgengine.narration.Recall.Candidate;
 import org.rpgengine.narration.Recall.Fact;
+import org.rpgengine.narration.Recall.Found;
 import org.rpgengine.narration.Recall.Kind;
 import org.rpgengine.narration.Recall.Memory;
 import org.rpgengine.narration.Recall.Promise;
@@ -42,19 +44,34 @@ class RecallTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String MARA = Recall.PERSON + new UUID(0, 1);
 
-    /** A clue calls back when one scene in sixteen has it, and is worth nothing when more than one in four does. */
+    /** A clue calls back when one scene in sixteen has it, and is worth nothing when more than one in two does. */
     @Test
     void aRareClueCallsBackAndACommonOneDoesNot() {
-        var worth = worth(32, counted("two", 2, "three", 3, "quarter", 8, "common", 9));
+        var worth = worth(40, counted("two", 2, "three", 3, "half", 20));
         assertTrue(worth.rare(Set.of("two")));
         assertFalse(worth.rare(Set.of("three")));
-        assertEquals(Math.log(4), worth.of(Set.of("quarter")), 1e-9);
+        assertEquals(Math.log(2), worth.of(Set.of("half")), 1e-9);
+        assertFalse(worth.rare(Set.of("half")));
+        worth = worth(40, counted("common", 21));
         assertEquals(0, worth.of(Set.of("common")));
         assertFalse(worth.rare(Set.of("common")));
         assertFalse(worth.rare(Set.of()));
         // A word of a promise that no scene has is as rare as one that a single scene has.
         assertTrue(worth.rare(Set.of("never")));
-        assertEquals(Math.log(32), worth.of(Set.of("never")), 1e-9);
+        assertEquals(Math.log(40), worth.of(Set.of("never")), 1e-9);
+    }
+
+    /** The lines of one conversation are one occasion; the same number of separate moments, or somebody always there, is a habit. */
+    @Test
+    void aLongConversationIsNotAHabit() {
+        assertTrue(at(48, 5, 6, 7, 8, 9, 10).rare(Set.of("bell")));
+        assertTrue(at(48, 5, 8, 11, 14).rare(Set.of("bell")), "three commits apart is still one conversation");
+        assertTrue(at(48, 5, 14, 40, 41, 42).rare(Set.of("bell")), "three occasions in forty-eight scenes");
+        assertFalse(at(48, 5, 9, 13, 17).rare(Set.of("bell")), "four commits apart are four occasions");
+        // Ten commits are one occasion and the eleventh starts another, so a companion never becomes rare.
+        assertTrue(at(16, 1, 2, 3, 4, 5, 6, 7, 8).rare(Set.of("bell")));
+        assertFalse(at(24, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11).rare(Set.of("bell")));
+        assertFalse(at(100, IntStream.rangeClosed(1, 100).filter(turn -> turn % 5 < 2).toArray()).rare(Set.of("bell")));
     }
 
     /** Words that always come together are one habit; two rather rare words that seldom meet are a matter. */
@@ -132,6 +149,11 @@ class RecallTest {
         assertEquals(Set.of(), Recall.named("orso is a bear in Italian", known), "one part of a longer name needs its capital");
         assertEquals(Set.of(mara, iris), Recall.named("Iris and Mara", known));
         assertEquals(Set.of(), Recall.named("", known));
+        UUID ferryman = new UUID(0, 4);
+        known.put(ferryman, "The Ferryman");
+        assertEquals(Set.of(), Recall.named("The road is long.", known), "an article names nobody");
+        assertEquals(Set.of(ferryman), Recall.named("Ask the ferryman.", known));
+        assertEquals(Set.of(ferryman), Recall.named("Any Ferryman will do.", known));
     }
 
     /** Words that only greet or ask are left out, whatever their capitals. */
@@ -278,11 +300,21 @@ class RecallTest {
         return scenes;
     }
 
-    /** What clues are worth after so many scenes, of which only the given ones have any. */
+    /** What clues are worth after so many scenes, of which only the given ones have any; each is an occasion of its own. */
     private static Worth worth(int scenes, List<Set<String>> having) {
-        var searched = new ArrayList<>(having);
-        searched.addAll(Collections.nCopies(scenes - having.size(), Set.of()));
+        var searched = new ArrayList<Found>();
+        for (int index = 0; index < scenes; index++) {
+            searched.add(new Found(100L * index, index < having.size() ? having.get(index) : Set.of()));
+        }
         return Worth.over(searched);
+    }
+
+    /** What the word "bell" is worth after so many scenes, one for each commit, when the scenes of these commits have it. */
+    private static Worth at(int scenes, int... commits) {
+        var having = IntStream.of(commits).boxed().collect(Collectors.toSet());
+        // From the newest, because the order they are read in must not matter.
+        return Worth.over(IntStream.rangeClosed(1, scenes).mapToObj(back -> scenes + 1 - back)
+                .map(commit -> new Found(commit, having.contains(commit) ? Set.of("bell") : Set.of())).toList());
     }
 
     private static int tokens(List<PublicFact> facts) {

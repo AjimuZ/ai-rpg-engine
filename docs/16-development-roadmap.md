@@ -8686,6 +8686,21 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** Paraphrases without a shared word are not found, places are found by their words only, and words spoken in a
       fight are not clues. Until P22.6 only the instruction keeps a character from speaking about what it did not see. No command
       teaches the player a statement yet (P22.5), so in play that kind stays empty.
+  - Repairs after an independent review by reading, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **An ordinary conversation passed for a habit and was never recalled.** Every line counted as a scene of its own, so a topic
+      of six lines came back only after 96 more scenes. The lines of one conversation now count as one occasion.
+    - **A corrected statement came back through a later scene that repeated it.** Such scenes are now left out.
+    - **An ability or item used on a person was not a scene with them.** It is now.
+    - "Come" in an Italian question found English texts with that verb, and a sentence that starts with "The" named a person
+      called "The Ferryman". Neither happens any more.
+    - A failed or slow search made the whole narration fail. It now costs only the memories.
+    - Tests (new and changed, not executed): `RecallTest#aLongConversationIsNotAHabit` and its case of the article;
+      `NarrationRecallTest` with a six-line talk and a repeated mistake in the probes, an ability used on a person, the function
+      words and a blocked search. A script recomputed the counted occasions of the unit cases.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 800 sources;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Known and not repaired.** A line whose reply was lost, stored by a browser before the update of P08.8, is not recognized
+      after it, so sending it again says it twice. No build with the old form was released.
 - [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
   viewer-aware name reader. Exit: one leak test per surface that prints a name.
   - P22.4-A, the character card, 25 December 2026 (written, not built and not run; this box stays unchecked).

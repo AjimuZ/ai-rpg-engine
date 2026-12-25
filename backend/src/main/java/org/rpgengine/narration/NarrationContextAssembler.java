@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.inference.contract.TaskBinding;
 import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.SupportedLocale;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -56,7 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The scene is the campaign's current state, so it is told only while the narrated operation is
  * the latest commit. When the player has already acted again, the narration of the earlier action
  * has its events and the addressed characters, and no scene, because the scene of that moment is
- * no longer stored. Memories follow the same rule, because promises and beliefs are current state too.
+ * no longer stored. Memories follow the same rule, because promises and beliefs are current state too. They are also extra: a
+ * search that fails or takes too long leaves them out, and the narration goes on.
  *
  * <p>Who may speak (ADR 0073): the characters the player addressed, then everybody the player's
  * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does.
@@ -77,6 +80,9 @@ public class NarrationContextAssembler {
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String POLICY_HASH = sha256(POLICY);
+    private static final System.Logger LOG = System.getLogger(NarrationContextAssembler.class.getName());
+    /** Longest one statement of the memory search may take. */
+    private static final int MEMORY_STATEMENT_MILLIS = 1_000;
 
     private final JdbcTemplate jdbc;
     private final SceneTexts texts;
@@ -197,7 +203,7 @@ public class NarrationContextAssembler {
             SceneTexts.Content pinned = head.revision().equals(loaded) ? content : null;
             var scene = scenes.read(moment, pinned, referenced);
             background.addAll(SceneCard.facts(scene));
-            background.addAll(memories.read(moment, said.toString(), referenced, scene, pinned));
+            background.addAll(remembered(moment, said.toString(), referenced, scene, pinned));
             for (SceneCard.Person person : scene.people()) {
                 if (speakers.size() < NarrationContext.MAX_SPEAKERS
                         && speakers.stream().noneMatch(s -> s.actorId().equals(person.actorId()))) {
@@ -213,6 +219,26 @@ public class NarrationContextAssembler {
                 new NarrationContext.PendingDecision(DECISION, it ? "Cosa fai adesso?" : "What do you do next?", List.of()),
                 List.of(), List.of(), DisclosureGuard.none());
         return new Assembly.Ready(context);
+    }
+
+    /**
+     * Search the memories behind a savepoint and with a limit on every statement. The search grows with the campaign and only adds
+     * to the narration, so its failure must not take the events and the scene with it.
+     */
+    private List<PublicFact> remembered(SceneReader.Moment moment, String said, Set<UUID> involved, SceneCard.Scene scene,
+            SceneTexts.Content content) {
+        jdbc.execute("savepoint memories");
+        try {
+            jdbc.execute("set local statement_timeout = " + MEMORY_STATEMENT_MILLIS);
+            return memories.read(moment, said, involved, scene, content);
+        } catch (DataAccessException unavailable) {
+            LOG.log(System.Logger.Level.WARNING, "narration without memories, their search failed: "
+                    + unavailable.getClass().getName());
+            return List.of();
+        } finally {
+            // Nothing was written; going back also ends the statement limit and leaves a failed transaction usable.
+            jdbc.execute("rollback to savepoint memories");
+        }
     }
 
     /**

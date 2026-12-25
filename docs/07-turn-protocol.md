@@ -1073,8 +1073,10 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   and within 800 estimated tokens: scenes already shown to the player, promises the player is
   party to, current statements the player holds or everybody knows, and the last known place of a
   person. Code finds them by the player's words and by the people involved, and a word or person
-  found in many scenes counts for nothing. The latest ten commits and scenes that hold a corrected
-  statement are left out. Words spoken in a fight are not searched for.
+  found on many occasions counts for nothing. The latest ten commits, scenes that hold a corrected
+  statement and scenes that repeat its old wording are left out. Words spoken in a fight are not
+  searched for. A search that fails, or a statement of it that takes more than a second, costs the
+  memories, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement

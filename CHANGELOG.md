@@ -21,6 +21,8 @@
   statement you have corrected does not return in its old form.
 - Everyday phrases bring nothing back, and neither do your latest ten actions, which the narrator still has.
 - A memory is found by a word you share with it or by a person. If you describe it with entirely different words, it is not found.
+- Repaired after a review: a talk of several lines was taken for small talk and not remembered, and a corrected statement could come
+  back through a scene that repeated it. If the search for memories fails, the action is still narrated, without them.
 - Checked: read; a static analysis of all 800 backend sources, which builds nothing, reports no error; the repository checks pass.
   Not checked: the new tests were not executed, including the ones that play 500 turns, and no language model was used. The Italian
   wording had no independent review.

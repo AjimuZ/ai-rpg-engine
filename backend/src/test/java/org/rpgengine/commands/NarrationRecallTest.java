@@ -1,8 +1,10 @@
 package org.rpgengine.commands;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -61,6 +63,11 @@ class NarrationRecallTest extends NarrationCampaign {
             {"The light fades behind the hills.", "La luce cala dietro le colline."},
             {"A hare crosses the meadow.", "Una lepre attraversa il prato."},
             {"The leaves rustle and the air smells of rain.", "Le foglie frusciano e l'aria sa di pioggia."}};
+    /** The rest of the one conversation with the hermit: long enough that its lines must not count as separate meetings. */
+    private static final String[][] HERMIT = {
+            {"Do you live here alone?", "Vivi qui da solo?"}, {"Are the winters hard?", "Gli inverni sono duri?"},
+            {"What do you eat?", "Che cosa mangi?"}, {"Do you sleep well?", "Dormi bene?"},
+            {"Do you miss the town?", "Ti manca il paese?"}};
     @Autowired private CanonCorrections corrections;
     @Autowired private PresentationEventStore events;
     @Autowired private PresentationScopePort scopes;
@@ -72,8 +79,9 @@ class NarrationRecallTest extends NarrationCampaign {
     NarrationRecallTest() { }
 
     /**
-     * After hundreds of turns the exact words of a pact, a person met once with their broken promise, and a corrected fact are
-     * found; a secret of somebody else, a pact between others and the corrected mistake are not; a habitual phrase finds nothing.
+     * After hundreds of turns the exact words of a pact, a person met once for a long talk with their broken promise, and a
+     * corrected fact are found; a secret of somebody else, a pact between others and the corrected mistake, also where a later
+     * scene repeats it, are not; a habitual phrase finds nothing.
      */
     @ParameterizedTest
     @EnumSource(SupportedLocale.class)
@@ -92,6 +100,10 @@ class NarrationRecallTest extends NarrationCampaign {
                 "Warden ripete le parole sottovoce."));
         turn(new TypedCommand.Move("grove"), null, in("You reach the grove.", "Arrivi al boschetto."));
         turn(new TypedCommand.Speak(hermit, debt), hermit, in("Bring it before the first snow.", "Portalo prima della neve."));
+        for (String[] line : HERMIT) {
+            turn(new TypedCommand.Speak(hermit, in(line[0], line[1])), null, in("A shrug is the answer.",
+                    "Un'alzata di spalle è la risposta."));
+        }
         breach(hermit, broken);
         turn(new TypedCommand.Move("trailhead"), null, in("You walk back to the shelter.", "Torni al riparo."));
         claim(world.warden(), Stance.KNOWS, Acquisition.OBSERVED, Disclosure.HOLDERS, Truth.TRUE,
@@ -99,8 +111,11 @@ class NarrationRecallTest extends NarrationCampaign {
         internal(new KnowledgeChange.Commitment(UUID.randomUUID(), CommitmentKind.PROMISE, world.warden(), world.lurker(), null,
                 in("I will open the gate at midnight.", "Aprirò il cancello a mezzanotte."), locale.tag(), true,
                 CommitmentDisclosure.PARTIES, null, 0));
-        correct(taught(turn(new TypedCommand.Speak(world.warden(), in("Who grinds the flour?", "Chi macina la farina?")),
-                world.warden(), wrong), wrong), right);
+        UUID mistaken = taught(turn(new TypedCommand.Speak(world.warden(), in("Who grinds the flour?", "Chi macina la farina?")),
+                world.warden(), wrong), wrong);
+        turn(new TypedCommand.Speak(world.warden(), in("Is the miller at home?", "Il mugnaio è in casa?")), null,
+                in("Oswin waves from a window.", "Oswin saluta da una finestra."));
+        correct(mistaken, right);
 
         for (int checkpoint : new int[] {100, 300, 500}) {
             while (turns < checkpoint) {
@@ -171,6 +186,42 @@ class NarrationRecallTest extends NarrationCampaign {
         internal(new KnowledgeChange.Sighting(world.player(), hermit, "grove", world.warden(), 0));
         assertEquals(List.of("recall.1|Last place where Player was told Hermit was: Lantern Grove, day 1."),
                 recalled(narrated(execute(new TypedCommand.Speak(world.warden(), "Where is the Hermit?")))));
+    }
+
+    /** An ability used on a person is a scene with them, although the event names them only in its list of targets. */
+    @Test
+    void whatIsDoneToAPersonIsAMeeting() {
+        turn(new TypedCommand.Move("grove"), null, "You reach the grove.");
+        turn(new TypedCommand.UseAbility("focus", List.of(hermit)), null, "The cloth is clean now.");
+        turn(new TypedCommand.Move("trailhead"), null, "You walk back to the shelter.");
+        while (revision() < 13) {
+            turn(new TypedCommand.Wait(60), null, "Nothing moves.");
+        }
+        assertTold("", recalled(ask("What became of the Hermit?", List.of())), "\"The cloth is clean now.\"");
+    }
+
+    /** A verb of one language is a function word of the other, so an Italian "come" finds no English text with that verb. */
+    @Test
+    void functionWordsOfEitherLanguageAreNoClues() {
+        claim(null, null, null, Disclosure.COMMON, Truth.TRUE, "Strangers come from the north.");
+        speak(SupportedLocale.IT);
+        assertEquals(List.of(), recalled(narrated(execute(new TypedCommand.Speak(world.warden(), "Come si chiama il mugnaio?")))));
+    }
+
+    /** A search that cannot finish costs the memories, not the narration, and the next attempt has them again. */
+    @Test
+    void aSearchThatCannotFinishLeavesTheMemoriesOut() throws SQLException {
+        breach(world.warden(), "I will bring your coat back.");
+        var operation = execute(new TypedCommand.Speak(world.warden(), "Good morning"));
+        try (var other = Objects.requireNonNull(jdbc.getDataSource()).getConnection(); var statement = other.createStatement()) {
+            other.setAutoCommit(false);
+            statement.execute("lock table narration_publication in access exclusive mode");
+            var context = narrated(operation);
+            assertEquals(List.of(), recalled(context));
+            assertTrue(facts(context).stream().anyMatch(fact -> fact.startsWith("scene.place|")), facts(context).toString());
+            other.rollback();
+        }
+        assertEquals(1, recalled(narrated(operation)).size());
     }
 
     /** Play the campaign in this language from now on. */

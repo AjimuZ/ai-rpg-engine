@@ -23,6 +23,7 @@ import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentStatus;
 import org.rpgengine.knowledge.KnowledgeChange.Stance;
 import org.rpgengine.narration.Recall.Candidate;
+import org.rpgengine.narration.Recall.Found;
 import org.rpgengine.narration.Recall.Kind;
 import org.rpgengine.narration.Recall.Memory;
 import org.rpgengine.narration.Recall.Sentence;
@@ -40,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * ADR 0074). Everything read is something the player's character already has:
  * <ul>
  *   <li>a scene is an earlier operation with public words of the player or a published narration, both already shown to them.
- *       A scene that established or taught a statement the owner has since corrected is left out;</li>
+ *       A scene that established or taught a statement the owner has since corrected is left out, and so is one that was played
+ *       before the correction and has words only the old wording had;</li>
  *   <li>a promise is one the player is party to, open or ended;</li>
  *   <li>a fact is a current statement the player holds a belief about, told with that stance and never with its truth, or common
  *       knowledge;</li>
@@ -50,7 +52,8 @@ import tools.jackson.databind.json.JsonMapper;
  * written.
  *
  * <p>Words are compared in the stemmed form of the database's {@code english} and {@code italian} text search. The player's words
- * are stemmed in both, because a campaign can change language; every stored text is stemmed in its own.
+ * are stemmed in both, because a campaign can change language, and a function word of either language is no clue in any; every
+ * stored text is stemmed in its own.
  */
 final class RecallReader {
     /** Most of what the player said that is searched for. */
@@ -68,8 +71,19 @@ final class RecallReader {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
     }
 
-    /** One earlier scene with something to quote, and the clues it has. */
-    private record Found(long revision, Set<String> clues) {
+    /**
+     * A statement the owner has reworded, while its old wording stood.
+     *
+     * @param from commit that established the old wording
+     * @param until commit of the correction
+     * @param words what only the old wording has; every word of it when the new one is in another language
+     * @param all whether a text repeats the old wording only with all these words, instead of with any of them
+     */
+    private record Reworded(long from, long until, Set<String> words, boolean all) {
+        /** @return whether a text of this commit repeats the old wording */
+        boolean repeated(long revision, Collection<String> text) {
+            return revision >= from && revision < until && (all ? text.containsAll(words) : words.stream().anyMatch(text::contains));
+        }
     }
 
     /** A person the player knows, with where they were last seen. */
@@ -103,9 +117,10 @@ final class RecallReader {
         var people = new LinkedHashSet<>(others);
         people.addAll(named);
         var met = met(moment, people);
-        var scenes = scenes(moment, terms, met);
-        var worth = Worth.over(scenes.values().stream().map(Found::clues).toList());
+        // Scenes that hold a corrected statement: the ones that established or taught it, then the ones that repeat it.
         var corrected = corrected(moment);
+        var scenes = scenes(moment, terms, met, corrected);
+        var worth = Worth.over(scenes.values());
 
         var ready = new HashMap<String, Memory>();
         var matches = new ArrayList<Candidate>();
@@ -138,10 +153,17 @@ final class RecallReader {
         return Recall.facts(moment.locale(), moment.playerName(), memories, ordered.size() > memories.size(), worth);
     }
 
-    /** The stemmed words of a text in both languages, without the function words of either. */
+    /**
+     * The stemmed words of a text in both languages, without the function words of either: the English form of "come" would
+     * otherwise turn an Italian question into a clue for every English text with that verb.
+     */
     private String[] terms(String text) {
-        return Objects.requireNonNull(jdbc.queryForObject("select tsvector_to_array(to_tsvector('english', cast(? as text)) || "
-                + "to_tsvector('italian', cast(? as text)))", (row, index) -> strings(row.getArray(1)), text, text));
+        return Objects.requireNonNull(jdbc.queryForObject("select coalesce(array_agg(distinct t.term), '{}') from "
+                + "unnest(tsvector_to_array(to_tsvector('simple', cast(? as text)))) w(word) cross join lateral (select "
+                + "tsvector_to_array(to_tsvector('english', w.word)) as english, "
+                + "tsvector_to_array(to_tsvector('italian', w.word)) as italian) s cross join lateral "
+                + "unnest(s.english || s.italian) t(term) where cardinality(s.english) > 0 and cardinality(s.italian) > 0",
+                (row, index) -> strings(row.getArray(1)), text));
     }
 
     /** People the player has seen or heard of, the last seen first. */
@@ -165,11 +187,17 @@ final class RecallReader {
 
     /**
      * Every earlier scene with something to quote, outside the latest {@value Recall#FRESH} commits, with the terms it has and
-     * the people it was with. The player's words carry no language, so they are read in the campaign's.
+     * the people it was with. The player's words carry no language, so they are read in the campaign's. A scene that repeats the
+     * old wording of a corrected statement is added to {@code corrected}.
      */
-    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met) {
+    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected) {
         long until = moment.revision() - Recall.FRESH;
         var scenes = new LinkedHashMap<UUID, Found>();
+        var clue = new HashSet<>(List.of(terms));
+        var reworded = reworded(moment);
+        var words = new LinkedHashSet<>(clue);
+        reworded.forEach(statement -> words.addAll(statement.words()));
+        String[] searched = words.toArray(new String[0]);
         jdbc.query("select n.operation_id, n.committed_revision, " + shared("jsonb_to_tsvector(" + config("n.passage_locale")
                         + ", jsonb_path_query_array(n.passages, '$[*].text'), '[\"string\"]')")
                 + " from narration_publication n where n.campaign_id = ? and n.committed_revision <= ? union all "
@@ -184,12 +212,19 @@ final class RecallReader {
                         met.getOrDefault(key, Map.of()).keySet().forEach(person -> people.add(clue(person)));
                         return new Found(revision, people);
                     }).clues();
-                    clues.addAll(List.of(strings(row.getArray(3))));
-                }, terms, moment.campaign(), until, moment.locale().tag(), terms, moment.campaign(), until);
+                    var text = Set.of(strings(row.getArray(3)));
+                    text.stream().filter(clue::contains).forEach(clues::add);
+                    if (reworded.stream().anyMatch(statement -> statement.repeated(revision, text))) {
+                        corrected.add(operation);
+                    }
+                }, searched, moment.campaign(), until, moment.locale().tag(), searched, moment.campaign(), until);
         return scenes;
     }
 
-    /** Earlier operations that name any of the people in a public event or let them speak, with who and when. */
+    /**
+     * Earlier operations that name any of the people in a public event, also as one target among others, or let them speak, with
+     * who and when.
+     */
     private Map<UUID, Map<UUID, Long>> met(Moment moment, Set<UUID> people) {
         var met = new HashMap<UUID, Map<UUID, Long>>();
         if (people.isEmpty()) {
@@ -197,7 +232,9 @@ final class RecallReader {
         }
         String[] ids = people.stream().map(UUID::toString).toArray(String[]::new);
         jdbc.query("select e.operation_id, f.value, e.state_revision from campaign_event e cross join lateral "
-                + "jsonb_each_text(e.payload) f where e.campaign_id = ? and e.state_revision < ? and e.visibility = 'PUBLIC' "
+                + "(select v.value from jsonb_each_text(e.payload) v union all select t.value from jsonb_array_elements_text(case "
+                + "jsonb_typeof(e.payload -> 'targetActorIds') when 'array' then e.payload -> 'targetActorIds' else '[]'::jsonb "
+                + "end) t(value)) f where e.campaign_id = ? and e.state_revision < ? and e.visibility = 'PUBLIC' "
                 + "and f.value = any(cast(? as text[])) union select n.operation_id, p.value ->> 'speakerActorId', "
                 + "n.committed_revision from narration_publication n cross join lateral jsonb_array_elements(n.passages) p "
                 + "where n.campaign_id = ? and n.committed_revision < ? and p.value ->> 'speakerActorId' = "
@@ -218,6 +255,21 @@ final class RecallReader {
                 + "b.learned_event_sequence from knowledge_belief b where b.campaign_id = c.campaign_id and b.claim_id = c.id "
                 + "and b.holder_actor_id = ?)) where s.campaign_id = ?", UUID.class, CORRECTED, moment.player(),
                 moment.campaign()));
+    }
+
+    /** Every statement whose wording the owner corrected, with what only the old wording has. */
+    private List<Reworded> reworded(Moment moment) {
+        String old = "tsvector_to_array(to_tsvector(" + config("c.statement_locale") + ", c.statement))";
+        String corrected = "tsvector_to_array(to_tsvector(" + config("s.statement_locale") + ", s.statement))";
+        return jdbc.query("select c.established_revision, s.established_revision, c.statement_locale <> s.statement_locale, "
+                + "array(select unnest(" + old + ") except select unnest(case when c.statement_locale = s.statement_locale then "
+                + corrected + " else '{}'::text[] end)) from knowledge_claim s join campaign_event f on f.campaign_id = "
+                + "s.campaign_id and f.sequence = s.established_event_sequence and f.event_type = ? join knowledge_claim c on "
+                + "c.campaign_id = s.campaign_id and c.id = s.supersedes where s.campaign_id = ? and c.statement is not null and "
+                + "s.statement is not null",
+                (row, index) -> new Reworded(row.getLong(1), row.getLong(2), Set.of(strings(row.getArray(4))),
+                        row.getBoolean(3)), CORRECTED, moment.campaign())
+                .stream().filter(statement -> !statement.words().isEmpty()).toList();
     }
 
     /**

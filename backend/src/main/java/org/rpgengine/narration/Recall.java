@@ -32,9 +32,10 @@ import org.rpgengine.presentation.SupportedLocale;
  * <p><b>What a clue is worth.</b> A clue is a word of the player, in its stemmed form, or a person involved now. It counts by
  * how rare it is among the earlier scenes: the logarithm of all searched scenes over the scenes that have it. A clue that more
  * than one scene in {@value #COMMON} has is worth nothing, so a companion who is always there calls nothing back and somebody met
- * once does. A memory is relevant when at most one scene in {@value #RARE} has all its clues together, so the words of a habitual
- * phrase, each of them rather rare, call nothing back. Scenes worth less than half of the best match are dropped; promises and
- * facts are few and stay.
+ * once does. A memory is relevant when all its clues came together on at most one occasion for every {@value #RARE} scenes, so the
+ * words of a habitual phrase, each of them rather rare, call nothing back. An occasion is one conversation, not one line of it:
+ * otherwise a matter discussed for six lines would pass for a habit. Scenes worth less than half of the best match are dropped;
+ * promises and facts are few and stay.
  *
  * <p><b>Order.</b> The best match, of equal ones the oldest; then the best match of the other sort, a record beside a scene or a
  * scene beside a record; then the first thing the people call for by themselves (where somebody named was last seen, a broken
@@ -55,9 +56,11 @@ final class Recall {
     static final int FRESH = 10;
     /** Scenes this many commits apart or closer are one scene. */
     static final int NEAR = 3;
+    /** Most commits one occasion spans: somebody who is there at every step is a new occasion after each of these stretches. */
+    static final int OCCASION = 10;
     /** A clue that more than one scene in this many has says nothing about any of them. */
-    static final int COMMON = 4;
-    /** At most one scene in this many may have all the clues of a memory. */
+    static final int COMMON = 2;
+    /** There may be one occasion with all the clues of a memory for every this many scenes. */
     static final int RARE = 16;
     /** Longest quotation of what the player said, and of what was told, for the best scene. */
     static final int MAX_SAID = 160;
@@ -71,6 +74,9 @@ final class Recall {
     static final String MORE = "recall.more";
     /** Absorbs the rounding of the logarithms when a worth is exactly at the limit. */
     private static final double ROUNDING = 1e-9;
+    /** Small words of names, English and Italian, that name nobody although they may start a sentence with a capital. */
+    private static final Set<String> SMALL = Set.of("the", "and", "for", "from", "with", "gli", "uno", "una", "del", "dello", "della",
+            "dell", "dei", "degli", "delle", "dal", "dallo", "dalla", "dall", "dai", "dagli", "dalle", "con", "per");
     private static final Pattern NOT_A_WORD = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?…][\"”»’')]?)\\s+");
     /** Words that greet, thank or ask and never say what about. They are rare in prose, so rarity alone would trust them most. */
@@ -120,23 +126,32 @@ final class Recall {
     }
 
     /**
+     * One earlier scene with something to quote.
+     *
+     * @param revision commit it comes from
+     * @param clues the clues it has, possibly none; the reader still adds to them while it searches
+     */
+    record Found(long revision, Set<String> clues) {
+    }
+
+    /**
      * What each clue is worth; see the class description.
      *
-     * @param having the clues of every earlier scene that has any
+     * @param having every earlier scene that has any clue, in the order of the campaign
      * @param counts earlier scenes that have the clue
      * @param scenes earlier scenes searched, at least {@value #RARE} so that a short campaign can recall too
      */
-    record Worth(List<Set<String>> having, Map<String, Integer> counts, int scenes) {
+    record Worth(List<Found> having, Map<String, Integer> counts, int scenes) {
         /**
          * Count the clues of every searched scene.
          *
-         * @param searched the clues of each scene; most have none
+         * @param searched every scene, in any order; most have no clue
          */
-        static Worth over(Collection<Set<String>> searched) {
+        static Worth over(Collection<Found> searched) {
             var counts = new HashMap<String, Integer>();
-            searched.forEach(clues -> clues.forEach(clue -> counts.merge(clue, 1, Integer::sum)));
-            return new Worth(searched.stream().filter(clues -> !clues.isEmpty()).toList(), counts,
-                    Math.max(RARE, searched.size()));
+            searched.forEach(found -> found.clues().forEach(clue -> counts.merge(clue, 1, Integer::sum)));
+            return new Worth(searched.stream().filter(found -> !found.clues().isEmpty())
+                    .sorted(Comparator.comparingLong(Found::revision)).toList(), counts, Math.max(RARE, searched.size()));
         }
 
         /** @return the worth of some clues together, zero without any telling one */
@@ -153,8 +168,24 @@ final class Recall {
         /** @return whether the clues that are worth something are seldom found together; false without any */
         boolean rare(Set<String> clues) {
             var telling = clues.stream().filter(clue -> of(Set.of(clue)) > 0).collect(Collectors.toSet());
-            long together = having.stream().filter(scene -> scene.containsAll(telling)).count();
-            return !telling.isEmpty() && Math.max(1, together) * RARE <= scenes;
+            return !telling.isEmpty() && Math.max(1, occasions(telling)) * RARE <= scenes;
+        }
+
+        /** Conversations, not lines, in which the clues came together; see {@link #NEAR} and {@link #OCCASION}. */
+        private long occasions(Set<String> together) {
+            long occasions = 0;
+            long first = 0;
+            long last = 0;
+            for (Found scene : having) {
+                if (scene.clues().containsAll(together)) {
+                    if (occasions == 0 || scene.revision() - last > NEAR || scene.revision() - first >= OCCASION) {
+                        occasions++;
+                        first = scene.revision();
+                    }
+                    last = scene.revision();
+                }
+            }
+            return occasions;
         }
 
         /** @return whether one of the clues is a person and worth something */
@@ -209,7 +240,8 @@ final class Recall {
 
     /**
      * Find the known people the player's words name. A whole name counts in any case. One part of a longer name counts when it is
-     * written with its capital and no other known person has it, so "Captain" alone names nobody among two captains.
+     * written with its capital and no other known person has it, so "Captain" alone names nobody among two captains. An article or
+     * a preposition never does, so a sentence that starts with "The" does not name the Ferryman.
      *
      * @param words what the player said
      * @param known names of the people the player knows
@@ -226,8 +258,9 @@ final class Recall {
             var parts = tokens(name);
             boolean whole = !parts.isEmpty()
                     && Collections.indexOfSubList(folded, parts.stream().map(Recall::fold).toList()) >= 0;
-            if (whole || parts.stream().anyMatch(part -> part.length() > 2 && Character.isUpperCase(part.codePointAt(0))
-                    && owners.get(fold(part)).size() == 1 && said.contains(part))) {
+            if (whole || parts.stream().anyMatch(part -> part.length() > 2 && !SMALL.contains(fold(part))
+                    && Character.isUpperCase(part.codePointAt(0)) && owners.get(fold(part)).size() == 1
+                    && said.contains(part))) {
                 named.add(person);
             }
         });
