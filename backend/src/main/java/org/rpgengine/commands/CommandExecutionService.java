@@ -10,11 +10,14 @@ import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
+import org.rpgengine.combat.CombatTactics;
+import org.rpgengine.combat.CombatTacticsSource;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -25,9 +28,14 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Local execution of registered player intentions (P07.4): admission, deterministic
  * calculation, durable draws and one canonical commit, with every outcome recorded in the
- * operation journal. It runs in the caller's thread with no inference, network client or
- * background worker; narration becomes a durable post-commit presentation job that the
- * presentation worker settles later (P07.5).
+ * operation journal. It runs in the caller's thread with no network client or background
+ * worker; narration becomes a durable post-commit presentation job that the presentation
+ * worker settles later (P07.5).
+ *
+ * <p>Since P12.3-B.2 a tactical intention resolves with the tactics of a {@link CombatTacticsSource}, which may ask a runtime
+ * for the choices of non-player participants when the owner enabled it. That wait happens in the resolve step, outside every
+ * transaction and lock, it is bounded far below the lease, and it always ends in a decision: a runtime that is off, slow or
+ * wrong leaves those activations to the scheduler's fixed tactic, never the operation without a result.
  *
  * <p>Since P10.3 the prepare step also reads the stored quest rows and the player's visits when the pinned
  * content has quests, so the resolver can run the quest engine over the facts the command produces, and the
@@ -87,9 +95,10 @@ public class CommandExecutionService {
     private final EntityManager entities;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final CombatTacticsSource tactics;
 
     /**
-     * Wire the command pipeline; missing infrastructure fails application startup.
+     * Command pipeline whose non-player participants always use the scheduler's fixed tactic.
      *
      * @param admissions durable admission and status lookup
      * @param catalogs pinned rule-fact loader used outside locks
@@ -102,12 +111,32 @@ public class CommandExecutionService {
     public CommandExecutionService(OperationAdmissionService admissions, CommandRuleCatalogs catalogs,
             RandomDrawService draws, CanonicalCommitService commits, EntityManager entities, JdbcTemplate jdbc,
             PlatformTransactionManager manager) {
+        this(admissions, catalogs, draws, commits, entities, jdbc, manager, CombatTacticsSource.FIXED);
+    }
+
+    /**
+     * Wire the command pipeline; missing infrastructure fails application startup.
+     *
+     * @param admissions durable admission and status lookup
+     * @param catalogs pinned rule-fact loader used outside locks
+     * @param draws durable draw reservation
+     * @param commits canonical commit boundary
+     * @param entities JPA context for journal transitions
+     * @param jdbc JDBC access joined to the bounded transactions
+     * @param manager shared transaction manager
+     * @param tactics who decides for the non-player participants of a fight
+     */
+    @Autowired
+    public CommandExecutionService(OperationAdmissionService admissions, CommandRuleCatalogs catalogs,
+            RandomDrawService draws, CanonicalCommitService commits, EntityManager entities, JdbcTemplate jdbc,
+            PlatformTransactionManager manager, CombatTacticsSource tactics) {
         this.admissions = Objects.requireNonNull(admissions, "admissions");
         this.catalogs = Objects.requireNonNull(catalogs, "catalogs");
         this.draws = Objects.requireNonNull(draws, "draws");
         this.commits = Objects.requireNonNull(commits, "commits");
         this.entities = Objects.requireNonNull(entities, "entities");
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
+        this.tactics = Objects.requireNonNull(tactics, "tactics");
         transaction = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transaction.setTimeout(10);
@@ -142,8 +171,10 @@ public class CommandExecutionService {
                     prepare(owner, adventure, campaign, operation, token, intent, content)));
             if (prepared.context() != null) {
                 var context = prepared.context();
+                var assistance = intent.command() instanceof TypedCommand.Tactical
+                        ? tactics.open(adventure, campaign, operation) : CombatTactics.FIXED;
                 var resolution = LocalActionResolver.resolve(intent.command(), prepared.snapshot(), prepared.catalog(),
-                        (ordinal, sides) -> draws.reserve(context, ordinal, sides).value());
+                        (ordinal, sides) -> draws.reserve(context, ordinal, sides).value(), assistance);
                 commits.commit(new ResolvedCommit(context, resolution.world(), resolution.resources(),
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,

@@ -457,8 +457,15 @@ Since P12.3-B.1 the scheduler can take a non-player activation's choice from som
 ([combat section 12](11-combat-system.md#12-legal-actions-and-ai-tactics)). An activation asked about writes one internal
 `TACTIC_DECIDED` {encounterId, round, participantId, actorId?, source: `assisted` or `fallback`, candidateId?, reasonCode?,
 notice?, detail?} before what it does, and the receipt's `combat` gains `tactics` {notice} only when a choice could not be
-used: the public code of the first such activation, never the participant, the choice or the detail. Every command still
-resolves with the fixed tactic, so neither is written in play yet.
+used: the public code of the first such activation, never the participant, the choice or the detail.
+
+Since P12.3-B.2 a tactical command resolves with a runtime's choices when the owner sets `engine.combat.ai.tactics.enabled`,
+which is off by default and which the packaged installation does not offer yet. The wait happens in the resolve step, after the
+prepare transaction and before the commit, so no transaction or row lock is held; the operation keeps its mutation lease of
+180 seconds. One choice waits at most 15 seconds and all the choices of one operation 30 (each at most 2 more for the
+runtime's own end), and no setting allows more than 62 seconds in total. A cancellation during the wait ends the operation
+`CANCELLED` and the late choice changes nothing, but the command's own request answers only once that wait is over. With the
+setting off, or with no runtime configured, neither the event nor the receipt member is ever written.
 
 
 ### P11.5 terminal predicates
@@ -647,8 +654,8 @@ receipt's `advancement` block.
 ### P07.4 local action execution
 
 `CommandExecutionService` turns one registered intention into one canonical commit in the
-caller's thread. There is no inference, network client or background worker on this path,
-and no payload is stored: a matching retry replays the stored status and receipt and never
+caller's thread. There is no network client or background worker on this path, no inference except the optional
+non-player choices of a fight ([P12.3-B.2](#p113-attacks-guard-and-items), off by default), and no payload is stored: a matching retry replays the stored status and receipt and never
 resumes or re-executes an earlier attempt. Every step is its own bounded transaction:
 
 1. **Admission** (P07.1–P07.3) journals `ACCEPTED` and grants the mutation lease atomically.

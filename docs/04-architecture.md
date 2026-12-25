@@ -212,6 +212,10 @@ playable loop is identical with planning disabled
 P13.2-C.4 adds the optional `org.rpgengine.encounters` package on the same terms: it prepares one
 fight in the background when the player asks, is off by default and never starts a fight
 ([docs/12 section 3](12-encounters-and-progression.md#3-planning-pipeline)).
+P12.3-B.2 adds the optional `org.rpgengine.combatai` package, which asks a runtime for the choices of non-player participants. It is
+the only inference a command waits for. It is off by default, runs between the command's transactions with a bounded wait, and
+reaches the command pipeline only through the `CombatTacticsSource` interface of the combat package, whose fixed tactic plays every
+activation it cannot answer ([docs/11 section 12](11-combat-system.md#12-legal-actions-and-ai-tactics)).
 P15.6-A records world direction and plan review as disabled. No task kind runs in those roles,
 and the deterministic world rules of the canonical commit are the fallback
 ([docs/28 section 12](28-asynchronous-narrative-planning.md#12-delivery-boundaries-and-dependencies)).

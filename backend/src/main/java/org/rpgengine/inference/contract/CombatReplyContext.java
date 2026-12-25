@@ -2,7 +2,6 @@ package org.rpgengine.inference.contract;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -19,7 +18,9 @@ import org.rpgengine.inference.session.Audience;
  * statements of the operation and, optionally, beliefs from that character's own knowledge view. It never holds anyone's
  * Health, Focus, defenses, attacks, abilities, effects, reaction policies, campaign actor, items, offers not yet made, check
  * difficulties or margins. The guard is completed from the same state: the roster ID of every participant the speaker cannot
- * see and the campaign actor of every other participant are markers, so a context or a reply naming one is refused.
+ * see and the campaign actor of every other participant are markers, so a context or a reply naming one is refused. A roster ID
+ * that is part of what the context holds anyway, such as a zone or a visible participant's ID, is not a marker, because it
+ * would refuse every reply.
  *
  * <p>Statements are supplied by the caller, already worded deterministically (for example by the narration package's event
  * statements), and must be ones the speaker witnessed; the contract never filters visibility of free text itself.
@@ -118,7 +119,9 @@ public record CombatReplyContext(TaskBinding binding, String subject, Speaker sp
      * @param outcome public outcome statements the speaker witnessed
      * @param beliefs beliefs from the speaker's own knowledge view
      * @param glossary selected-locale terminology
-     * @param secrets further phrases that must reach neither the speaker nor the player through the reply
+     * @param secrets further phrases that must reach neither the speaker nor the player through the reply, the most important
+     *        first; the markers read from the state come before them, and those beyond {@link DisclosureGuard#MAX_MARKERS} in
+     *        total are left out
      * @return the context, with the guard completed from the state
      * @throws IllegalArgumentException when the participant cannot reply or a value is out of bounds
      */
@@ -130,27 +133,15 @@ public record CombatReplyContext(TaskBinding binding, String subject, Speaker sp
         }
         var self = state.participant(speakerId);
         var observed = new ArrayList<TacticCandidates.Observed>();
-        // Folded marker text to marker, so a secret repeated by the state is listed once.
-        var markers = new LinkedHashMap<String, String>();
-        secrets.forEach(secret -> markers.putIfAbsent(TextChecks.fold(secret), secret));
         for (var other : state.participants()) {
-            if (other.id().equals(self.id())) {
-                continue;
-            }
             if (TacticCandidates.perceives(state.space(), self, other)) {
                 observed.add(new TacticCandidates.Observed(other.id(), self.opposes(other), other.zone(), other.status(),
                         other.guarding()));
-            } else if (TextChecks.fold(other.id()).length() >= DisclosureGuard.MIN_MARKER) {
-                // A roster ID shorter than a marker would match ordinary words; it is still never rendered by this context.
-                markers.putIfAbsent(TextChecks.fold(other.id()), other.id());
-            }
-            if (other.actorId() != null) {
-                markers.putIfAbsent(TextChecks.fold(other.actorId().toString()), other.actorId().toString());
             }
         }
         var speaker = new Speaker(self.id(), name, self.opposes(state.player()), self.zone(), self.status());
         return new CombatReplyContext(binding, subject(state, speakerId), speaker, observed, heard, outcome, beliefs, glossary,
-                new DisclosureGuard(List.copyOf(markers.values())));
+                CombatGuards.of(state, self, List.of(name), secrets));
     }
 
     /**

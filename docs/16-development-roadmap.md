@@ -4904,6 +4904,25 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** Nothing was built. The new `AssistedTacticTest` (8), the new receipt case in `StrikeCommandsTest` and the
       existing scheduler tests were not executed. Every command still passes the fixed tactic, so play is unchanged and no
       runtime is asked.
+  - P12.3-B.2 (25 December 2026; analysed by a compiler front end, not built, not run): a runtime can choose for non-player
+    participants. With it the menu and the contract of this task have a caller for the first time.
+    - **Delivered.** The package `combatai`: `TacticAdvisor` behind `CombatTacticsSource`, `CombatAiSettings`
+      (`engine.combat.ai.tactics.*`, off by default), `CombatBindings` and `CharacterBeliefs`. `CommandExecutionService` opens the
+      tactics of every tactical command and resolves with them between its transactions. `TacticFallback.decide` is now called,
+      and its notice code reaches the receipt. Rules in
+      [docs/21 section 15b](21-ai-task-contracts-and-prompts.md#15b-implemented-tactic-choice-contract-p123-a) and
+      [docs/07](07-turn-protocol.md).
+    - **Corrected on the way.** `CombatGuards` now builds the guard of tactics and replies. More than 256 withheld phrases made a
+      reply's guard impossible to build, and a hidden participant whose roster ID is an ordinary word of the request, such as
+      `guard`, or part of a visible one's ID, would have refused every request.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built and no test was executed: `CombatAiSettingsTest` (4), `TacticAdvisorTest` (10),
+      `CharacterBeliefsTest` (2), `CombatGuardsTest` (4), `AssistedCombatCommandsTest` (6), the extended `SchedulerBoundaryTest`
+      and the existing combat and contract tests. No runtime chose anything, and no wait was measured.
+    - **Remaining.** Compose and `.env` do not pass the settings, so a packaged installation cannot enable them yet. The page does
+      not show the notice. Campaign creation makes no NPC actors, so no participant brings beliefs. A cancellation takes effect at
+      once, but the command's own request still answers only when the running wait ends.
 - [x] P12.4 Add deterministic tactic fallback, interruption messages, bounded knowledge-scoped combat replies and outcome narration; dialogue failure leaves committed state and tactical controls available.
   - P12.4-A, deterministic tactic fallback and interruption messages, 14 November 2026 (the P12.4 box stays unchecked: this
     story does not finish it).

@@ -1590,8 +1590,7 @@ Tests:
   a scripted runtime through `ContractRunner` with one repair and a refused leaking context.
 - The tactic case of `ContractSchemaTest`.
 
-Limits: nothing calls the contract yet, and `CombatScheduler`'s fixed tactic still decides every non-player activation.
-Calling it and the player notice in play are later P12 work. No migration, route or command changed.
+Limits of that step: nothing called the contract; `TacticAdvisor` does since P12.3-B.2. No migration, route or command changed.
 
 ### A place for a chosen tactic in the scheduler (P12.3-B.1)
 
@@ -1599,7 +1598,7 @@ Calling it and the player notice in play are later P12 work. No migration, route
 tactic), `Assisted` (a candidate of the menu) or `FellBack` (a choice was asked for and cannot be used). It never throws, and it
 may wait, so whoever passes anything but `CombatTactics.FIXED` must hold no database transaction. `CombatTacticsSource.open` gives
 the tactics of one operation. `CombatScheduler.apply` and `LocalActionResolver.resolve` have an overload that takes the tactics;
-the older signatures pass `FIXED`, and every caller still uses them.
+the older signatures pass `FIXED`.
 
 - The scheduler asks only for an armed participant that can act and has more than one candidate, at most once per activation, and
   checks the answer with `Menu.admits`. A refused answer is a fallback with the notice `tactic-fallback.invalid`.
@@ -1607,6 +1606,33 @@ the older signatures pass `FIXED`, and every caller still uses them.
   `tactics.notice`, the first fallback's public code, and `CommandReceipts` copies that member alone.
 
 Tests, not executed: `AssistedTacticTest` (8), over `TacticStates`, and one receipt projection in `StrikeCommandsTest`.
+
+### Runtime choices for non-player activations (P12.3-B.2)
+
+`combatai/TacticAdvisor` implements `CombatTacticsSource`, and `CommandExecutionService` opens it for every tactical command. It
+runs between the prepare transaction and the commit, on the thread of the command. It never throws, and each choice ends in
+`Assisted` or `FellBack`.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| `engine.combat.ai.tactics.enabled` | `false` | boolean |
+| `engine.combat.ai.tactics.slot` | `light` | `light`, `standard`, `deliberate` |
+| `engine.combat.ai.tactics.decision-seconds` | `15` | 1 to 30 |
+| `engine.combat.ai.tactics.operation-seconds` | `30` | 1 to 60, not below `decision-seconds` |
+
+- When it is off, or no runtime is configured, `open` returns `CombatTactics.FIXED`: nothing is read, asked or recorded. An
+  enabled advisor without a runtime logs one warning.
+- `CombatBindings` reads the task binding in one statement and `CharacterBeliefs` a participant's own beliefs through
+  `KnowledgeView.forActor`. Both run outside a transaction.
+- `inference/contract/CombatGuards` builds the disclosure guard of tactics and replies from the fight. The markers of the state
+  come before the caller's secrets, so a campaign with more than 256 withheld phrases no longer makes a reply impossible.
+- The log names the operation, the number of the activation, fixed codes and the duration, never game content.
+
+Tests, not executed: `CombatAiSettingsTest` (4), `TacticAdvisorTest` (10), `CharacterBeliefsTest` (2), `CombatGuardsTest` (4) and
+`AssistedCombatCommandsTest` (6, real PostgreSQL and a scripted runtime). `SchedulerBoundaryTest` now names the advisor.
+
+Limits: Compose and `.env` do not pass the settings yet. A cancellation does not cut a running wait short. The page shows no
+notice.
 
 ### Tactic fallback and interruption notice (P12.4-A)
 
@@ -1618,7 +1644,8 @@ table of outcomes is in [docs/21 section 15c](../docs/21-ai-task-contracts-and-p
 
 Test: `TacticFallbackTest` (7), through the scripted runtime and the real `ContractRunner`, then `CombatScheduler.apply`.
 
-Limits: no activation calls the decision, so no notice is stored, sent or shown. No migration, route or command changed.
+Limits of that step: no activation called the decision; `TacticAdvisor` does since P12.3-B.2. No migration, route or command
+changed.
 
 ### Knowledge-scoped combat replies (P12.4-B)
 

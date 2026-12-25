@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists and what does not call it yet. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists, and nothing calls it yet either. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. The other task kinds remain specifications until their packages implement them.
+This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists, who calls it and what is not proven. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists, and nothing calls it yet either. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. The other task kinds remain specifications until their packages implement them.
 
 Prompt design must preserve the same authority boundaries as the backend. A precise prompt reduces mistakes; it never substitutes for validation, permissions, transactions, or audience isolation.
 
@@ -441,11 +441,12 @@ evaluated.
 
 ## 15b. Implemented tactic-choice contract (P12.3-A)
 
-**Status (14 November 2026): implemented and tested against the deterministic `ScriptedTaskPort`. No gameplay path calls
-it yet.** Non-player participants still follow the scheduler's fixed tactic (docs/11 section 12). The deterministic fallback
-exists since P12.4-A ([section 15c](#15c-implemented-tactic-fallback-and-interruption-notice-p124-a)), and since P12.3-B.1
-`CombatScheduler.apply` takes a `CombatTactics` that is asked at each non-player activation and checks its answer with
-`Menu.admits`. Calling the contract from there is later P12 work.
+**Status (14 November 2026): implemented and tested against the deterministic `ScriptedTaskPort`. Since P12.3-B.2
+(25 December 2026, tests written and not executed) `TacticAdvisor` calls it for non-player activations when the owner enables
+it; it is off by default.** Otherwise non-player participants follow the scheduler's fixed tactic (docs/11 section 12), which is
+also the deterministic fallback of P12.4-A
+([section 15c](#15c-implemented-tactic-fallback-and-interruption-notice-p124-a)). `CombatScheduler.apply` takes the choice
+through `CombatTactics` and checks it with `Menu.admits` (P12.3-B.1).
 
 **Candidates (`org.rpgengine.combat.TacticCandidates`).** `TacticCandidates.menu(state)` is pure. It returns a menu only at
 the `AWAITING_ACTION` of a standing non-player participant (an opponent or a companion), and null otherwise.
@@ -477,7 +478,7 @@ the `AWAITING_ACTION` of a standing non-player participant (an opponent or a com
 | Audience | `character:<subject>` for the acting participant. The subject is `actor:<uuid>` for a participant portraying a campaign actor, otherwise `combatant:<encounter>:<rosterId>`. Two participants never share a session, and none shares one with the narrator or a planner |
 | Work class, budget | `INTERACTIVE`, 30 s for both attempts (provisional) |
 | Context | `round`, `actor`, `observed`, `candidates`, up to 16 of the character's own `beliefs`, and `reasonCodes`. The encounter identity and row version are not rendered; the binding carries the revision |
-| Disclosure guard | Phrases the character must not know, such as a hidden participant's ID. If one occurs in the rendered context, the call ends `Refused(context-scope)` and nothing is submitted |
+| Disclosure guard | Phrases the character must not know, such as a hidden participant's ID. If one occurs in the rendered context, the call ends `Refused(context-scope)` and nothing is submitted. In play the guard is read from the fight; see below |
 | Body | `candidateActionId`, `targetId` (strike only), `destinationId` (move only), `reasonCode` |
 | Statuses | `proposed`; `cannot-complete` with `missing-information` and every other field null |
 | Accepted result | `Chosen(candidateId, intent, reasonCode)`, where `intent` is a `TacticalIntent` (`MoveZone`, `Strike`, `Guard` or `EndActivation`), or `CannotChoose` |
@@ -503,6 +504,21 @@ because the audience depends on the context.
 Rejected output gets the runner's single repair, which contains only codes and pointers. The repair's outcome is final, and the
 caller falls back.
 
+**In play (P12.3-B.2, `org.rpgengine.combatai`).** `TacticAdvisor` asks once per activation that `CombatScheduler` hands over.
+
+- **Binding.** The campaign's recovery generation, committed revision, pack hash and presentation settings, read once per
+  operation. The policy hash is that of `combat-tactic-v1`, and the task ID is derived from the operation and the number of
+  the activation.
+- **Beliefs.** Statements the participant's own campaign actor `KNOWS` or `BELIEVES`, in the narrative language, at most 1,000
+  characters each, the latest learned first. The actor is the one the encounter names, or the only campaign actor of the NPC
+  definition the participant portrays. Campaign creation makes no NPC actors yet, so the list is empty in play today.
+- **Guard.** Read from the fight: the roster ID of every participant the actor cannot perceive and the campaign actor of every
+  other one. A roster ID that is part of what every request holds, such as `guard`, a zone, or `raider` beside a visible
+  `raider-2`, is not a marker, because it would refuse every request; it is not rendered either. A belief that contains a
+  marker is left out instead of refusing the task.
+- **Limits.** `engine.combat.ai.tactics.decision-seconds` (15, 1 to 30) for one choice with its repair and
+  `.operation-seconds` (30, 1 to 60) for all the choices of one operation; `.slot` is `light`.
+
 **Evidence.**
 
 - `TacticCandidatesTest` (5 cases) covers what an opponent and a companion observe, candidate order, spent points, a held
@@ -517,6 +533,9 @@ caller falls back.
   - A belief carrying a secret is refused before submission.
   - Each participant gets a separate character scope.
 - `ContractSchemaTest` checks the schema against the validator field sets.
+- Written for P12.3-B.2 and not executed: `CombatGuardsTest` (4), `TacticAdvisorTest` (10), `CharacterBeliefsTest` (2),
+  `CombatAiSettingsTest` (4) and `AssistedCombatCommandsTest` (6), the last over the real command pipeline with a scripted
+  runtime.
 
 **Not proven.**
 
@@ -564,11 +583,18 @@ end of activation and checks that every non-player participant acts and the plan
 **Where the decision goes (P12.3-B.1).** `CombatTactics.Choice` has the same two answers: `Assisted` carries the candidate, the
 intent and the reason code of a `Proposed` decision, and `FellBack` the notice code and the detail code of a `Fallback`. The
 scheduler writes one internal `TACTIC_DECIDED` event per asked activation and puts the first notice code, and nothing else, in
-the receipt's `combat.tactics` ([docs/07](07-turn-protocol.md)). `AssistedTacticTest` covers it; it was not executed. No code
-turns a `TacticFallback.Decision` into a `Choice` yet.
+the receipt's `combat.tactics` ([docs/07](07-turn-protocol.md)). `AssistedTacticTest` covers it; it was not executed.
 
-**Not proven.** No live runtime and no timing: no command asks for a choice, so none is awaited or committed. No notice is
-stored by a command in play or shown in the frontend. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
+**Who makes the decision (P12.3-B.2).** `TacticAdvisor` turns the decision into the `Choice`. It adds causes of its own, all with
+the notice `tactic-fallback.unavailable`: `runtime-unavailable`, `runtime-stopping` or `runtime-stopped` (nothing is sent),
+`operation-budget` (less than a second is left), `binding-unavailable`, `timeout` (no end arrived within the budget and two
+seconds) and `advisor-error` (an unexpected failure, logged by class name). An interrupted wait is `tactic-fallback.interrupted`
+with `interrupted`. After an unavailable runtime task, a timeout or an interruption the other activations of the operation fall
+back at once with the same notice and `assistance-stopped`; an invalid answer does not stop them. With assistance off, or with no
+runtime configured, there is no decision and no notice.
+
+**Not proven.** No live runtime and no measured timing: the tests of the calling side were written and not executed. No notice is
+shown in the frontend. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
 
 ## 15d. Implemented: knowledge-scoped combat replies (P12.4-B)
 
@@ -585,8 +611,10 @@ read from the committed encounter for one addressed non-player participant that 
   own `beliefs`. At least one of `heard` and `outcome` is required.
 - **What it never learns.** Anyone's Health, Focus, defenses, attacks, abilities, effects, reaction policies or campaign
   actor; items; offers not yet made; check difficulties and margins; the encounter identity.
-- **Guard.** The caller's `secrets`, plus the roster ID of every participant the speaker cannot see and the campaign actor of
-  every other participant. A marker in the rendered context ends the call `Refused(context-scope)` with nothing submitted; a
+- **Guard.** The roster ID of every participant the speaker cannot see and the campaign actor of every other participant, then
+  the caller's `secrets` until the guard holds 256 markers (P12.3-B.2; before that the secrets came first and more than 256 of
+  them failed the task). A roster ID that is part of what the context holds anyway is not a marker, as for a tactic
+  ([section 15b](#15b-implemented-tactic-choice-contract-p123-a)). A marker in the rendered context ends the call `Refused(context-scope)` with nothing submitted; a
   marker in the reply is `scope-leak`.
 
 **Contract (`CombatReplyContract`, `CombatReplyProposal`, schema `ai-contract/1/combat-reply.schema.json`).**
