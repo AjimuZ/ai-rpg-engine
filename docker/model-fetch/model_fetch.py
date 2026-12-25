@@ -35,12 +35,16 @@ Guarantees of `remove`: it deletes only plain files that have a catalog name and
 catalog size, keeps a file that another installed catalog model needs, and refuses the whole
 command before the first deletion when any named file is something else.
 
+`model_downloads.py` beside this file uses the same functions for downloads that the owner starts
+in the application (ADR 0063).
+
 The standard library is the only dependency, because the pinned image adds nothing else.
 """
 
 import argparse
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+import errno
 import hashlib
 import http.client
 import json
@@ -96,7 +100,16 @@ class RequestError(Exception):
 
 
 class FetchError(Exception):
-    """A download, verification or filesystem step failed; nothing was installed."""
+    """A download, verification or filesystem step failed; nothing was installed.
+
+    `code` is one of the fixed names `source-refused`, `source-unreachable`, `size-mismatch`,
+    `digest-mismatch`, `file-conflict`, `no-space` and `directory-failure`, for a caller that must
+    not show the message.
+    """
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class RemovalError(Exception):
@@ -255,7 +268,7 @@ class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         """Return the next request, after refusing every scheme except HTTPS."""
         if urllib.parse.urlsplit(newurl).scheme != "https":
-            raise FetchError(f"refused a redirect from {req.full_url} to a non-HTTPS address")
+            raise FetchError(f"refused a redirect from {req.full_url} to a non-HTTPS address", "source-refused")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -287,7 +300,7 @@ def is_installed(item: ModelFile, destination: Path) -> bool:
             and destination.stat().st_size == item.size and file_sha256(destination) == item.sha256):
         return True
     raise FetchError(f"{item.name} already exists in the model directory with other content; "
-                     "move it away and rerun. It was left untouched.")
+                     "move it away and rerun. It was left untouched.", "file-conflict")
 
 
 def planned_files(models: Iterable[Model]) -> list[ModelFile]:
@@ -297,13 +310,28 @@ def planned_files(models: Iterable[Model]) -> list[ModelFile]:
         for item in model.files:
             earlier = planned.setdefault(item.name, item)
             if (earlier.size, earlier.sha256) != (item.size, item.sha256):
-                raise FetchError(f"two requested models use the file name {item.name} with different content")
+                raise FetchError(f"two requested models use the file name {item.name} with different content",
+                                 "file-conflict")
     return list(planned.values())
 
 
+def storage_code(failure: OSError) -> str | None:
+    """Return the code of a failure of the model directory, or None for one of the connection."""
+    if failure.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "no-space"
+    return "directory-failure" if failure.errno in (errno.EACCES, errno.EPERM, errno.EROFS, errno.EIO) else None
+
+
+def no_progress(_count: int) -> None:
+    """Ignore received bytes; the commands report whole files instead."""
+
+
 def download_verified(item: ModelFile, stage: Path, opener: urllib.request.OpenerDirector,
-                      report: Callable[[str], None]) -> Path:
+                      report: Callable[[str], None], progress: Callable[[int], None] = no_progress) -> Path:
     """Download one file into `stage` and return its path after exact verification.
+
+    `progress` gets the size of every chunk before it is written. An exception it raises ends the
+    download and reaches the caller.
 
     A declared length is checked before the first byte is written, and reading stops as soon
     as the size is exceeded, so a wrong or endless response costs no more than the catalog
@@ -318,12 +346,14 @@ def download_verified(item: ModelFile, stage: Path, opener: urllib.request.Opene
             declared = response.headers.get("Content-Length")
             if declared is not None and declared.isdigit() and int(declared) != item.size:
                 raise FetchError(f"{item.name}: size mismatch, the source declares {declared} bytes "
-                                 f"and the catalog {item.size}")
+                                 f"and the catalog {item.size}", "size-mismatch")
             with target.open("xb") as sink:
                 while chunk := response.read(CHUNK_BYTES):
                     received += len(chunk)
                     if received > item.size:
-                        raise FetchError(f"{item.name}: size mismatch, more than the catalog's {item.size} bytes")
+                        raise FetchError(f"{item.name}: size mismatch, more than the catalog's {item.size} bytes",
+                                         "size-mismatch")
+                    progress(len(chunk))
                     digest.update(chunk)
                     sink.write(chunk)
                     if received // PROGRESS_BYTES > (received - len(chunk)) // PROGRESS_BYTES:
@@ -332,14 +362,16 @@ def download_verified(item: ModelFile, stage: Path, opener: urllib.request.Opene
                 os.fsync(sink.fileno())
     except urllib.error.HTTPError as failure:
         raise FetchError(f"{item.name}: the source answered HTTP {failure.code}; if it asks for "
-                         "a sign-in, this command cannot provide one") from failure
+                         "a sign-in, this command cannot provide one", "source-refused") from failure
     except (urllib.error.URLError, http.client.HTTPException, OSError) as failure:
-        raise FetchError(f"{item.name}: download failed: {failure}") from failure
+        code = storage_code(failure) if isinstance(failure, OSError) else None
+        raise FetchError(f"{item.name}: download failed: {failure}", code or "source-unreachable") from failure
     if received != item.size:
-        raise FetchError(f"{item.name}: size mismatch, received {received} bytes and the catalog has {item.size}")
+        raise FetchError(f"{item.name}: size mismatch, received {received} bytes and the catalog has {item.size}",
+                         "size-mismatch")
     if digest.hexdigest() != item.sha256:
         raise FetchError(f"{item.name}: SHA-256 mismatch, received {digest.hexdigest()} "
-                         f"and the catalog has {item.sha256}")
+                         f"and the catalog has {item.sha256}", "digest-mismatch")
     try:
         target.chmod(INSTALLED_MODE)
     except OSError:
@@ -359,7 +391,8 @@ def commit(staged: Sequence[tuple[ModelFile, Path]], models_dir: Path, report: C
         for item, source in staged:
             destination = models_dir / item.name
             if os.path.lexists(destination):
-                raise FetchError(f"{item.name} appeared in the model directory during this run. It was left untouched.")
+                raise FetchError(f"{item.name} appeared in the model directory during this run. It was left untouched.",
+                                 "file-conflict")
             os.replace(source, destination)
             installed.append(destination)
     except BaseException:
@@ -374,14 +407,16 @@ def check_free_space(models_dir: Path, required: int) -> None:
     """Raise FetchError when the model directory's disk cannot hold `required` more bytes."""
     free = shutil.disk_usage(models_dir).free
     if free < required:
-        raise FetchError(f"the model directory has {free} bytes free and this download needs {required}")
+        raise FetchError(f"the model directory has {free} bytes free and this download needs {required}", "no-space")
 
 
 def install(models: Sequence[Model], models_dir: Path, opener: urllib.request.OpenerDirector,
-            report: Callable[[str], None] = print) -> None:
+            report: Callable[[str], None] = print, progress: Callable[[int], None] = no_progress) -> None:
     """Install the models' files all together, or none of them (see the module guarantees).
 
-    Requires an existing model directory. Raises FetchError with nothing new installed.
+    Requires an existing model directory. Raises FetchError with nothing new installed. `progress`
+    gets the bytes of a file that is already there, then those of every received chunk; an exception
+    it raises stops the run, which then installs nothing and removes its part files.
     """
     staging = models_dir / STAGING_DIRECTORY
     try:
@@ -389,6 +424,7 @@ def install(models: Sequence[Model], models_dir: Path, opener: urllib.request.Op
         for item in planned_files(models):
             if is_installed(item, models_dir / item.name):
                 report(f"{item.name} is already installed and verified")
+                progress(item.size)
             else:
                 pending.append(item)
         if not pending:
@@ -399,12 +435,13 @@ def install(models: Sequence[Model], models_dir: Path, opener: urllib.request.Op
         staging.mkdir()
         try:
             stage = Path(tempfile.mkdtemp(prefix="run-", dir=staging))
-            commit([(item, download_verified(item, stage, opener, report)) for item in pending],
+            commit([(item, download_verified(item, stage, opener, report, progress)) for item in pending],
                    models_dir, report)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
     except OSError as failure:
-        raise FetchError(f"model directory failure: {failure}") from failure
+        code = storage_code(failure) or "directory-failure"
+        raise FetchError(f"model directory failure: {failure}", code) from failure
 
 
 def installed_state(item: ModelFile, directory: Path) -> str:

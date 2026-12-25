@@ -329,6 +329,28 @@ class InstallTest(Fixture):
         refused.open = mock.Mock(side_effect=urllib.error.HTTPError(url, 403, "Forbidden", None, None))
         self.assert_refused(refused, "HTTP 403")
 
+    def test_progress_counts_every_byte_and_may_stop_the_run(self) -> None:
+        """A file that is there counts whole; an exception of the callback leaves nothing new behind."""
+        first, second = file_node("a.gguf", b"weights"), file_node("v.gguf", b"vae", role="vae")
+        self.write_catalog(model_node("a", first, second))
+        models = [model_fetch.load_catalog(self.catalog)["a"]]
+        opener = FixtureOpener({first["url"]: b"weights", second["url"]: b"vae"})
+
+        class Stopped(Exception):
+            """What a caller raises to end the run."""
+
+        def stop(_count: int) -> None:
+            raise Stopped
+
+        with self.assertRaises(Stopped):
+            model_fetch.install(models, self.models, opener, lambda _message: None, stop)
+        self.assertEqual([], self.tree())
+        (self.models / "a.gguf").write_bytes(b"weights")
+        counted: list[int] = []
+        model_fetch.install(models, self.models, opener, lambda _message: None, counted.append)
+        self.assertEqual([7, 3], counted)
+        self.assertEqual(["a.gguf", "v.gguf"], self.tree())
+
     def test_one_bad_file_of_a_model_installs_no_file_of_it(self) -> None:
         """Weights and VAE arrive together or not at all."""
         good, bad = file_node("a.gguf", b"good"), file_node("v.gguf", b"bad", role="vae")

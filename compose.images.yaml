@@ -1,6 +1,7 @@
 # Overlay merged only by `./start.sh --with-images` (P21.5, ADR 0060, docs/34 section 10), together with
-# `--profile images`. It gives the engine the address of the `image-worker` service of compose.yaml,
-# turns on the shared GPU admission that every local image needs, and lets a player ask for images.
+# `--profile images`. It gives the engine the addresses of the `image-worker` and `models-download`
+# services of compose.yaml, turns on the shared GPU admission that every local image needs, and lets
+# a player ask for images.
 # A plain start never reads this file.
 # Every size is calculated from the catalog and none was measured. The launcher computes the GPU
 # budget from the installed card; .env may set each of the other values (see .env.example).
@@ -8,6 +9,7 @@ services:
   engine:
     environment:
       ENGINE_INFERENCE_IMAGE_WORKER_URL: http://image-worker:8080
+      ENGINE_INFERENCE_MODEL_DOWNLOADS_URL: http://models-download:8080
       ENGINE_INFERENCE_ADMISSION_ENABLED: "true"
       ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB: ${ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB:?start with ./start.sh --with-images, which computes it}
       ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB: ${ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB:-7000}

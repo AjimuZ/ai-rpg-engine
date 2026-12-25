@@ -277,7 +277,7 @@ Implemented on 24 December 2026. Read, not run. The helper, the catalog and the 
 An unknown ID or a usage error exits 2.
 
 - **What `remove` may delete.** Only a plain file with a catalog name and exactly the catalog size. A link, a directory or another size under that name refuses the whole command before the first deletion. A file that another installed catalog model needs, such as a shared VAE, is kept. The owner's own files are never touched. It does not read the content, so a damaged file of the right size can be removed.
-- **Running servers.** `remove` refuses while the `models` or `image-worker` service of this installation runs, and when Docker does not answer that question. Another program that has the file open is not detected.
+- **Running servers.** `remove` refuses while the `models`, `image-worker` or `models-download` service of this installation runs, and when Docker does not answer that question. Another program that has the file open is not detected.
 - **Slots.** Nothing in the settings changes. A slot that names a removed model answers `model-not-listed` until another one is assigned.
 - **Containers.** `models-check` (`list`, `verify`) mounts the model directory read-only; `models-remove` mounts it writable. A missing directory is created only by `list`, so that a mistyped `MODELS_DIR` is reported by the other two.
 
@@ -293,6 +293,38 @@ Implemented on 24 December 2026. Read, not compiled, not run. `./start.sh --mode
 - **Exit status.** 0 printed; 1 no usable profile, or a failed build or run; 2 a usage error.
 
 Tests, none executed: `ModelAdviceCommandTest`, a new case in `AdviceReportTest` and one in `test_compose.py`, and `ModelAdviceLauncherTest` in `test_model_fetch_launcher.py`.
+
+### P21.3-F.9 download service
+
+Implemented on 24 December 2026. Read, not run. `models-download` lets the owner download a catalog model without leaving the
+application ([ADR 0063](adr/0063-the-owner-downloads-local-models-in-the-application.md)). It is `docker/model-fetch/model_downloads.py`,
+which calls the functions of `--models fetch`, so the rules for files, transport and existing files are those [above](#p212-model-fetch).
+
+| Route | Answer |
+| --- | --- |
+| `GET /healthz` | `200` while the process serves |
+| `GET /v1/downloads` | `200` `{"models": [{"id", "state"}], "freeBytes", "job"}`. `state` is `installed`, `incomplete`, `missing` or `conflict` (another file has the name). `freeBytes` is null when it cannot be read |
+| `POST /v1/downloads` | `{"model", "license"}`; `202` `{"job"}`. `400 invalid-request`, `404 unknown-model`, `409 license-mismatch`, `busy`, `already-installed` or `file-conflict` start nothing |
+| `POST /v1/cancel` | `{}`; `202` `{"job"}`, or `409 no-job` |
+
+- **Job.** `{"id", "model", "state", "receivedBytes", "totalBytes", "error"}`, with the state `running`, `completed`, `failed` or
+  `cancelled`. `error` is set only for `failed`: `source-refused`, `source-unreachable`, `size-mismatch`, `digest-mismatch`,
+  `file-conflict`, `no-space`, `directory-failure` or `internal-error`. The last job stays visible until the next one starts or the
+  service stops; nothing is stored.
+- **Bytes.** A file of the model that is already there is read in full first and then counts as received, so the total is always the
+  size of the whole model.
+- **Start.** `--with-models` and `--with-images` select it, and either overlay gives the engine its address. The launcher passes the
+  host account as `MODELS_USER`, so that downloaded files belong to the owner. A start by hand without that variable runs as user
+  65534 and may not be able to write.
+- **Isolation.** Pinned Python image, read-only root, no capability, secret, setting or published port. It joins `downloads`
+  (internal, with the engine) and `downloads_egress` (only it). It writes only the model directory.
+- **State without reading.** `installed` compares names and sizes, as `--models list` does. `--models verify` reads the content.
+- **Stop.** SIGTERM cancels the download and waits up to 10 seconds until its part files are gone.
+- **With the commands.** `--models remove` refuses while the service runs. `--models fetch` does not: started during a download, it
+  makes that download fail.
+
+Tests, none executed: `test_model_downloads.py` (15 cases), one case in `test_model_fetch.py`, and new or changed cases in
+`test_compose.py`, `test_launcher.py` and `test_model_fetch_launcher.py`.
 
 ## 6. Freedom, probes and hard limits
 
@@ -730,7 +762,7 @@ The Settings panel shows the class of every slot. Changing a slot's class needs 
 - **`.env`:** `NARRATION_RUNTIME` (`codex`, `claude` or `local`) is the default backend of the text slots. Slot assignments live in private application settings. Keys live in `.local/secrets/`.
 - **Text slot settings (P08.1 and P08.4, implemented):** `engine.inference.slots.<light|standard|deliberate>.model` and `.effort` (for example `ENGINE_INFERENCE_SLOTS_STANDARD_MODEL`) assign each text slot, with an optional `.backend` (default `engine.inference.backend`, itself `codex`) and optional `.alternatives` (owner-approved same-backend `model@effort` list). `engine.inference.allowlist.<backend>` is the owner's approved list and `engine.inference.fixed-quality` selects the `fixedQuality` slot. The engine has no default model. `.env.example` suggests a pair per slot, which a new installation copies into its own `.env` and Compose passes on (P21.3-F.1, [ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)). A half-assigned slot or a malformed value fails startup without echoing it. For every task `ProfileResolver` applies the order of [Codex integration section 9](06-codex-integration.md#p084-profile-resolution): it refuses `slot-unassigned`, `slot-backend-mismatch`, `catalog-unavailable` or `slot-unsupported` before anything is sent, and otherwise sends the effective model and effort explicitly on every turn. The owner-only settings API, class badges, same-class fallback lists, acknowledgements and readiness probes of the four slots exist since P21.3-A ([slot settings](#p213-a-slot-settings-class-badges-and-probes)); the Settings → Models panel exists since P21.3-D ([panel](#p213-d-models-panel-in-settings)); the text adapters that call the gateway exist since P21.3-E.3; the advisor does not.
 - **Launcher:** `./start.sh --models profile [--gpu-check]` (P21.1) and `./start.sh --models fetch [--accept-license ID[,ID...]] ID...` (P21.2, tested on fixtures only) are implemented, and `./start.sh --models list|verify|remove` (P21.3-F.6) and `--models advise` (P21.3-F.7) are written but were never run (section 5), as are `./start.sh --models key set|list|remove` and `--models budget` ([P21.3-E.6](#p213-e6-keys-limits-and-the-start-with-hosted-services)). Fetch is the only model download path, and it verifies size and SHA-256. The only other downloads are image pulls: the model-server image for `--gpu-check`, and the fetch helper's image on the first fetch, both by digest.
-- **Compose:** service `models` exists behind its own profile on the internal `models` network (P21.2-A, section 7). The one-off services `models-license` (no network) and `models-fetch` (bridge network) sit behind the `model-fetch` profile (P21.2-B, section 5), with `models-check`, `models-remove` (P21.3-F.6) and `models-advise` (P21.3-F.7), all three without a network. Service `gateway` exists behind its own profile on the internal `gateway` network shared with the engine and the `gateway_egress` network only it joins (P21.3-C.1). Service `image-worker` exists behind the `images` profile on the internal `images` network (P21.5-A, section 8). The owner picks these services with a start option: `--with-models`, `--with-images` or `--with-api`. Not built: starting a service because a slot needs it. Among these services, only the gateway and `models-fetch` have egress.
+- **Compose:** service `models` exists behind its own profile on the internal `models` network (P21.2-A, section 7). The one-off services `models-license` (no network) and `models-fetch` (bridge network) sit behind the `model-fetch` profile (P21.2-B, section 5), with `models-check`, `models-remove` (P21.3-F.6) and `models-advise` (P21.3-F.7), all three without a network. Service `gateway` exists behind its own profile on the internal `gateway` network shared with the engine and the `gateway_egress` network only it joins (P21.3-C.1). Service `image-worker` exists behind the `images` profile on the internal `images` network (P21.5-A, section 8). The owner picks these services with a start option: `--with-models`, `--with-images` or `--with-api`. Not built: starting a service because a slot needs it. Service `models-download` runs in both local profiles, on the internal `downloads` network shared with the engine and on `downloads_egress`, which only it joins ([P21.3-F.9](#p213-f9-download-service)). Among these services, only the gateway, `models-fetch` and `models-download` have egress.
 - **API and UI:** `GET /api/v1/models/status`, the owner-only `PUT /api/v1/settings/models`, and the Settings → Models panel with advisor presets, per-slot assignment, probe results, class badges and budgets ([API and UI](13-api-and-ui.md)). Implemented: the routes (P21.3-A) and the panel's per-slot assignment, fallbacks, probe results, class badges and acknowledgement (P21.3-D), its advice with suggested sets (P21.3-F.5), and keys, limits and the live test (P21.3-E.7).
 - **Model directory:** `.local/models/`, ignored by Git, mounted read-only into the model containers. `MODELS_DIR` overrides the path for the `models` service.
 

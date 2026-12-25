@@ -70,7 +70,7 @@ Future dependencies and assets require their own license/provenance inventory. M
 Recorded 31 October 2026 (P21.6-A). The [model catalog](docs/34-inference-backends-and-model-selection.md#5-catalog-and-hardware-advisor)
 and the container profiles name the items below. **No model weight, checkpoint, LoRA, VAE or runtime binary is committed to this
 repository.** The owner fetches each model explicitly with `./start.sh --models fetch`, which prints the licence, class, source and
-attribution first and needs a confirmation, and the container images are built or pulled on the owner's machine. The project's MIT
+attribution first and needs a confirmation, or through the download service of a local start, which needs the same confirmation, and the container images are built or pulled on the owner's machine. The project's MIT
 license does not relicense any of this. "Source" below means read from the cited page or API on the date in
 [docs/34 section 2](docs/34-inference-backends-and-model-selection.md#2-verified-facts-and-sources); a licence file in a built image
 was **not** read, because no image has been built.

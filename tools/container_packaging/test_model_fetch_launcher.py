@@ -476,9 +476,9 @@ class ModelFilesLauncherTest(LauncherFixture):
                 self.assertTrue(self.helper_calls()[-1].endswith("--confirmed fixture,other fixture other"))
 
     def test_remove_refuses_while_a_model_server_may_use_the_files(self) -> None:
-        """Either server stops it, and so does a question that Docker does not answer."""
+        """Either server and the download service stop it, and so does a question that Docker does not answer."""
         self.models.mkdir(parents=True)
-        for running in ("models", "image-worker", "engine\npostgres\nmodels"):
+        for running in ("models", "image-worker", "models-download", "engine\npostgres\nmodels"):
             with self.subTest(running=running):
                 result = self.run_action("remove", "--confirm-remove", "fixture", "fixture", FIXTURE_RUNNING=running)
                 self.assertEqual(1, result.returncode)

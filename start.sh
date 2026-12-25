@@ -147,15 +147,15 @@ Usage: ./start.sh [COMMAND]
                 service, pinned image of about 2.6 GB pulled once, NVIDIA GPU
                 needed) with the engine pointed at it. A plain start neither
                 pulls nor starts it. The server lists only the files in the model
-                directory; install some with --models fetch first, and assign a
-                text slot to the `local` backend with a model ID the server lists
-                (docs/34, section 7). Use --stop to stop it.
+                directory: download some in Settings > Models, or with --models
+                fetch, and assign a text slot to the `local` backend with a model
+                ID the server lists (docs/34, section 7). Use --stop to stop it.
   --with-images The same start, and also the local image worker (the `image-worker`
                 service, built once, several GB) with images turned on in the
                 engine. It needs an NVIDIA GPU that reports at least 11425 MiB, a
-                calculated figure, and refuses a smaller one. Install a checkpoint
-                first with --models fetch anima-aesthetic-v1.1; without one the
-                game keeps its catalog art (docs/34, section 10).
+                calculated figure, and refuses a smaller one. Without a checkpoint
+                the game keeps its catalog art: download one in Settings > Models,
+                or with --models fetch anima-aesthetic-v1.1 (docs/34, section 10).
   --with-api    The same start, and also the gateway to the hosted services whose
                 key you stored with --models key set. The provider bills every
                 request; the daily and monthly call limits stop them. Then assign
@@ -166,7 +166,8 @@ Usage: ./start.sh [COMMAND]
   --status      Show service health, storage readiness and gameplay readiness.
   --logs [SERVICE] [--no-follow]
                 Show the last 200 redacted log lines, then follow. SERVICE is
-                engine, postgres, codex, models, image-worker or gateway.
+                engine, postgres, codex, models, image-worker, models-download or
+                gateway.
   --stop        Stop and remove this installation's containers and networks.
                 Volumes (database, content, assets, runtime account) are kept.
   --models profile [--gpu-check]
@@ -738,7 +739,7 @@ resolve_image_budget() {
 warn_about_images() {
     local memory
     if ! compgen -G "$MODELS_DIR/*.safetensors" >/dev/null; then
-        warn "no image checkpoint is installed in $MODELS_DIR, so the game keeps its catalog art. Install one with ./start.sh --models fetch anima-aesthetic-v1.1 (its license allows only non-commercial use of the model)."
+        warn "no image checkpoint is installed in $MODELS_DIR, so the game keeps its catalog art. Download one in Settings > Models, or with ./start.sh --models fetch anima-aesthetic-v1.1 (its license allows only non-commercial use of the model)."
     fi
     memory="$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)"
     case "$memory" in
@@ -787,7 +788,7 @@ cmd_start() {
     # Selected before the first Compose call, so every call of this start sees the same project.
     if [ "$with_models" -eq 1 ]; then
         [ -f "$MODELS_OVERLAY" ] || die "$MODELS_OVERLAY is missing; --with-models needs the file from the checkout."
-        # The model directory is mounted read-only and must exist; an empty one starts a server that lists nothing.
+        # The model directory must exist; an empty one starts a server that lists nothing.
         resolve_models_dir
         COMPOSE_SELECTION+=(--file "$MODELS_OVERLAY" --profile models)
         info "local model server selected: the engine will use http://models:8080 (no model is loaded until a task needs one)"
@@ -939,6 +940,8 @@ cmd_logs() {
             # Compose knows an optional service only while its profile is selected.
             models) service="$arg"; COMPOSE_SELECTION=(--profile models) ;;
             image-worker) service="$arg"; COMPOSE_SELECTION=(--profile images) ;;
+            # In both local profiles; either one makes it known.
+            models-download) service="$arg"; COMPOSE_SELECTION=(--profile models) ;;
             gateway) service="$arg"; COMPOSE_SELECTION=(--profile gateway) ;;
             *) echo "start.sh: unknown logs argument '$arg'" >&2; usage >&2; exit 2 ;;
         esac
@@ -968,9 +971,10 @@ cmd_stop() {
         return 0
     fi
     info "stopping $PROJECT (volumes are preserved)"
-    # The profiles are named so a selected model server, image worker and gateway stop
-    # too: left running, the first two would keep their GPU memory and the third its keys
-    # in memory and its egress network, and each would block removal of the network it shares.
+    # The profiles are named so a selected model server, image worker, model download and gateway
+    # stop too: left running, the first two would keep their GPU memory, the third its egress
+    # network and the fourth its keys in memory and its egress network, and each would block
+    # removal of the network it shares.
     compose --profile models --profile images --profile gateway down --timeout 35 || die "stopping failed; run 'docker compose -p $PROJECT ps' to inspect. Data is not affected."
     info "stopped. Run ./start.sh to start again; campaigns and the runtime account are kept."
 }
@@ -1326,8 +1330,9 @@ EOF_PROFILE
 
 # --- Model files (P21.2, P21.3-F.6) -----------------------------------------------
 #
-# `./start.sh --models fetch` is the only path by which catalog weights reach the
-# model directory (docs/34-inference-backends-and-model-selection.md section 5). The
+# Catalog weights reach the model directory only by `./start.sh --models fetch` or by a
+# download that the owner starts in Settings > Models (service `models-download`, ADR 0063);
+# both use one program (docs/34-inference-backends-and-model-selection.md section 5). The
 # catalog, the download, the hash checks and the removal all run in one-off pinned containers
 # (docker/model-fetch/model_fetch.py), because ADR 0009 allows no JSON parser, HTTP client
 # or hash tool on the host. Only the confirmation stays here: the license is shown from a
@@ -1372,7 +1377,8 @@ list_contains() {
 # resolve_models_dir - create the model directory Compose will mount and leave its path in
 # MODELS_DIR for Compose, with the same precedence and default as the `models` service. A
 # new directory is world-readable because the model server runs as user 65534; an existing
-# one is the owner's and keeps its mode.
+# one is the owner's and keeps its mode. MODELS_USER is this host account's numeric identity:
+# the `models-download` service runs with it, so that it can write there and its files stay the owner's.
 resolve_models_dir() {
     local directory
     directory="$(config_value MODELS_DIR "$DEFAULT_MODELS_DIR")"
@@ -1381,7 +1387,8 @@ resolve_models_dir() {
         chmod 755 -- "$directory" 2>/dev/null || true
     fi
     MODELS_DIR="$(docker_path "$directory")"
-    export MODELS_DIR
+    MODELS_USER="$UID:${GROUPS[0]:-$UID}"
+    export MODELS_DIR MODELS_USER
 }
 
 # docker_path PATH - print PATH as docker.exe understands it, as resolve_config does for the
@@ -1546,15 +1553,15 @@ cmd_models_fetch() {
     info "model fetch complete: ${MODEL_IDS[*]}"
 }
 
-# require_models_unused - die while a server of this installation that may have a model file
-# open is running. Both profiles are named, because Compose otherwise hides those services; a
+# require_models_unused - die while a service of this installation that may have a model file
+# open or be writing one is running. Both profiles are named, because Compose otherwise hides those services; a
 # failed question counts as running.
 require_models_unused() {
     local running
     running="$(compose --profile models --profile images ps --status running --services)" ||
         die "could not ask Docker which services are running. Nothing was deleted."
     case $'\n'"$running"$'\n' in
-        *$'\nmodels\n'* | *$'\nimage-worker\n'*)
+        *$'\nmodels\n'* | *$'\nimage-worker\n'* | *$'\nmodels-download\n'*)
             die "this installation runs a model server that may be using the file. Stop it first with ./start.sh --stop. Nothing was deleted."
             ;;
     esac

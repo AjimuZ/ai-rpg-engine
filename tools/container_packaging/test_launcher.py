@@ -51,7 +51,7 @@ def run_bash(*args: str, cwd: Path, extra_env: dict | None = None) -> subprocess
     """Run Bash with captured text output; the caller inspects the result."""
     # Keep launcher state out of any inherited installation, its text slots included.
     env = {name: value for name, value in os.environ.items()
-           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR",
+           if name not in {"APP_PORT", "POSTGRES_PASSWORD_FILE", "COMPOSE_PROJECT_NAME", "MODELS_DIR", "MODELS_USER",
                            "GATEWAY_DESTINATIONS_FILE", "GATEWAY_KEYS_DIR"}
            and not name.startswith("ENGINE_INFERENCE_")}
     if extra_env:
@@ -177,7 +177,9 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
         The profiles are read from compose.yaml, so a new one fails here until the stop command
         names it or it joins the one-off profiles, whose containers remove themselves.
         """
-        declared = set(re.findall(r"^\s+profiles: \[(\S+)\]$", (ROOT / "compose.yaml").read_text(encoding="utf-8"), re.M))
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        declared = {name.strip() for names in re.findall(r"^\s+profiles: \[([^\]]+)\]$", compose, re.M)
+                    for name in names.split(",")}
         self.assertLessEqual({"models", "gateway", *ONE_OFF_PROFILES}, declared)
         with tempfile.TemporaryDirectory(prefix="launcher stop ") as tmp:
             copy = Path(tmp)
@@ -244,6 +246,7 @@ class LauncherCommandSurfaceTest(unittest.TestCase):
                 (copy / ".local" / "secrets" / "gateway").mkdir()
             log = copy / "docker.log"
             (copy / "docker-fixture.sh").write_text('''docker() {
+    case "$*" in compose\\ --*) printf '%s\\n' "${MODELS_USER:-}" >>"$FIXTURE_LOG.user" ;; esac
     case "$*" in
         'context show') printf 'fixture\\n' ;;
         'info --format {{.MemTotal}}') printf '%s\\n' "$FIXTURE_MEMORY" ;;
@@ -272,6 +275,8 @@ fi
                 "FIXTURE_LOG": log.as_posix(), "FIXTURE_CARD": card, "FIXTURE_FREE": free,
                 "FIXTURE_MEMORY": memory})
             calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            users = Path(f"{log}.user")
+            self.exported_users = set(users.read_text(encoding="utf-8").split("\n")[:-1]) if users.exists() else set()
             self.models_directory_created = (copy / ".local" / "models").is_dir()
             left = copy / ".env"
             self.env_file_after = left.read_text(encoding="utf-8") if left.exists() else None
@@ -329,6 +334,18 @@ fi
         self.assertEqual([prefix + "up --detach --no-build --wait --wait-timeout 300"], up)
         self.assertTrue(self.models_directory_created)
         self.assertIn("http://models:8080", result.stdout)
+
+    def test_downloads_run_as_the_account_of_the_owner(self) -> None:
+        """Each local start exports the numeric host account that the `models-download` service runs with (ADR 0063)."""
+        expected = run_bash("-c", 'printf "%s" "$UID:${GROUPS[0]:-$UID}"', cwd=ROOT).stdout
+        self.assertRegex(expected, r"^\d+:\d+$")
+        for option in ("--with-models", "--with-images"):
+            with self.subTest(option=option):
+                result, _ = self.start_calls(option, checkpoint=True)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual({expected}, self.exported_users)
+        self.start_calls()
+        self.assertEqual({""}, self.exported_users)
 
     def test_a_start_option_takes_no_other_argument_and_no_repetition(self) -> None:
         """Anything but each start option once is a usage error that reaches no Docker command."""
@@ -421,6 +438,7 @@ fi
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertTrue(self.models_directory_created)
         self.assertIn("no image checkpoint is installed", result.stderr)
+        self.assertIn("Settings > Models", result.stderr)
         self.assertIn("containers have 7823 MiB of memory", result.stderr)
         self.assertIn("cannot read the GPU memory", result.stderr)
         self.assertTrue([call for call in calls if " up " in call])
@@ -428,7 +446,7 @@ fi
     def test_the_log_of_an_optional_service_selects_its_profile(self) -> None:
         """Compose knows an optional service only under its profile; the others need none."""
         for service, selection in (("models", "--profile models "), ("image-worker", "--profile images "),
-                                   ("gateway", "--profile gateway "), ("engine", "")):
+                                   ("models-download", "--profile models "), ("gateway", "--profile gateway "), ("engine", "")):
             with self.subTest(service=service):
                 result, calls = self.start_calls("--logs", service, "--no-follow")
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)

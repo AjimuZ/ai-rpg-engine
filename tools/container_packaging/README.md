@@ -106,6 +106,9 @@ profile declared in `compose.yaml`) without starting or stopping services.
 socket. It checks catalog refusals, the license text, size and SHA-256 mismatches, atomic
 installation, existing files, staging cleanup and HTTPS-only redirects. Nothing is skipped
 on Windows: the file-mode request and the handling of a delivered SIGTERM run in process.
+`test_model_downloads.py` (P21.3-F.9) drives `docker/model-fetch/model_downloads.py`, the download service of the
+application, with a fixture catalog and an opener in memory. Its only sockets are loopback connections to the service itself.
+It checks the states, refusals, progress, cancel, stop and fixed failure codes, and the closed HTTP routes. It has not been run.
 `test_model_fetch_launcher.py` (P21.2-B) runs `./start.sh --models fetch` in a temporary
 copy whose catalog is a fixture at the real path, with URLs under the reserved `.invalid`
 domain, so no case can download a model. `LauncherGateTest` replaces `docker` with a

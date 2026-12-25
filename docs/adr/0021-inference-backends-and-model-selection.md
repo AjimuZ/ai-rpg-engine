@@ -95,6 +95,7 @@ The [specification, section 2](../34-inference-backends-and-model-selection.md#2
 
 - P21.3-E.1 to E.7 (24 December 2026; read, not run) build the hosted part of decisions 1, 6 and 8 under [ADR 0061](0061-hosted-apis-behind-the-gateway.md): exact protocol routes in the gateway, two text adapters and an images adapter, the owner's keys and limits in the launcher, and their display with a live test in Settings. They replace the statements above that no adapter calls the gateway and that the key command is missing. No provider has answered.
 - P21.3-F.1 to F.7 (24 December 2026; read, not run) make decisions 3, 4 and 10 usable: a plain start enables narration ([ADR 0059](0059-packaged-start-enables-narration-and-suggests-models.md)), and the advice for the owner's computer is shown in Settings and in the terminal, with commands to list, verify and remove models.
+- P21.3-F.9 (24 December 2026; read, not run) adds a second way to fetch weights, a download that the owner starts in the application, through a service of its own ([ADR 0063](0063-the-owner-downloads-local-models-in-the-application.md)). Nothing is downloaded without that request.
 - P21.4-G and P21.5-E to G (24 December 2026; read, not run) join decisions 5 and 7 for images: the worker reads the GPU for the engine, `./start.sh --with-images` starts it ([ADR 0060](0060-local-images-are-an-optional-start.md)), and the `image` slot decides who makes each image.
 
 ## Verification

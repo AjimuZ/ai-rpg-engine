@@ -29,6 +29,7 @@ PROFILE_SETTING = "ENGINE_INFERENCE_HARDWARE_PROFILE"
 IMAGE_BUDGET = "10969"
 IMAGE_SETTINGS = {
     "ENGINE_INFERENCE_IMAGE_WORKER_URL": "http://image-worker:8080",
+    "ENGINE_INFERENCE_MODEL_DOWNLOADS_URL": "http://models-download:8080",
     "ENGINE_INFERENCE_ADMISSION_ENABLED": "true",
     "ENGINE_INFERENCE_ADMISSION_GPU_BUDGET_MIB": IMAGE_BUDGET,
     "ENGINE_INFERENCE_ADMISSION_RAM_BUDGET_MIB": "7000",
@@ -39,6 +40,11 @@ IMAGE_SETTINGS = {
     "ENGINE_PRESENTATION_IMAGES_ENABLED": "true",
     "ENGINE_PRESENTATION_IMAGES_MAX_WAIT_SECONDS": "300",
     "ENGINE_PRESENTATION_IMAGES_RUNNING_TIMEOUT_SECONDS": "1200",
+}
+# What compose.models.yaml gives the engine. The overlay of the images names the same download service (ADR 0063).
+MODEL_SETTINGS = {
+    "ENGINE_INFERENCE_LOCAL_URL": "http://models:8080",
+    "ENGINE_INFERENCE_MODEL_DOWNLOADS_URL": "http://models-download:8080",
 }
 # What compose.gateway.yaml gives the engine when .env sets nothing (docs/34 section 12, P21.3-E.6).
 GATEWAY_SETTINGS = {
@@ -79,11 +85,11 @@ class ComposeTest(unittest.TestCase):
         if hosted:
             files += ["--file", str(ROOT / "compose.gateway.yaml")]
         environment = {name: value for name, value in os.environ.items()
-                       if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "GATEWAY_KEYS_DIR", "GATEWAY_DESTINATIONS_FILE",
-                                       "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
+                       if name not in {"COMPOSE_PROFILES", "MODELS_DIR", "MODELS_USER", "GATEWAY_KEYS_DIR",
+                                       "GATEWAY_DESTINATIONS_FILE", "IMAGE_CONTENT_POLICY", "IMAGE_CHECKPOINT", "APP_PORT",
                                        "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", PROFILE_SETTING,
                                        "OPENAI_COMPATIBLE_DIALECT", "OPENAI_IMAGE_QUALITY",
-                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS, *GATEWAY_SETTINGS}}
+                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS, *MODEL_SETTINGS, *GATEWAY_SETTINGS}}
         environment.update(settings or {})
         return subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
@@ -115,11 +121,12 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual({"inference"}, set(services["codex"]["networks"]))
         self.assertTrue(self.config["networks"]["data"]["internal"])
         self.assertFalse(self.config["networks"]["inference"].get("internal", False))
-        # The engine alone may reach the optional model server, image worker and gateway, over internal networks.
-        self.assertEqual({"web", "data", "models", "gateway", "images"}, set(services["engine"]["networks"]))
+        # The engine alone may reach the optional model server, image worker, downloads and gateway, over internal networks.
+        self.assertEqual({"web", "data", "models", "gateway", "images", "downloads"}, set(services["engine"]["networks"]))
         self.assertTrue(self.config["networks"]["models"]["internal"])
         self.assertTrue(self.config["networks"]["gateway"]["internal"])
         self.assertTrue(self.config["networks"]["images"]["internal"])
+        self.assertTrue(self.config["networks"]["downloads"]["internal"])
         for name, service in services.items():
             if name != "engine":
                 self.assertFalse(service.get("ports"))
@@ -186,13 +193,13 @@ class ComposeTest(unittest.TestCase):
                           "o": "uid=10001,gid=10001,mode=0700"}, ipc)
 
     def test_model_server_runs_only_under_its_profile(self) -> None:
-        """Selecting the profile adds one service and changes no other service."""
+        """Selecting the profile adds the server and the downloads, and changes no other service."""
         selected = self.render("models")
         self.assertNotIn("models", self.config["services"])
-        self.assertEqual(set(self.config["services"]) | {"models"}, set(selected["services"]))
+        self.assertEqual(set(self.config["services"]) | {"models", "models-download"}, set(selected["services"]))
         self.assertEqual(["models"], selected["services"]["models"]["profiles"])
-        self.assertEqual(self.config["services"], {name: service for name, service
-                                                   in selected["services"].items() if name != "models"})
+        self.assertEqual(self.config["services"], {name: service for name, service in selected["services"].items()
+                                                   if name not in {"models", "models-download"}})
         # A default start must not wait for, or implicitly start, the optional server.
         self.assertNotIn("models", self.config["services"]["engine"]["depends_on"])
 
@@ -206,7 +213,8 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
         self.assertEqual("false", environment["ENGINE_PRESENTATION_IMAGES_ENABLED"])
         text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        for name in ("ENGINE_INFERENCE_LOCAL_URL", "ENGINE_INFERENCE_IMAGE_WORKER_URL", "ENGINE_INFERENCE_ADMISSION_"):
+        for name in ("ENGINE_INFERENCE_LOCAL_URL", "ENGINE_INFERENCE_IMAGE_WORKER_URL", "ENGINE_INFERENCE_ADMISSION_",
+                     "ENGINE_INFERENCE_MODEL_DOWNLOADS_URL"):
             self.assertNotIn(name, text)
         # A profile alone selects its service and does not give the engine the address.
         for profile in ("models", "images"):
@@ -259,7 +267,7 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual("http://127.0.0.1:9191", exported["ENGINE_HTTP_ORIGIN"])
 
     def test_the_model_overlay_gives_the_engine_the_service_address_and_changes_nothing_else(self) -> None:
-        """With the overlay the engine gets engine.inference.local.url for `models`; nothing else differs."""
+        """The engine gets the addresses of `models` and `models-download`; nothing else differs."""
         baseline = self.render("models")
         selected = self.render("models", overlay=True)
         engine = selected["services"]["engine"]
@@ -272,9 +280,7 @@ class ComposeTest(unittest.TestCase):
         self.assertIn("models", engine["networks"])
         self.assertIn("models", server["networks"])
         self.assertTrue(selected["networks"]["models"]["internal"])
-        expected = dict(baseline["services"]["engine"]["environment"])
-        expected["ENGINE_INFERENCE_LOCAL_URL"] = url
-        self.assertEqual(expected, engine["environment"])
+        self.assertEqual({**baseline["services"]["engine"]["environment"], **MODEL_SETTINGS}, engine["environment"])
         self.assertEqual({key: value for key, value in baseline["services"]["engine"].items() if key != "environment"},
                          {key: value for key, value in engine.items() if key != "environment"})
         self.assertEqual({name: service for name, service in baseline["services"].items() if name != "engine"},
@@ -292,10 +298,10 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(without_engine_environment(baseline), without_engine_environment(selected))
 
     def test_the_images_overlay_configures_the_engine_and_changes_nothing_else(self) -> None:
-        """The engine gets the worker's address, the admission settings and the switch for images (ADR 0060)."""
+        """The engine gets both addresses, the admission settings and the switch for images (ADR 0060, ADR 0063)."""
         baseline = self.render("images")
         selected = self.render("images", images=True)
-        self.assertEqual(set(self.config["services"]) | {"image-worker"}, set(selected["services"]))
+        self.assertEqual(set(self.config["services"]) | {"image-worker", "models-download"}, set(selected["services"]))
         environment = selected["services"]["engine"]["environment"]
         # Compose versions render an empty interpolation as "" or null; the engine reads both as unset.
         self.assertEqual({**baseline["services"]["engine"]["environment"], **IMAGE_SETTINGS},
@@ -330,10 +336,13 @@ class ComposeTest(unittest.TestCase):
         """`--with-models --with-images` gives the engine the settings of both overlays, and both services."""
         baseline = self.render("models", "images")
         selected = self.render("models", "images", overlay=True, images=True)
-        self.assertEqual(set(self.config["services"]) | {"models", "image-worker"}, set(selected["services"]))
+        self.assertEqual(set(self.config["services"]) | {"models", "image-worker", "models-download"},
+                         set(selected["services"]))
         environment = selected["services"]["engine"]["environment"]
-        self.assertEqual(set(self.config["services"]["engine"]["environment"]) | set(IMAGE_SETTINGS)
-                         | {"ENGINE_INFERENCE_LOCAL_URL"}, set(environment))
+        self.assertEqual(set(self.config["services"]["engine"]["environment"]) | set(IMAGE_SETTINGS) | set(MODEL_SETTINGS),
+                         set(environment))
+        # Both overlays name the same download service.
+        self.assertEqual("http://models-download:8080", environment["ENGINE_INFERENCE_MODEL_DOWNLOADS_URL"])
         self.assertEqual("http://models:8080", environment["ENGINE_INFERENCE_LOCAL_URL"])
         self.assertEqual("http://image-worker:8080", environment["ENGINE_INFERENCE_IMAGE_WORKER_URL"])
         self.assert_only_the_engine_environment_differs(baseline, selected)
@@ -372,7 +381,7 @@ class ComposeTest(unittest.TestCase):
         environment = self.render("models", "images", "gateway", overlay=True, images=True,
                                   hosted=True)["services"]["engine"]["environment"]
         self.assertEqual({"ENGINE_PRESENTATION_IMAGES_ENABLED"}, set(IMAGE_SETTINGS) & set(GATEWAY_SETTINGS))
-        for name, value in {**GATEWAY_SETTINGS, **IMAGE_SETTINGS, "ENGINE_INFERENCE_LOCAL_URL": "http://models:8080"}.items():
+        for name, value in {**GATEWAY_SETTINGS, **IMAGE_SETTINGS, **MODEL_SETTINGS}.items():
             self.assertEqual(value, environment[name] or "", name)
 
     def model_bind_creates_host_path(self, weights: dict, service: str = "models") -> bool:
@@ -439,13 +448,13 @@ class ComposeTest(unittest.TestCase):
             self.assertNotIn(forbidden, command)
 
     def test_image_worker_runs_only_under_its_profile(self) -> None:
-        """Selecting the profile adds one service and changes no other service."""
+        """Selecting the profile adds the worker and the downloads, and changes no other service."""
         selected = self.render("images")
         self.assertNotIn("image-worker", self.config["services"])
-        self.assertEqual(set(self.config["services"]) | {"image-worker"}, set(selected["services"]))
+        self.assertEqual(set(self.config["services"]) | {"image-worker", "models-download"}, set(selected["services"]))
         self.assertEqual(["images"], selected["services"]["image-worker"]["profiles"])
-        self.assertEqual(self.config["services"], {name: service for name, service
-                                                   in selected["services"].items() if name != "image-worker"})
+        self.assertEqual(self.config["services"], {name: service for name, service in selected["services"].items()
+                                                   if name not in {"image-worker", "models-download"}})
         # A default start must not wait for, build or implicitly start the optional worker.
         self.assertNotIn("image-worker", self.config["services"]["engine"]["depends_on"])
 
@@ -535,6 +544,42 @@ class ComposeTest(unittest.TestCase):
                 if writes is not None:
                     self.assertEqual(writes, not mounts["/models"].get("read_only", False))
                     self.assertIs(False, self.model_bind_creates_host_path(mounts["/models"], name))
+
+    def test_model_download_boundaries(self) -> None:
+        """The service has the only route out, writes only the model directory and is reachable only by the engine."""
+        self.assertNotIn("models-download", self.config["services"])
+        self.assertNotIn("downloads_egress", self.config["networks"])
+        self.assertNotIn("models-download", self.config["services"]["engine"]["depends_on"])
+        selected = self.render("models", "images", "gateway", "model-fetch", settings={"MODELS_USER": "1234:5678"})
+        services = selected["services"]
+        service, fetch = services["models-download"], services["models-fetch"]
+        self.assertEqual({"models", "images"}, set(service["profiles"]))
+        # The program, the catalog and the directory are those of the command; only the entry differs.
+        self.assertEqual(fetch["image"], service["image"])
+        self.assertNotIn("build", service)
+        self.assertEqual(self.helper_mounts(selected, "models-fetch"), self.helper_mounts(selected, "models-download"))
+        self.assertIs(False, self.model_bind_creates_host_path(self.helper_mounts(selected, "models-download")["/models"],
+                                                               "models-download"))
+        self.assertEqual(["python", "-I", "-B", "/opt/model-fetch/model_downloads.py"], service["entrypoint"])
+        self.assertEqual(["--catalog", "/catalog/model-catalog.json", "--models-dir", "/models"], service["command"])
+        self.assertEqual({"downloads", "downloads_egress"}, set(service["networks"]))
+        self.assertNotIn("network_mode", service)
+        self.assertTrue(selected["networks"]["downloads"]["internal"])
+        self.assertFalse(selected["networks"]["downloads_egress"].get("internal", False))
+        for name, other in services.items():
+            joined = set(other.get("networks") or {})
+            if name != "models-download":
+                self.assertNotIn("downloads_egress", joined, name)
+            if name not in {"models-download", "engine"}:
+                self.assertNotIn("downloads", joined, name)
+        for absent in ("ports", "secrets", "environment", "env_file", "depends_on"):
+            self.assertFalse(service.get(absent), absent)
+        # start.sh exports the host account; without it the service runs as nobody.
+        self.assertEqual("1234:5678", service["user"])
+        self.assertEqual("65534:65534", self.render("images")["services"]["models-download"]["user"])
+        self.assertTrue(service["read_only"])
+        self.assertEqual(["ALL"], service["cap_drop"])
+        self.assertIn("no-new-privileges:true", service["security_opt"])
 
     def test_the_advice_service_is_the_engine_image_with_nothing_attached(self) -> None:
         """It gets the hardware profile and no network, volume, secret or other setting (P21.3-F.7)."""

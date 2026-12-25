@@ -64,9 +64,9 @@ services:
       - postgres_password
     # Only this service is reachable from the browser. Runtime inference egress
     # remains a different network, and control traffic uses the socket only.
-    # `models`, `gateway` and `images` stay empty unless their optional services were selected,
-    # and all three are internal: none gives the engine a route anywhere.
-    networks: [web, data, models, gateway, images]
+    # `models`, `gateway`, `images` and `downloads` stay empty unless their optional services were
+    # selected, and all four are internal: none gives the engine a route anywhere.
+    networks: [web, data, models, gateway, images, downloads]
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
@@ -249,9 +249,9 @@ services:
 
   # One-off helpers of `./start.sh --models fetch|list|verify|remove` (P21.2, P21.3-F.6, docs/34).
   # Only their profile or a `compose run` selects them, they join no project network, and no
-  # other service depends on them. Only `models-fetch`, run after the owner's confirmation, has
-  # egress; only it and `models-remove` can write the directory that the model server mounts
-  # read-only.
+  # other service depends on them. Of these helpers only `models-fetch`, run after the owner's
+  # confirmation, has egress; only it and `models-remove` can write the directory that the model
+  # server mounts read-only.
   models-license:
     <<: *model-fetch-base
     network_mode: none
@@ -298,6 +298,34 @@ services:
       - *model-fetch-helper
       - *model-fetch-catalog
       - *model-fetch-directory
+
+  # Downloads that the owner starts in Settings > Models (P21.3-F.9, ADR 0063). It runs beside either
+  # local backend and in no plain start. It accepts a catalog ID with the license ID that was shown,
+  # never an address, and it downloads nothing on its own. It alone joins `downloads_egress`; the
+  # engine is its only peer on `downloads`. It uses the program and the checks of `models-fetch`.
+  models-download:
+    <<: *model-fetch-base
+    profiles: [models, images]
+    entrypoint: [python, -I, -B, /opt/model-fetch/model_downloads.py]
+    command: [--catalog, /catalog/model-catalog.json, --models-dir, /models]
+    # start.sh exports the host account, so that downloaded files stay the owner's.
+    user: "${MODELS_USER:-65534:65534}"
+    networks: [downloads, downloads_egress]
+    volumes:
+      - *model-fetch-helper
+      - *model-fetch-catalog
+      - *model-fetch-directory
+    healthcheck:
+      # This is process availability only, never a reachable source or a finished download.
+      test: [CMD, python, -I, -B, /opt/model-fetch/model_downloads.py, --health]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
 
   # `./start.sh --models advise` (P21.3-F.7): the engine image prints the rating of the model
   # catalog for the profile in its one variable and exits before the application starts.
@@ -366,15 +394,19 @@ networks:
   data:
     internal: true
   inference: {}
-  # No route gateway on these three: containers on them have no route off them.
+  # No route gateway on these four: containers on them have no route off them.
   models:
     internal: true
   gateway:
     internal: true
   images:
     internal: true
+  downloads:
+    internal: true
   # The only network of the gateway service with a route out; nothing else joins it.
   gateway_egress: {}
+  # The same for `models-download`.
+  downloads_egress: {}
 
 volumes:
   content: {}

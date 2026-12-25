@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Download local models in the application (P21.3-F.9), 24 December 2026
+
+- `./start.sh --with-models` and `--with-images` now also start a small service that can download the models of the catalog. It
+  downloads nothing on its own, and a plain start does not run it. The page that uses it follows
+  ([decision](docs/adr/0063-the-owner-downloads-local-models-in-the-application.md)).
+- `--logs models-download` shows its log, and `--models remove` asks you to stop the installation while it runs.
+- Checked: read, not run; the repository checks pass. Not checked: the new tests were not executed and no model was downloaded.
+
 ## Unreleased — The backend compiles again, 24 December 2026
 
 - Three mistakes of 24 December stopped a build from source: a name that Java does not allow in the reply of the actions route, the
