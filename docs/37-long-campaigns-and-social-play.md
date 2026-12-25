@@ -52,7 +52,7 @@ running.
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C). Open: consent (P22.7) |
 | Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8). Open: the part of the day (P22.10), moments and choices (P22.11) |
-| The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
+| The past is a list of events | In part written, not executed: a page per place, thing, quest and adversary, a searchable chronicle, and lines with names. Open: people, facts, bonds, factions, unread marks and notes (P22.9) |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
 | The stage shows only the last passage | Open: up to seven earlier passages of the same reply are visible only in the chronicle (P22.15) |
@@ -170,6 +170,9 @@ travel.
 
 ## 8. The in-game book
 
+**Places, things, quests, adversaries and the chronicle are written, not executed
+([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md)).** The rest of this section is still to come.
+
 P22.9 is one read-only projection beside the panels. No model writes it, and opening it changes nothing in the world. Two sources
 build the same idea from stored rows alone [O2], with an allowlist of fields a player may see
 [L1].
@@ -187,7 +190,7 @@ build the same idea from stored rows alone [O2], with an allowlist of fields a p
 Rules:
 
 - Filter first, then search, count and sort. Unmet people and hidden facts leave no empty slot and no count.
-- Pages use public names. The present event lines that show IDs are corrected in the same task.
+- Pages use public names, and so do the event lines, which showed IDs before.
 - Lists have cursors instead of a fixed cap, and a page opens in bounded time on a 500-turn campaign.
 - A person known only by sight has a page under their label [R1]. When the name is learned the
   page keeps its history and notes.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — A book of what you have seen (P22.9, first part), 25 December 2026
+
+- The page of a playthrough has a new section, "Book". It fills itself as you play and holds the places you have been to or heard of, the
+  things you have or had, your quests, the adversaries you fought and what became of them, and a chronicle of everything that happened.
+- Each entry has a page: when you were at a place, the ways you know and how long they take, what happened there, how each fight ended, and what
+  you found out about an opponent. The chronicle opens a whole turn with the story as it was told.
+- You can search each section. Only what your character knows is in the book: a page never says that something is missing.
+- The lines of the event history name places, items, quests and opponents. Before, they showed technical identifiers.
+- Not in the book yet: people, rumors and facts, bonds, factions, marks for what is new, and your own notes.
+- Checked: read; the static analysis of the 845 backend sources, which builds nothing and does not read SQL, reports no error; the type
+  check of the page reports nothing new; the repository checks pass. Not checked: the new tests were not executed, nothing was built, no
+  browser showed the page, and the time a page takes in a long campaign was not measured.
+
 ## Unreleased — Stories that wait for people (P22.8), 25 December 2026
 
 - A quest, a question, a rumor or a turn in somebody's life can now wait for what happened between you and people: that you met or spoke

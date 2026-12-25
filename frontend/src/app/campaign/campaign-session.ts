@@ -28,6 +28,7 @@ import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
 import { ActionListing, parseActionListing } from './campaign-actions-protocol';
+import { BookIndex, BookPage, BookSection, parseBookIndex, parseBookPage } from './campaign-book-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
 
 /** Adventure and campaign identity; display names never address a record. */
@@ -129,6 +130,28 @@ export class CampaignTransport {
     const cursor = before === null ? '' : `&before=${before}`;
     const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/panels?adventureId=${scope.adventureId}${cursor}`, signal);
     return parsePlayPanels(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Read one part of a section of the in-game book (P22.9), with the entries that hold every word of `query`. `cursor` is the `next` of
+   * the part before; reading never advances time or writes anything.
+   */
+  async book(scope: CampaignScope, section: BookSection, query: string, cursor: number | null, signal: AbortSignal): Promise<BookIndex> {
+    const asked = (query === '' ? '' : `&q=${encodeURIComponent(query)}`) + (cursor === null ? '' : `&cursor=${cursor}`);
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}?adventureId=${scope.adventureId}${asked}`, signal);
+    return parseBookIndex(body, scope.adventureId, scope.campaignId, section);
+  }
+
+  /**
+   * Read one page of the in-game book (P22.9): the reference of an entry, or the sequence of an event for its turn. `before` is the
+   * `nextBefore` of the page read before, for its older events. A page the character has none of is refused with
+   * `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
+   */
+  async bookPage(scope: CampaignScope, section: BookSection, ref: string, before: number | null, signal: AbortSignal): Promise<BookPage> {
+    const older = before === null ? '' : `&before=${before}`;
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}/page?adventureId=${scope.adventureId}&ref=${encodeURIComponent(ref)}${older}`,
+      signal);
+    return parseBookPage(body, scope.adventureId, scope.campaignId, section, ref);
   }
 
   /**

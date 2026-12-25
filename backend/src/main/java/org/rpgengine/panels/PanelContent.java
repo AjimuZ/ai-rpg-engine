@@ -1,6 +1,9 @@
 package org.rpgengine.panels;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,11 +33,27 @@ import org.rpgengine.world.RelationshipRules;
  * @param localization compiled text of the root pack
  * @param ruleOwners definition that owns a nested name: {@code attributes/might} maps to its rule ID
  * @param bonds relationship rules by canonical NPC definition ID, only to read what a stored bond means ({@link BondView})
+ * @param places every location of the closure by canonical ID, secret ones included (P22.9)
+ * @param terms text field of the name of each negotiation term, by {@code encounter/term}, for the root pack (P22.9)
  */
 record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLocalization localization,
-        Map<String, String> ruleOwners, Map<String, RelationshipRules> bonds) {
+        Map<String, String> ruleOwners, Map<String, RelationshipRules> bonds, Map<String, Place> places, Map<String, String> terms) {
     /** Nested groups of a rule definition whose entries carry a localized name. */
-    private static final java.util.List<String> GROUPS = java.util.List.of("attributes", "resources", "tiers");
+    private static final List<String> GROUPS = List.of("attributes", "resources", "tiers", "policies");
+
+    /**
+     * What the pack says of a location, apart from its texts.
+     *
+     * @param disclosed whether it is no secret
+     * @param routes seconds each open way out of it takes, by the canonical ID of where it leads; a blocked one is left out, because
+     *        the player is never told of it
+     */
+    record Place(boolean disclosed, Map<String, Long> routes) {
+        /** Freeze the routes. */
+        Place {
+            routes = Map.copyOf(routes);
+        }
+    }
 
     /** Freeze the owner index and require every part. */
     PanelContent {
@@ -43,6 +62,8 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
         Objects.requireNonNull(localization, "localization");
         ruleOwners = Map.copyOf(ruleOwners);
         bonds = Map.copyOf(bonds);
+        places = Map.copyOf(places);
+        terms = Map.copyOf(terms);
     }
 
     /**
@@ -60,17 +81,67 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
                 continue;
             }
             for (String group : GROUPS) {
-                if (definition.data().get(group) instanceof java.util.List<?> children) {
-                    for (Object child : children) {
-                        if (child instanceof Map<?, ?> entry && entry.get("id") instanceof String id) {
-                            owners.putIfAbsent(group + "/" + id, definition.id());
-                        }
+                for (Map<?, ?> entry : children(definition.data().get(group))) {
+                    if (entry.get("id") instanceof String id) {
+                        owners.putIfAbsent(group + "/" + id, definition.id());
                     }
                 }
             }
         }
         return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners,
-                BondView.rules(snapshot));
+                BondView.rules(snapshot), places(snapshot), terms(root));
+    }
+
+    /** Every location of the closure with its open ways out. */
+    private static Map<String, Place> places(CampaignPackSnapshot snapshot) {
+        var places = new HashMap<String, Place>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (Definition definition : pack.definitions()) {
+                if (!definition.kind().equals("location")) {
+                    continue;
+                }
+                var routes = new HashMap<String, Long>();
+                for (Map<?, ?> link : children(definition.data().get("links"))) {
+                    if (Boolean.TRUE.equals(link.get("accessible"))) {
+                        routes.put(snapshot.resolve(pack, (String) link.get("to"), "location").id(),
+                                link.get("minutes") instanceof Number minutes ? minutes.longValue() * 60 : 0L);
+                    }
+                }
+                places.put(snapshot.resolve(pack, definition.id(), "location").id(),
+                        new Place(!"secret".equals(definition.data().get("knowledge")), routes));
+            }
+        }
+        return places;
+    }
+
+    /** Where the name of every negotiation term is; a term belongs to the action that offers it. */
+    private static Map<String, String> terms(CompiledPack root) {
+        var terms = new HashMap<String, String>();
+        for (Definition definition : root.definitions()) {
+            if (definition.kind().equals("encounter")) {
+                for (Map<?, ?> action : children(definition.data().get("actions"))) {
+                    for (String side : List.of("terms", "counteroffer")) {
+                        if (action.get(side) instanceof Map<?, ?> declared) {
+                            terms.put(definition.id() + "/" + declared.get("id"), "/actions/" + action.get("id") + "/" + side + "/name");
+                        }
+                    }
+                }
+            }
+        }
+        return terms;
+    }
+
+    /** The objects of an optional list. */
+    private static List<Map<?, ?>> children(Object value) {
+        var children = new ArrayList<Map<?, ?>>();
+        if (value instanceof List<?> list) {
+            for (Object child : list) {
+                if (child instanceof Map<?, ?> entry) {
+                    children.add(entry);
+                }
+            }
+        }
+        return children;
     }
 
     /**
@@ -83,9 +154,9 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
     }
 
     /**
-     * Resolve the public name of an attribute, resource or rarity tier declared inside a rule.
+     * Resolve the public name of an attribute, resource, rarity tier or rest declared inside a rule.
      *
-     * @param group {@code attributes}, {@code resources} or {@code tiers}
+     * @param group {@code attributes}, {@code resources}, {@code tiers} or {@code policies}
      * @param id the entry ID
      * @return the name, or empty when the entry has no public name
      */

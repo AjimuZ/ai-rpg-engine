@@ -19,6 +19,8 @@
  * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
  * EN↔IT reload resumes without duplicating or dropping deliveries.
+ *
+ * The in-game book ({@link CampaignBook}, P22.9) is read only once the player opens it, and only read.
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, input, LOCALE_ID, signal, untracked } from '@angular/core';
 import { PreviewState } from '../preview/preview-state';
@@ -26,6 +28,7 @@ import { StoryInputState } from '../preview/story-input-state';
 import { Attempt, UnansweredWords } from './unanswered-words';
 import { CampaignProtocolError, CampaignView, CombatView, isPending, JournalEntry, OperationView, PlayPanels, ResumeCard } from './campaign-protocol';
 import { ActionRequest, CampaignActions } from './campaign-actions';
+import { CampaignBook } from './campaign-book';
 import { CampaignPanels } from './campaign-panels';
 import { ArtworkIndex } from './campaign-artwork';
 import { CombatPanel } from './combat-panel';
@@ -81,7 +84,7 @@ function decided(operation: OperationView): boolean {
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
-  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignActions, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
+  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignActions, CampaignBook, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -150,6 +153,12 @@ function decided(operation: OperationView): boolean {
           <app-encounter-offers [view]="combat()" [sending]="sending()" [problem]="problem()" (confirmed)="engage($event)" (dismissed)="problem.set(null)" />
         }
         <app-campaign-panels [panels]="panels()" [artwork]="shownArtwork()" [older]="older()" [nextBefore]="cursor()" [loadingOlder]="loadingOlder()" (olderRequested)="loadOlder()" />
+        <section class="campaign-book-section" aria-labelledby="campaign-book-title">
+          <h3 id="campaign-book-title" i18n="@@campaign.book.title">Book</h3>
+          <p class="muted" i18n="@@campaign.book.help">Everything your character has come to know so far. It fills itself as you play; reading it takes no time in the story.</p>
+          <p><button type="button" data-open-book [attr.aria-expanded]="bookOpen()" (click)="bookOpen.set(!bookOpen())">@if (bookOpen()) {<ng-container i18n="@@campaign.book.close">Close the book</ng-container>} @else {<ng-container i18n="@@campaign.book.open">Open the book</ng-container>}</button></p>
+          @if (bookOpen()) { @defer (when bookOpen()) { <app-campaign-book [scope]="scope()" [revision]="panels()?.stateRevision ?? null" /> } }
+        </section>
         @if (imagesShown()) {
           <app-runtime-artwork [scope]="scope()" [revision]="panels()?.stateRevision ?? null" (ready)="reloadArtwork()" />
         }
@@ -252,6 +261,8 @@ export class CampaignPlaythrough {
   /** Cursor of the next older journal page, or null at the oldest event. */
   readonly cursor = signal<number | null>(null);
   readonly loadingOlder = signal(false);
+  /** Whether the in-game book is open (P22.9); it reads nothing while it is closed. */
+  readonly bookOpen = signal(false);
   /** True while the player's own request for the fights offered here is being read (P13.2-B). */
   readonly lookingForFights = signal(false);
   /** True while one confirmed tactical action is on its way; a second confirmation is refused meanwhile. */

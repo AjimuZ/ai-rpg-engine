@@ -17,5 +17,9 @@
  * only from public assessments, objectives, legal candidates with costs and targets, and the verdict awaiting settlement.
  * Since P13.2-B it also names, outside a fight, the authored encounters the player may start now, chosen by the
  * {@code ENGAGE} admission gates themselves and limited to what entry reveals.
+ *
+ * <p>Since P22.9 {@link org.rpgengine.panels.Book} gives a page to each place, thing, quest and adversary the player's character
+ * knows, and tells the past turn by turn. {@link org.rpgengine.panels.Chronicle} words public events for both the panels and the
+ * book, with the public names of things in place of their identities.
  */
 package org.rpgengine.panels;

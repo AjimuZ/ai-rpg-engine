@@ -750,13 +750,34 @@ export interface PlayPanels {
 }
 
 /** Read an optional pack text (`null` when the pack has none). */
-function panelText(source: Record<string, unknown>, field: string): PanelText | null {
+export function panelText(source: Record<string, unknown>, field: string): PanelText | null {
   const value = source[field];
   if (value === null || value === undefined) return null;
   const row = record(value, field);
   const text = row['text'];
   if (typeof text !== 'string' || text.trim().length === 0 || text.length > 4000) invalid(field);
   return { text: text as string, locale: choice(row, 'locale', ['en', 'it'] as const), fallback: flag(row, 'fallback') };
+}
+
+/** Read one discovered quest; the panels and the book (P22.9) carry the same form. */
+export function panelQuest(value: unknown): PanelQuest {
+  const row = record(value, 'quests');
+  const outcome = row['outcome'] === null || row['outcome'] === undefined ? null : record(row['outcome'], 'outcome');
+  return {
+    id: token(row, 'id', 260), name: panelText(row, 'name'), summary: panelText(row, 'summary'),
+    status: choice(row, 'status', QUEST_STATUSES), updatedRevision: count(row, 'updatedRevision'),
+    objectives: list(row, 'objectives', 32).map((entry) => {
+      const item = record(entry, 'objectives');
+      return { id: token(item, 'id', 260), description: panelText(item, 'description'), optional: flag(item, 'optional'), satisfied: flag(item, 'satisfied') };
+    }),
+    outcome: outcome ? {
+      id: token(outcome, 'id', 260), kind: choice(outcome, 'kind', OUTCOME_KINDS), description: panelText(outcome, 'description'),
+      rewards: list(outcome, 'rewards', 8).map((entry) => {
+        const item = record(entry, 'rewards');
+        return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), quantity: count(item, 'quantity') };
+      }),
+    } : null,
+  };
 }
 
 /** Read a statement-like free text field bounded to 2000 characters. */
@@ -767,7 +788,7 @@ function statement(source: Record<string, unknown>, field: string): string {
 }
 
 /** Read a calendar reading and refuse an impossible one. */
-function panelClock(value: unknown, field: string): PanelClock {
+export function panelClock(value: unknown, field: string): PanelClock {
   const row = record(value, field);
   const clock = { seconds: count(row, 'seconds'), day: count(row, 'day'), hour: count(row, 'hour'), minute: count(row, 'minute'), second: count(row, 'second') };
   if (clock.hour > 23 || clock.minute > 59 || clock.second > 59) invalid(field);
@@ -872,24 +893,7 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
       rarityName: panelText(row, 'rarityName'), wornIn: optionalToken(row, 'wornIn', 200) })),
     equipment: rows('equipment').map((row) => ({ itemId: uuid(row, 'itemId'), definitionId: token(row, 'definitionId', 200),
       name: panelText(row, 'name'), slot: token(row, 'slot', 200), hands: count(row, 'hands') })),
-    quests: rows('quests').map((row): PanelQuest => {
-      const outcome = row['outcome'] === null || row['outcome'] === undefined ? null : record(row['outcome'], 'outcome');
-      return {
-        id: token(row, 'id', 260), name: panelText(row, 'name'), summary: panelText(row, 'summary'),
-        status: choice(row, 'status', QUEST_STATUSES), updatedRevision: count(row, 'updatedRevision'),
-        objectives: list(row, 'objectives', 32).map((entry) => {
-          const item = record(entry, 'objectives');
-          return { id: token(item, 'id', 260), description: panelText(item, 'description'), optional: flag(item, 'optional'), satisfied: flag(item, 'satisfied') };
-        }),
-        outcome: outcome ? {
-          id: token(outcome, 'id', 260), kind: choice(outcome, 'kind', OUTCOME_KINDS), description: panelText(outcome, 'description'),
-          rewards: list(outcome, 'rewards', 8).map((entry) => {
-            const item = record(entry, 'rewards');
-            return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), quantity: count(item, 'quantity') };
-          }),
-        } : null,
-      };
-    }),
+    quests: rows('quests').map(panelQuest),
     discoveriesTotal, discoveries, promisesTotal, promises, bonds,
     journal: entries,
     nextBefore: (next as number | null | undefined) ?? null,

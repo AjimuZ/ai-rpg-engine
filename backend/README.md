@@ -1236,7 +1236,7 @@ One read shows the committed state of a playthrough ([ADR 0027](../docs/adr/0027
   zero. Undiscovered quests, and hidden (`secret`) background quests until they end, are never listed.
 - The journal lists `PUBLIC` events only, worded by `EventStatements` in the campaign's narrative language, newest
   first, paged by an exclusive sequence cursor (`before`), at most 100 events per page and 1,000 stored events
-  examined per call; events the statements cannot word are skipped.
+  examined per call; events the statements cannot word are skipped. Since P22.9 `Chronicle` reads them.
 - `PlayPanelsController` answers with the codes of the other campaign reads. The legacy `/quests` and `/known-state`
   sections of the state endpoint still read the free-text tables; no panel does.
 
@@ -1245,9 +1245,28 @@ visible at its revision, the hidden quest and internal events withheld, conditio
 cursor paging with a stable past, campaign language, typed knowledge with stances and promises, free-text facts
 ignored, byte-identical repeated reads, a refused command changing nothing, scope and input errors),
 `WorldClockQueriesTest` (the panels join the reads that never move the clock) and `CampaignInterfaceContractTest`
-(three recorded `panels` replies). Limits: no encounter, shop, map, rumor or relationship panels, no journal search or
-filters, dependency-pack definitions have no names, journal lines name quests and locations by identifier, and the
-legacy free-text tables remain until the planner stops reading them.
+(three recorded `panels` replies). Limits: no encounter, shop, map, rumor or relationship panels, dependency-pack
+definitions have no names, and the legacy free-text tables remain until the planner stops reading them. Search and names
+in the journal lines came with P22.9, below.
+
+### In-game book (P22.9)
+
+*Written, not built and not run.* The past and the known world as pages
+([ADR 0087](../docs/adr/0087-the-book-is-read-from-what-play-has-stored.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
+
+- `Book` authorizes the scope and reads one section, or one page, in one read-only repeatable-read snapshot. For each section it first lists
+  what the character knows, and only then searches, sorts, counts and cuts. Places come from the character's moves, `location_visit`, the
+  open ways of visited places, `KnowledgeLedger.revealedPlaces` and what they were told; things from `item_instance` and public item events;
+  quests from `PlayPanels`; adversaries from `encounter_participant` and assessments.
+- `Chronicle` reads public events as sentences for the journal and the book. One call examines at most 1,000 stored events and names the
+  cursor to go on from.
+- `EventWording` gives `EventStatements` a copy of the payload in which every identity with a public name is replaced by it. Without a name, or
+  when the sentence would become too long, the identity stays.
+- `BookController` serves both routes. A page of something the character does not know is `BOOK_PAGE_UNAVAILABLE`, like that of something that
+  does not exist.
+
+Tests, not executed: `BookTest` (real PostgreSQL: secret and revealed places, search, things, quests, fights, turns, parts, 5,000 events,
+scope, routes) and `EventWordingTest`. Limits: no people, facts, bonds or factions yet; the time of a page was not measured.
 
 ### Combat projection (P12.1-A)
 

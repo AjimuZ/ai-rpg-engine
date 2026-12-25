@@ -166,7 +166,8 @@ class PlayPanelsTest {
         assertFalse(survey.at("/objectives/0/satisfied").asBoolean());
         assertTrue(survey.at("/objectives/1/optional").asBoolean());
         assertEquals("QUEST_ACCEPTED", accepted.at("/journal/entries/0/type").asText());
-        assertTrue(accepted.at("/journal/entries/0/statement").asText().contains("survey"));
+        assertEquals("Player accepts the quest Find the Waystone.", accepted.at("/journal/entries/0/statement").asText(),
+                "the journal says what things are called, not their identities");
 
         execute(new TypedCommand.Move("grove"));
         JsonNode moved = panels(campaign, "");
@@ -306,6 +307,14 @@ class PlayPanelsTest {
         assertEquals(404, get("/api/v1/campaigns/" + UUID.randomUUID() + "/panels?adventureId=" + adventure).status());
         assertEquals(400, get("/api/v1/campaigns/not-a-uuid/panels?adventureId=" + adventure).status());
         assertEquals(400, get(base).status(), "the adventure is required");
+        // The in-game book is served by the same admission; BookTest covers what it says.
+        String pages = "/api/v1/campaigns/" + campaign + "/book/places";
+        assertEquals("here", JSON.readTree(get(pages + "?adventureId=" + adventure).body()).at("/entries/0/state").asText());
+        assertEquals("trailhead", JSON.readTree(get(pages + "/page?adventureId=" + adventure + "&ref=trailhead").body())
+                .at("/entry/ref").asText());
+        var absent = get(pages + "/page?adventureId=" + adventure + "&ref=no-such-place");
+        assertEquals(404, absent.status());
+        assertEquals("BOOK_PAGE_UNAVAILABLE", JSON.readTree(absent.body()).get("code").asText());
         for (String bad : List.of("&limit=0", "&limit=101", "&limit=x", "&before=0", "&before=-3", "&before=07", "&before=x")) {
             assertEquals(400, get(base + "?adventureId=" + adventure + bad).status(), bad);
         }
@@ -314,6 +323,7 @@ class PlayPanelsTest {
         String saved = cookie;
         cookie = null;
         assertEquals(403, get(base + "?adventureId=" + adventure).status());
+        assertEquals(403, get(pages + "?adventureId=" + adventure).status());
         cookie = saved;
     }
 

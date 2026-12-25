@@ -19,14 +19,15 @@ import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
 import { JournalEntry, PanelBond, PanelClock, PanelQuest, PanelTaste, PanelText, PlayPanels, TASTES } from './campaign-protocol';
 import {
-  attributeMessage, bondReasonMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
-  informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage, tasteMessage,
+  attributeMessage, bondReasonMessage, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
+  promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage, tasteMessage,
 } from './campaign-messages';
 import { PhraseText } from './phrase';
+import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
 @Component({
-  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, PhraseText, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, PhraseText, QuestFacts, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (panels(); as current) {
       <section class="play-panels" data-panels aria-labelledby="panels-title">
@@ -129,24 +130,7 @@ import { PhraseText } from './phrase';
               <li [attr.data-quest]="quest.id" [attr.data-status]="quest.status">
                 <p><strong [attr.lang]="quest.name?.locale ?? null">{{ name(quest.name, quest.id) }}</strong> · {{ statusText(quest.status) }}</p>
                 @if (quest.summary; as summary) { <p [attr.lang]="summary.locale">{{ summary.text }}</p> }
-                @if (quest.objectives.length > 0) {
-                  <ul class="objectives">
-                    @for (objective of quest.objectives; track objective.id) {
-                      <li [attr.data-objective]="objective.id" [attr.data-satisfied]="objective.satisfied">
-                        <span class="objective-state">{{ objectiveText(objective.satisfied, objective.optional) }}</span> ·
-                        <span [attr.lang]="objective.description?.locale ?? null">{{ name(objective.description, objective.id) }}</span>
-                      </li>
-                    }
-                  </ul>
-                }
-                @if (quest.outcome; as outcome) {
-                  <p data-outcome>{{ outcomeText(outcome.kind) }}@if (outcome.description; as description) { · <span [attr.lang]="description.locale">{{ description.text }}</span> }</p>
-                  @if (outcome.rewards.length > 0) {
-                    <ul class="rewards" [attr.aria-label]="rewardsLabel">
-                      @for (reward of outcome.rewards; track reward.itemId) { <li><span [attr.lang]="reward.name?.locale ?? null">{{ name(reward.name, reward.itemId) }}</span> × {{ reward.quantity }}</li> }
-                    </ul>
-                  }
-                }
+                <app-quest-facts [quest]="quest" />
                 @if (hasFallback(quest)) { <p class="notice" role="note" data-fallback>{{ fallback(quest) }}</p> }
               </li>
             }
@@ -260,7 +244,6 @@ export class CampaignPanels {
   /** Emitted when the player asks for the next older page. */
   readonly olderRequested = output<void>();
   private readonly locale = inject(LOCALE_ID);
-  readonly rewardsLabel = $localize`:@@campaign.panels.rewards:Reward`;
   readonly entries = computed(() => [...(this.panels()?.journal ?? []), ...this.older()]);
   readonly more = computed(() => this.nextBefore() !== null);
   readonly credits = computed(() => this.artwork()?.credits() ?? []);
@@ -280,8 +263,6 @@ export class CampaignPanels {
 
   name = displayName;
   statusText = questStatusMessage;
-  outcomeText = outcomeKindMessage;
-  objectiveText = objectiveStateMessage;
   stance = stanceMessage;
   promiseText = promiseMessage;
   /** What keeps a promise the player owes. */
@@ -325,17 +306,11 @@ export class CampaignPanels {
   told(discovery: Parameters<typeof informantMessage>[0]): string | null { return informantMessage(discovery, this.locale); }
 
   /** Whether any text of a quest is shown in another language than the panels' narrative language. */
-  hasFallback(quest: PanelQuest): boolean { return this.fallbackLocale(quest) !== null; }
+  hasFallback(quest: PanelQuest): boolean { return fallbackLocale(questTexts(quest)) !== null; }
 
   /** Fallback disclosure for a quest whose text came from the source language. */
   fallback(quest: PanelQuest): string {
-    const locale = this.fallbackLocale(quest);
+    const locale = fallbackLocale(questTexts(quest));
     return locale === null ? '' : fallbackNotice(locale);
-  }
-
-  /** The source language of the first fallback text of a quest, or null when none fell back. */
-  private fallbackLocale(quest: PanelQuest): 'en' | 'it' | null {
-    const texts: (PanelText | null)[] = [quest.name, quest.summary, quest.outcome?.description ?? null, ...quest.objectives.map((o) => o.description)];
-    return texts.find((text) => text?.fallback)?.locale ?? null;
   }
 }

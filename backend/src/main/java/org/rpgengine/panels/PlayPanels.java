@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -22,7 +21,6 @@ import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.narration.BondView;
-import org.rpgengine.narration.EventStatements;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
@@ -54,14 +52,13 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>What a panel may show.</b> Values come from stored rows and the recomputed sheet; text comes only
  * from public pack text. Quests are listed once discovered; a hidden background quest stays out until its
  * ending is committed (the same rule that keeps its events internal). Events come from the {@code PUBLIC}
- * log only and are worded by {@link EventStatements} in the campaign's narrative language, so internal
- * events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
+ * log only and are worded by {@link Chronicle} in the campaign's narrative language, with public names in
+ * place of identities, so internal events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
  * loaded the panels still show numbers and identifiers but no names or quests, and report
  * {@link Panels#contentAvailable()} as false. Bonds are what {@link BondView} lets the player know.
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
- * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page and examines at most
- * {@value #MAX_EVENT_SCAN} stored events per call, and discoveries and promises are capped at
+ * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page, and discoveries and promises are capped at
  * {@value #MAX_KNOWLEDGE} newest entries with the full count reported.
  */
 @Service
@@ -72,8 +69,6 @@ public class PlayPanels {
     public static final int MAX_EVENT_PAGE = 100;
     /** Page size when the caller names none. */
     public static final int DEFAULT_EVENT_PAGE = 25;
-    /** Most stored events one call examines while looking for statable ones. */
-    static final int MAX_EVENT_SCAN = 1000;
     /** Most discoveries and most promises listed. */
     static final int MAX_KNOWLEDGE = 100;
     private static final TypeReference<TreeMap<String, Integer>> NUMBERS = new TypeReference<>() { };
@@ -84,6 +79,7 @@ public class PlayPanels {
     private final PanelContents contents;
     private final CharacterService characters;
     private final KnowledgeView knowledge;
+    private final Chronicle chronicle;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /**
@@ -99,6 +95,7 @@ public class PlayPanels {
         this.contents = Objects.requireNonNull(contents, "contents");
         this.characters = Objects.requireNonNull(characters, "characters");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
+        chronicle = new Chronicle(jdbc);
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -162,8 +159,8 @@ public class PlayPanels {
                 + "where cc.adventure_id = ? and cc.campaign_id = ?", (row, index) -> new Object[] {
                         row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getString(4),
                         row.getString(5), row.getString(6)}, adventure, campaign);
-        Journal journal = journal(campaign, players.isEmpty() ? null : (UUID) players.getFirst()[0], locale, revision, before,
-                limit);
+        Journal journal = journal(new Chronicle.Teller(campaign, players.isEmpty() ? null : (UUID) players.getFirst()[0],
+                players.isEmpty() ? null : (String) players.getFirst()[1], revision, locale, content), before, limit);
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
@@ -260,7 +257,7 @@ public class PlayPanels {
      * undiscovered quest and a hidden background quest that has not ended are left out; without loadable
      * content no quest can be classified, so none is listed.
      */
-    private List<Quest> quests(UUID campaign, PanelContent content, SupportedLocale locale, long revision) {
+    List<Quest> quests(UUID campaign, PanelContent content, SupportedLocale locale, long revision) {
         if (content == null) {
             return List.of();
         }
@@ -357,48 +354,11 @@ public class PlayPanels {
                 promises.size(), List.copyOf(promises.subList(0, Math.min(promises.size(), MAX_KNOWLEDGE))));
     }
 
-    /**
-     * One page of the public event history, newest first. Events whose type or payload
-     * {@link EventStatements} cannot word faithfully are skipped (a journal line without text would only be
-     * noise); the scan is bounded, and {@code nextBefore} names the cursor of the next page or is null at the
-     * oldest event.
-     */
-    private Journal journal(UUID campaign, UUID player, SupportedLocale locale, long revision, Long before, int limit) {
-        var entries = new ArrayList<Entry>();
-        long cursor = before == null ? Long.MAX_VALUE : before;
-        long examined = 0;
-        boolean exhausted = false;
-        while (entries.size() < limit && examined < MAX_EVENT_SCAN && !exhausted) {
-            int batch = (int) Math.min(100, MAX_EVENT_SCAN - examined);
-            var rows = jdbc.query("select sequence, event_type, event_version, state_revision, world_time_seconds, "
-                    + "payload::text from campaign_event where campaign_id = ? and visibility = 'PUBLIC' and "
-                    + "state_revision <= ? and sequence < ? order by sequence desc limit ?", (rs, n) -> new Object[] {
-                            rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getLong(4), rs.getLong(5),
-                            json.readTree(rs.getString(6))}, campaign, revision, cursor, batch);
-            exhausted = rows.size() < batch;
-            var referenced = new LinkedHashSet<UUID>();
-            rows.forEach(row -> referenced.addAll(EventStatements.referencedActors((tools.jackson.databind.JsonNode) row[5])));
-            var names = KnownNames.of(jdbc, campaign, player, referenced);
-            for (Object[] row : rows) {
-                examined++;
-                cursor = (long) row[0];
-                Optional<String> text = EventStatements.state(locale, (String) row[1], (int) row[2],
-                        (tools.jackson.databind.JsonNode) row[5], names);
-                if (text.isPresent()) {
-                    entries.add(new Entry((long) row[0], (String) row[1], (long) row[3],
-                            Clock.of(WorldClock.read((long) row[4])), text.get()));
-                    if (entries.size() == limit) {
-                        break;
-                    }
-                }
-            }
-        }
-        boolean more = entries.size() == limit || !exhausted
-                ? Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from campaign_event where campaign_id = ? "
-                        + "and visibility = 'PUBLIC' and state_revision <= ? and sequence < ?)", Boolean.class, campaign,
-                        revision, cursor))
-                : false;
-        return new Journal(List.copyOf(entries), more ? cursor : null);
+    /** One page of the public event history, newest first, as {@link Chronicle} tells it. */
+    private Journal journal(Chronicle.Teller teller, Long before, int limit) {
+        var part = chronicle.read(teller, before, limit, Chronicle.Only.ALL, line -> true);
+        return new Journal(part.lines().stream().map(line -> new Entry(line.sequence(), line.type(), line.revision(),
+                Clock.at(line.seconds()), line.statement())).toList(), part.nextBefore());
     }
 
     /** @return the public name of a definition, or null without content or text */
@@ -443,6 +403,11 @@ public class PlayPanels {
     public record Clock(long seconds, long day, int hour, int minute, int second) {
         private static Clock of(WorldClock.Reading reading) {
             return new Clock(reading.seconds(), reading.day(), reading.hour(), reading.minute(), reading.second());
+        }
+
+        /** Read a moment of the world clock. */
+        static Clock at(long seconds) {
+            return of(WorldClock.read(seconds));
         }
     }
 

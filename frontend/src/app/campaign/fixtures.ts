@@ -184,7 +184,7 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
         { cause: 'quest-ended', effect: 'better', questId: 'gate', questName: text('Light the Gate'), clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 } }],
       tastes: [{ itemId: 'coin', name: text('Coin'), taste: 'disliked' }, { itemId: 'far:pack#pear', name: null, taste: 'loved' }] }],
     journal: { entries: [{ sequence: 4, type: 'ACTOR_MOVED', stateRevision: 2, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 },
-      statement: 'Mara moved from grove to trailhead.' },
+      statement: 'Mara moved from Quiet Grove to Lantern Shelter.' },
     { sequence: 3, type: 'TIME_PASSED', stateRevision: 1, clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 },
       statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore } };
 }
@@ -269,6 +269,11 @@ export class CampaignServer {
    * that do not concern it see only the sentence that nothing can be listed.
    */
   actionsBody: (() => unknown) | null = null;
+  /**
+   * Replies of the in-game book (P22.9) by the address after `/book/`; null answers 404, as for a page of something the character does
+   * not know. A thrown TypeError models a lost reply, a pending promise a slow one.
+   */
+  bookBody: ((address: string) => unknown) | null = null;
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -293,6 +298,12 @@ export class CampaignServer {
     if (url.includes('/resume?')) return (this.resumeHold ?? Promise.resolve()).then(() => json(this.resumeBody));
     if (url.includes('/actions?')) {
       return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
+    }
+    if (url.includes('/book/')) {
+      return Promise.resolve().then(async () => {
+        const body = await this.bookBody?.(url.slice(url.indexOf('/book/') + 6)) ?? null;
+        return body === null ? json({ code: 'BOOK_PAGE_UNAVAILABLE' }, 404) : json(body);
+      });
     }
     if (url.includes('/encounter?')) return Promise.resolve(json(this.encounterBody));
     if (url.includes('/panels?')) {

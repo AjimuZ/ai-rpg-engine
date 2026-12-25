@@ -8999,6 +8999,29 @@ old packs working unchanged, and ships in English and Italian.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
   factions, with search, links, unread marks and private notes. Exit: leak tests with a secret NPC and place, and a bounded page
   time on a 500-turn campaign.
+  - P22.9-A, places, things, quests, adversaries and the chronicle, 25 December 2026 (written, not built and not run; this box stays
+    unchecked).
+    - **Delivered.** Two read-only routes and a section of the page ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
+      [docs/13](13-api-and-ui.md#p229-in-game-book)). Each section has an index with a search and a page for each entry; the chronicle opens a
+      whole turn with the story told about it. What the character knows is decided before anything is searched, counted or ordered. The event
+      lines of the journal, the export and the book name places, items, quests, zones and opponents instead of showing their identities.
+    - **Found while writing.** The start of a playthrough is nowhere recorded as a visit, so the book takes it from the first move or the
+      present place. A search of the past has to be able to end without a result and go on, or its time would grow with the campaign.
+    - **Different from the design.** Delivered in parts: this one holds what needs no new table. A page of a place does not list the people
+      seen there yet. "Understood" comes from assessments only.
+    - Tests (new and changed, not executed): `BookTest`, `EventWordingTest` and `PlayPanelsTest`; on the page `campaign-book.spec.ts`. Two
+      sentences of the shared transcript changed in both copies by hand; a recording must confirm them.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 845 sources, and it does not read
+      SQL; the type check of the page reports nothing new in the changed files, and it does not read templates; every page message has its
+      catalog entry (1088 units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the queries against a database, and the page in a browser. The page time on a 500-turn campaign was not
+      measured, so that part of the exit is open. The leak tests exist for a secret place and were not executed; the one for a secret person
+      needs the pages of people.
+    - **Left open.** The narrator still receives sentences with identities. Things of a dependency, secret places the character has visited,
+      attacks, reactions and slots show their identity. An adversary who was only offered is not listed. The page starts again at the
+      places after "Check for updates".
+    - **Next.** P22.9-B: people, facts and rumors, bonds, factions and recipes, with links between the pages. Then P22.9-C: unread marks, pins
+      and private notes.
 - [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
   playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,

@@ -235,7 +235,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns` | Owner's campaigns | Scope to local owner |
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
-| `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
+| `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
@@ -544,6 +544,40 @@ definitions are never returned. Reading the panels advances nothing and writes n
 them with the state and the resume card, re-reads them when the stream reports a newer revision, renders them
 read-only, and fetches older journal pages on request. The legacy `/quests` and `/known-state` sections of the
 state endpoint still read the unchanged free-text tables and are not used by the interface.
+
+### P22.9 in-game book
+
+*Written, not built and not run. People, facts, bonds, factions, unread marks and private notes are still missing.*
+
+Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md)). Both use the admission and
+the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
+and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `things`, `quests`, `adversaries` or `chronicle`.
+
+- `GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` answers 200 with
+  `scope`, `locale`, `contentAvailable`, `section`, `total`, `entries`, `events` and `next`. An entry is `{ref, name, state, clock}`. `q` (at
+  most 100 characters) keeps the entries whose texts hold every word, whatever their case and accents. `total` counts what was found and is
+  null in the chronicle, whose lines are in `events`, newest first. `next` is the cursor of the next part or null; in the chronicle it can be
+  there after a part in which nothing was found, because one request examines at most 1,000 stored events.
+- `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
+  with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `thing`, `quest`, `meetings` and
+  `turn` as the section asks, `events` and `nextBefore`. For the chronicle `ref` is the `sequence` of any event of the turn. A page the
+  character has none of is 404 `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
+
+| Section | `state` of an entry | What only its page has |
+| --- | --- | --- |
+| `places` | `here`, `visited`, `reachable`, `heard` | `place`: `first` and `last` arrival, `visits`, `ways` (`place`, `seconds`) |
+| `things` | `carried`, `past` | `thing`: `held`, `appearance`, `rarity`, `rarityName` |
+| `quests` | the status, as in the panels | `quest`: the same form as in the panels |
+| `adversaries` | `fighting`, `standing`, `defeated`, `surrendered`, `escaped` | `meetings`: the newest 100 fights with place, clock, last `round`, `outcome`, `fate`, and `known` from an assessment |
+| `chronicle` | `told` | `turn`: `place`, `previous` and `next` turn, `complete`, and the `passages` published about it |
+
+An event is `{sequence, type, stateRevision, clock, place, statement}`; `place` is where the character was. Its statement, like those of the
+P10.5 journal and the player export since this task, says what places, items, quests and opponents are called where the pack has a public
+name.
+
+The playthrough view has a closed section, "Book". Opening it reads the places. A page is shown over the index, links lead to other pages, and
+Back returns the same way with the focus on the entry it was opened from. What is open stays until the next reply is there, also when a read
+fails, and is read again when the playthrough moves to a newer revision.
 
 ### P12.1-A combat projection
 
