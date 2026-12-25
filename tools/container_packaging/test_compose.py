@@ -34,6 +34,8 @@ CLAUDE_SETTINGS = {
 }
 # The launcher's hardware profile on one line, for the model advice (docs/34 section 5).
 PROFILE_SETTING = "ENGINE_INFERENCE_HARDWARE_PROFILE"
+# Optional help from the runtime during play, with the value of a plain start (docs/22 section 5).
+PLAY_SETTINGS = {"ENGINE_ENCOUNTERS_ENABLED": "false", "ENGINE_GUIDE_MODE": "help"}
 # What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
 IMAGE_BUDGET = "10969"
 IMAGE_SETTINGS = {
@@ -102,7 +104,7 @@ class ComposeTest(unittest.TestCase):
                                        "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", PROFILE_SETTING,
                                        "OPENAI_COMPATIBLE_DIALECT", "OPENAI_IMAGE_QUALITY",
                                        "NARRATION_RUNTIME", "CLAUDE_AUTH_MODE", "CLAUDE_KEYS_DIR", *CLAUDE_SETTINGS,
-                                       *NARRATION_SETTINGS, *IMAGE_SETTINGS, *MODEL_SETTINGS, *GATEWAY_SETTINGS}}
+                                       *PLAY_SETTINGS, *NARRATION_SETTINGS, *IMAGE_SETTINGS, *MODEL_SETTINGS, *GATEWAY_SETTINGS}}
         environment.update(settings or {})
         return subprocess.run(
             ["docker", "compose", "--env-file", str(ROOT / ".env.example"),
@@ -333,7 +335,7 @@ class ComposeTest(unittest.TestCase):
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual({"SPRING_PROFILES_ACTIVE", "SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME",
                           "ENGINE_HTTP_OWNER_ID", "ENGINE_HTTP_ORIGIN", "ENGINE_PROVISIONING_ENABLED",
-                          "ENGINE_PRESENTATION_IMAGES_ENABLED", PROFILE_SETTING, *NARRATION_SETTINGS},
+                          "ENGINE_PRESENTATION_IMAGES_ENABLED", PROFILE_SETTING, *PLAY_SETTINGS, *NARRATION_SETTINGS},
                          set(environment))
         self.assertEqual("unix", environment["ENGINE_INFERENCE_CODEX_TRANSPORT"])
         self.assertEqual("codex", environment["ENGINE_INFERENCE_RUNTIME"])
@@ -363,6 +365,17 @@ class ComposeTest(unittest.TestCase):
                          {name: environment[name] or "" for name in SLOT_SETTINGS})
         emptied = self.render(settings=dict.fromkeys(SLOT_SETTINGS, ""))["services"]["engine"]["environment"]
         self.assertFalse([name for name in SLOT_SETTINGS if emptied[name]])
+
+    def test_optional_help_during_play_is_off_until_the_owner_asks_for_it(self) -> None:
+        """A plain start and an emptied line give the default, which calls no runtime; the owner's value passes through."""
+        environment = self.config["services"]["engine"]["environment"]
+        self.assertEqual(PLAY_SETTINGS, {name: environment[name] for name in PLAY_SETTINGS})
+        self.assertFalse(set(PLAY_SETTINGS) & set(example_settings()), "the example must leave every switch commented")
+        for settings, expected in ((dict.fromkeys(PLAY_SETTINGS, ""), PLAY_SETTINGS),
+                                   ({"ENGINE_ENCOUNTERS_ENABLED": "true", "ENGINE_GUIDE_MODE": "ai"},) * 2):
+            with self.subTest(settings=settings):
+                changed = self.render(settings=settings)["services"]["engine"]["environment"]
+                self.assertEqual({**environment, **expected}, changed)
 
     def test_the_engine_receives_the_hardware_profile_unchanged(self) -> None:
         """The launcher's one-line JSON reaches the engine as the same text; without one the value is empty."""

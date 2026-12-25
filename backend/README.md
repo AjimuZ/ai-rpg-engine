@@ -1872,7 +1872,7 @@ Tests: `EncounterPlanningTest` (7), against PostgreSQL with a scripted runtime, 
 stack without a runtime, and `EncounterPlanSettingsTest` (3). `SchedulerBoundaryTest` also covers the service. They were written
 and analysed, not run.
 
-Limits: no page asks for a preparation or shows one. Compose has no variable for these settings.
+Compose passes `engine.encounters.enabled` as `ENGINE_ENCOUNTERS_ENABLED`; the other settings have no variable in `compose.yaml`.
 
 ### Challenge rewards and loot ownership (P13.4-A)
 

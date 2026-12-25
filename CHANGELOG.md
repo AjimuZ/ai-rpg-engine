@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Switches for prepared fights and written help answers (P13.2-C.8, P15.3-B.5), 25 December 2026
+
+- Two lines in `.env` now control the optional help from AI in a packaged installation: `ENGINE_ENCOUNTERS_ENABLED=true` adds the
+  button that prepares a fight for you, and `ENGINE_GUIDE_MODE=ai` adds written answers to the "Help" section
+  ([details](docs/22-container-deployment-and-startup.md#5-launcher-contract)).
+- Without them nothing changes: fights are not prepared, and the help works without AI. `ENGINE_GUIDE_MODE=off` removes the help.
+- Both use the allowance of your `standard` slot. The example file says what each one sends.
+- Checked: the settings were rendered with Compose; the repository checks pass. Not checked: the new test was not executed, and
+  nothing was started.
+
 ## Unreleased — Answers in the combat conversation (P12.4-C.2), 25 December 2026
 
 - When you speak to someone in a fight, their answer can now appear in the conversation, right after your words. You never wait for it:

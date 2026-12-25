@@ -14,7 +14,7 @@ Since P13.2-A the proposal step exists as a contract and a pure decision ([ADR 0
 
 Since P13.3-A the decided encounter is frozen once and admitted only when feasible for the player, again as pure code ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)); see sections 3 and 5.
 
-Since P13.2-C.4 a background service connects these parts for one campaign and stores the result ([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)); see the end of section 3. It is off by default. Since P13.2-C.5 `ENGAGE` can name a prepared fight, and since P13.2-C.6 the owner's route asks for one and shows it. No page uses the route yet, so nothing changes in play.
+Since P13.2-C.4 a background service connects these parts for one campaign and stores the result ([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)); see the end of section 3. It is off by default. Since P13.2-C.5 `ENGAGE` can name a prepared fight, since P13.2-C.6 the owner's route asks for one and shows it, and since P13.2-C.7 the page has a button for it.
 
 Since P13.4-A challenge rewards settle once per challenge source and loot changes owner only by an explicit claim ([ADR 0044](adr/0044-challenge-keyed-rewards-and-claimed-loot.md)). Settled fights and ended quests pay their experience since P13.6-C, the player claims loot since P13.6-E, and the player panels list what can be claimed since P13.6-F. See section 8.
 
@@ -71,7 +71,7 @@ The snapshot names its revision, so every commit makes an earlier reading stale,
 - a runtime that is off, fails or answers badly still gives an authored encounter that fits, or none;
 - the result is one stored plan. The state it reports never says why a fight was chosen or whether a runtime took part.
 
-It is off by default (`engine.encounters.enabled`). Since P13.2-C.6 the player's client asks for it and reads it through `/encounter/plan` ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). Since P13.2-C.7 the list of offered fights has a button that asks, shows the prepared fight and starts it after a review.
+It is off by default (`engine.encounters.enabled`; `ENGINE_ENCOUNTERS_ENABLED` in the `.env` of a packaged installation, [docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract)). Since P13.2-C.6 the player's client asks for it and reads it through `/encounter/plan` ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). Since P13.2-C.7 the list of offered fights has a button that asks, shows the prepared fight and starts it after a review.
 
 **Implemented (P13.2-C.5), entry into a prepared fight.** `ENGAGE` may name the plan beside its template ([turn protocol](07-turn-protocol.md#p111-encounter-entry)). All rules of an ordinary entry apply, and the plan must have been made for this campaign, this template and the present revision and generation. Entry then freezes the fight again and starts it only when the definition is the admitted one. Any commit after the preparation makes the plan useless; the player prepares again or enters the authored encounter.
 

@@ -193,6 +193,10 @@ these rules:
   the browser learn only whether a key is loaded.
 - A slot assigned to a hosted service sends its prompts, with the story so far, to that provider. When quest planning
   is on, the `standard` slot also sends hidden canon. Settings shows the privacy class of every slot.
+- Two optional features send more to the provider of the `standard` slot, signed-in runtimes included, and only after the
+  owner switches them on ([docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract)). A written answer
+  of the guide sends the player's question and what the character knows, never hidden content. Preparing a fight sends the
+  fights declared for the place, opponents the player has not seen included, and nothing the player wrote.
 - If a key may have leaked, revoke it with the provider first; removing it here does not disable it.
 
 Catalog weights are downloaded into the model directory only by `./start.sh --models fetch`

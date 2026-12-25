@@ -2,7 +2,7 @@
 
 ## 1. Status and planning rules
 
-**Current status: 107 of 132 tasks checked, counted on 24 December 2026,** after two open tasks were added that day (P08.8 and P13.6). The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
+**Current status: 106 of 132 tasks checked, counted on 25 December 2026,** after two open tasks were added on 24 December (P08.8 and P13.6) and P15.3 was unticked on 25 December. The rest of this paragraph is older and was not rewritten: it lists fewer checked tasks than the boxes below, and the boxes are current. The owner withdrew the pending P98 review entry on 30 October 2026, so older records below that count 131 entries or mention a pending P98 follow-up describe the queue as it stood then. The committed roadmap checks P00, P01.1–P01.7, P02.1–P02.7, P03.1–P03.6, P04.1–P04.6, P05.1–P05.5, P05.7, P06.1–P06.4, P07.1–P07.6, P08.1–P08.7, P09.1–P09.5, P10.1, P10.2, P10.3, P10.4, P10.5, P11.1, P11.2, P11.3, P11.4 and P21.1. P21.1 is verified: the hardware-profile command, pinned model-server image, downloaded-and-hashed catalog, advisor and synthetic profiles, and, since 31 October 2026 (P21.1-A), the profile and container GPU check on the reference host (no model was loaded; see the P21.1 entry). P21.2 is in progress and unchecked: the pinned server is packaged in Compose (P21.2-A) and the fixture-tested fetch is implemented (P21.2-B), with launcher selection since P21.2-F (`./start.sh --with-models`, tested with a Docker stand-in only), and a host re-run of the probes and a real engine-with-model-server run remaining. P05.6 has verified bilingual preview/packaging checkpoints and a read-only real-campaign integration (persisted operation/cursor reload guard, localized errors/receipts, fallback disclosure, `/saved/<uuid>` serving) but remains unchecked: no browser journey ran in the Linux container, the new Italian messages and QA-35 need independent human review. P05.7 is checked for its contract, rendering and fallback: no real turn produces presentation cues yet, the asset route is not served, no scene or pose image is drawn, and QA-40's persistent visual and voice identities stay with P17. P06.5 is in progress and its explicit prerequisites are all checked: P05.7 (within those limits), P08.6 and P09.3 (both complete since 28 October 2026) and P10.2 (presentation events, owner-wide jobs, memory and purchase/equip; P10.2 is complete since 29 October 2026); P07 builds on the completed P06.1–P06.4 foundations, so the corrected graph has no cycle. Task completion does not replace package exit gates: the P01 managed-profile live isolation recheck, full QA-28/QA-35 and other documented acceptance limits remain open. Campaign gameplay and combat are not yet implemented.
 
 The orchestrator follows the first executable task in roadmap order, respecting task/package dependencies. A blocked task stays unchecked; independent eligible packages may advance. An indented `**Requires tasks:** Pnn.n, Pnn.n.` line declares additional exact-task prerequisites, alongside the preceding item in that package and its package dependencies. This permits integration work to wait for later APIs without blocking those APIs behind an entire unfinished UI package. Unknown prerequisites and dependency cycles are invalid. P01.6 and P01.7 are checked against their explicit capability/serialized-inference outcomes; the managed-profile live isolation recheck remains a separate P01 package exit gate. Later package work must still pass its own prerequisites and exit checks.
 
@@ -5419,6 +5419,16 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader. Compose has no variable that
       switches preparation on, so a packaged installation does not show the section yet.
+  - P13.2-C.8 (25 December 2026; rendered with Compose 5.8.1, not started): the owner of a packaged installation can switch
+    preparation on.
+    - **Delivered.** `compose.yaml` passes `ENGINE_ENCOUNTERS_ENABLED` (default `false`), `.env.example` says what the switch sends and
+      costs, and [docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract) describes it with the guide's setting
+      (P15.3-B.5). `application.properties` lists the finer limits, which have no variable.
+    - **Correction to older entries.** The boxes of P13.1, P13.2 and P13.3 were ticked while nothing called the planning code. P13.2-C connects
+      it to play, and no test of that connection has run. The boxes stay as they are.
+    - **Checked.** The rendering with each switch unset, emptied and set; `python -B tools/repository_checks/checks.py all` with
+      0 findings.
+    - **Not checked.** The new case of `test_compose.py` was not executed, nothing was started and no runtime proposed a fight.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).
@@ -6622,7 +6632,7 @@ this update. No combat runtime/browser result is claimed.
       - `tools/database_backup/test_backup.py`: this session did not run Python, so the schema 34 scope check is
         unverified here.
       - `verify.sh full`, `verify.sh containers` and the frontend checks, which this session did not run.
-- [x] P15.3 Add guide personas with separate knowledge/session scope and no mutation authority.
+- [ ] P15.3 Add guide personas with separate knowledge/session scope and no mutation authority.
   - P15.3-A (21 November 2026; partial, the box stays unchecked). This adds the `guide` task contract, the engine's
     typed way to ask an authored persona for advice. It adds no migration, route, command or pack field.
     - **Types.** `TaskKind.GUIDE` (`guide`, role `guide`, interactive, 30 s provisional) is a character-audience kind.
@@ -6709,6 +6719,17 @@ this update. No combat runtime/browser result is claimed.
       error; `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader. Compose does not pass the
       settings yet, so a packaged installation has the built-in help only.
+  - P15.3-B.5, the packaged setting and the decision record, 25 December 2026 (rendered with Compose 5.8.1, not started).
+    - **Setting.** `compose.yaml` passes `ENGINE_GUIDE_MODE` (default `help`), described in `.env.example` and in
+      [docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract).
+    - **Decision.** [ADR 0066](adr/0066-the-guide-answers-from-built-in-topics-and-the-characters-knowledge.md): the guide belongs to the
+      engine, looks things up without AI by default, and rests on what the player already sees.
+    - **The box is unticked in this change.** The commit of P15.3-A had ticked it although its own entry says that it stays unchecked.
+      Still missing: authored personas in a pack, a `guide` module with its `MODULE_DISABLED` refusal, and help with drafting
+      abilities. They need a pack schema change.
+    - **Checked.** The rendering with the setting unset, emptied and set; `python -B tools/repository_checks/checks.py all` with
+      0 findings.
+    - **Not checked.** The new case of `test_compose.py` was not executed, and nothing was started.
 - [x] P15.4 Add creative ability drafting, validation preview, explicit execution, learned recipes, and bounded high-power profiles.
   - P15.4-A (21 November 2026; partial, the box stays unchecked). This adds the draft and its validation preview as pure
     code in the new package `org.rpgengine.creative`. It adds no migration, route, command, pack field or page.

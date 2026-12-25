@@ -825,7 +825,7 @@ What a preparation does is in [docs/12 section 3](12-encounters-and-progression.
 It answers 202 while the preparation is queued or runs and 200 with any other state; a read always answers 200. Both return:
 
 - `scope` (`adventureId`, `campaignId`, `stateRevision`);
-- `capability`: `enabled`, or `disabled` by the owner's setting `engine.encounters.enabled`. An ask then only reads;
+- `capability`: `enabled`, or `disabled` by the owner's setting `engine.encounters.enabled` (`ENGINE_ENCOUNTERS_ENABLED` in `.env`). An ask then only reads;
 - `state`: `none` (nobody asked at this revision), `preparing`, `ready`, `no-encounter` (no fight suits the player now) or `failed`;
 - `planId` and `offer`, both null unless the state is `ready`. `offer` has the members of an authored offer
   ([above](#p132-b-starting-an-offered-fight)). Its `openingTargets` is always empty, because `ENGAGE` takes a plan or an
@@ -910,7 +910,7 @@ what it sends is in [docs/10 section 10](10-gameplay-modules.md#10-guide-persona
 `GET /api/v1/campaigns/{campaignId}/guide` answers 200 with, in this order:
 
 - `scope` (`adventureId`, `campaignId`, `stateRevision`) and `locale`;
-- `mode`: `off`, `help` or `ai`, the owner's setting `engine.guide.mode`;
+- `mode`: `off`, `help` or `ai`, the owner's setting `engine.guide.mode` (`ENGINE_GUIDE_MODE` in `.env`);
 - `answers`: whether a question can get a written answer now: `enabled`, `disabled` by the setting, or `unavailable` because no
   runtime accepts tasks or the save has no player character;
 - `topics` (`id`, `title`, `text`), empty when the mode is `off`.

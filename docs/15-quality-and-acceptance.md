@@ -53,7 +53,10 @@ guide module switch, pack data or caller yet. Details are in
 
 P15.3-B.2 (25 December 2026) adds the missing run against a database as `GuideServiceTest`: real PostgreSQL and scheduler, a
 scripted runtime, and the canonical rows compared before and after an answer. The test was written and **not executed**, so
-QA-22 gains no evidence from it yet.
+QA-22 gains no evidence from it yet. The same holds for the guide's part of QA-06 (`GuideServiceTest`) and QA-16 (the guard and
+the hidden quests of `GuideServiceTest`, the reply shapes of `GuideHttpTest`). With `ENGINE_GUIDE_MODE=off` the page has no guide;
+that is the owner's switch and not a disabled module, so the "disabled modules absent" half of QA-22 stays open for the guide
+([ADR 0066](adr/0066-the-guide-answers-from-built-in-topics-and-the-characters-knowledge.md)).
 
 P15.1-B verification (21 November 2026): `RelationshipWorldTest` (PostgreSQL, production command path) shows that each
 relationship change is one immutable row citing the event of its own revision, and that the change crossing the

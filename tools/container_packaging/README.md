@@ -35,7 +35,8 @@ stand-in: a plain start's Compose calls carry no profile or overlay, and `--with
 same way: the rendering gains exactly the image and admission settings and is refused without a GPU budget, and the
 launcher cases cover the budget computed from the card, the refusals before any Compose call, the warnings, and that the
 launcher's sizes equal the overlay's defaults and cover the catalog's estimates. Neither starts a container.
-`compose.gateway.yaml` (P21.3-E.6) is checked the same way: three new engine variables and the switch for images.
+One case checks that the optional help during play is off or free of AI in a plain start, and that the owner's value of each switch
+reaches the engine. `compose.gateway.yaml` (P21.3-E.6) is checked the same way: three new engine variables and the switch for images.
 `compose.claude.yaml` (P20.2-D) is checked the same way for the second narration runtime: the engine waits for it alone,
 mounts its socket volume read-only and gets no slot assignment, the first runtime does not start, and no other service
 sees its account volume or its key. These six cases have not been run.

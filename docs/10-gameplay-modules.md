@@ -183,14 +183,14 @@ A guide can provide onboarding, rule explanations, remembered discoveries, risk 
 
 Default behavior is reactive assistance. Advice cannot spend resources, complete quests, move the player, or execute a drafted ability. A guide may recommend a legal action but must require the player's ordinary submit flow. It must explain uncertainty rather than pretending to know hidden world truth.
 
-Implemented since P15.3-A (contract only): the `guide` task kind in [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a). A persona answers in its own `character:guide:<persona>` session from the facts and offered actions its caller supplies. The answer has no field that can carry a command, a draft or a state change, and a suggestion is only the identity of an offered action. Not implemented: authored persona data in packs, a `guide` module switch, and ability-drafting assistance.
+Implemented since P15.3-A (contract only): the `guide` task kind in [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a). A persona answers in its own `character:guide:<persona>` session from the facts and offered actions its caller supplies. The answer has no field that can carry a command, a draft or a state change, and a suggestion is only the identity of an offered action. Not implemented: authored persona data in packs, a `guide` module switch, and ability-drafting assistance. What exists instead is a guide of the engine itself ([ADR 0066](adr/0066-the-guide-answers-from-built-in-topics-and-the-characters-knowledge.md)), described below.
 
 Since P15.3-B.1 (written, not built and not run) the package `org.rpgengine.guide` holds the part of the help that needs no inference:
 
 - **Topics.** Ten reviewed explanations of how the game works, in English and Italian, in `guide-help/1/topics.json`. A repository check verifies that every screen text a topic quotes exists in the interface.
 - **Known facts.** The player's own panels, worded as entries: place, time, level, quests, discoveries, promises, resources, conditions, abilities, items and open loot. A discovery keeps the stance the character holds, so a rumor is never presented as a fact. The panels already leave out hidden quests and truth, so nothing hidden can be asked for.
 - **Matching.** A question finds at most five entries by its words, whatever their accents, case and endings. A question without a match gets no answer, and nothing is guessed.
-- **Settings.** `engine.guide.mode` is `off`, `help` (the default) or `ai`; `engine.guide.slot` (`standard`) and `engine.guide.budget-seconds` (30, at most 60) apply to written answers.
+- **Settings.** `engine.guide.mode` is `off`, `help` (the default) or `ai`; `engine.guide.slot` (`standard`) and `engine.guide.budget-seconds` (30, at most 60) apply to written answers. A packaged installation sets the mode with `ENGINE_GUIDE_MODE` in `.env` ([docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract)).
 
 Since P15.3-B.2 (written, not built and not run) `GuideService` answers a question:
 

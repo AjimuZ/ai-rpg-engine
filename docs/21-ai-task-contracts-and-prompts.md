@@ -783,7 +783,8 @@ notice is produced.
 
 **Not proven.**
 
-- Caller: since P13.2-C.4 `EncounterPlanning` (off by default); since P13.2-C.5 `ENGAGE` can enter its plan. The contract itself never decides
+- Caller: since P13.2-C.4 `EncounterPlanning`, off by default (`ENGINE_ENCOUNTERS_ENABLED` in `.env`); since P13.2-C.5 `ENGAGE` can
+  enter its plan, and since P13.2-C.7 the page asks for one. The contract itself never decides
   eligibility, assembles the context from a campaign, freezes a composed encounter or stores the
   decision. Authored templates entered with `ENGAGE` are still not budget-checked.
 - No live model output was evaluated.
@@ -860,7 +861,7 @@ and `ContractSchemaTest#guideSchemaMatchesTheValidatorFieldSets`:
 **Not done.**
 
 - The persona is not authored data in any pack. There is no `guide` module in the engine contract; a pack cannot enable or
-  disable it.
+  disable it. The owner does, for the whole installation, with `engine.guide.mode` (`ENGINE_GUIDE_MODE` in `.env`).
 - The only caller is the built-in guide (`GuideService`, P15.3-B.2). It builds `knowledge` from the help topics and the
   player's own panels, and `actions` from a fixed list. No reader builds them from an authored persona's senses.
 - Drafting help for creative abilities (docs/10 section 10) has no contract.
