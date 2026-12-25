@@ -3,8 +3,9 @@
 # Used only by test_claude_profile.py, as `docker compose -p ai-rpg-engine-claude-profile
 # -f claude_profile.compose.yaml`. Each `compose run` executes one case of
 # claude_profile_fixture/run-profile.sh, which sends tasks through the engine-owned supervisor
-# (claude_supervisor/supervise.sh) to the unmodified pinned client (the P20.1-A probe image). The
-# client's documented base-URL override points at the scripted upstream (MessagesProvider.java).
+# (docker/claude-runtime/supervisor/supervise.sh, the file the runtime image ships) to the
+# unmodified pinned client (the P20.1-A probe image). The client's documented base-URL override
+# points at the scripted upstream (MessagesProvider.java).
 #
 # Isolation in this fixture, as in claude_isolation.compose.yaml:
 # - `fixture` is an internal network with external routing disabled and no published ports;
@@ -52,6 +53,8 @@ services:
     environment:
       # Forwarded by the supervisor; the product runtime sets no base URL.
       ANTHROPIC_BASE_URL: http://provider:8080
+      # The probe's one output schema; the product runtime uses the engine's own schemas.
+      SUPERVISOR_SCHEMA_DIR: /fixture/schemas
       # Read only by run-profile.sh, which writes it to the supervisor's key file. Not a credential.
       FIXTURE_API_KEY: fixture-api-key-not-a-credential
     tmpfs:
@@ -61,7 +64,7 @@ services:
       - /tmp:exec,mode=1777
     volumes:
       - ./claude_profile_fixture:/fixture:ro
-      - ./claude_supervisor:/opt/supervisor:ro
+      - ../../docker/claude-runtime/supervisor:/opt/supervisor:ro
     entrypoint: ["/bin/sh", "/fixture/run-profile.sh"]
     depends_on:
       provider:

@@ -8537,6 +8537,19 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       outside `readiness-pairs.txt`; whether the auto-memory switch changes the init event; the home-directory part
       of the startup guard; and calls to `DeferredToolPlaceholder`. The live readiness layer is P20.3 and P20.4 work.
 - [ ] P20.2 Package the optional `claude` runtime service following ADR 0013 and ADR 0008: pinned image, read-only root, dropped capabilities, private account volume and IPC, no database route, no credentials in images or `.env`, startup guards, a Compose service started only when selected, `NARRATION_RUNTIME` handling, and `start.sh --runtime`, `--login`, `--check` and `--status` for the selected runtime. Extend QA-28 evidence and keep Codex behavior unchanged.
+  - 2026-12-25 P20.2-A (code written, not run; the P20.2 task is not done): the supervisor moves to the runtime's build
+    context.
+    - Delivered: `supervise.sh` and `settings.json` move, unchanged in protocol and template, from
+      `tools/runtime_probe/claude_supervisor/` to `docker/claude-runtime/supervisor/`. The engine prompt is no longer
+      written in the script: it comes from `engine-instructions.md`, the same bytes as the first runtime's file. The
+      container can name the schema directory (`SUPERVISOR_SCHEMA_DIR`); the caller still sends a name only. The
+      probe's schema moves to `claude_profile_fixture/schemas/`, and the probe's Compose file mounts the new location.
+    - Tests changed: `test_claude_profile.py` follows the new paths and gains two offline cases (the shared
+      instructions, the configured schema directory).
+    - Checked: `sh -n` and `bash -n` on the script, a Python parse of the test, a YAML parse of the Compose file, and
+      `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - Not checked: the offline tests and the Docker cases have not run since the move. The readiness and signal tables
+      were recorded with the earlier one-line prompt.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 

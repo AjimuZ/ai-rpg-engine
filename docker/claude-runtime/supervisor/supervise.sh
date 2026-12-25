@@ -1,5 +1,6 @@
 #!/bin/sh
-# Engine-owned supervisor of the second narration client: the fixed launch profile (P20.1-C probe).
+# Engine-owned supervisor of the second narration client: the fixed launch profile (P20.1-C). The
+# runtime image and the runtime probe run this one file, so what the probe checks is what is shipped.
 #
 # The caller (later the backend's adapter) sends task data only. It never sends flags, paths or
 # environment: this script builds the whole command line and the client's whole environment.
@@ -11,12 +12,13 @@
 #   SESSION  none (stateless, nothing persisted) | new:UUID | resume:UUID (lower-case UUID)
 #   MODEL    claude-[a-z0-9.-]{1,58}, checked against the owner's allowlist by the engine, not here
 #   EFFORT   low | medium | high | xhigh | max (the client would ignore any other value silently)
-#   SCHEMA   none | the name of a schema file in schemas/ next to this script ([a-z0-9-]{1,40})
+#   SCHEMA   none | the name of a schema file in the schema directory ([a-z0-9-]{1,40})
 #   prompt   1 to 262144 bytes of stdin, handed to the client on its stdin. It is never an
 #            argument: the client parses a positional prompt such as "--version" as an option.
 # Container configuration (set by the runtime container, never by the caller):
 #   SUPERVISOR_AUTH_MODE     api-key | subscription
 #   SUPERVISOR_API_KEY_FILE  file holding the key, read in api-key mode only
+#   SUPERVISOR_SCHEMA_DIR    directory of the output schemas; default: schemas/ next to this script
 #   ANTHROPIC_BASE_URL       forwarded when set; only the probe fixture sets it
 #
 # Results:
@@ -31,7 +33,8 @@
 set -u
 root=$(cd "$(dirname "$0")" && pwd) || exit 70
 client=${SUPERVISOR_CLIENT:-/usr/local/bin/claude}
-engine_prompt='You narrate for the engine. Reply with plain text only.'
+schemas=${SUPERVISOR_SCHEMA_DIR:-$root/schemas}
+engine_prompt=$(cat "$root/engine-instructions.md") || exit 70
 max_prompt=262144
 
 refuse() {
@@ -88,8 +91,8 @@ if [ "$schema" = none ]; then
   schema_json=
 else
   matches "$schema" '[a-z0-9-]{1,40}' || refuse schema
-  [ -f "$root/schemas/$schema.json" ] || refuse schema
-  schema_json=$(cat "$root/schemas/$schema.json") || refuse schema
+  [ -f "$schemas/$schema.json" ] || refuse schema
+  schema_json=$(cat "$schemas/$schema.json") || refuse schema
 fi
 
 # The credential guard: credentials of the other sign-in mode stop the task before anything

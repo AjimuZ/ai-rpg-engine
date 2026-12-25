@@ -202,15 +202,21 @@ startup guard must refuse it.
 
 ## Second narration client launch profile and signals (P20.1-C)
 
-`claude_supervisor/supervise.sh` is the fixed launch profile: an engine-owned POSIX `sh`
-supervisor that is the only way a task reaches the client
+[`supervise.sh`](../../docker/claude-runtime/supervisor/supervise.sh) is the fixed launch profile: an
+engine-owned POSIX `sh` supervisor that is the only way a task reaches the client
 ([docs/33 section 4](../../docs/33-claude-runtime-integration.md#4-fixed-launch-profile-and-supervisor-protocol)).
 The caller sends `run SESSION MODEL EFFORT SCHEMA`, with the prompt on stdin, or
 `retire UUID`. The supervisor validates each field exactly, applies the credential guard,
 builds the whole command line and an allowlisted environment, and then `exec`s the client.
-`settings.json` holds the P20.1-B `enabledPlugins` map, and `schemas/` holds the probe's one
-output schema. The prompt is never an argument: the pinned client reads a positional prompt
-such as `--version` as an option.
+`settings.json` holds the P20.1-B `enabledPlugins` map. The prompt is never an argument: the
+pinned client reads a positional prompt such as `--version` as an option.
+
+Since P20.2-A the supervisor lives in the runtime image's build context
+([`docker/claude-runtime/supervisor`](../../docker/claude-runtime/supervisor)), so the probe mounts
+and checks the file the image ships. It reads the engine instructions from
+`engine-instructions.md`, and the output schemas from `SUPERVISOR_SCHEMA_DIR`. The probe points
+that variable at its own `claude_profile_fixture/schemas/`. The Docker cases have not run since
+that move.
 
 `test_claude_profile.py` runs one case of `claude_profile_fixture/run-profile.sh` per
 `compose run` (`claude_profile.compose.yaml`, project `ai-rpg-engine-claude-profile`, with the

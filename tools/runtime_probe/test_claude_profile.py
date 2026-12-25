@@ -1,8 +1,8 @@
 """Launch profile, supervisor protocol, signals, readiness and retention of the second narration client (P20.1-C).
 
-The engine-owned supervisor (claude_supervisor/supervise.sh) is the only way a task reaches the
-pinned client: the caller sends task data, and the supervisor builds the fixed command line and
-an allowlisted environment. The Docker checks send tasks through it to the unmodified client,
+The engine-owned supervisor (docker/claude-runtime/supervisor/supervise.sh) is the only way a task
+reaches the pinned client: the caller sends task data, and the supervisor builds the fixed command
+line and an allowlisted environment. The Docker checks send tasks through it to the unmodified client,
 whose documented base-URL override points at the scripted upstream (MessagesProvider.java) on an
 internal network, with no account and no real credential.
 
@@ -31,10 +31,11 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SUPERVISOR_DIR = HERE / 'claude_supervisor'
+SUPERVISOR_DIR = ROOT / 'docker' / 'claude-runtime' / 'supervisor'
 SUPERVISOR = SUPERVISOR_DIR / 'supervise.sh'
 FIXTURE = HERE / 'claude_profile_fixture'
 RUNNER = FIXTURE / 'run-profile.sh'
+SCHEMAS = FIXTURE / 'schemas'
 COMPOSE_FILE = HERE / 'claude_profile.compose.yaml'
 PROVIDER = HERE / 'MessagesProvider.java'
 ISOLATION_RUNNER = HERE / 'claude_isolation_fixture' / 'run-case.sh'
@@ -426,11 +427,30 @@ class ProfileFileTests(unittest.TestCase):
         self.assertEqual(list(settings), ['enabledPlugins'])
         self.assertEqual(set(settings['enabledPlugins'].values()), {False})
 
+    def test_the_client_gets_the_engine_instructions_of_the_first_runtime(self):
+        """Both narration runtimes replace the client's prompt with the same text, read from a file."""
+        text = '\n'.join(code_lines(SUPERVISOR))
+        self.assertIn('engine_prompt=$(cat "$root/engine-instructions.md") || exit 70', text)
+        self.assertEqual(text.count('engine_prompt='), 1)
+        own = (SUPERVISOR_DIR / 'engine-instructions.md').read_bytes()
+        self.assertEqual(own, (ROOT / 'docker' / 'codex-runtime' / 'engine-instructions.md').read_bytes())
+        self.assertTrue(own.strip())
+
+    def test_schemas_come_from_the_configured_directory(self):
+        """The container names the schema directory; the caller sends a name and never a path."""
+        text = '\n'.join(code_lines(SUPERVISOR))
+        self.assertIn('schemas=${SUPERVISOR_SCHEMA_DIR:-$root/schemas}', text)
+        self.assertIn('schema_json=$(cat "$schemas/$schema.json") || refuse schema', text)
+        self.assertNotIn('$root/schemas/', text)
+        self.assertLess(text.index("""matches "$schema" '[a-z0-9-]{1,40}' || refuse schema"""),
+                        text.index('[ -f "$schemas/$schema.json" ] || refuse schema'))
+        self.assertIn('      SUPERVISOR_SCHEMA_DIR: /fixture/schemas\n', COMPOSE_FILE.read_text(encoding='utf-8'))
+
     def test_schema_is_closed_and_matches_the_scripted_answer(self):
         """The probe schema is a closed object that the upstream's StructuredOutput input satisfies."""
-        schemas = sorted(path.name for path in (SUPERVISOR_DIR / 'schemas').iterdir())
+        schemas = sorted(path.name for path in SCHEMAS.iterdir())
         self.assertEqual(schemas, ['neutral-check.json'])
-        schema = json.loads((SUPERVISOR_DIR / 'schemas' / 'neutral-check.json').read_text(encoding='utf-8'))
+        schema = json.loads((SCHEMAS / 'neutral-check.json').read_text(encoding='utf-8'))
         self.assertEqual((schema['type'], schema['additionalProperties'], schema['required']),
                          ('object', False, ['marker']))
         source = PROVIDER.read_text(encoding='utf-8')
@@ -451,7 +471,7 @@ class ProfileFileTests(unittest.TestCase):
         for setting in ('read_only: true', 'cap_drop: [ALL]', 'user: "10001:10001"'):
             self.assertEqual(text.count(setting), 2)
         self.assertIn('./claude_profile_fixture:/fixture:ro', text)
-        self.assertIn('./claude_supervisor:/opt/supervisor:ro', text)
+        self.assertIn('../../docker/claude-runtime/supervisor:/opt/supervisor:ro', text)
         self.assertIn(f'FIXTURE_API_KEY: {FIXTURE_KEY}\n', text)
 
     def test_scripts_and_fixtures_are_lf_and_scan_clean(self):
@@ -460,8 +480,9 @@ class ProfileFileTests(unittest.TestCase):
             'repository_checks', ROOT / 'tools' / 'repository_checks' / 'checks.py')
         checks = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(checks)
-        files = [*sorted(FIXTURE.iterdir()), SUPERVISOR, SUPERVISOR_DIR / 'settings.json',
-                 SUPERVISOR_DIR / 'schemas' / 'neutral-check.json', COMPOSE_FILE, PROVIDER, Path(__file__).resolve()]
+        files = [*sorted(path for path in FIXTURE.rglob('*') if path.is_file()),
+                 *sorted(path for path in SUPERVISOR_DIR.rglob('*') if path.is_file()),
+                 COMPOSE_FILE, PROVIDER, Path(__file__).resolve()]
         for path in files:
             relative = path.relative_to(ROOT).as_posix()
             with self.subTest(file=relative):

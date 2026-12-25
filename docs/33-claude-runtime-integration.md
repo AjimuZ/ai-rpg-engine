@@ -73,7 +73,7 @@ Every row describes client 2.1.323 run through the fixed profile of section 4 ag
 
 ## 4. Fixed launch profile and supervisor protocol
 
-P20.1-C fixed the profile for client 2.1.323 as [`tools/runtime_probe/claude_supervisor/supervise.sh`](../tools/runtime_probe/claude_supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. It is a runtime-probe artifact. P20.2 puts the same template into the packaged runtime image, and P20.3 makes the backend's adapter its only caller. The caller sends only task data. It never sends flags, paths or environment.
+P20.1-C fixed the profile for client 2.1.323 as [`docker/claude-runtime/supervisor/supervise.sh`](../docker/claude-runtime/supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. P20.2-A moved it from the runtime probe into the build context of the runtime image, so the probe checks the file that will be shipped. The image itself is still P20.2 work, and P20.3 makes the backend's adapter its only caller. The caller sends only task data. It never sends flags, paths or environment.
 
 **Protocol.** One supervisor process per operation:
 
@@ -84,7 +84,7 @@ P20.1-C fixed the profile for client 2.1.323 as [`tools/runtime_probe/claude_sup
 | Any malformed request | — | Exit 64, one `supervisor-refused REASON` line on stderr, nothing started |
 | Credentials of the other mode present | — | Exit 66, one `supervisor-guard REASON` line on stderr, nothing started (section 5) |
 
-The container configuration, never the caller, sets `SUPERVISOR_AUTH_MODE` (`api-key` or `subscription`) and `SUPERVISOR_API_KEY_FILE`. The supervisor forwards `ANTHROPIC_BASE_URL` when it is set. Only the probe fixture sets it, and the packaged runtime must not.
+The container configuration, never the caller, sets `SUPERVISOR_AUTH_MODE` (`api-key` or `subscription`), `SUPERVISOR_API_KEY_FILE` and `SUPERVISOR_SCHEMA_DIR` (the directory of the output schemas; by default `schemas/` next to the script). The supervisor forwards `ANTHROPIC_BASE_URL` when it is set. Only the probe fixture sets it, and the packaged runtime must not.
 
 **Template.** These elements are fixed. The offline tests of `test_claude_profile.py` check that the script names each one exactly once, and that it names no forbidden option. The Docker checks of section 3.1 run it.
 
@@ -93,11 +93,11 @@ The container configuration, never the caller, sets `SUPERVISOR_AUTH_MODE` (`api
 | Mode | `-p --output-format stream-json --verbose`, with the prompt on stdin | Events are needed for init, limit and error checks. A positional prompt can be parsed as an option. |
 | Tools and extensions | `--tools ""`, `--strict-mcp-config` with no config, `--disable-slash-commands` | No host commands, files, search, extensions or skills (P20.1-B) |
 | Permissions | `--permission-mode dontAsk` | Nothing can be approved. `--permission-prompts` takes a target in 2.1.323 and is not used. |
-| Instructions | `--system-prompt` with the engine instruction text | Replaces the coding-agent prompt. `--exclude-dynamic-system-prompt-sections` was not adopted: it was accepted in a scratch run, but no test shows what it changes. |
+| Instructions | `--system-prompt` with the text of `engine-instructions.md` next to the script, the same text the first runtime uses | Replaces the coding-agent prompt. `--exclude-dynamic-system-prompt-sections` was not adopted: it was accepted in a scratch run, but no test shows what it changes. |
 | Output | `--json-schema` with the schema file's content when `SCHEMA` is not `none` | Output contract (section 7) |
 | Model and effort | `--model` and `--effort` on every task; never `--fallback-model` | No inherited or silent change (section 8) |
 | Session | `--no-session-persistence`, `--session-id UUID` or `--resume UUID` | Renewable AI sessions (section 6) |
-| Settings | `--setting-sources ""` and `--settings` holding only the `enabledPlugins` map that sets each of the 14 bundled `name@builtin` plugins of 2.1.323 to `false` (`claude_supervisor/settings.json`, the same map as the P20.1-B profile) | Isolation from inherited configuration and bundled plugins. `--safe-mode` and `--restricted` were not evaluated. |
+| Settings | `--setting-sources ""` and `--settings` holding only the `enabledPlugins` map that sets each of the 14 bundled `name@builtin` plugins of 2.1.323 to `false` (`settings.json` next to the script, the same map as the P20.1-B profile) | Isolation from inherited configuration and bundled plugins. `--safe-mode` and `--restricted` were not evaluated. |
 | Working directory | The engine-owned empty workspace | A `-p` session loads project settings, hooks and `.mcp.json` without a trust prompt |
 | Environment | `env -i` with only `HOME`, `PATH=/usr/bin:/bin`, `LANG=C.UTF-8`, `NO_COLOR=1`, `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`, `DISABLE_FEEDBACK_COMMAND`, `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP` (all `1`) and `CLAUDE_CODE_MAX_RETRIES=0`, plus `ANTHROPIC_BASE_URL` when set and, in API-key mode only, `ANTHROPIC_API_KEY` read from the key file | No inherited credential or setting. The client retries nothing itself, so the engine reconciles before any retry. No retired model is silently replaced, and no automatic memory is kept. |
 | Never used | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--bare`, `--continue`, `--fork-session`, `--add-dir`, `--mcp-config`, `--plugin-dir`, `--plugin-url`, `--agents`, `--allowedTools`, `--remote-control`, `--bg`, `--cloud`, `--teleport`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` | Authority, ambiguity or hidden state |
