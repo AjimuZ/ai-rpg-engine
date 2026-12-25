@@ -738,6 +738,26 @@ class PackCompilerTest {
         assertEquals("LIMIT", failure(withNpcRules("\"facts\":[" + many + "," + fact + "],", "")));
     }
 
+    /** A topic can give the name of another public NPC with a label: not the NPC's own, a public one or that of somebody hidden. */
+    @Test
+    void validatesTheNamesATopicGives() {
+        String who = "\"topics\":[{\"id\":\"who\",\"ask\":\"Who is that?\",\"reveals\":[{\"nameOf\":\"smith\"}]}],";
+        String smith = ",{\"id\":\"smith\",\"kind\":\"npc\",\"data\":{\"name\":\"Berta\",\"knownAs\":\"Woman at the anvil\","
+                + "\"role\":\"Smith\",\"location\":\"market\"}}";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(who, smith))).warnings());
+        String both = "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"}]," + who.replace("{\"nameOf\"", "{\"fact\":\"oil\"},{\"nameOf\"");
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(both, smith))));
+
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(who, "")));
+        assertEquals("REFERENCE_KIND", failure(withNpcRules(who.replace("smith", "market"), smith)));
+        assertEquals("DUPLICATE", failure(withNpcRules(who.replace("}]}", "},{\"nameOf\":\"smith\"}]}"), smith)));
+        for (var refused : Map.of(who.replace("smith", "keeper"), smith, who, smith.replace("\"knownAs\":\"Woman at the anvil\",", ""),
+                "\"goals\":[]," + who, smith.replace("\"role\"", "\"knowledge\":\"secret\",\"role\""),
+                who.replace("\"smith\"", "\"smith\",\"of\":\"market\""), smith).entrySet()) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(refused.getKey(), refused.getValue())), refused.toString());
+        }
+    }
+
     /** The keeper with these fields, in a pack whose manifest enables the relationships module. */
     private static Map<String, String> withRelationships(String fields) {
         var files = withNpcRules(fields, "");

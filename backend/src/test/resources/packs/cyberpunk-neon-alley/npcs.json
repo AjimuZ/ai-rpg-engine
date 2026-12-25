@@ -12,7 +12,7 @@
   "topics":[
     {"id":"other-way","ask":"Is there another way to the data dock?","reveals":[{"of":"tram-stop","fact":"service-door"}]},
     {"id":"dock-night","ask":"What is the dock like at night?","reveals":[{"of":"data-dock","fact":"warm-racks"}]},
-    {"id":"racks","ask":"Who looks after the racks?","when":{"visited":"data-dock"},"reveals":[{"of":"dock-technician","fact":"break"}]},
+    {"id":"racks","ask":"Who looks after the racks?","when":{"visited":"data-dock"},"reveals":[{"nameOf":"dock-technician"},{"of":"dock-technician","fact":"break"}]},
     {"id":"rumors","ask":"What are people saying about the lane?","rumors":true}],
   "location":"tram-stop","witness":true,"reports":[{"to":"dock-technician","minutes":10}]}},
 {"id":"dock-technician","kind":"npc","data":{"name":"Sorin","knownAs":"Dock technician","role":"Dock technician",
@@ -26,7 +26,7 @@
   "boundaries":["He does not talk about whose data is on the racks."],
   "facts":[{"id":"break","text":"The dock technician comes to the tram stop at four in the morning and goes back at five.","visibility":"secret"}],
   "topics":[
-    {"id":"news","ask":"Who knows that I am here?","reveals":[{"of":"tram-clerk","fact":"notices"}]},
+    {"id":"news","ask":"Who knows that I am here?","reveals":[{"nameOf":"tram-clerk"},{"of":"tram-clerk","fact":"notices"}]},
     {"id":"rumors","ask":"Have you heard anything lately?","rumors":true}],
   "location":"data-dock","schedule":[{"from":"00:00","location":"data-dock"},{"from":"04:00","location":"tram-stop"},
     {"from":"05:00","location":"data-dock"}]}}]}

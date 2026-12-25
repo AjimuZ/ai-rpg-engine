@@ -331,7 +331,7 @@ public final class ExplorationOptions {
 
     /**
      * Topics of the listed people that are available and still teach something. The condition is the one the rule gate tests, read
-     * once for all of them; a topic whose facts the player knows, or a question about rumors to somebody who heard nothing new, is
+     * once for all of them; a topic whose facts and names the player knows, or a question about rumors to somebody who heard nothing new, is
      * left out, although asking would be admitted.
      */
     private static List<Topic> topics(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog,
@@ -357,10 +357,12 @@ public final class ExplorationOptions {
         var held = Lessons.held(jdbc, campaign, player, asked.stream().flatMap(entry -> entry.topic().facts().stream()).toList());
         var gossips = asked.stream().anyMatch(entry -> entry.topic().rumors()) ? Lessons.gossips(jdbc, campaign, player,
                 people.stream().map(Person::actorId).toList(), catalog) : java.util.Set.<UUID>of();
+        var strangers = KnownNames.unknown(jdbc, campaign, player,
+                asked.stream().flatMap(entry -> entry.topic().names().stream()).toList());
         String locale = Lessons.locale(jdbc, campaign);
         return asked.stream().filter(entry -> entry.topic().rumors() ? gossips.contains(entry.person())
-                : entry.topic().facts().stream().map(fact -> held.get(fact.ref()))
-                .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
+                : entry.topic().names().stream().anyMatch(strangers::contains) || entry.topic().facts().stream()
+                        .map(fact -> held.get(fact.ref())).anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
                     var ask = entry.topic().ask().get(locale);
                     return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
                 }).toList();

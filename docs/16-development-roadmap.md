@@ -8780,6 +8780,17 @@ old packs working unchanged, and ships in English and Italian.
       does not warn about a topic for rumors that no route reaches. The owner's correction, the only place that reads the truth of a
       claim, has no page.
     - **Next.** Being told somebody's name, then P22.5-C: promises.
+  - P22.5-B.2, names told by somebody else, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An answer can give the name of another person (`nameOf` under `reveals`), with the event, the claim and the belief
+      of a first talk, told by the person asked. A question that only gives names leaves the list once they are known. The compiler
+      refuses the person's own name, a name that is public already and that of a hidden person. In both samples each resident can now
+      say who the other is.
+    - Tests (new and changed, not executed): new cases in `NamesLearnedInPlayTest`, `LocalActionResolverTest`, `EventStatementsTest`
+      and `PackCompilerTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 808 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test. **Left open.** A rumor or a text that contains a name still does not teach it.
+    - **Next.** P22.5-C: promises.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

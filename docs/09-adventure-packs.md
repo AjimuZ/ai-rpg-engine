@@ -375,7 +375,7 @@ An NPC may have `topics`, up to 12 closed entries:
 | `id` | Required, unique in the NPC (`DUPLICATE`) |
 | `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
 | `when` | Optional condition over the player's quests, visits, belongings, standing and the time, in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
-| `reveals` | Required, unless the topic has `rumors`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE` |
+| `reveals` | Required, unless the topic has `rumors`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE`. Since P22.5-B.2 an entry can be `{nameOf}` instead, and gives the name of another public NPC of this pack that has a `knownAs` label (anything else is `CONSTRAINT_CONFLICT`). The answer gives names before facts |
 | `rumors` | Boolean, default false. With `true` the answer is what the person has heard by then (below), and `reveals` is a `CONSTRAINT_CONFLICT` |
 
 A topic is listed while it is open and has something new to tell. Several people may tell the same fact; the player learns it once.

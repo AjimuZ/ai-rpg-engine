@@ -254,7 +254,7 @@ class LocalActionResolverTest {
         var talk = new TypedCommand.Speak(ALLY, "Good evening");
         assertEquals(List.of(), LocalActionResolver.resolve(talk, snapshot(), null, (o, s) -> 1).knowledge());
 
-        var stranger = introducing(new KnownNames.Introduction(ALLY, "Mara", "Custode del traghetto", "it"));
+        var stranger = introducing(new KnownNames.Introduction(ALLY, ALLY, "Mara", "Custode del traghetto", "it"));
         var result = LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1);
         assertEquals(List.of("SPEECH_DELIVERED", "NAME_LEARNED"),
                 result.events().stream().map(event -> event.body().eventType()).toList());
@@ -273,7 +273,27 @@ class LocalActionResolverTest {
         assertEquals(2, result.knowledge().size());
         assertEquals(result, LocalActionResolver.resolve(talk, stranger, null, (o, s) -> 1));
         assertEquals("Ferry keeper is called Mara.",
-                new KnownNames.Introduction(ALLY, "Mara", "Ferry keeper", "en").statement());
+                new KnownNames.Introduction(ALLY, ALLY, "Mara", "Ferry keeper", "en").statement());
+        assertTrue(event.path("informantActorId").isMissingNode());
+    }
+
+    /** Somebody can also give another person's name: the event and what the player knows say who told it. */
+    @Test
+    void anotherPersonsNameIsLearnedFromWhoTellsIt() {
+        var talk = new TypedCommand.Speak(ALLY, "Who is that?", "who");
+        var result = LocalActionResolver.resolve(talk, introducing(new KnownNames.Introduction(ALLY, ALLY, "Mara", "Ferry keeper", "en"),
+                new KnownNames.Introduction(STRANGER, ALLY, "Tobin", "Reed cutter", "en")), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "NAME_LEARNED", "NAME_LEARNED"),
+                result.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals(List.of(STRANGER.toString(), ALLY.toString()), List.of(payload(result, 2).path("personActorId").asString(),
+                payload(result, 2).path("informantActorId").asString()));
+        var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().get(2));
+        assertEquals(List.of("actor:" + STRANGER, "Reed cutter is called Tobin."), List.of(claim.subjectRef(), claim.statement()));
+        var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().get(3));
+        assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 2), belief);
+        assertEquals(4, result.knowledge().stream().map(change -> change instanceof KnowledgeChange.Claim known ? known.claimId()
+                : ((KnowledgeChange.Belief) change).beliefId()).distinct().count());
     }
 
     /**
@@ -309,11 +329,11 @@ class LocalActionResolverTest {
 
     /** A snapshot in which the answer teaches these lessons and the person's name is known. */
     private static LocalActionResolver.Snapshot learning(Lessons.Lesson... lessons) {
-        var base = introducing(null);
+        var base = introducing();
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
                 base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
                 base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), null, List.of(lessons));
+                base.recipes(), List.of(), List.of(lessons));
     }
 
     /**
@@ -390,12 +410,12 @@ class LocalActionResolverTest {
     }
 
     /** The standard snapshot, whose player is about to be told a name. */
-    private static LocalActionResolver.Snapshot introducing(KnownNames.Introduction introduction) {
+    private static LocalActionResolver.Snapshot introducing(KnownNames.Introduction... introductions) {
         var base = snapshot();
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
                 base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
                 base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), introduction);
+                base.recipes(), List.of(introductions), List.of());
     }
 
     /** Player at trailhead with vigor 3/8 and focus 5/10; the ally shares pack:a, the stranger uses pack:b. */

@@ -1,6 +1,7 @@
 package org.rpgengine.commands;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -276,18 +277,24 @@ public class CommandExecutionService {
                 () -> new IllegalStateException("validated tactical intention has no active encounter")) : null;
         // Learned recipes, whose next version a learning adds and whose latest versions an entry freezes (P15.4-B).
         var recipes = tactical ? List.<LearnedRecipes.Stored>of() : LearnedRecipes.latest(jdbc, campaign, player);
-        // The name of the person spoken to, when the player does not know it yet (P22.4-B).
-        var introduction = command instanceof TypedCommand.Speak speech
-                ? KnownNames.introduction(jdbc, campaign, player, speech.recipientActorId()).orElse(null) : null;
-        // What the chosen topic still teaches; the rule gate admitted it under the same locks (P22.5-A).
-        var lessons = command instanceof TypedCommand.Speak speech && speech.topicId() != null
-                ? Lessons.of(jdbc, campaign, player, speech.recipientActorId(), catalog.topics().get(jdbc.queryForObject("select definition_id from actor "
-                        + "where campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()))
-                        .topic(speech.topicId()).orElseThrow(), catalog) : List.<Lessons.Lesson>of();
+        var introductions = new ArrayList<KnownNames.Introduction>();
+        var lessons = List.<Lessons.Lesson>of();
+        if (command instanceof TypedCommand.Speak speech) {
+            UUID person = speech.recipientActorId();
+            // The name of the person spoken to, when the player does not know it yet (P22.4-B).
+            KnownNames.introduction(jdbc, campaign, player, person).ifPresent(introductions::add);
+            if (speech.topicId() != null) {
+                // What the chosen topic still teaches; the rule gate admitted it under the same locks (P22.5-A).
+                var topic = catalog.topics().get(jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?",
+                        String.class, campaign, person)).topic(speech.topicId()).orElseThrow();
+                introductions.addAll(KnownNames.told(jdbc, campaign, player, person, topic.names()));
+                lessons = Lessons.of(jdbc, campaign, player, person, topic, catalog);
+            }
+        }
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introduction, lessons);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons);
     }
 
     /**
@@ -297,8 +304,8 @@ public class CommandExecutionService {
      * change no fact a quest predicate reads, while a topic is pinned pack data (P22.5-A). A tactical intention
      * (P11.2) reads only the frozen encounter, so a fight in progress never depends on reloading the pinned
      * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is
-     * pinned pack data like outside a fight, and readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
-     * pinned creative profile.
+     * pinned pack data like outside a fight, and readying one (P11.5), whose slot, hands and combat data are too;
+     * and using a draft (P15.4-B), previewed against the pinned creative profile.
      */
     private static boolean needsCatalog(TypedCommand command) {
         return command instanceof TypedCommand.CombatUseItem || command instanceof TypedCommand.ReadyItem

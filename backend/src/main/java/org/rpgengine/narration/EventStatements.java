@@ -104,11 +104,16 @@ public final class EventStatements {
                         : speaker + " says to " + recipient + ": \"" + words + "\"";
             }
             case "NAME_LEARNED" -> {
-                // P22.4-B: the only statement with both; from this commit on the player calls the person by name.
+                // P22.4-B: the only statement with both; from this commit on the player calls the person by name. Since P22.5-B.2
+                // somebody else may be the one who says it.
                 String actor = name(payload, "actorId", names);
                 String knownAs = token(payload, "knownAs");
                 String learned = token(payload, "name");
-                yield actor == null || knownAs == null || learned == null ? null
+                boolean told = payload.has("informantActorId");
+                String informant = name(payload, "informantActorId", names);
+                yield actor == null || knownAs == null || learned == null || told && informant == null ? null
+                        : told ? it ? informant + " dice a " + actor + " che " + knownAs + " si chiama " + learned + "."
+                                : informant + " tells " + actor + " that " + knownAs + " is called " + learned + "."
                         : it ? actor + " scopre che " + knownAs + " si chiama " + learned + "."
                         : actor + " learns that " + knownAs + " is called " + learned + ".";
             }

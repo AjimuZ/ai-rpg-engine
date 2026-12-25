@@ -112,7 +112,7 @@ fields of an NPC definition. What anybody sees stays in the public `description`
 | `persona` | the character only | up to three traits, values, fears, and what the character never becomes |
 | `boundaries` | the character, and the player once stated | what the character refuses, whatever the bond |
 | `adult` | engine | required before any romance content (section 9) |
-| `knownAs` (P22.4-B) | the player until the name is learned | "Ferry keeper", written like a name. The first talk teaches the name; being told it by somebody else comes with P22.5 |
+| `knownAs` (P22.4-B) | the player until the name is learned | "Ferry keeper", written like a name. The first talk teaches the name; somebody else can tell it too (P22.5-B.2) |
 
 The card never changes during a campaign. Slow change comes only from authored milestones: a typed condition (an episode, a bond
 stage, a quest ending) and a closed effect (one more trait sentence, a stance, a fact that may now be shared, a new look). Each

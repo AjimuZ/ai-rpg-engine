@@ -1560,11 +1560,14 @@ public final class PackCompiler {
         /**
          * Validate what an NPC can be asked about (P22.5-A, ADR 0077): 0..{@value #TOPICS_MAX} topics with unique IDs, each with the
          * question the player asks, an optional condition over the player's quests, visits, belongings, standing and time, and
-         * 1..{@value #TOPIC_FACTS_MAX} facts it tells. A fact belongs to this NPC, or to the place or NPC of this pack that
+         * 1..{@value #TOPIC_FACTS_MAX} things it tells. A fact belongs to this NPC, or to the place or NPC of this pack that
          * {@code of} names; it is read from the raw definition, because that one may be compiled later.
          *
          * <p>A topic with {@code rumors: true} names no fact: the answer is what the NPC has heard by then (P22.5-B). A rumor can
          * also be told as known, by somebody who was there, but only when it is true.
+         *
+         * <p>Instead of a fact an entry may give a name (P22.5-B.2): {@code nameOf} is another public NPC of this pack with a
+         * {@code knownAs} label. The NPC's own name needs no topic, because the first talk gives it.
          */
         private void topics(Fields f, Definition self) {
             Set<String> ids = new HashSet<>();
@@ -1583,6 +1586,26 @@ public final class PackCompiler {
                 }
                 Set<String> told = new HashSet<>();
                 for (Fields reveal : topic.objects("reveals", hearsay ? 0 : 1, TOPIC_FACTS_MAX)) {
+                    String person = reveal.ref("nameOf", Set.of("npc"), false);
+                    if (person != null) {
+                        Definition named = byId.get(person);
+                        if (named == null) {
+                            throw reveal.fail("nameOf", "A topic names people of this pack");
+                        }
+                        if (reveal.has("of") || reveal.has("fact")) {
+                            throw reveal.fail("CONSTRAINT_CONFLICT", "nameOf", "An entry tells either a fact or a name");
+                        }
+                        if (named.id().equals(self.id()) || named.data().get("knownAs") == null
+                                || "secret".equals(named.data().get("knowledge"))) {
+                            throw reveal.fail("CONSTRAINT_CONFLICT", "nameOf", "Only the name of another public NPC with a 'knownAs' "
+                                    + "label can be learned from this person");
+                        }
+                        if (!told.add("nameOf:" + named.id())) {
+                            throw reveal.fail("DUPLICATE", "nameOf", "A topic gives a name once");
+                        }
+                        reveal.close();
+                        continue;
+                    }
                     String of = reveal.ref("of", FACT_OWNERS, false);
                     Definition owner = byId.get(of == null ? self.id() : of);
                     if (owner == null) {

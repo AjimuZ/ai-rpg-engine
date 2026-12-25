@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Somebody else can tell you a name (P22.5-B.2), 25 December 2026
+
+- Ask the ferry keeper who cuts the reeds and you learn his name before you meet him. Every screen and the narrator use it from then
+  on, and "What you know" says who told you. The same works between the two residents of Neon Alley.
+- Adventure authors can let an answer give the name of another person who has a `knownAs` label.
+- Playthroughs that already exist keep the version they started with.
+- Checked: read; the static analysis of the 808 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed and nothing was built.
+
 ## Unreleased — People pass on rumors, also about you (P22.5-B), 25 December 2026
 
 - You can ask people what they have heard. What they pass on stays in "What you know" as something you only heard, with who told you

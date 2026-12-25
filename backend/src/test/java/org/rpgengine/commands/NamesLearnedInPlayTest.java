@@ -62,15 +62,18 @@ class NamesLearnedInPlayTest extends NarrationCampaign {
     /** Give the people of the fixture a name to be learned, and the warden a companion. */
     @Override
     void adjust(Map<String, byte[]> files) {
-        put(files, "npcs.json", List.of(person("warden", "Osric", "Gate keeper", "trailhead"),
+        put(files, "npcs.json", List.of(person("warden", "Osric", "Gate keeper", "trailhead",
+                        Map.of("id", "porter", "ask", "Who carries the bags?", "reveals", List.of(Map.of("nameOf", "porter")))),
                 person("porter", "Aaron", "Young porter", "trailhead"), person("hermit", "Aldous", "Old recluse", "grove"),
                 Map.of("id", "lurker", "kind", "npc", "data", Map.of("name", "Lurker", "role", "Hidden watcher", "location",
                         "trailhead", "knowledge", "secret"))));
     }
 
-    private static Map<String, Object> person(String id, String name, String knownAs, String location) {
+    @SafeVarargs
+    private static Map<String, Object> person(String id, String name, String knownAs, String location,
+            Map<String, Object>... topics) {
         return Map.of("id", id, "kind", "npc", "data", Map.of("name", name, "knownAs", knownAs, "role", "Local",
-                "description", "Wears a grey coat.", "location", location));
+                "description", "Wears a grey coat.", "location", location, "topics", List.of(topics)));
     }
 
     /** Find the companion. */
@@ -128,6 +131,34 @@ class NamesLearnedInPlayTest extends NarrationCampaign {
                 + "stance, acquisition, informant_actor_id from knowledge_belief where campaign_id = ?",
                 (row, index) -> List.of(row.getObject(1, UUID.class), row.getString(2), row.getString(3),
                         row.getObject(4, UUID.class)), world.campaign()));
+    }
+
+    /**
+     * Somebody else can say who a person is (P22.5-B.2). The player then has the name before the first talk, which teaches nothing
+     * more, and the question is not offered again.
+     */
+    @Test
+    void somebodyElseGivesAName() {
+        assertEquals(List.of("porter"), topics());
+        var context = narrated(execute(new TypedCommand.Speak(world.warden(), "Who carries the bags?", "porter")));
+        assertEquals(List.of("Player says to Osric: \"Who carries the bags?\"", "Player learns that Gate keeper is called Osric.",
+                "Osric tells Player that Young porter is called Aaron."), context.events().stream().map(PublicFact::text).toList());
+        assertTrue(context.speakers().contains(new KnownActor(porter, "Aaron")), context.speakers().toString());
+        assertEquals(List.of("Aaron", "Osric"), present());
+        assertEquals(List.of(), topics());
+        assertEquals(world.warden(), jdbc.queryForObject("select b.informant_actor_id from knowledge_belief b join knowledge_claim c "
+                + "on c.id = b.claim_id where b.campaign_id = ? and c.subject_ref = ?", UUID.class, world.campaign(), "actor:" + porter));
+
+        assertEquals(1, narrated(execute(new TypedCommand.Speak(porter, "Good morning"))).events().size());
+        assertEquals(1, narrated(execute(new TypedCommand.Speak(world.warden(), "Who carries the bags?", "porter"))).events().size());
+        assertEquals(2, count("select count(*) from campaign_event where campaign_id = ? and event_type = 'NAME_LEARNED'"));
+    }
+
+    /** Once a person has said who they are, nobody is asked for that name any more. */
+    @Test
+    void aNameGivenInPersonNeedsNoQuestion() {
+        execute(new TypedCommand.Speak(porter, "Good morning"));
+        assertEquals(List.of(), topics());
     }
 
     /** People are sorted by what the player calls them, so their order says nothing about a name. */
@@ -189,16 +220,25 @@ class NamesLearnedInPlayTest extends NarrationCampaign {
                 + "where id = ?", world.warden()));
     }
 
-    /** Every text the player, or a task that speaks to the player, gets now, by surface. The operation is the latest commit. */
-    private Map<String, String> surfaces(OperationAdmissionService.OperationView operation) {
+    /** What the player can do now, read as the page reads it. */
+    private ExplorationOptions.Options options() {
         var content = catalogs.pinned(world.owner(), world.adventure(), world.campaign());
         var snapshot = new TransactionTemplate(manager);
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(), content))).options();
+    }
+
+    /** The topics the player can bring up now. */
+    private List<String> topics() {
+        return options().topics().stream().map(ExplorationOptions.Topic::topicId).toList();
+    }
+
+    /** Every text the player, or a task that speaks to the player, gets now, by surface. The operation is the latest commit. */
+    private Map<String, String> surfaces(OperationAdmissionService.OperationView operation) {
         var read = panels.read(world.owner(), world.adventure(), world.campaign(), null, 20);
         var shown = new LinkedHashMap<String, String>();
-        shown.put("actions", Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(),
-                content))).options().people().toString());
+        shown.put("actions", options().people().toString());
         shown.put("resume card", cards.read(world.owner(), world.adventure(), world.campaign()).toString());
         shown.put("promises", read.knowledge().promises().toString());
         shown.put("journal", read.journal().toString());

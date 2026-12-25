@@ -54,7 +54,8 @@ nothing could unlock one, translate one or say that it was known.
 - A fact stays true as told. Nothing in play corrects one yet, except the owner's correction.
 - "What you know" says who told each thing and when. A person whose name is not learned stands there under the label.
 - `NAME_GIVEN_AWAY` also reads the questions, because they are listed before the name is learned. It does not read the facts: an
-  author may want one to give a name away, which so far does not teach the name.
+  author may want one to give a name away, which does not teach the name. Since P22.5-B.2 an entry of `reveals` can be
+  `{"nameOf": "…"}` instead: it teaches the name of another public person who has a label.
 - Hearsay comes with P22.5-B: today everything a person tells is known, never only heard.
 - Speech with a topic needs the pinned pack. When it cannot be loaded, words without a topic can still be said.
 

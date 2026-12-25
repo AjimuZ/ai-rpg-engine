@@ -34,15 +34,19 @@ record TopicRules(List<Topic> topics) {
      * @param id identifier local to the NPC
      * @param ask the question, by language
      * @param when condition over what the player did and has, or null when the topic is always available
-     * @param facts what the answer tells as known, 1..4 in the author's order, or none when it passes on rumors
+     * @param facts what the answer tells as known, in the author's order
+     * @param names canonical definition IDs of the people whose name the answer gives (P22.5-B.2); with the facts 1..4, or none when
+     *        it passes on rumors
      * @param rumors whether the answer is what the person has heard by then instead (P22.5-B)
      */
-    record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts, boolean rumors) {
+    record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts, List<String> names,
+            boolean rumors) {
         /** Require an ID and freeze the parts. */
         Topic {
             Objects.requireNonNull(id, "id");
             ask = Map.copyOf(ask);
             facts = List.copyOf(facts);
+            names = List.copyOf(names);
         }
 
         /** @return whether the player can bring the topic up on these committed facts */
@@ -95,9 +99,11 @@ record TopicRules(List<Topic> topics) {
         PackLocalization texts = pack.localization();
         return new TopicRules(declared.stream().map(topic -> {
             String id = (String) topic.get("id");
-            var revealed = topic.get("reveals") instanceof List<?> list ? list : List.of();
-            var facts = revealed.stream().map(entry -> {
-                var reveal = (Map<?, ?>) entry;
+            var revealed = (topic.get("reveals") instanceof List<?> list ? list : List.of()).stream().map(entry -> (Map<?, ?>) entry)
+                    .toList();
+            var names = revealed.stream().filter(reveal -> reveal.get("nameOf") != null)
+                    .map(reveal -> snapshot.resolve(pack, (String) reveal.get("nameOf"), "npc").id()).toList();
+            var facts = revealed.stream().filter(reveal -> reveal.get("nameOf") == null).map(reveal -> {
                 String owner = reveal.get("of") instanceof String of ? of : npc;
                 String fact = (String) reveal.get("fact");
                 boolean place = pack.definitions().stream()
@@ -105,7 +111,7 @@ record TopicRules(List<Topic> topics) {
                 return fact(snapshot, pack, owner, place, fact);
             }).toList();
             return new Topic(id, wordings(texts, npc, "/topics/" + id + "/ask"),
-                    topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts,
+                    topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts, names,
                     Boolean.TRUE.equals(topic.get("rumors")));
         }).toList());
     }

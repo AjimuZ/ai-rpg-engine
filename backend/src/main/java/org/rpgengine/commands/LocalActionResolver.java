@@ -185,34 +185,25 @@ final class LocalActionResolver {
      * @param learned canonical abilities the player has learned, recorded by an encounter entry (P11.4)
      * @param wornInstances item instances the player wears, read for readying in a fight (P11.5)
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
-     * @param introduction the name the person spoken to gives, or null when the player knows it already (P22.4-B)
+     * @param introductions the names the player learns in this talk: the person's own first (P22.4-B), then those of others that the
+     *        chosen topic gives (P22.5-B.2)
      * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction,
+            Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons) {
-        /** Snapshot without the lessons of a topic, the shape used before P22.5-A. */
-        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
-                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
-                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
-                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
-                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, KnownNames.Introduction introduction) {
-            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introduction,
-                    List.of());
-        }
-
-        /** Snapshot without learned recipes or an introduction, the shape used before P15.4-B. */
+        /** Snapshot without learned recipes and without anything a talk teaches, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
                 Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
                 Set<UUID> wornInstances) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
-                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of(), null);
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of(), List.of(),
+                    List.of());
         }
 
         /** Snapshot without worn instance identities, the shape used before P11.5. */
@@ -467,9 +458,7 @@ final class LocalActionResolver {
                             .put("speakerActorId", snapshot.player().toString())
                             .put("recipientActorId", speech.recipientActorId().toString())
                             .put("text", speech.text()));
-                    if (snapshot.introduction() != null) {
-                        introduced(snapshot.introduction());
-                    }
+                    snapshot.introductions().forEach(this::introduced);
                     if (speech.topicId() != null) {
                         details.put("topicId", speech.topicId());
                         snapshot.lessons().forEach(lesson -> told(lesson, speech.recipientActorId()));
@@ -525,17 +514,22 @@ final class LocalActionResolver {
          * them: every later text then calls the person by name.
          */
         private void introduced(KnownNames.Introduction person) {
-            event("NAME_LEARNED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
-                    .put("personActorId", person.person().toString()).put("knownAs", person.knownAs()).put("name", person.name()));
+            var learned = payload().put("actorId", snapshot.player().toString()).put("personActorId", person.person().toString())
+                    .put("knownAs", person.knownAs()).put("name", person.name());
+            if (!person.informant().equals(person.person())) {
+                learned.put("informantActorId", person.informant().toString());
+            }
+            event("NAME_LEARNED", EventVisibility.PUBLIC, learned);
             int source = events.size() - 1;
-            UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/name").getBytes(StandardCharsets.UTF_8));
+            UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/name/" + person.person())
+                    .getBytes(StandardCharsets.UTF_8));
             knowledge.add(new KnowledgeChange.Claim(claim, KnowledgeRefs.actor(person.person()),
                     KnowledgeChange.Predicate.PROPERTY, null, KnownNames.PROPERTY, JSON.writeValueAsString(person.name()),
                     person.statement(), person.locale(), KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null,
                     source));
-            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/name-known")
+            knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/name-known/" + person.person())
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
-                    KnowledgeChange.Acquisition.TOLD, person.person(), null, null, source));
+                    KnowledgeChange.Acquisition.TOLD, person.informant(), null, null, source));
         }
 
         /**

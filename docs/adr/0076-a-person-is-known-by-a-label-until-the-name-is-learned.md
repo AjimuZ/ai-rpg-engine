@@ -49,7 +49,9 @@ so a rule added to one of them would have been missing from the others.
 ## Consequences
 
 - The people of both samples have a label. Playthroughs that already exist keep the version they started with, with public names.
-- Speaking is the only way to learn a name in play so far. Being told it by somebody else, or reading it, comes with P22.5.
+- Speaking to the person was the only way to learn a name at first. Since P22.5-B.2 a topic of somebody else can give it too
+  (`{"nameOf": "…"}` under `reveals`, [ADR 0077](0077-a-question-teaches-facts-the-author-wrote.md)): the same event, claim and
+  belief, told by the person asked. Reading a name in a book or on a sign teaches nothing yet.
 - Texts published before the talk keep the label. Texts stated from events, such as the journal, use the name afterwards.
 - The planner knows every name, so a quest it writes may name somebody the player has not met. So may the other texts of a pack, such
   as places and quests, and the identifiers a fight shows. The compiler checks only the four texts above, in the source language.

@@ -71,6 +71,11 @@ class EventStatementsTest {
         assertEquals("Mira scopre che Ferry keeper si chiama Mara.", state(SupportedLocale.IT, "NAME_LEARNED", learned));
         assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"name\"", "\"other\"")));
         assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("\"knownAs\"", "\"other\"")));
+        // Told by somebody else, who is named; one who cannot be named leaves no statement.
+        String told = learned.replace("}", ",\"informantActorId\":\"" + WARDEN + "\"}");
+        assertEquals("Warden tells Mira that Ferry keeper is called Mara.", state(SupportedLocale.EN, "NAME_LEARNED", told));
+        assertEquals("Warden dice a Mira che Ferry keeper si chiama Mara.", state(SupportedLocale.IT, "NAME_LEARNED", told));
+        assertNull(state(SupportedLocale.EN, "NAME_LEARNED", learned.replace("}", ",\"informantActorId\":\"" + new UUID(9, 9) + "\"}")));
     }
 
     /** A told fact is stated as the author's words from the person who tells them; without the words there is no statement. */
