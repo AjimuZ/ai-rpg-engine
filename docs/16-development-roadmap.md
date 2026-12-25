@@ -8594,6 +8594,23 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       the adapter has never spoken to the runtime container or to a real client.
     - Remaining: the persisted selection and the retirement of sessions after a switch, the status route, and parity
       (P20.4).
+  - 2026-12-25 P20.3-B (code written, not run; the P20.3 task is not done): the engine records which narration runtime
+    the installation uses and every change of it (ADR 0020 decision 4).
+    - Delivered: migration V40 with `inference_runtime_selection` (one row: runtime, version, billing mode, time) and the
+      append-only `inference_runtime_change`; the package `org.rpgengine.inference.selection`, whose recorder compares
+      the setting with the record at every start with a runtime, after the scheduler's recovery and before the web
+      server; and `InferenceScheduler.clearSuspension()`, called when another runtime or billing mode took over. A
+      failed write stops the start. The backup tool covers schema 40.
+    - Decided: sessions need no further step, because the recovery at every start already retires the ones an earlier
+      process left open. A new version of the same runtime is recorded and keeps the account backoff. The first record
+      is a change only when the runtime is not the default one.
+    - Tests written: `RuntimeSelectionRecorderTest` (13 cases), `RuntimeSelectionPersistenceTest` (5, PostgreSQL), one
+      case in `InferenceSchedulerTest`, and assertions in two cases of `TaskPortSelectionTest`.
+    - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built, no test has run, the
+      migration was never applied to a database, `test_backup.py` was not run, and there was no dump/restore rehearsal.
+    - Remaining: the status route that shows the record, the packaged service and launcher choice (P20.2), and parity
+      with a real switch (P20.4).
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 
 **Exit:** the owner can select Codex or Claude with one setting; exactly one runtime serves tasks; neither can write canonical state or use tools; unavailability never switches runtimes; and the documentation states which Claude sign-in modes are supported and why. **Checks:** QA-42, extended QA-28, QA-16 secret sentinels, and QA-33–35 unaffected by a switch. **Suggested commit:** `Add a selectable second narration runtime`.

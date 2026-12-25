@@ -1081,6 +1081,20 @@ deployment file starts that container yet, and the runtime is not supported.
 `ScriptedClaudeRuntime` (tests) speaks the protocol over a real Unix socket without a client. The
 cases need a system with Unix sockets, like the Codex transport's.
 
+## Record of the narration runtime (P20.3-B)
+
+`org.rpgengine.inference.selection` keeps which runtime the installation runs with. At startup, after
+the scheduler's recovery and before the web server, `RuntimeSelectionRecorder` compares the selected
+runtime's name, version and billing mode with the one row of `inference_runtime_selection`. It saves
+a difference, appends it to the immutable `inference_runtime_change` in the same transaction, and
+calls `InferenceScheduler.clearSuspension()` when another runtime or billing mode took over, because
+the stored account backoff belongs to the earlier account. A storage failure stops the start. Without
+a runtime nothing is read or written. The rules are in
+[docs/33 section 6](../docs/33-claude-runtime-integration.md#6-sessions-interruption-and-recovery).
+
+`RuntimeSelectionRecorderTest` covers the rules in memory, `RuntimeSelectionPersistenceTest` the
+tables in PostgreSQL.
+
 ## Intent and narration task contracts (P08.2)
 
 `org.rpgengine.inference.contract` turns the neutral task port into typed, validated

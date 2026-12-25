@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 POSTGRES_VERSION = "18.6"
-SCHEMA_VERSION = "39"
+SCHEMA_VERSION = "40"
 # Flyway versions this tool understands; test_backup.py fails when a new backend
 # migration or table appears, so the archive scope can never silently drift.
 MIGRATIONS = [str(version) for version in range(1, int(SCHEMA_VERSION) + 1)]
@@ -40,6 +40,7 @@ TABLES = sorted([
     "inference_slot_setting", "inference_slot_fallback", "resource_lease",
     "relationship_change", "faction_clock_change", "learned_recipe", "canon_correction",
     "managed_asset", "asset_association", "runtime_image_job",
+    "inference_runtime_selection", "inference_runtime_change",
 ])
 
 

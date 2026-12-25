@@ -308,6 +308,12 @@ attribute points. There is no new table and no text, and the row was already dum
 retirement step. The tool was updated for schema 39; `test_backup.py` was not run in the session that added it, and no live
 V39 dump/restore rehearsal has been run.
 
+V40 scope (P20.3-B) adds `inference_runtime_selection`, one row with the narration runtime, version and billing mode of
+the latest start, and `inference_runtime_change`, one immutable row per change. They hold no account, credential, path,
+model or prompt. Both are dumped whole, and a restore needs no retirement step: the next engine start compares its own
+setting with the restored record and writes the difference as a change. The tool was updated for schema 40;
+`test_backup.py` was not run in the session that added it, and no live V40 dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

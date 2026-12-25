@@ -24,6 +24,9 @@ import org.rpgengine.inference.scheduling.SchedulerSettings;
 import org.rpgengine.inference.scheduling.TaskLedger;
 import org.rpgengine.inference.scheduling.TextResidency;
 import org.rpgengine.inference.scheduling.WorkClass;
+import org.rpgengine.inference.selection.JdbcRuntimeSelectionStore;
+import org.rpgengine.inference.selection.MemoryRuntimeSelectionStore;
+import org.rpgengine.inference.selection.RuntimeSelectionStore;
 import org.rpgengine.inference.session.AiRole;
 import org.rpgengine.inference.session.Audience;
 import org.rpgengine.inference.session.JdbcSessionJournal;
@@ -44,7 +47,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
  * The scoped session registry (P08.3) wraps whichever port is selected, and the
  * fair scheduler (P08.6) sits in front of the registry with the single qualified turn permit. Uses
  * component scanning of the inference package, so the adapter is reached only through the neutral
- * interface; the scan replaces the PostgreSQL ledger and the PostgreSQL slot-settings store with
+ * interface; the scan replaces the PostgreSQL ledger, slot-settings store and runtime record with
  * in-memory ones and leaves out the PostgreSQL session journal (the registry then records nothing)
  * and the PostgreSQL lease store, because this context has no data source.
  */
@@ -57,7 +60,7 @@ class TaskPortSelectionTest {
             excludeFilters = @org.springframework.context.annotation.ComponentScan.Filter(
                     type = org.springframework.context.annotation.FilterType.ASSIGNABLE_TYPE,
                     classes = {JdbcTaskLedger.class, JdbcSessionJournal.class, JdbcSlotSettingsStore.class,
-                            JdbcLeaseStore.class}))
+                            JdbcLeaseStore.class, JdbcRuntimeSelectionStore.class}))
     static class Scan {
         @org.springframework.context.annotation.Bean
         TaskLedger ledger() {
@@ -67,6 +70,11 @@ class TaskPortSelectionTest {
         @org.springframework.context.annotation.Bean
         SlotSettingsStore slotSettings() {
             return new MemorySlotSettingsStore();
+        }
+
+        @org.springframework.context.annotation.Bean
+        RuntimeSelectionStore runtimeSelection() {
+            return new MemoryRuntimeSelectionStore();
         }
     }
 
@@ -94,6 +102,7 @@ class TaskPortSelectionTest {
             SelectedRuntime runtime = context.getBean(SelectedRuntime.class);
             assertThat(runtime.name()).isEqualTo("codex");
             assertThat(runtime.configured()).isFalse();
+            assertThat(context.getBean(RuntimeSelectionStore.class).current()).as("no runtime, no record").isEmpty();
         });
         runner.withPropertyValues("engine.inference.runtime=private-name").run(context -> assertThat(context)
                 .hasFailed().getFailure().hasStackTraceContaining("engine.inference.runtime must be codex or claude")
@@ -117,6 +126,13 @@ class TaskPortSelectionTest {
             assertThat(port.status().runtime()).isEqualTo("claude");
             assertThat(context.getBean(GameplayHealthIndicator.class).health().getStatus()).isEqualTo(Status.UNKNOWN);
             assertThat(context.getBean(SelectedRuntime.class).experimental()).isTrue();
+            RuntimeSelectionStore record = context.getBean(RuntimeSelectionStore.class);
+            assertThat(record.current()).as("recorded without waiting for the runtime").hasValueSatisfying(selection -> {
+                assertThat(selection.runtime()).isEqualTo("claude");
+                assertThat(selection.version()).isEqualTo("2.1.323");
+                assertThat(selection.billing()).isEqualTo("subscription");
+            });
+            assertThat(record.lastChange().orElseThrow().fromRuntime()).isNull();
         });
         second.withPropertyValues("engine.inference.local.url=http://127.0.0.1:9").run(context -> {
             NarrationTaskPort port = context.getBean(NarrationTaskPort.class);

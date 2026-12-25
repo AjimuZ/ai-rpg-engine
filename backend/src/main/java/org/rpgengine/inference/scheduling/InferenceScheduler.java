@@ -299,6 +299,18 @@ public class InferenceScheduler implements SmartLifecycle, SmartInitializingSing
     }
 
     /**
+     * Forget the account backoff, because another account or billing mode serves from now on (P20.3-B). Called at
+     * startup, after {@link #recover} and before any admission; a task that ends at the same moment could otherwise
+     * write its own condition over this. The ledger is written on this thread, so a storage failure reaches the caller
+     * and leaves the backoff as it was.
+     */
+    public void clearSuspension() {
+        ledger.saveSuspension(TaskLedger.Suspension.NONE, clock.instant());
+        events.add(() -> suspension = TaskLedger.Suspension.NONE);
+        pump();
+    }
+
+    /**
      * Startup reconciliation, before any admission (docs/28 section 9): attach the write-ahead
      * journal, retire the AI-session records an earlier process left active (P09.4), abandon earlier processes' queued rows, take over their dispatched and reconciling
      * rows with the permit held, hand their runtime references to the port and reload the account

@@ -406,6 +406,33 @@ class InferenceSchedulerTest {
     }
 
     @Test
+    void aChangedAccountForgetsTheBackoffForThisProcessAndTheNext() throws Exception {
+        var scheduler = process();
+        ScheduledTask planning = plan(campaignA);
+        TaskHandle planner = scheduler.submit(planning);
+        port.complete(planning.taskId(), TaskResult.Status.FAILED, "usageLimitExceeded");
+        assertThat(result(planner).errorCode()).isEqualTo("usageLimitExceeded");
+        // Wait for the stored condition: memory changes first, and the write must not follow the call below.
+        await(() -> !jdbc.queryForList("select 1 from inference_scheduler_state where suspension_code = "
+                + "'account-usage-limit'").isEmpty());
+        assertThat(scheduler.status().suspension()).isEqualTo("account-usage-limit");
+
+        scheduler.clearSuspension();
+        await(() -> scheduler.status().suspension() == null);
+        assertThat(jdbc.queryForMap("select suspended_until, suspension_code, consecutive_suspensions "
+                + "from inference_scheduler_state")).containsEntry("suspended_until", null)
+                .containsEntry("suspension_code", null).containsEntry("consecutive_suspensions", 0);
+        ScheduledTask admitted = plan(campaignB);
+        TaskHandle handle = scheduler.submit(admitted);
+        await(() -> port.requests.size() == 2);
+        port.complete(admitted.taskId(), TaskResult.Status.COMPLETED, null);
+        assertThat(result(handle).status()).isEqualTo(TaskResult.Status.COMPLETED);
+
+        scheduler.stop();
+        assertThat(process(newPort(), defaults()).status().suspension()).isNull();
+    }
+
+    @Test
     void cancellationEndsWaitingWorkUnsentAndInterruptsRunningWorkByItsExactHandle() throws Exception {
         var scheduler = process();
         ScheduledTask runningTask = narration(campaignA);
