@@ -397,12 +397,20 @@ export function informantMessage(discovery: PanelDiscovery, locale: string): str
     : $localize`:@@campaign.panels.toldBy:Told by ${informant}:informant:, ${clock}:clock:`;
 }
 
+/** Return the name of a kind of commitment. */
+export function promiseKindMessage(kind: PanelPromise['kind']): string {
+  switch (kind) {
+    case 'PROMISE': return $localize`:@@campaign.panels.kindPromise:Promise`;
+    case 'OBLIGATION': return $localize`:@@campaign.panels.kindObligation:Obligation`;
+    case 'AGREEMENT': return $localize`:@@campaign.panels.kindAgreement:Agreement`;
+  }
+}
+
 /** Return who owes what to whom for a promise, with the kind of commitment. */
 export function promiseMessage(promise: PanelPromise): string {
   const debtor = promise.debtor ?? '?';
   const creditor = promise.creditor ?? '?';
-  const kind = promise.kind === 'PROMISE' ? $localize`:@@campaign.panels.kindPromise:Promise`
-    : promise.kind === 'OBLIGATION' ? $localize`:@@campaign.panels.kindObligation:Obligation` : $localize`:@@campaign.panels.kindAgreement:Agreement`;
+  const kind = promiseKindMessage(promise.kind);
   switch (promise.direction) {
     case 'YOU_OWE': return $localize`:@@campaign.panels.youOwe:${kind}:kind: · you owe ${creditor}:creditor:`;
     case 'OWED_TO_YOU': return $localize`:@@campaign.panels.owedToYou:${kind}:kind: · ${debtor}:debtor: owes you`;

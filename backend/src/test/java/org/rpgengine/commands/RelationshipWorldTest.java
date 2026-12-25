@@ -34,6 +34,7 @@ import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.narration.CharacterReplyAssembler;
 import org.rpgengine.narration.NarrationContextAssembler;
+import org.rpgengine.panels.Book;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.NarrationPort;
@@ -75,6 +76,7 @@ class RelationshipWorldTest {
     @Autowired private CampaignExports exports;
     @Autowired private CampaignRestores restores;
     @Autowired private PlayPanels panels;
+    @Autowired private Book book;
     @Autowired private NarrationContextAssembler narrator;
     @Autowired private CharacterReplyAssembler replies;
     @Autowired private EntityManager entities;
@@ -358,6 +360,10 @@ class RelationshipWorldTest {
         assertEquals(List.of("debt deepens"), offered());
         run(debt);
         assertEquals(List.of("known Familiar faces en", "friend Trail friends en"), stages());
+        // The page of the person in the book tells the same bond as the panels, and every stage it has reached (P22.9-B).
+        var known = book.page(owner, adventure, campaign, Book.Section.PEOPLE, guide.toString(), null, Book.DEFAULT_PART).orElseThrow();
+        assertEquals(panels.read(owner, adventure, campaign, null, 1).bonds(), List.of(known.person().bond()));
+        assertEquals(List.of("Familiar faces", "Trail friends"), known.person().stages().stream().map(stage -> stage.name().text()).toList());
         assertEquals(List.of(), offered());
         assertEquals(1, leaning());
 

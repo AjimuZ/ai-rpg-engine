@@ -13,14 +13,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.narration.BondView;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestStatus;
+import org.rpgengine.quests.Reputation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,11 +36,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The in-game book of one campaign (P22.9, ADR 0087): an index and one page for each place, thing, quest and adversary the player's
- * character knows, and the chronicle of what happened.
+ * The in-game book of one campaign (P22.9, ADR 0087, ADR 0089): an index and one page for each place, person, thing, recipe, quest,
+ * statement, faction and adversary the player's character knows, and the chronicle of what happened.
  *
- * <p><b>It fills itself.</b> Every page is read from rows that play has stored: visits and moves, held and passed on items, quest states,
- * fights with their participants, public events and the story published about them. No model writes it, nobody has to keep it, and a
+ * <p><b>It fills itself.</b> Every page is read from rows that play has stored: visits and moves, people seen and what was between them and
+ * the character, held and passed on items, quest states, what was learned and from whom, fights with their participants, public events and
+ * the story published about them. No model writes it, nobody has to keep it, and a
  * campaign begun before the book existed has one too.
  *
  * <p><b>Known first, then anything else.</b> The entries the character knows are decided before the words of a search, the order, the
@@ -65,21 +71,36 @@ public class Book {
     /** Whether the player's character, the next parameter, took part in such an event. */
     private static final String MINE = "? in (e.payload ->> 'actorId', e.payload ->> 'counterpartyActorId', "
             + "e.payload ->> 'recipientActorId', e.payload ->> 'fromActorId', e.payload ->> 'toActorId')";
+    /** Whether an event names somebody, the next parameter, in any part. */
+    private static final String MET = "(? in (e.payload ->> 'actorId', e.payload ->> 'speakerActorId', e.payload ->> 'recipientActorId', "
+            + "e.payload ->> 'fromActorId', e.payload ->> 'toActorId', e.payload ->> 'counterpartyActorId', e.payload ->> "
+            + "'informantActorId', e.payload ->> 'debtorActorId', e.payload ->> 'creditorActorId', e.payload ->> 'subjectActorId', "
+            + "e.payload ->> 'personActorId'))";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate snapshot;
     private final PanelContents contents;
     private final PlayPanels panels;
     private final Chronicle chronicle;
+    private final KnownPeople acquaintances;
+    private final KnownTales learned;
 
     /** The parts of the book. */
     public enum Section {
         /** Places the character has been to, knows the way to or was told about. */
         PLACES,
+        /** People the character has seen, dealt with or was told about. */
+        PEOPLE,
         /** Things the character holds or has held. */
         THINGS,
+        /** Abilities of the player's own making. */
+        RECIPES,
         /** Quests the character has discovered. */
         QUESTS,
+        /** Facts and rumors the character has learned. */
+        TALES,
+        /** Factions whose view of the character a quest has changed. */
+        FACTIONS,
         /** Opponents the character has fought. */
         ADVERSARIES,
         /** What happened, event by event. */
@@ -112,6 +133,8 @@ public class Book {
         this.contents = Objects.requireNonNull(contents, "contents");
         this.panels = Objects.requireNonNull(panels, "panels");
         chronicle = new Chronicle(jdbc);
+        acquaintances = new KnownPeople(jdbc);
+        learned = new KnownTales(jdbc);
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -184,8 +207,12 @@ public class Book {
             var known = known(head, section);
             return known.stream().filter(entry -> entry.entry().ref().equals(ref)).findFirst().map(entry -> switch (section) {
                 case PLACES -> place(head, entry.entry(), known, before, limit);
+                case PEOPLE -> person(head, entry.entry(), before, limit);
                 case THINGS -> thing(head, entry.entry(), before, limit);
+                case RECIPES -> recipe(head, entry.entry(), before, limit);
                 case QUESTS -> quest(head, entry, before, limit);
+                case TALES -> tale(head, entry.entry(), before, limit);
+                case FACTIONS -> faction(head, entry.entry());
                 case ADVERSARIES -> adversary(head, entry.entry());
                 case CHRONICLE -> throw new IllegalStateException("the chronicle has turns");
             });
@@ -236,8 +263,12 @@ public class Book {
         }
         var entries = switch (section) {
             case PLACES -> places(head);
+            case PEOPLE -> people(head);
             case THINGS -> things(head);
+            case RECIPES -> recipes(head);
             case QUESTS -> quests(head);
+            case TALES -> tales(head);
+            case FACTIONS -> factions(head);
             case ADVERSARIES -> adversaries(head);
             case CHRONICLE -> throw new IllegalStateException("the chronicle has no entries");
         };
@@ -259,7 +290,8 @@ public class Book {
         for (String place : journey.visited()) {
             known.put(place, place.equals(head.here()) ? PlaceState.HERE : PlaceState.VISITED);
         }
-        var revealed = KnowledgeLedger.revealedPlaces(jdbc, head.campaign(), head.player());
+        var revealed = revealed(head).stream().filter(ref -> ref.startsWith("location:")).map(ref -> ref.substring("location:".length()))
+                .collect(Collectors.toSet());
         Predicate<String> told = place -> head.place(place) != null && (head.place(place).disclosed() || revealed.contains(place));
         for (String place : journey.visited()) {
             if (head.place(place) != null) {
@@ -282,7 +314,12 @@ public class Book {
         }).toList();
     }
 
-    /** The page of a place: when the character was there, where the ways lead that they know, and what happened there. */
+    /** Typed references of everything that was revealed to the character. */
+    private Set<String> revealed(Head head) {
+        return KnowledgeLedger.revealed(jdbc, head.campaign(), head.player());
+    }
+
+    /** The page of a place: when the character was there, the ways, people and statements they know of it, and what happened there. */
     private Page place(Head head, Entry entry, List<Known> places, Long before, int limit) {
         var journey = head.journey();
         var ways = new ArrayList<Way>();
@@ -307,7 +344,11 @@ public class Book {
                 : chronicle.read(head.teller(), before, limit, only, line -> true);
         return page(head, Section.PLACES, entry, head.text(entry.ref(), "/description"), part)
                 .with(new PlaceFacts(visit == null ? null : PlayPanels.Clock.at(visit.first()),
-                        visit == null ? null : PlayPanels.Clock.at(visit.last()), visit == null ? 0 : visit.times(), List.copyOf(ways)));
+                        visit == null ? null : PlayPanels.Clock.at(visit.last()), visit == null ? 0 : visit.times(), List.copyOf(ways),
+                        acquainted(head).stream().filter(person -> person.sighting() != null && entry.ref().equals(person.sighting().place()))
+                                .sorted(Comparator.comparing(KnownPeople.Person::tie).thenComparing(person -> -person.sighting().seconds()))
+                                .limit(MAX_PART).map(person -> entry(head, person)).toList(),
+                        about(head, KnowledgeRefs.location(entry.ref()))));
     }
 
     /** Where the player's character has been, from their own moves, the recorded visits and where they are now. */
@@ -393,6 +434,71 @@ public class Book {
         }
     }
 
+    // People.
+
+    /** Everybody the character knows, as {@link KnownPeople} decides it; without the pack's content only those they saw or had revealed. */
+    private List<KnownPeople.Person> acquainted(Head head) {
+        return acquaintances.all(head.campaign(), head.player(), head.here(), head.content() == null ? Set.of() : head.content().disclosed(),
+                revealed(head));
+    }
+
+    /** The people the character knows: who is here, who was seen, and who was only spoken of. Looks and role are known by sight. */
+    private List<Known> people(Head head) {
+        return acquainted(head).stream().map(person -> {
+            var entry = entry(head, person);
+            return new Known(person.tie().ordinal(), entry, person.seen() ? words(entry.ref(), entry.name(),
+                    head.text(person.definition(), "/role"), head.text(person.definition(), "/description"))
+                    : words(entry.ref(), entry.name()), null);
+        }).toList();
+    }
+
+    private static Entry entry(Head head, KnownPeople.Person person) {
+        return new Entry(person.id().toString(), head.said(person.name(), head.locale().tag()), person.tie().name().toLowerCase(Locale.ROOT),
+                person.sighting() == null ? null : PlayPanels.Clock.at(person.sighting().seconds()));
+    }
+
+    /**
+     * The page of a person: how the two met, where the character last knew them to be, what became of them as far as the character knows,
+     * the bond, what they promised each other, what the character knows about them and has from them, and what happened with them.
+     */
+    private Page person(Head head, Entry entry, Long before, int limit) {
+        var people = acquainted(head);
+        var person = people.stream().filter(one -> one.id().toString().equals(entry.ref())).findFirst().orElseThrow();
+        var met = person.met();
+        var sighting = person.sighting();
+        var life = acquaintances.life(head.campaign(), head.player(), person);
+        var bond = head.content() == null ? null : BondView.about(jdbc, head.campaign(), head.player(), head.content().bonds(), person.id())
+                .map(known -> PlayPanels.bond(known, person.name(), head.content(), head.locale())).orElse(null);
+        var facts = new PersonFacts(person.seen() ? head.text(person.definition(), "/role") : null,
+                met == null ? null : new First(met.sequence(), head.link(met.place()), PlayPanels.Clock.at(met.seconds())),
+                sighting == null ? null : new Last(head.link(sighting.place()), PlayPanels.Clock.at(sighting.seconds()), sighting.observed(),
+                        link(head, people, sighting.informant()), sighting.missed() == null ? null
+                                : PlayPanels.Clock.at(sighting.missed())),
+                life == null ? null : life.token(), bond,
+                acquaintances.stages(head.campaign(), head.player(), person.id()).stream().map(stage -> new Stage(stage.sequence(),
+                        head.said(stage.name(), stage.locale()), PlayPanels.Clock.at(stage.seconds()))).toList(),
+                acquaintances.vows(head.campaign(), head.player(), person.id()).stream().map(vow -> new Vow(vow.kind(), vow.owed(),
+                        head.said(vow.terms(), vow.locale()), vow.status().toLowerCase(Locale.ROOT), PlayPanels.Clock.at(vow.made()),
+                        vow.due() == null ? null : PlayPanels.Clock.at(vow.due()), vow.ended() == null ? null
+                                : PlayPanels.Clock.at(vow.ended()))).toList(),
+                about(head, KnowledgeRefs.actor(person.id())),
+                learned.all(head.campaign(), head.player()).stream().filter(tale -> person.id().equals(tale.informant())).limit(MAX_PART)
+                        .map(tale -> entry(head, tale)).toList());
+        String id = person.id().toString();
+        String self = head.player().toString();
+        // What the two did with each other, and what the character saw this person be part of or stand by.
+        var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("(" + MET + " and " + MET + " or exists(select 1 from "
+                + "actor_episode p where p.campaign_id = e.campaign_id and p.event_sequence = e.sequence and p.actor_id = ? and "
+                + "p.noticed))", List.of(self, id, person.id())), line -> true);
+        return page(head, Section.PEOPLE, entry, person.seen() ? head.text(person.definition(), "/description") : null, part).with(facts);
+    }
+
+    /** A person with the page they have in the book, or null for nobody and for somebody the character does not know. */
+    private static Link link(Head head, List<KnownPeople.Person> people, UUID person) {
+        return people.stream().filter(known -> known.id().equals(person)).findFirst().map(known -> new Link(known.id().toString(),
+                head.said(known.name(), head.locale().tag()))).orElse(null);
+    }
+
     // Things.
 
     /** The kinds of item the character holds, and those a public event shows they gave, received, used, wore, traded or were refused. */
@@ -440,6 +546,28 @@ public class Book {
         return held;
     }
 
+    // Recipes.
+
+    /** The abilities the player made, each in its latest version, under the name the player gave it. */
+    private List<Known> recipes(Head head) {
+        return jdbc.query("select distinct on (recipe_id) recipe_id, label, learned_world_time from learned_recipe where campaign_id = ? "
+                + "and actor_id = ? order by recipe_id, version desc", (row, index) -> {
+                    var name = head.said(row.getString(2), head.locale().tag());
+                    return new Known(0, new Entry(row.getString(1), name, "learned", PlayPanels.Clock.at(row.getLong(3))),
+                            words(row.getString(1), name), null);
+                }, head.campaign(), head.player());
+    }
+
+    /** The page of a recipe: what its latest version costs, and when each version was learned. */
+    private Page recipe(Head head, Entry entry, Long before, int limit) {
+        var facts = jdbc.queryForObject("select version, action_points, focus, cooldown_rounds from learned_recipe where campaign_id = ? "
+                + "and actor_id = ? and recipe_id = ? order by version desc limit 1", (row, index) -> new RecipeFacts(row.getInt(1),
+                        row.getInt(2), row.getInt(3), row.getInt(4)), head.campaign(), head.player(), entry.ref());
+        var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("e.event_type = 'RECIPE_LEARNED' and e.payload ->> "
+                + "'actorId' = ? and e.payload ->> 'recipeId' = ?", List.of(head.player().toString(), entry.ref())), line -> true);
+        return page(head, Section.RECIPES, entry, null, part).with(facts);
+    }
+
     // Quests.
 
     /** The quests the panels list, by the same rule: discovered ones, and a hidden one only after it has ended. */
@@ -463,6 +591,120 @@ public class Book {
         var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("e.payload ->> 'questId' = ?",
                 List.of(known.entry().ref())), line -> true);
         return page(head, Section.QUESTS, known.entry(), known.quest().summary(), part).with(known.quest());
+    }
+
+    // Facts and rumors.
+
+    /** What the character has learned in words, the last first; a statement is listed and found by what it says. */
+    private List<Known> tales(Head head) {
+        var known = new ArrayList<Known>();
+        for (var tale : learned.all(head.campaign(), head.player())) {
+            var entry = entry(head, tale);
+            known.add(new Known(known.size(), entry, words(entry.ref(), entry.name()), null));
+        }
+        return known;
+    }
+
+    private static Entry entry(Head head, KnownTales.Tale tale) {
+        return new Entry(tale.id().toString(), head.said(tale.statement(), tale.locale()), tale.stance().toLowerCase(Locale.ROOT),
+                tale.seconds() == null ? null : PlayPanels.Clock.at(tale.seconds()));
+    }
+
+    /** What the character has learned about something, the last first and at most {@value #MAX_PART}. */
+    private List<Entry> about(Head head, String subject) {
+        return learned.all(head.campaign(), head.player()).stream().filter(tale -> tale.subject().equals(subject)).limit(MAX_PART)
+                .map(tale -> entry(head, tale)).toList();
+    }
+
+    /** The page of a statement: how and from whom the character has it, what it is about, and each time they learned of it. */
+    private Page tale(Head head, Entry entry, Long before, int limit) {
+        var tale = learned.all(head.campaign(), head.player()).stream().filter(one -> one.id().toString().equals(entry.ref())).findFirst()
+                .orElseThrow();
+        var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("e.sequence in (select b.learned_event_sequence from "
+                + "knowledge_belief b where b.campaign_id = e.campaign_id and b.holder_actor_id = ? and b.claim_id = ?)",
+                List.of(head.player(), tale.id())), line -> true);
+        return page(head, Section.TALES, entry, null, part).with(new TaleFacts(tale.acquisition() == null ? null
+                : tale.acquisition().toLowerCase(Locale.ROOT), link(head, acquainted(head), tale.informant()), subject(head, tale.subject())));
+    }
+
+    /** The page of what a statement is about, or null when the character knows of no such thing: a rumor may name something hidden. */
+    private Subject subject(Head head, String reference) {
+        int split = reference.indexOf(':');
+        String ref = reference.substring(split + 1);
+        var sections = switch (reference.substring(0, split)) {
+            case "actor" -> List.of(Section.PEOPLE);
+            case "location" -> List.of(Section.PLACES);
+            case "definition" -> List.of(Section.QUESTS, Section.THINGS, Section.FACTIONS);
+            default -> List.<Section>of();
+        };
+        for (Section section : sections) {
+            var found = known(head, section).stream().map(Known::entry).filter(entry -> entry.ref().equals(ref)).findFirst();
+            if (found.isPresent()) {
+                return new Subject(section.wire(), ref, found.get().name());
+            }
+        }
+        return null;
+    }
+
+    // Factions.
+
+    /**
+     * The factions whose view of the character has changed: an ended quest the player can read moved it. A faction the pack keeps secret
+     * is known only once its existence was revealed. How they stand is told in words, because the number is the author's instrument.
+     */
+    private List<Known> factions(Head head) {
+        if (head.content() == null) {
+            return List.of();
+        }
+        var shifts = shifts(head);
+        var standings = Reputation.of(head.content().quests(), shifts.stream().collect(Collectors.toMap(shift -> shift.quest().id(),
+                shift -> shift.quest().outcome().id(), (one, same) -> one)));
+        var revealed = revealed(head);
+        var latest = new LinkedHashMap<String, Long>();
+        shifts.forEach(shift -> latest.merge(shift.faction(), shift.seconds(), Math::max));
+        return latest.entrySet().stream().filter(faction -> head.content().disclosed().contains(faction.getKey())
+                || revealed.contains("definition:" + faction.getKey())).map(faction -> {
+                    var name = head.text(faction.getKey(), "/name");
+                    return new Known(0, new Entry(faction.getKey(), name, standing(standings.toward(faction.getKey())),
+                            PlayPanels.Clock.at(faction.getValue())), words(faction.getKey(), name,
+                                    head.text(faction.getKey(), "/description")), null);
+                }).toList();
+    }
+
+    /** How a faction sees the character, in a word. */
+    static String standing(int value) {
+        return value <= -50 ? "hostile" : value <= -10 ? "wary" : value < 10 ? "neutral" : value < 50 ? "friendly" : "trusted";
+    }
+
+    /** One quest that changed how a faction sees the character, and when it ended. */
+    private record Shift(String faction, int delta, PlayPanels.Quest quest, long seconds) { }
+
+    /** Every change by a quest the player can read, the latest first. */
+    private List<Shift> shifts(Head head) {
+        var ended = new HashMap<String, Long>();
+        jdbc.query("select s.quest_id, e.world_time_seconds from quest_state s join campaign_event e on e.campaign_id = s.campaign_id and "
+                + "e.sequence = s.event_sequence where s.campaign_id = ? and s.outcome_id is not null", row -> {
+                    ended.put(row.getString(1), row.getLong(2));
+                }, head.campaign());
+        var shifts = new ArrayList<Shift>();
+        for (var quest : panels.quests(head.campaign(), head.content(), head.locale(), head.revision())) {
+            var outcome = quest.outcome() == null ? null : head.content().quests().quests().get(quest.id())
+                    .outcome(quest.outcome().id()).orElse(null);
+            if (outcome != null) {
+                outcome.reputation().forEach(change -> shifts.add(new Shift(change.faction(), change.delta(), quest,
+                        ended.getOrDefault(quest.id(), 0L))));
+            }
+        }
+        shifts.sort(Comparator.comparingLong(Shift::seconds).reversed().thenComparing(shift -> shift.quest().id()));
+        return shifts;
+    }
+
+    /** The page of a faction: what the pack tells of it, and which quests changed its view for better or worse. */
+    private Page faction(Head head, Entry entry) {
+        return page(head, Section.FACTIONS, entry, head.text(entry.ref(), "/description"), new Chronicle.Part(List.of(), null)).with(
+                new FactionFacts(shifts(head).stream().filter(shift -> shift.faction().equals(entry.ref())).limit(MAX_PART)
+                        .map(shift -> new Change(new Link(shift.quest().id(), shift.quest().name()), shift.delta() > 0 ? "better" : "worse",
+                                PlayPanels.Clock.at(shift.seconds()))).toList()));
     }
 
     // Adversaries.
@@ -489,7 +731,7 @@ public class Book {
         var met = meetings(head).reversed().stream().filter(meeting -> meeting.adversary().equals(entry.ref())).limit(MAX_PART)
                 .map(Met::meeting).toList();
         return page(head, Section.ADVERSARIES, entry, head.text(entry.ref().substring(0, split), "/participants/"
-                + entry.ref().substring(split + 1) + "/description"), new Chronicle.Part(List.of(), null)).with(met);
+                + entry.ref().substring(split + 1) + "/description"), new Chronicle.Part(List.of(), null)).with(new Fights(met));
     }
 
     /** One opponent in one fight. */
@@ -583,8 +825,8 @@ public class Book {
     }
 
     private static Page page(Head head, Section section, Entry entry, PlayPanels.Text text, Chronicle.Part part) {
-        return new Page(head.scope(), head.locale().tag(), head.content() != null, section.wire(), entry, text, null, null, null, List.of(),
-                null, events(head, part.lines()), part.nextBefore());
+        return new Page(head.scope(), head.locale().tag(), head.content() != null, section.wire(), entry, text, null, null, null, null, null,
+                null, null, List.of(), null, events(head, part.lines()), part.nextBefore());
     }
 
     /** What a place is called, for a search; an empty text for none. */
@@ -657,6 +899,11 @@ public class Book {
             return content == null ? null : content.text(locale, definition, field).orElse(null);
         }
 
+        /** @return words that play has stored, with the language they are in */
+        PlayPanels.Text said(String words, String language) {
+            return new PlayPanels.Text(words, language, !language.equals(locale.tag()));
+        }
+
         /** @return a definition with its name, or null for none */
         Link link(String definition) {
             return definition == null ? null : new Link(definition, text(definition, "/name"));
@@ -671,10 +918,14 @@ public class Book {
      *
      * @param ref names the page inside its section
      * @param name public name, or null when the pack has none
-     * @param state places: {@code here}, {@code visited}, {@code reachable} or {@code heard}; things: {@code carried} or {@code past};
-     *        quests: their status; adversaries: {@code fighting}, {@code standing}, {@code defeated}, {@code surrendered} or
-     *        {@code escaped}, as the last fight left them; a turn of the chronicle: {@code told}
-     * @param clock last arrival at a place, first public event of a thing, last fight with an adversary, or null
+     * @param state places: {@code here}, {@code visited}, {@code reachable} or {@code heard}; people: {@code here}, {@code seen} or
+     *        {@code heard}; things: {@code carried} or {@code past}; recipes: {@code learned}; quests: their status; facts and rumors:
+     *        {@code knows}, {@code believes}, {@code rumored}, {@code suspects}, {@code doubts} or {@code common}; factions:
+     *        {@code hostile}, {@code wary}, {@code neutral}, {@code friendly} or {@code trusted}; adversaries: {@code fighting},
+     *        {@code standing}, {@code defeated}, {@code surrendered} or {@code escaped}, as the last fight left them; a turn of the
+     *        chronicle: {@code told}
+     * @param clock last arrival at a place, last time the character knew where a person was, first public event of a thing, when a recipe
+     *        or a statement was learned, last change of a faction's view, last fight with an adversary, or null
      */
     public record Entry(String ref, PlayPanels.Text name, String state, PlayPanels.Clock clock) { }
 
@@ -711,8 +962,76 @@ public class Book {
      * @param last when they last came there, or null
      * @param visits how often they came, 0 for a place without a recorded visit
      * @param ways the ways out of a place they have been to, or the ways to one they have not
+     * @param people whom the character last knew to be there
+     * @param tales what the character has learned about it, the last first
      */
-    public record PlaceFacts(PlayPanels.Clock first, PlayPanels.Clock last, int visits, List<Way> ways) { }
+    public record PlaceFacts(PlayPanels.Clock first, PlayPanels.Clock last, int visits, List<Way> ways, List<Entry> people,
+            List<Entry> tales) { }
+
+    /** The first thing the character and somebody were part of; {@code sequence} names its turn in the chronicle. */
+    public record First(long sequence, Link place, PlayPanels.Clock clock) { }
+
+    /**
+     * Where the character last knew somebody to be.
+     *
+     * @param seen whether they saw them there themselves
+     * @param informant who told them otherwise, or null
+     * @param missed when they looked there again and did not find them, or null
+     */
+    public record Last(Link place, PlayPanels.Clock clock, boolean seen, Link informant, PlayPanels.Clock missed) { }
+
+    /** A stage a bond has reached; {@code sequence} names its turn in the chronicle. */
+    public record Stage(long sequence, PlayPanels.Text name, PlayPanels.Clock clock) { }
+
+    /**
+     * Something promised between the character and somebody.
+     *
+     * @param kind {@code PROMISE}, {@code OBLIGATION} or {@code AGREEMENT}
+     * @param owed whether the character owes it
+     * @param status {@code open}, {@code fulfilled}, {@code broken} or {@code released}
+     * @param due when it is due, or null
+     * @param ended when it ended, or null while it is open
+     */
+    public record Vow(String kind, boolean owed, PlayPanels.Text terms, String status, PlayPanels.Clock made, PlayPanels.Clock due,
+            PlayPanels.Clock ended) { }
+
+    /**
+     * What only the page of a person has.
+     *
+     * @param role what they do, for somebody the character has seen, or null
+     * @param first how the two met, or null when it is not on record
+     * @param last where the character last knew them to be, or null
+     * @param life {@code active}, {@code away}, {@code captive} or {@code dead} as far as the character knows, or null when they know
+     *        nothing of it
+     * @param bond how the two stand, as the panels tell it, or null when there is nothing to tell
+     * @param stages what the bond has become, the first stage first
+     * @param vows what they promised each other, the latest first
+     * @param facts what the character has learned about them, the last first
+     * @param told what the character has learned from them, the last first
+     */
+    public record PersonFacts(PlayPanels.Text role, First first, Last last, String life, PlayPanels.Bond bond, List<Stage> stages,
+            List<Vow> vows, List<Entry> facts, List<Entry> told) { }
+
+    /** What only the page of a recipe has: its latest version and what using it costs. */
+    public record RecipeFacts(int version, int actionPoints, int focus, int cooldownRounds) { }
+
+    /** What a statement is about, with the section that has a page for it. */
+    public record Subject(String section, String ref, PlayPanels.Text name) { }
+
+    /**
+     * What only the page of a fact or rumor has.
+     *
+     * @param acquisition {@code observed}, {@code told}, {@code read} or {@code inferred}, or null for common knowledge
+     * @param informant who told it, or null
+     * @param about what it is about, or null when the character knows no such thing
+     */
+    public record TaleFacts(String acquisition, Link informant, Subject about) { }
+
+    /** A quest that changed how a faction sees the character: {@code better} or {@code worse}, and when it ended. */
+    public record Change(Link quest, String effect, PlayPanels.Clock clock) { }
+
+    /** What only the page of a faction has: the quests that changed its view, the latest first. */
+    public record FactionFacts(List<Change> changes) { }
 
     /** What only the page of a thing has: how many the character holds, how it looks and how rare it is. */
     public record ThingFacts(long held, PlayPanels.Text appearance, String rarity, PlayPanels.Text rarityName) { }
@@ -750,8 +1069,7 @@ public class Book {
     public record Turn(Link place, Long previous, Long next, boolean complete, List<Passage> passages) { }
 
     /**
-     * One page. Of {@code place}, {@code thing}, {@code quest}, {@code meetings} and {@code turn} only what belongs to its section is
-     * there.
+     * One page. Of the parts from {@code place} to {@code turn} only the one that belongs to its section is there.
      *
      * @param entry its line in the index
      * @param text what the pack tells of it, or null
@@ -760,27 +1078,21 @@ public class Book {
      * @param nextBefore cursor of older events, or null
      */
     public record Page(PlayPanels.Scope scope, String locale, boolean contentAvailable, String section, Entry entry, PlayPanels.Text text,
-            PlaceFacts place, ThingFacts thing, PlayPanels.Quest quest, List<Meeting> meetings, Turn turn, List<Event> events,
-            Long nextBefore) {
-        private Page with(PlaceFacts facts) {
-            return new Page(scope, locale, contentAvailable, section, entry, text, facts, null, null, List.of(), null, events, nextBefore);
+            PlaceFacts place, PersonFacts person, ThingFacts thing, RecipeFacts recipe, PlayPanels.Quest quest, TaleFacts tale,
+            FactionFacts faction, List<Meeting> meetings, Turn turn, List<Event> events, Long nextBefore) {
+        /** This page with the part of its section, which is one of the types above. */
+        private Page with(Object facts) {
+            return new Page(scope, locale, contentAvailable, section, entry, text, only(facts, PlaceFacts.class),
+                    only(facts, PersonFacts.class), only(facts, ThingFacts.class), only(facts, RecipeFacts.class),
+                    only(facts, PlayPanels.Quest.class), only(facts, TaleFacts.class), only(facts, FactionFacts.class),
+                    facts instanceof Fights fights ? fights.meetings() : List.of(), only(facts, Turn.class), events, nextBefore);
         }
 
-        private Page with(ThingFacts facts) {
-            return new Page(scope, locale, contentAvailable, section, entry, text, null, facts, null, List.of(), null, events, nextBefore);
-        }
-
-        private Page with(PlayPanels.Quest facts) {
-            return new Page(scope, locale, contentAvailable, section, entry, text, null, null, facts, List.of(), null, events, nextBefore);
-        }
-
-        private Page with(List<Meeting> facts) {
-            return new Page(scope, locale, contentAvailable, section, entry, text, null, null, null, List.copyOf(facts), null, events,
-                    nextBefore);
-        }
-
-        private Page with(Turn facts) {
-            return new Page(scope, locale, contentAvailable, section, entry, text, null, null, null, List.of(), facts, events, nextBefore);
+        private static <T> T only(Object facts, Class<T> part) {
+            return part.isInstance(facts) ? part.cast(facts) : null;
         }
     }
+
+    /** The fights of an adversary, as the part of its page. */
+    private record Fights(List<Meeting> meetings) { }
 }

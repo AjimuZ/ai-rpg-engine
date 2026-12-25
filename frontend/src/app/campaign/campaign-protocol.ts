@@ -868,6 +868,26 @@ export function panelText(source: Record<string, unknown>, field: string): Panel
   return { text: text as string, locale: choice(row, 'locale', ['en', 'it'] as const), fallback: flag(row, 'fallback') };
 }
 
+/** Read the bond with one person; the book (P22.9-B) has the same facts on the page of the person. */
+export function panelBond(value: unknown): PanelBond {
+  const row = record(value, 'bonds');
+  const stage = panelText(row, 'stage');
+  const strained = flag(row, 'strained');
+  if (strained && stage === null) invalid('strained');
+  return { actorId: uuid(row, 'actorId'), name: token(row, 'name', 200), companion: flag(row, 'companion'), stage, strained,
+    reasons: list(row, 'reasons', 3).map((entry): PanelBondReason => {
+      const item = record(entry, 'reasons');
+      const cause = choice(item, 'cause', BOND_CAUSES);
+      const questId = optionalToken(item, 'questId', 256);
+      if ((cause === 'quest-ended') !== (questId !== null)) invalid('questId');
+      return { cause, effect: choice(item, 'effect', BOND_EFFECTS), questId, questName: panelText(item, 'questName'), clock: panelClock(item['clock'], 'clock') };
+    }),
+    tastes: list(row, 'tastes', MAX_TASTE_ROWS).map((entry): PanelTaste => {
+      const item = record(entry, 'tastes');
+      return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), taste: choice(item, 'taste', TASTES) };
+    }) };
+}
+
 /** Read the growth member of the panels. */
 function panelGrowth(value: unknown): PanelGrowth {
   const source = record(value, 'advancement');
@@ -989,23 +1009,7 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
       termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), dueWorldTime: (due as number | null | undefined) ?? null, overdue: flag(row, 'overdue'),
       keptBy, questId };
   });
-  const bonds = rows('bonds', MAX_BOND_ROWS).map((row): PanelBond => {
-    const stage = panelText(row, 'stage');
-    const strained = flag(row, 'strained');
-    if (strained && stage === null) invalid('strained');
-    return { actorId: uuid(row, 'actorId'), name: token(row, 'name', 200), companion: flag(row, 'companion'), stage, strained,
-      reasons: list(row, 'reasons', 3).map((entry): PanelBondReason => {
-        const item = record(entry, 'reasons');
-        const cause = choice(item, 'cause', BOND_CAUSES);
-        const questId = optionalToken(item, 'questId', 256);
-        if ((cause === 'quest-ended') !== (questId !== null)) invalid('questId');
-        return { cause, effect: choice(item, 'effect', BOND_EFFECTS), questId, questName: panelText(item, 'questName'), clock: panelClock(item['clock'], 'clock') };
-      }),
-      tastes: list(row, 'tastes', MAX_TASTE_ROWS).map((entry): PanelTaste => {
-        const item = record(entry, 'tastes');
-        return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), taste: choice(item, 'taste', TASTES) };
-      }) };
-  });
+  const bonds = rows('bonds', MAX_BOND_ROWS).map(panelBond);
   const discoveriesTotal = count(knowledge, 'discoveriesTotal');
   const promisesTotal = count(knowledge, 'promisesTotal');
   if (discoveries.length > discoveriesTotal || promises.length > promisesTotal) invalid('knowledge');

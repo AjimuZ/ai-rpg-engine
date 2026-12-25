@@ -4,10 +4,12 @@
  * unknown value, a missing or extra field, or a part that belongs to another section is refused whole, so nothing the server did not
  * promise reaches the screen.
  */
-import { CampaignProtocolError, COMBAT_OUTCOMES, PanelClock, panelClock, PanelQuest, panelQuest, PanelText, panelText, QUEST_STATUSES } from './campaign-protocol';
+import {
+  CampaignProtocolError, COMBAT_OUTCOMES, PanelBond, panelBond, PanelClock, panelClock, PanelQuest, panelQuest, PanelText, panelText, PROMISE_KINDS, QUEST_STATUSES,
+} from './campaign-protocol';
 
 /** The parts of the book, in the order the page shows them. */
-export const BOOK_SECTIONS = ['places', 'things', 'quests', 'adversaries', 'chronicle'] as const;
+export const BOOK_SECTIONS = ['places', 'people', 'things', 'recipes', 'quests', 'tales', 'factions', 'adversaries', 'chronicle'] as const;
 export type BookSection = (typeof BOOK_SECTIONS)[number];
 /** How a fight left an opponent. */
 export const BOOK_FATES = ['standing', 'defeated', 'surrendered', 'escaped'] as const;
@@ -15,12 +17,25 @@ export type BookFate = (typeof BOOK_FATES)[number];
 /** What an entry can be, by section. */
 const STATES = {
   places: ['here', 'visited', 'reachable', 'heard'],
+  people: ['here', 'seen', 'heard'],
   things: ['carried', 'past'],
+  recipes: ['learned'],
   quests: QUEST_STATUSES,
+  tales: ['knows', 'believes', 'rumored', 'suspects', 'doubts', 'common'],
+  factions: ['hostile', 'wary', 'neutral', 'friendly', 'trusted'],
   adversaries: ['fighting', ...BOOK_FATES],
   chronicle: ['told'],
 } as const satisfies Record<BookSection, readonly string[]>;
 export type BookState = (typeof STATES)[BookSection][number];
+/** What the character knows has become of somebody. */
+export const BOOK_LIVES = ['active', 'away', 'captive', 'dead'] as const;
+export type BookLife = (typeof BOOK_LIVES)[number];
+/** How a promise stands. */
+export const BOOK_VOWS = ['open', 'fulfilled', 'broken', 'released'] as const;
+export type BookVowStatus = (typeof BOOK_VOWS)[number];
+/** How the character came to know a statement. */
+export const BOOK_SOURCES = ['observed', 'told', 'read', 'inferred'] as const;
+export type BookSource = (typeof BOOK_SOURCES)[number];
 
 /** A thing with its reference; a name is null when the pack has no public one, and the page then shows the reference. */
 export interface BookLink { readonly ref: string; readonly name: PanelText | null }
@@ -54,7 +69,53 @@ export interface BookIndex extends BookReply {
   readonly next: number | null;
 }
 export interface BookWay { readonly place: BookLink; readonly seconds: number }
-export interface BookPlaceFacts { readonly first: PanelClock | null; readonly last: PanelClock | null; readonly visits: number; readonly ways: readonly BookWay[] }
+export interface BookPlaceFacts {
+  readonly first: PanelClock | null;
+  readonly last: PanelClock | null;
+  readonly visits: number;
+  readonly ways: readonly BookWay[];
+  /** Whom the character last knew to be there. */
+  readonly people: readonly BookEntry[];
+  /** What they have learned about it. */
+  readonly tales: readonly BookEntry[];
+}
+/** Something promised between the character and a person; `owed` says whether the character owes it. */
+export interface BookVow {
+  readonly kind: (typeof PROMISE_KINDS)[number];
+  readonly owed: boolean;
+  readonly terms: PanelText;
+  readonly status: BookVowStatus;
+  readonly made: PanelClock;
+  readonly due: PanelClock | null;
+  /** Null exactly while it is open. */
+  readonly ended: PanelClock | null;
+}
+export interface BookStage { readonly sequence: number; readonly name: PanelText; readonly clock: PanelClock }
+export interface BookPersonFacts {
+  readonly role: PanelText | null;
+  readonly first: { readonly sequence: number; readonly place: BookLink | null; readonly clock: PanelClock } | null;
+  /** Where the character last knew them to be: seen there, or told by somebody; `missed` is when they were looked for there in vain. */
+  readonly last: { readonly place: BookLink; readonly clock: PanelClock; readonly seen: boolean; readonly informant: BookLink | null; readonly missed: PanelClock | null } | null;
+  /** Null when the character knows nothing of it. */
+  readonly life: BookLife | null;
+  readonly bond: PanelBond | null;
+  readonly stages: readonly BookStage[];
+  readonly vows: readonly BookVow[];
+  /** What the character has learned about them, and what they have learned from them. */
+  readonly facts: readonly BookEntry[];
+  readonly told: readonly BookEntry[];
+}
+export interface BookRecipeFacts { readonly version: number; readonly actionPoints: number; readonly focus: number; readonly cooldownRounds: number }
+export interface BookTaleFacts {
+  /** Null for common knowledge. */
+  readonly acquisition: BookSource | null;
+  readonly informant: BookLink | null;
+  /** What it is about, or null when the character knows no such thing. */
+  readonly about: { readonly section: BookSection; readonly ref: string; readonly name: PanelText | null } | null;
+}
+/** A quest that changed how a faction sees the character. */
+export interface BookChange { readonly quest: BookLink; readonly effect: 'better' | 'worse'; readonly clock: PanelClock }
+export interface BookFactionFacts { readonly changes: readonly BookChange[] }
 export interface BookThingFacts { readonly held: number; readonly appearance: PanelText | null; readonly rarity: string | null; readonly rarityName: PanelText | null }
 /** What an assessment made known of an opponent. */
 export interface BookInsight { readonly health: number; readonly guard: number; readonly resistance: number; readonly armor: number }
@@ -85,8 +146,12 @@ export interface BookPage extends BookReply {
   /** What the pack tells of it, or null. */
   readonly text: PanelText | null;
   readonly place: BookPlaceFacts | null;
+  readonly person: BookPersonFacts | null;
   readonly thing: BookThingFacts | null;
+  readonly recipe: BookRecipeFacts | null;
   readonly quest: PanelQuest | null;
+  readonly tale: BookTaleFacts | null;
+  readonly faction: BookFactionFacts | null;
   readonly meetings: readonly BookMeeting[];
   readonly turn: BookTurn | null;
   /** The newest first; in a turn the oldest first. */
@@ -128,6 +193,9 @@ function words(value: unknown, field: string, maximum: number): string {
 function rows<T>(value: unknown, maximum: number, field: string, read: (row: unknown) => T): readonly T[] {
   return Array.isArray(value) && value.length <= maximum ? value.map(/** The index is no argument of a reader. */ (row) => read(row)) : invalid(field);
 }
+
+/** Words that are always there. */
+function said(row: Record<string, unknown>, field: string): PanelText { return panelText(row, field) ?? invalid(field); }
 
 /** Read a value that may be null; a missing one was refused with its object. */
 function nullable<T>(value: unknown, read: (value: unknown) => T): T | null { return value === null ? null : read(value); }
@@ -189,28 +257,84 @@ export function parseBookIndex(value: unknown, adventureId: string, campaignId: 
  *   without the part of its section or with the part of another one
  */
 export function parseBookPage(value: unknown, adventureId: string, campaignId: string, section: BookSection, ref: string): BookPage {
-  const source = exact(value, ['scope', 'locale', 'contentAvailable', 'section', 'entry', 'text', 'place', 'thing', 'quest', 'meetings',
-    'turn', 'events', 'nextBefore'], 'page');
+  const source = exact(value, ['scope', 'locale', 'contentAvailable', 'section', 'entry', 'text', 'place', 'person', 'thing',
+    'recipe', 'quest', 'tale', 'faction', 'meetings', 'turn', 'events', 'nextBefore'], 'page');
   const page: BookPage = {
     ...reply(source, adventureId, campaignId, section),
     entry: entry(section)(source['entry']), text: panelText(source, 'text'),
-    place: nullable(source['place'], placeFacts), thing: nullable(source['thing'], thingFacts), quest: nullable(source['quest'], panelQuest),
+    place: nullable(source['place'], placeFacts), person: nullable(source['person'], personFacts), thing: nullable(source['thing'], thingFacts),
+    recipe: nullable(source['recipe'], recipeFacts), quest: nullable(source['quest'], panelQuest), tale: nullable(source['tale'], taleFacts),
+    faction: nullable(source['faction'], factionFacts),
     meetings: rows(source['meetings'], section === 'adversaries' ? MAX_PART : 0, 'meetings', meeting), turn: nullable(source['turn'], turn),
     events: rows(source['events'], section === 'chronicle' ? MAX_TURN : MAX_PART, 'events', event), nextBefore: nullable(source['nextBefore'], sequence),
   };
   if (page.entry.ref !== ref) invalid('ref');
-  if ((page.place !== null) !== (section === 'places') || (page.thing !== null) !== (section === 'things')
-    || (page.quest !== null) !== (section === 'quests') || (page.turn !== null) !== (section === 'chronicle')) invalid('section');
+  // The adversaries have no part of their own but their fights, which were read above.
+  const parts = { places: page.place, people: page.person, things: page.thing, recipes: page.recipe, quests: page.quest, tales: page.tale,
+    factions: page.faction, chronicle: page.turn };
+  if (Object.entries(parts).some(([owner, part]) => (part !== null) !== (owner === section))) invalid('section');
   return page;
 }
 
 function placeFacts(value: unknown): BookPlaceFacts {
-  const row = exact(value, ['first', 'last', 'visits', 'ways'], 'place');
+  const row = exact(value, ['first', 'last', 'visits', 'ways', 'people', 'tales'], 'place');
   return { first: nullable(row['first'], clock), last: nullable(row['last'], clock), visits: count(row['visits'], 'visits'),
     ways: rows(row['ways'], MAX_WAYS, 'ways', /** A way leads to a place and takes time. */ (way) => {
       const leading = exact(way, ['place', 'seconds'], 'way');
       return { place: link(leading['place']), seconds: count(leading['seconds'], 'seconds') };
+    }), people: rows(row['people'], MAX_PART, 'people', entry('people')), tales: rows(row['tales'], MAX_PART, 'tales', entry('tales')) };
+}
+
+function personFacts(value: unknown): BookPersonFacts {
+  const row = exact(value, ['role', 'first', 'last', 'life', 'bond', 'stages', 'vows', 'facts', 'told'], 'person');
+  return { role: panelText(row, 'role'),
+    first: nullable(row['first'], /** One event, somewhere. */ (met) => {
+      const first = exact(met, ['sequence', 'place', 'clock'], 'first');
+      return { sequence: sequence(first['sequence']), place: nullable(first['place'], link), clock: clock(first['clock']) };
+    }),
+    last: nullable(row['last'], /** Seen, or told by somebody the character may not know. */ (known) => {
+      const last = exact(known, ['place', 'clock', 'seen', 'informant', 'missed'], 'last');
+      const seen = flag(last['seen'], 'seen');
+      if (seen && last['informant'] !== null) invalid('informant');
+      return { place: link(last['place']), clock: clock(last['clock']), seen, informant: nullable(last['informant'], link), missed: nullable(last['missed'], clock) };
+    }),
+    life: nullable(row['life'], /** As far as the character knows. */ (life) => choice(life, BOOK_LIVES, 'life')), bond: nullable(row['bond'], panelBond),
+    stages: rows(row['stages'], MAX_PART, 'stages', /** One stage of the bond. */ (one) => {
+      const stage = exact(one, ['sequence', 'name', 'clock'], 'stage');
+      return { sequence: sequence(stage['sequence']), name: said(stage, 'name'), clock: clock(stage['clock']) };
+    }),
+    vows: rows(row['vows'], MAX_PART, 'vows', vow), facts: rows(row['facts'], MAX_PART, 'facts', entry('tales')), told: rows(row['told'], MAX_PART, 'told', entry('tales')) };
+}
+
+function vow(value: unknown): BookVow {
+  const row = exact(value, ['kind', 'owed', 'terms', 'status', 'made', 'due', 'ended'], 'vow');
+  const status = choice(row['status'], BOOK_VOWS, 'status');
+  if ((status === 'open') !== (row['ended'] === null)) invalid('ended');
+  return { kind: choice(row['kind'], PROMISE_KINDS, 'kind'), owed: flag(row['owed'], 'owed'), terms: said(row, 'terms'), status, made: clock(row['made']),
+    due: nullable(row['due'], clock), ended: nullable(row['ended'], clock) };
+}
+
+function recipeFacts(value: unknown): BookRecipeFacts {
+  const row = exact(value, ['version', 'actionPoints', 'focus', 'cooldownRounds'], 'recipe');
+  return { version: count(row['version'], 'version', 1), actionPoints: count(row['actionPoints'], 'actionPoints'), focus: count(row['focus'], 'focus'),
+    cooldownRounds: count(row['cooldownRounds'], 'cooldownRounds') };
+}
+
+function taleFacts(value: unknown): BookTaleFacts {
+  const row = exact(value, ['acquisition', 'informant', 'about'], 'tale');
+  return { acquisition: nullable(row['acquisition'], /** Nobody learned what everybody knows. */ (how) => choice(how, BOOK_SOURCES, 'acquisition')),
+    informant: nullable(row['informant'], link), about: nullable(row['about'], /** A page of another section. */ (found) => {
+      const about = exact(found, ['section', 'ref', 'name'], 'about');
+      return { section: choice(about['section'], BOOK_SECTIONS, 'section'), ref: reference(about['ref']), name: panelText(about, 'name') };
     }) };
+}
+
+function factionFacts(value: unknown): BookFactionFacts {
+  const row = exact(value, ['changes'], 'faction');
+  return { changes: rows(row['changes'], MAX_PART, 'changes', /** A quest and its effect, never a number. */ (one) => {
+    const change = exact(one, ['quest', 'effect', 'clock'], 'change');
+    return { quest: link(change['quest']), effect: choice(change['effect'], ['better', 'worse'], 'effect'), clock: clock(change['clock']) };
+  }) };
 }
 
 function thingFacts(value: unknown): BookThingFacts {

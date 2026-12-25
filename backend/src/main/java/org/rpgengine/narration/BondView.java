@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -145,7 +146,25 @@ public final class BondView {
      * @return at most {@value #MAX_PEOPLE} bonds: companions first, then whoever the character dealt with last
      */
     public static List<Bond> all(JdbcTemplate jdbc, UUID campaign, UUID player, Map<String, RelationshipRules> rules) {
-        var people = people(jdbc, campaign, player, rules, null);
+        return bonds(jdbc, campaign, player, people(jdbc, campaign, player, rules, null));
+    }
+
+    /**
+     * Read the bond with one person.
+     *
+     * @param jdbc JDBC access joined to the caller's snapshot
+     * @param campaign authorized campaign
+     * @param player the player's character
+     * @param rules {@link #rules} of the pinned closure
+     * @param person whom to read
+     * @return the bond, or empty when there is nothing to tell about
+     */
+    public static Optional<Bond> about(JdbcTemplate jdbc, UUID campaign, UUID player, Map<String, RelationshipRules> rules, UUID person) {
+        return bonds(jdbc, campaign, player, people(jdbc, campaign, player, rules, List.of(person))).stream().findFirst();
+    }
+
+    /** What there is to tell of the bonds with some people, companions first. */
+    private static List<Bond> bonds(JdbcTemplate jdbc, UUID campaign, UUID player, List<Person> people) {
         if (people.isEmpty()) {
             return List.of();
         }

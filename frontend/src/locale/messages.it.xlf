@@ -11361,5 +11361,446 @@
       <target>Al momento il modello di IA non può accettare altro lavoro. Riprova più tardi o scegli un’azione qui sotto.</target>
       </segment>
     </unit>
+    <unit id="campaign.book.people">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:14</note>
+      </notes>
+      <segment>
+        <source>People</source>
+      <target>Persone</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.recipes">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:16</note>
+      </notes>
+      <segment>
+        <source>Recipes</source>
+      <target>Ricette</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.tales">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:18</note>
+      </notes>
+      <segment>
+        <source>Facts and rumors</source>
+      <target>Fatti e voci</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factions">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:19</note>
+      </notes>
+      <segment>
+        <source>Factions</source>
+      <target>Fazioni</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.personHere">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:32</note>
+      </notes>
+      <segment>
+        <source>Here with you</source>
+      <target>È qui con te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.personHeard">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:35</note>
+      </notes>
+      <segment>
+        <source>You only heard about this person</source>
+      <target>Ne hai solo sentito parlare</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.personSeen">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:36</note>
+      </notes>
+      <segment>
+        <source>You have met</source>
+      <target>Hai già incontrato questa persona</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.learned">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:37</note>
+      </notes>
+      <segment>
+        <source>You can do this</source>
+      <target>La sai usare</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factionHostile">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:44</note>
+      </notes>
+      <segment>
+        <source>Hostile to you</source>
+      <target>Ti è ostile</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factionWary">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:45</note>
+      </notes>
+      <segment>
+        <source>Wary of you</source>
+      <target>Diffida di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factionNeutral">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:46</note>
+      </notes>
+      <segment>
+        <source>Neutral towards you</source>
+      <target>È neutrale verso di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factionFriendly">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:47</note>
+      </notes>
+      <segment>
+        <source>Friendly to you</source>
+      <target>Ha simpatia per te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factionTrusted">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:48</note>
+      </notes>
+      <segment>
+        <source>Trusts you</source>
+      <target>Si fida di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lastNews">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:73</note>
+      </notes>
+      <segment>
+        <source>Last news: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Ultime notizie: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.learnedAt">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:75</note>
+      </notes>
+      <segment>
+        <source>Learned: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Appreso: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lastChange">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:76</note>
+      </notes>
+      <segment>
+        <source>Last change: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Ultimo cambiamento: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.firstMeeting">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:121</note>
+      </notes>
+      <segment>
+        <source>First met: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Primo incontro: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lastSeen">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:127</note>
+      </notes>
+      <segment>
+        <source>Last seen: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Ultimo avvistamento: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lastTold">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:127</note>
+      </notes>
+      <segment>
+        <source>You were told where, <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Ti hanno detto dove, <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.missed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:133</note>
+      </notes>
+      <segment>
+        <source>No longer there when you came back: <ph id="0" equiv="clock" disp="when"/></source>
+      <target>Al tuo ritorno non era più lì: <ph id="0" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lifeAway">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:140</note>
+      </notes>
+      <segment>
+        <source>Gone away, as far as you know</source>
+      <target>Lontano da qui, per quanto ne sai</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lifeCaptive">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:141</note>
+      </notes>
+      <segment>
+        <source>Held captive, as far as you know</source>
+      <target>In prigionia, per quanto ne sai</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.lifeDead">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:142</note>
+      </notes>
+      <segment>
+        <source>Dead, as far as you know</source>
+      <target>Non è più in vita, per quanto ne sai</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowYours">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:149</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="kind" disp="kind"/> · you owe it</source>
+      <target><ph id="0" equiv="kind" disp="kind"/> · a tuo carico</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowTheirs">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:149</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="kind" disp="kind"/> · owed to you</source>
+      <target><ph id="0" equiv="kind" disp="kind"/> · a tuo favore</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowMade">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:156</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="status" disp="status"/>, made <ph id="1" equiv="clock" disp="when"/></source>
+      <target><ph id="0" equiv="status" disp="status"/>, dal <ph id="1" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowEnded">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:156</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="status" disp="status"/>, <ph id="1" equiv="clock" disp="when"/></source>
+      <target><ph id="0" equiv="status" disp="status"/>, <ph id="1" equiv="clock" disp="when"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowOpen">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>Open</source>
+      <target>In sospeso</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowKept">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:162</note>
+      </notes>
+      <segment>
+        <source>Kept</source>
+      <target>Impegno mantenuto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowBroken">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:163</note>
+      </notes>
+      <segment>
+        <source>Broken</source>
+      <target>Impegno infranto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.vowReleased">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:164</note>
+      </notes>
+      <segment>
+        <source>Released</source>
+      <target>Impegno sciolto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.recipeFacts">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:177</note>
+      </notes>
+      <segment>
+        <source>Version <ph id="0" equiv="version" disp="version"/>: Action Points <ph id="1" equiv="points" disp="points"/>, Focus <ph id="2" equiv="focus" disp="focus"/>, rounds of cooldown <ph id="3" equiv="cooldown" disp="cooldown"/></source>
+      <target>Versione <ph id="0" equiv="version" disp="version"/>: Punti Azione <ph id="1" equiv="points" disp="points"/>, Concentrazione <ph id="2" equiv="focus" disp="focus"/>, round di ricarica <ph id="3" equiv="cooldown" disp="cooldown"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.sourceObserved">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:183</note>
+      </notes>
+      <segment>
+        <source>You saw it yourself.</source>
+      <target>L’hai visto con i tuoi occhi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.sourceTold">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:184</note>
+      </notes>
+      <segment>
+        <source>Somebody told you.</source>
+      <target>Te l’ha detto qualcuno.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.sourceRead">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:185</note>
+      </notes>
+      <segment>
+        <source>You read it.</source>
+      <target>L’hai letto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.sourceInferred">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:186</note>
+      </notes>
+      <segment>
+        <source>You worked it out.</source>
+      <target>L’hai dedotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.sourceCommon">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:187</note>
+      </notes>
+      <segment>
+        <source>Everybody here knows it.</source>
+      <target>Qui lo sanno tutti.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.changeBetter">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:193</note>
+      </notes>
+      <segment>
+        <source>They think better of you</source>
+      <target>Ora hanno un’opinione migliore di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.changeWorse">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:193</note>
+      </notes>
+      <segment>
+        <source>They think worse of you</source>
+      <target>Ora hanno un’opinione peggiore di te</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.peopleThere">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:136</note>
+      </notes>
+      <segment>
+        <source>Whom you last knew to be there</source>
+      <target>Chi si trova qui, per quanto ne sai</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.talesAbout">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:140</note>
+      </notes>
+      <segment>
+        <source>What you know about it</source>
+      <target>Che cosa ne sai</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.toldBy">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:151</note>
+      </notes>
+      <segment>
+        <source>Told by</source>
+      <target>Riferito da</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.bond">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:163</note>
+      </notes>
+      <segment>
+        <source>Your bond</source>
+      <target>Il vostro legame</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.bondHelp">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:165</note>
+      </notes>
+      <segment>
+        <source>As it was when you last dealt with this person.</source>
+      <target>Com’era l’ultima volta che hai avuto a che fare con questa persona.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.stages">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:171</note>
+      </notes>
+      <segment>
+        <source>What the bond became</source>
+      <target>Che cosa è diventato il legame</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.factsAbout">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:190</note>
+      </notes>
+      <segment>
+        <source>What you know about this person</source>
+      <target>Che cosa sai di questa persona</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.toldYou">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:194</note>
+      </notes>
+      <segment>
+        <source>What this person told you</source>
+      <target>Che cosa ti ha detto questa persona</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.about">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:217</note>
+      </notes>
+      <segment>
+        <source>It is about</source>
+      <target>Riguarda</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.changes">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:223</note>
+      </notes>
+      <segment>
+        <source>What changed their view of you</source>
+      <target>Che cosa ha cambiato la loro opinione di te</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

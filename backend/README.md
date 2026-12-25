@@ -1323,12 +1323,17 @@ in the journal lines came with P22.9, below.
 ### In-game book (P22.9)
 
 *Written, not built and not run.* The past and the known world as pages
-([ADR 0087](../docs/adr/0087-the-book-is-read-from-what-play-has-stored.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
+([ADR 0087](../docs/adr/0087-the-book-is-read-from-what-play-has-stored.md),
+[ADR 0089](../docs/adr/0089-the-book-knows-people-as-the-character-last-knew-them.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
 
 - `Book` authorizes the scope and reads one section, or one page, in one read-only repeatable-read snapshot. For each section it first lists
   what the character knows, and only then searches, sorts, counts and cuts. Places come from the character's moves, `location_visit`, the
-  open ways of visited places, `KnowledgeLedger.revealedPlaces` and what they were told; things from `item_instance` and public item events;
-  quests from `PlayPanels`; adversaries from `encounter_participant` and assessments.
+  open ways of visited places, `KnowledgeLedger.revealed` and what they were told; things from `item_instance` and public item events;
+  quests from `PlayPanels`; adversaries from `encounter_participant` and assessments; recipes from `learned_recipe`; factions from the
+  recorded endings of the quests the player can read, as words (`Book.standing`).
+- `KnownPeople` decides whom the character knows, and says where they were and what became of them as of the last sighting or a later
+  statement the character knows. It never returns the present state of a person.
+- `KnownTales` reads the statements the panels list under "What you know", without whether they are true.
 - `Chronicle` reads public events as sentences for the journal and the book. One call examines at most 1,000 stored events and names the
   cursor to go on from.
 - `EventWording` gives `EventStatements` a copy of the payload in which every identity with a public name is replaced by it. Without a name, or
@@ -1337,7 +1342,8 @@ in the journal lines came with P22.9, below.
   does not exist.
 
 Tests, not executed: `BookTest` (real PostgreSQL: secret and revealed places, search, things, quests, fights, turns, parts, 5,000 events,
-scope, routes) and `EventWordingTest`. Limits: no people, facts, bonds or factions yet; the time of a page was not measured.
+factions, statements, scope, routes), `BookOfPeopleTest` (labels, a secret person, a death nobody told, promises), `KnownPeopleTest` and
+`EventWordingTest`. Limit: the time of a page was not measured.
 
 ### Shops (P17.1-D.4)
 

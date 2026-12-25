@@ -137,7 +137,7 @@ Disabled behavior: a pack that does not enable the module cannot declare `relati
 
 Limits:
 
-- The values, dimensions, thresholds and limits are shown to nobody. The page lists at most 100 people, and a page of their own for each person waits for the book (P22.9).
+- The values, dimensions, thresholds and limits are shown to nobody. The page lists at most 100 people. Since P22.9-B each of them has a page in the book, which tells the bond in the same words.
 - Companions do not take part in combat, and have no control policy or formation.
 - Romance, expressed boundaries and faction relationships are not part of this module.
 
@@ -152,7 +152,7 @@ Factions maintain goals, reputation, resources, relationships, and bounded event
 Limits:
 
 - Quest outcomes are the only source of reputation. Encounters, dialogue and clocks do not change it.
-- No view, panel, receipt or narration context shows a standing.
+- No view, panel, receipt or narration context shows the number. Since P22.9-B the page of a faction in the book says in one of five words how it sees the player ([ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)).
 - Faction goals, resources and stances are still read by no rule.
 - Because the sum is clamped once, a standing pushed past a bound keeps the excess.
 

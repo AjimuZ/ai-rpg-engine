@@ -2,11 +2,13 @@ package org.rpgengine.panels;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.rpgengine.characters.CharacterRuleCatalog;
 import org.rpgengine.content.CampaignPackSnapshot;
@@ -36,11 +38,12 @@ import org.rpgengine.world.RelationshipRules;
  * @param bonds relationship rules by canonical NPC definition ID, only to read what a stored bond means ({@link BondView})
  * @param places every location of the closure by canonical ID, secret ones included (P22.9)
  * @param terms text field of the name of each negotiation term, by {@code encounter/term}, for the root pack (P22.9)
+ * @param disclosed canonical IDs of the people and factions of the closure that the pack does not keep secret (P22.9-B)
  * @param progression growth profiles and carried lots; {@link ProgressionRules#NONE} for content that declares neither
  */
 record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLocalization localization,
         Map<String, String> ruleOwners, Map<String, RelationshipRules> bonds, Map<String, Place> places, Map<String, String> terms,
-        ProgressionRules progression) {
+        Set<String> disclosed, ProgressionRules progression) {
     /** Nested groups of a rule definition whose entries carry a localized name. */
     private static final List<String> GROUPS = List.of("attributes", "resources", "tiers", "policies");
 
@@ -67,6 +70,7 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
         bonds = Map.copyOf(bonds);
         places = Map.copyOf(places);
         terms = Map.copyOf(terms);
+        disclosed = Set.copyOf(disclosed);
         Objects.requireNonNull(progression, "progression");
     }
 
@@ -93,7 +97,21 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
             }
         }
         return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners,
-                BondView.rules(snapshot), places(snapshot), terms(root), ProgressionRules.from(snapshot));
+                BondView.rules(snapshot), places(snapshot), terms(root), disclosed(snapshot), ProgressionRules.from(snapshot));
+    }
+
+    /** The people and factions of the closure that are no secret. */
+    private static Set<String> disclosed(CampaignPackSnapshot snapshot) {
+        var disclosed = new HashSet<String>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (Definition definition : pack.definitions()) {
+                if ((definition.kind().equals("npc") || definition.kind().equals("faction"))
+                        && !"secret".equals(definition.data().get("knowledge"))) {
+                    disclosed.add(snapshot.resolve(pack, definition.id(), definition.kind()).id());
+                }
+            }
+        }
+        return disclosed;
     }
 
     /** Every location of the closure with its open ways out. */

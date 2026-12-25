@@ -34,6 +34,7 @@ import org.rpgengine.creative.AbilityDraft.Step;
 import org.rpgengine.creative.CreativePack;
 import org.rpgengine.creative.DraftPreview;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.panels.Book;
 import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,6 +63,7 @@ class DraftCommandsTest {
     private static final AbilityDraft JAB = new AbilityDraft("Jab", Targets.HOSTILE, 1, 0, List.of(
             new Step(Kind.DAMAGE, 1, 4, null, 0, 0, null, false)));
     @Autowired private CommandExecutionService executions;
+    @Autowired private Book book;
     @Autowired private CampaignCreationService creation;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
@@ -248,6 +250,12 @@ class DraftCommandsTest {
         assertEquals(2, ((Number) ((Map<?, ?>) again.receipt().get("recipe")).get("focus")).intValue());
         assertEquals(List.of(1, 2), jdbc.queryForList("select version from learned_recipe where campaign_id = ? "
                 + "and recipe_id = 'gust' order by version", Integer.class, campaign));
+        // The book has one page for the recipe, under the player's own name and with what the latest version costs (P22.9-B).
+        var page = book.page(owner, adventure, campaign, Book.Section.RECIPES, "gust", null, Book.DEFAULT_PART).orElseThrow();
+        assertEquals("Jab", page.entry().name().text());
+        assertEquals(new Book.RecipeFacts(2, 2, 2, 2), page.recipe());
+        assertEquals(List.of("RECIPE_LEARNED", "RECIPE_LEARNED"), page.events().stream().map(Book.Event::type).toList());
+        assertEquals(1, book.index(owner, adventure, campaign, Book.Section.RECIPES, null, null, Book.MAX_PART).total());
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "update learned_recipe set label = 'Other' where campaign_id = ?", campaign));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(

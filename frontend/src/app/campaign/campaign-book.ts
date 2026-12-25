@@ -1,6 +1,7 @@
 /**
- * The in-game book on the playthrough screen (P22.9, docs/13 "P22.9 in-game book"): an index of the places, things, quests and
- * adversaries the player's character knows and of what happened, with a search, and a page for each with its facts and its events.
+ * The in-game book on the playthrough screen (P22.9, docs/13 "P22.9 in-game book"): an index of the places, people, things, recipes,
+ * quests, statements, factions and adversaries the player's character knows and of what happened, with a search, and a page for each with
+ * its facts, its events and links to the pages it speaks of.
  *
  * The server decides what is known and what is said; this component lists it, and never counts, guesses or marks that something is
  * missing. Reading writes nothing and sends nothing to a model. The screen changes only when a reply has arrived: until then, and after
@@ -10,13 +11,15 @@
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked,
 } from '@angular/core';
+import { BondFacts, bondTexts } from './bond-facts';
 import {
-  entryClockMessage, fateMessage, firstArrivalMessage, heldMessage, insightMessage, lastArrivalMessage, roundsMessage, sectionMessage, stateMessage,
-  totalMessage, turnLabel, visitsMessage,
+  changeMessage, entryClockMessage, fateMessage, firstArrivalMessage, firstMeetingMessage, heldMessage, insightMessage, lastArrivalMessage, lifeMessage,
+  missedMessage, recipeMessage, roundsMessage, sectionMessage, sightingMessage, sourceMessage, stateMessage, totalMessage, turnLabel, visitsMessage,
+  vowDueMessage, vowMessage, vowStatusMessage,
 } from './campaign-book-messages';
-import { BOOK_SECTIONS, BookEvent, BookIndex, BookLink, BookPage, BookSection } from './campaign-book-protocol';
+import { BOOK_SECTIONS, BookEntry, BookEvent, BookIndex, BookLink, BookPage, BookRecipeFacts, BookSection, BookVow } from './campaign-book-protocol';
 import { campaignErrorMessage, clockMessage, displayName, fallbackNotice } from './campaign-messages';
-import { CampaignProtocolError, PanelClock } from './campaign-protocol';
+import { CampaignProtocolError, PanelClock, PanelText } from './campaign-protocol';
 import { CampaignScope, CampaignTransport } from './campaign-session';
 import { verdictMessage } from './combat-messages';
 import { takesMessage } from './exploration-messages';
@@ -24,6 +27,16 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** An open page: its section and the reference of its entry, or the sequence of an event for a turn. */
 interface Spot { readonly section: BookSection; readonly ref: string }
+
+/** Every text of a page that can be in the source language instead of the player's. */
+function pageTexts(page: BookPage): readonly (PanelText | null)[] {
+  const { place, person, thing, quest, tale, faction } = page;
+  const named = [...(place?.people ?? []), ...(place?.tales ?? []), ...(person?.facts ?? []), ...(person?.told ?? []), ...(tale?.about ? [tale.about] : []),
+    ...(faction?.changes ?? []).map((change) => change.quest)];
+  return [page.entry.name, page.text, thing?.appearance ?? null, thing?.rarityName ?? null, person?.role ?? null, ...named.map((link) => link.name),
+    ...(person?.stages ?? []).map((stage) => stage.name), ...(person?.vows ?? []).map((vow) => vow.terms), ...(person?.bond ? bondTexts(person.bond) : []),
+    ...(quest ? questTexts(quest) : [])];
+}
 
 /** Sentences of events in the order given, each with a button that opens everything that happened with it. */
 @Component({
@@ -58,9 +71,29 @@ export class BookEvents {
   label(clock: PanelClock): string { return turnLabel(clock, this.pageLocale); }
 }
 
+/** Entries of another section that a page speaks of, each with a button that opens its page. */
+@Component({
+  selector: 'app-book-links', changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ul class="book-entries">
+      @for (entry of entries(); track entry.ref) {
+        <li [attr.data-state]="entry.state"><button type="button" [attr.data-book-link]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="opened.emit(entry.ref)">{{ name(entry.name, entry.ref) }}</button> · <span>{{ stateText(entry.state, section()) }}</span></li>
+      }
+    </ul>
+  `,
+})
+export class BookLinks {
+  readonly section = input.required<BookSection>();
+  readonly entries = input.required<readonly BookEntry[]>();
+  /** The reference of the entry the player wants to read. */
+  readonly opened = output<string>();
+  readonly name = displayName;
+  readonly stateText = stateMessage;
+}
+
 /** Show the index of a section, or one page over it. */
 @Component({
-  selector: 'app-campaign-book', imports: [BookEvents, QuestFacts], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-book', imports: [BondFacts, BookEvents, BookLinks, QuestFacts], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="campaign-book" data-book [attr.aria-busy]="loading()">
       <nav aria-label="Sections of the book" i18n-aria-label="@@campaign.book.sections">
@@ -82,7 +115,7 @@ export class BookEvents {
         <article [attr.data-book-page]="leaf.entry.ref" [attr.data-page-section]="leaf.section" aria-labelledby="book-title">
           <p><button type="button" data-book-back (click)="back()" i18n="@@campaign.book.back">Back</button></p>
           <h4 id="book-title" tabindex="-1" data-book-title [attr.lang]="titleLocale(leaf)">{{ title(leaf) }}</h4>
-          @if (stateText(leaf.entry.state); as state) { <p data-book-state>{{ state }}</p> }
+          @if (stateText(leaf.entry.state, leaf.section); as state) { <p data-book-state>{{ state }}</p> }
           @if (leaf.text; as text) { <p data-book-text [attr.lang]="text.locale">{{ text.text }}</p> }
 
           @if (leaf.place; as place) {
@@ -99,6 +132,68 @@ export class BookEvents {
                 }
               </ul>
             }
+            @if (place.people.length > 0) {
+              <h5 i18n="@@campaign.book.peopleThere">Whom you last knew to be there</h5>
+              <app-book-links data-book-people section="people" [entries]="place.people" (opened)="open('people', $event)" />
+            }
+            @if (place.tales.length > 0) {
+              <h5 i18n="@@campaign.book.talesAbout">What you know about it</h5>
+              <app-book-links data-book-about section="tales" [entries]="place.tales" (opened)="open('tales', $event)" />
+            }
+          }
+
+          @if (leaf.person; as person) {
+            <ul class="book-facts">
+              @if (person.role; as role) { <li data-book-role [attr.lang]="role.locale">{{ role.text }}</li> }
+              @if (person.life; as life) { @if (lifeText(life); as words) { <li data-book-life>{{ words }}</li> } }
+              @if (person.last; as last) {
+                <li data-book-last>{{ sightingText(last.seen, last.clock) }} · <button type="button" [attr.data-book-link]="last.place.ref" [attr.lang]="last.place.name?.locale ?? null" (click)="open('places', last.place.ref)">{{ name(last.place.name, last.place.ref) }}</button>
+                  @if (last.informant; as informant) { · <ng-container i18n="@@campaign.book.toldBy">Told by</ng-container> <button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button> }
+                </li>
+                @if (last.missed; as missed) { <li data-book-missed>{{ missedText(missed) }}</li> }
+              }
+              @if (person.first; as first) {
+                <li data-book-first>{{ firstMeeting(first.clock) }}
+                  @if (first.place; as place) { · <button type="button" [attr.data-book-link]="place.ref" [attr.lang]="place.name?.locale ?? null" (click)="open('places', place.ref)">{{ name(place.name, place.ref) }}</button> }
+                  · <button type="button" [attr.data-book-ref]="first.sequence" [attr.aria-label]="turnText(first.clock)" (click)="openTurn(first.sequence)" i18n="@@campaign.book.turn">Whole turn</button>
+                </li>
+              }
+            </ul>
+            @if (person.bond; as bond) {
+              <h5 i18n="@@campaign.book.bond">Your bond</h5>
+              <div data-book-bond>
+                <p class="muted" i18n="@@campaign.book.bondHelp">As it was when you last dealt with this person.</p>
+                @if (bond.stage; as stage) { <p data-bond-stage [attr.lang]="stage.locale">{{ stage.text }}</p> }
+                <app-bond-facts [bond]="bond" />
+              </div>
+            }
+            @if (person.stages.length > 0) {
+              <h5 i18n="@@campaign.book.stages">What the bond became</h5>
+              <ol data-book-stages>
+                @for (stage of person.stages; track stage.sequence) {
+                  <li><span [attr.lang]="stage.name.locale">{{ stage.name.text }}</span> · <span class="muted">{{ clock(stage.clock) }}</span> · <button type="button" [attr.data-book-ref]="stage.sequence" [attr.aria-label]="turnText(stage.clock)" (click)="openTurn(stage.sequence)" i18n="@@campaign.book.turn">Whole turn</button></li>
+                }
+              </ol>
+            }
+            @if (person.vows.length > 0) {
+              <h5 i18n="@@campaign.panels.promises">Promises and agreements</h5>
+              <ul class="quest-list" data-book-vows>
+                @for (vow of person.vows; track $index) {
+                  <li [attr.data-vow]="vow.status">
+                    <p><strong>{{ vowText(vow) }}</strong> · {{ vowStatusText(vow) }}@if (vow.status === 'open' && vow.due; as due) { · {{ vowDueText(due) }} }</p>
+                    <p [attr.lang]="vow.terms.locale">{{ vow.terms.text }}</p>
+                  </li>
+                }
+              </ul>
+            }
+            @if (person.facts.length > 0) {
+              <h5 i18n="@@campaign.book.factsAbout">What you know about this person</h5>
+              <app-book-links data-book-about section="tales" [entries]="person.facts" (opened)="open('tales', $event)" />
+            }
+            @if (person.told.length > 0) {
+              <h5 i18n="@@campaign.book.toldYou">What this person told you</h5>
+              <app-book-links data-book-told section="tales" [entries]="person.told" (opened)="open('tales', $event)" />
+            }
           }
 
           @if (leaf.thing; as thing) {
@@ -109,7 +204,29 @@ export class BookEvents {
             </ul>
           }
 
+          @if (leaf.recipe; as recipe) { <p data-book-recipe>{{ recipeText(recipe) }}</p> }
+
           @if (leaf.quest; as quest) { <app-quest-facts [quest]="quest" /> }
+
+          @if (leaf.tale; as tale) {
+            <ul class="book-facts">
+              @if (tale.informant; as informant) {
+                <li data-book-source><ng-container i18n="@@campaign.book.toldBy">Told by</ng-container> <button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button></li>
+              } @else { <li data-book-source>{{ sourceText(tale.acquisition) }}</li> }
+              @if (tale.about; as about) {
+                <li data-book-subject><ng-container i18n="@@campaign.book.about">It is about</ng-container> <button type="button" [attr.data-book-link]="about.ref" [attr.lang]="about.name?.locale ?? null" (click)="open(about.section, about.ref)">{{ name(about.name, about.ref) }}</button></li>
+              }
+            </ul>
+          }
+
+          @if (leaf.faction; as faction) {
+            <h5 i18n="@@campaign.book.changes">What changed their view of you</h5>
+            <ul data-book-changes>
+              @for (change of faction.changes; track change.quest.ref) {
+                <li [attr.data-effect]="change.effect"><button type="button" [attr.data-book-link]="change.quest.ref" [attr.lang]="change.quest.name?.locale ?? null" (click)="open('quests', change.quest.ref)">{{ name(change.quest.name, change.quest.ref) }}</button> · {{ changeText(change.effect) }} · <span class="muted">{{ clock(change.clock) }}</span></li>
+              }
+            </ul>
+          }
 
           @if (leaf.meetings.length > 0) {
             <h5 i18n="@@campaign.book.meetings">Fights, the newest first</h5>
@@ -119,7 +236,7 @@ export class BookEvents {
                   <p><strong [attr.lang]="meeting.fight.name?.locale ?? null">{{ name(meeting.fight.name, meeting.fight.ref) }}</strong> · <span class="muted">{{ clock(meeting.clock) }}</span></p>
                   <p><button type="button" [attr.data-book-link]="meeting.place.ref" [attr.lang]="meeting.place.name?.locale ?? null" (click)="open('places', meeting.place.ref)">{{ name(meeting.place.name, meeting.place.ref) }}</button> · <button type="button" [attr.data-book-ref]="meeting.sequence" [attr.aria-label]="turnText(meeting.clock)" (click)="openTurn(meeting.sequence)" i18n="@@campaign.book.turn">Whole turn</button></p>
                   @if (meeting.outcome; as outcome) { <p data-meeting-end>{{ verdictText(outcome) }} · {{ fateText(meeting.fate) }} · {{ roundsText(meeting.round) }}</p> }
-                  @else { <p data-meeting-end>{{ stateText('fighting') }}</p> }
+                  @else { <p data-meeting-end>{{ stateText('fighting', 'adversaries') }}</p> }
                   @if (meeting.known; as known) { <p data-meeting-known>{{ insightText(known) }}</p> }
                 </li>
               }
@@ -168,7 +285,7 @@ export class BookEvents {
             <ul class="book-entries">
               @for (entry of list.entries; track entry.ref) {
                 <li [attr.data-book-entry]="entry.ref" [attr.data-state]="entry.state">
-                  <button type="button" [attr.data-book-ref]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="open(list.section, entry.ref)">{{ entryName(list.section, entry) }}</button> · <span>{{ stateText(entry.state) }}</span>
+                  <button type="button" [attr.data-book-ref]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="open(list.section, entry.ref)">{{ entryName(list.section, entry) }}</button> · <span>{{ stateText(entry.state, list.section) }}</span>
                   @if (entry.clock; as clock) { <span class="muted"> · {{ entryClock(list.section, clock) }}</span> }
                 </li>
               }
@@ -218,9 +335,7 @@ export class CampaignBook {
   /** The notice for texts in the source language of what is shown, or empty. */
   readonly fallback = computed(() => {
     const page = this.page();
-    const texts = page === null ? this.index()?.entries.map((entry) => entry.name) ?? []
-      : [page.entry.name, page.text, page.thing?.appearance ?? null, page.thing?.rarityName ?? null, ...(page.quest ? questTexts(page.quest) : [])];
-    const locale = fallbackLocale(texts);
+    const locale = fallbackLocale(page === null ? this.index()?.entries.map((entry) => entry.name) ?? [] : pageTexts(page));
     return locale === null ? '' : fallbackNotice(locale);
   });
   /** The pages between the index and the open one, which is the last. */
@@ -235,6 +350,10 @@ export class CampaignBook {
   readonly stateText = stateMessage;
   readonly fateText = fateMessage;
   readonly verdictText = verdictMessage;
+  readonly lifeText = lifeMessage;
+  readonly vowText = vowMessage;
+  readonly sourceText = sourceMessage;
+  readonly changeText = changeMessage;
 
   /** Open the first section when the playthrough is known, and read again what is open whenever it has moved on. */
   constructor() {
@@ -341,6 +460,12 @@ export class CampaignBook {
   roundsText(rounds: number): string { return roundsMessage(rounds, this.locale); }
   insightText(known: Parameters<typeof insightMessage>[0]): string { return insightMessage(known, this.locale); }
   turnText(clock: PanelClock): string { return turnLabel(clock, this.locale); }
+  firstMeeting(clock: PanelClock): string { return firstMeetingMessage(clock, this.locale); }
+  sightingText(seen: boolean, clock: PanelClock): string { return sightingMessage(seen, clock, this.locale); }
+  missedText(clock: PanelClock): string { return missedMessage(clock, this.locale); }
+  vowStatusText(vow: BookVow): string { return vowStatusMessage(vow, this.locale); }
+  vowDueText(due: PanelClock): string { return vowDueMessage(due, this.locale); }
+  recipeText(recipe: BookRecipeFacts): string { return recipeMessage(recipe, this.locale); }
 
   /** The name of an entry, or its identity: of an opponent only the part that tells it from the others of its fight. */
   entryName(section: BookSection, entry: BookLink): string {

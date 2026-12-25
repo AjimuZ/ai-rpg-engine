@@ -9649,8 +9649,28 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** The narrator still receives sentences with identities. Things of a dependency, secret places the character has visited,
       attacks, reactions and slots show their identity. An adversary who was only offered is not listed. The page starts again at the
       places after "Check for updates".
-    - **Next.** P22.9-B: people, facts and rumors, bonds, factions and recipes, with links between the pages. Then P22.9-C: unread marks, pins
-      and private notes.
+    - **Next.** P22.9-B, below.
+  - P22.9-B, people, facts and rumors, bonds, factions and recipes, 25 December 2026 (written, not built and not run; this box stays
+    unchecked).
+    - **Delivered.** Four more sections, and pages that lead to each other
+      ([ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md), [docs/13](13-api-and-ui.md#p229-in-game-book)). A person
+      has one page under the label and under the name. It says where the character last knew them to be and what became of them as far as
+      the character knows, the bond with its stages, the promises, and what the character knows about them and from them. A statement says
+      who told it and what it is about. A faction says in words how it sees the player and which quests changed that. A place lists the
+      people last known there and the statements about it.
+    - **Found while writing.** The stored status of a person would have told of a death nobody had reported; the page reads the changes of a
+      life up to the last sighting instead. ADR 0051 said that no view shows a standing; ADR 0089 changes that, in words only.
+    - **Different from the design.** A faction needs a quest that changed its view, so one the character has only heard of has no page. A person
+      is not listed for a promise two others made about them.
+    - Tests (new and changed, not executed): `BookOfPeopleTest`, `KnownPeopleTest`, `BookTest`, `DraftCommandsTest` and
+      `RelationshipWorldTest`; on the page `campaign-book.spec.ts` and a render case of `italian-variant.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 132 files, and it does not read templates; every page message has its catalog entry (1406 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the queries against a database, and the page in a browser. The leak tests for a secret person exist now and
+      were not executed. The page time on a 500-turn campaign was not measured.
+    - **Left open.** Personas, goals, clocks and members of factions are not told anywhere. A person has no picture on their page.
+    - **Next.** P22.9-C: unread marks, pins and private notes.
 - [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
   playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,

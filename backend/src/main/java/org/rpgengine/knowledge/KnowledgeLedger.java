@@ -237,18 +237,18 @@ public final class KnowledgeLedger {
     }
 
     /**
-     * The concealed or public locations that have been revealed to a holder, by the rule of {@link #revealedTo}.
+     * Every concealed or public subject that has been revealed to a holder, by the rule of {@link #revealedTo}.
      *
      * @param jdbc JDBC access joined to the caller's transaction or snapshot
      * @param campaign campaign scope
      * @param holder audience actor
-     * @return canonical location IDs
+     * @return typed references ({@link KnowledgeRefs}) of places, people, items and definitions
      */
-    public static Set<String> revealedPlaces(JdbcTemplate jdbc, UUID campaign, UUID holder) {
+    public static Set<String> revealed(JdbcTemplate jdbc, UUID campaign, UUID holder) {
         Objects.requireNonNull(campaign, "campaign");
         Objects.requireNonNull(holder, "holder");
-        return Set.copyOf(jdbc.queryForList("select distinct substr(c.subject_ref, 10) from knowledge_claim c where c.campaign_id = ? "
-                + "and c.subject_ref like 'location:%' and " + REVEALS, String.class, campaign, holder));
+        return Set.copyOf(jdbc.queryForList("select distinct c.subject_ref from knowledge_claim c where c.campaign_id = ? and " + REVEALS,
+                String.class, campaign, holder));
     }
 
     /** Close an optional predecessor about the same subject, then insert the claim. */

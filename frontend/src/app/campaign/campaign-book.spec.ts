@@ -13,7 +13,7 @@ import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
 import { CampaignBook } from './campaign-book';
 import { BOOK_SECTIONS, BookSection, parseBookIndex, parseBookPage } from './campaign-book-protocol';
 import { CampaignProtocolError } from './campaign-protocol';
-import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, OP2, OTHER_CAMPAIGN, SCOPE, syncProvider } from './fixtures';
+import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, NEIGHBOUR, OP2, OTHER_CAMPAIGN, SCOPE, syncProvider } from './fixtures';
 
 type Body = Record<string, any>;
 const clock = (day: number) => ({ seconds: (day - 1) * 86_400, day, hour: 0, minute: 0, second: 0 });
@@ -37,13 +37,30 @@ const PLACES = [{ ...link('trailhead', 'Lantern Shelter'), state: 'here', clock:
 
 /** One page; only the part of its section is there. */
 function page(section: BookSection, entry: unknown, part: Body = {}): Body {
-  return { ...about(section, part['revision'] ?? 2), entry, text: null, place: null, thing: null, quest: null, meetings: [], turn: null, events: [], nextBefore: null,
+  return { ...about(section, part['revision'] ?? 2), entry, text: null, place: null, person: null, thing: null, recipe: null, quest: null, tale: null,
+    faction: null, meetings: [], turn: null, events: [], nextBefore: null,
     ...Object.fromEntries(Object.entries(part).filter(([key]) => key !== 'revision')) };
 }
 
 const GROVE = page('places', PLACES[1], { text: text('Still air and old trees.'), place: { first: clock(1), last: clock(1), visits: 1,
-  ways: [{ place: link('trailhead', 'Lantern Shelter'), seconds: 600 }] }, events: [event(3, 'Mara moved from Lantern Shelter to Quiet Grove.')] });
-const SHELTER = page('places', PLACES[0], { place: { first: clock(1), last: clock(2), visits: 2, ways: [{ place: link('grove', 'Quiet Grove'), seconds: 600 }] } });
+  ways: [{ place: link('trailhead', 'Lantern Shelter'), seconds: 600 }], people: [], tales: [] }, events: [event(3, 'Mara moved from Lantern Shelter to Quiet Grove.')] });
+const SHELTER = page('places', PLACES[0], { place: { first: clock(1), last: clock(2), visits: 2, ways: [{ place: link('grove', 'Quiet Grove'), seconds: 600 }], people: [], tales: [] } });
+/** Two people under what the character calls them, and what one said about the other. */
+const KEEPER = { ...link(NEIGHBOUR, 'Gate keeper'), state: 'here', clock: clock(2) };
+const DEBT = { ...link('0c8f1f8e-6a55-4d43-9d0c-1f4a2b7c9e10', 'The miller owes three sacks.'), state: 'rumored', clock: clock(2) };
+const PERSON = page('people', KEEPER, { text: text('Wears a grey coat.'), person: { role: text('Trail keeper'),
+  first: { sequence: 3, place: link('grove', 'Quiet Grove'), clock: clock(1) },
+  last: { place: link('grove', 'Quiet Grove'), clock: clock(2), seen: false, informant: link('9f1c2f55-0c0e-4b57-8a52-3f0d8a6f7b21', 'Old recluse'), missed: clock(3) },
+  life: 'captive', bond: { actorId: NEIGHBOUR, name: 'Gate keeper', companion: true, stage: text('Trail friends'), strained: false,
+    reasons: [{ cause: 'gift', effect: 'better', questId: null, questName: null, clock: clock(2) }], tastes: [{ itemId: 'coin', name: text('Coin'), taste: 'liked' }] },
+  stages: [{ sequence: 5, name: text('Trail friends'), clock: clock(2) }],
+  vows: [{ kind: 'PROMISE', owed: true, terms: text('I will bring the oil.'), status: 'open', made: clock(1), due: clock(4), ended: null },
+    { kind: 'AGREEMENT', owed: false, terms: text('The gate stays open.'), status: 'fulfilled', made: clock(1), due: null, ended: clock(2) }],
+  facts: [], told: [DEBT] } });
+const TALE = page('tales', DEBT, { tale: { acquisition: 'told', informant: link(NEIGHBOUR, 'Gate keeper'), about: { section: 'places', ref: 'grove', name: text('Quiet Grove') } } });
+const RECIPE = page('recipes', { ...link('gust', 'Gust'), state: 'learned', clock: clock(1) }, { recipe: { version: 2, actionPoints: 1, focus: 6, cooldownRounds: 3 } });
+const WARDENS = page('factions', { ...link('wardens', 'Wardens'), state: 'friendly', clock: clock(2) }, { text: text('Keepers of the trail.'),
+  faction: { changes: [{ quest: link('survey', 'Find the Waystone'), effect: 'better', clock: clock(2) }] } });
 const COIN = page('things', { ...link('coin', 'Coin'), state: 'carried', clock: clock(1) }, { thing: { held: 10, appearance: text('A worn copper disc.'), rarity: 'common', rarityName: text('Common') } });
 const WOLF = page('adversaries', { ref: 'ambush/wolf-1', name: null, state: 'escaped', clock: clock(2) }, { meetings: [
   { sequence: 9, fight: link('ambush', 'Ambush at the Mill'), place: link('mill', 'Old Mill'), clock: clock(2), round: 3, outcome: 'VICTORY', fate: 'escaped',
@@ -60,6 +77,10 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     expect(parseBookPage(GROVE, ADVENTURE, CAMPAIGN, 'places', 'grove').place?.ways[0].seconds).toBe(600);
     expect(parseBookPage(COIN, ADVENTURE, CAMPAIGN, 'things', 'coin').thing?.held).toBe(10);
     expect(parseBookPage(WOLF, ADVENTURE, CAMPAIGN, 'adversaries', 'ambush/wolf-1').meetings[0].known?.health).toBe(14);
+    expect(parseBookPage(PERSON, ADVENTURE, CAMPAIGN, 'people', NEIGHBOUR).person).toMatchObject({ life: 'captive', bond: { companion: true }, told: [{ state: 'rumored' }] });
+    expect(parseBookPage(TALE, ADVENTURE, CAMPAIGN, 'tales', DEBT.ref).tale?.about?.section).toBe('places');
+    expect(parseBookPage(RECIPE, ADVENTURE, CAMPAIGN, 'recipes', 'gust').recipe?.focus).toBe(6);
+    expect(parseBookPage(WARDENS, ADVENTURE, CAMPAIGN, 'factions', 'wardens').faction?.changes[0].effect).toBe('better');
     expect(parseBookPage(turn(3, 1, 5), ADVENTURE, CAMPAIGN, 'chronicle', '3').turn).toMatchObject({ previous: 1, next: 5 });
     for (const section of BOOK_SECTIONS) expect(parseBookIndex(index(section, []), ADVENTURE, CAMPAIGN, section).section).toBe(section);
   });
@@ -90,6 +111,23 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     expect(() => parseBookPage(copy(GROVE, change), ADVENTURE, CAMPAIGN, 'places', 'grove')).toThrow(CampaignProtocolError);
   });
 
+  it.each<[string, (body: Body) => void]>([
+    ['the stored place of a person beside the known one', (body) => { body['person']['last']['now'] = 'tower'; }],
+    ['a life nobody can have', (body) => { body['person']['life'] = 'undead'; }],
+    ['somebody seen and told of at once', (body) => { body['person']['last']['seen'] = true; }],
+    ['an open promise that has ended', (body) => { body['person']['vows'][0]['ended'] = clock(2); }],
+    ['a kept promise without an end', (body) => { body['person']['vows'][1]['ended'] = null; }],
+    ['a value of the bond', (body) => { body['person']['stages'][0]['trust'] = 12; }],
+    ['a statement that is a state of something else', (body) => { body['person']['told'][0]['state'] = 'here'; }],
+  ])('refuses the page of a person with %s', /** What is known is all the server says. */ (_name, change) => {
+    expect(() => parseBookPage(copy(PERSON, change), ADVENTURE, CAMPAIGN, 'people', NEIGHBOUR)).toThrow(CampaignProtocolError);
+  });
+
+  it('refuses a standing told as a number, and a statement about nothing the book has', /** Words and pages only. */ () => {
+    expect(() => parseBookPage(copy(WARDENS, (body) => { body['faction']['changes'][0]['delta'] = 15; }), ADVENTURE, CAMPAIGN, 'factions', 'wardens')).toThrow(CampaignProtocolError);
+    expect(() => parseBookPage(copy(TALE, (body) => { body['tale']['about']['section'] = 'secrets'; }), ADVENTURE, CAMPAIGN, 'tales', DEBT.ref)).toThrow(CampaignProtocolError);
+  });
+
   it('refuses an unknown end of a fight', /** The names of the combat panel are closed. */ () => {
     for (const change of [{ outcome: 'DRAW' }, { fate: 'dead' }]) {
       expect(() => parseBookPage(copy(WOLF, (body) => Object.assign(body['meetings'][0], change)), ADVENTURE, CAMPAIGN, 'adversaries', 'ambush/wolf-1')).toThrow(CampaignProtocolError);
@@ -108,7 +146,9 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     server = new CampaignServer();
     asked = [];
     replies = { 'places': index('places', PLACES), 'places/page&ref=grove': GROVE, 'places/page&ref=trailhead': SHELTER, 'things': index('things', [COIN['entry']]),
-      'things/page&ref=coin': COIN, 'adversaries': index('adversaries', [WOLF['entry']]), 'adversaries/page&ref=ambush%2Fwolf-1': WOLF,
+      'things/page&ref=coin': COIN, 'people': index('people', [KEEPER]), [`people/page&ref=${NEIGHBOUR}`]: PERSON, [`tales/page&ref=${DEBT.ref}`]: TALE,
+      'recipes': index('recipes', [RECIPE['entry']]), 'recipes/page&ref=gust': RECIPE, 'factions': index('factions', [WARDENS['entry']]),
+      'factions/page&ref=wardens': WARDENS, 'adversaries': index('adversaries', [WOLF['entry']]), 'adversaries/page&ref=ambush%2Fwolf-1': WOLF,
       'chronicle': index('chronicle', [event(5, 'Event 5.'), event(4, 'Event 4.')], { next: 4 }), 'chronicle/page&ref=3': turn(3, 1, 5, [
         { speaker: null, text: 'The grove is quiet.', locale: 'en' }, { speaker: 'Warden', text: 'Chi va là?', locale: 'it' }]),
       'chronicle/page&ref=5': turn(5, 3, null) };
@@ -191,6 +231,47 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     await settle(() => heading() === 'wolf-1');
     expect(words('[data-meeting-end]')).toBe('Victory · Escaped · Rounds: 3');
     expect(words('[data-meeting-known]')).toBe('What you found out: full Health 14, Guard 2, Resistance 1, armor 0');
+  });
+
+  it('tells of a person what the character knows, and leads to what they said and what it is about', /** Every link is a page of its own. */ async () => {
+    await start();
+    click('[data-book-section="people"]');
+    await settle(() => root.querySelector('[data-book-index="people"]') !== null);
+    expect(words('[data-book-entry]')).toBe('Gate keeper · Here with you · Last news: Day 2, 00:00');
+    click(`[data-book-ref="${NEIGHBOUR}"]`);
+    await settle(() => heading() === 'Gate keeper');
+    expect(words('[data-book-role]')).toBe('Trail keeper');
+    expect(words('[data-book-life]')).toBe('Held captive, as far as you know');
+    expect(words('[data-book-last]')).toBe('You were told where, Day 2, 00:00 · Quiet Grove · Told by Old recluse');
+    expect(words('[data-book-missed]')).toBe('No longer there when you came back: Day 3, 00:00');
+    expect(words('[data-book-first]')).toBe('First met: Day 1, 00:00 · Quiet Grove · Whole turn');
+    expect(words('[data-book-bond] [data-bond-stage]')).toBe('Trail friends');
+    expect(words('[data-book-bond] [data-taste="liked"]')).toBe('Likes: Coin');
+    expect([...root.querySelectorAll('[data-vow] > p:first-child')].map((row) => row.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Promise · you owe it · Open, made Day 1, 00:00 · Due Day 4, 00:00', 'Agreement · owed to you · Kept, Day 2, 00:00']);
+    click(`[data-book-told] [data-book-link="${DEBT.ref}"]`);
+    await settle(() => heading() === 'The miller owes three sacks.');
+    expect(words('[data-book-state]')).toBe('A rumor you heard');
+    expect(words('[data-book-source]')).toBe('Told by Gate keeper');
+    click('[data-book-subject] [data-book-link="grove"]');
+    await settle(() => heading() === 'Quiet Grove');
+    click('[data-book-back]');
+    await settle(() => heading() === 'The miller owes three sacks.');
+  });
+
+  it('shows a recipe with its values and a faction in words', /** A standing is never a number. */ async () => {
+    await start();
+    click('[data-book-section="recipes"]');
+    await settle(() => root.querySelector('[data-book-index="recipes"]') !== null);
+    click('[data-book-ref="gust"]');
+    await settle(() => heading() === 'Gust');
+    expect(words('[data-book-recipe]')).toBe('Version 2: Action Points 1, Focus 6, rounds of cooldown 3');
+    click('[data-book-section="factions"]');
+    await settle(() => root.querySelector('[data-book-index="factions"]') !== null);
+    expect(words('[data-book-entry]')).toBe('Wardens · Friendly to you · Last change: Day 2, 00:00');
+    click('[data-book-ref="wardens"]');
+    await settle(() => heading() === 'Wardens');
+    expect(words('[data-book-changes] li')).toBe('Find the Waystone · They think better of you · Day 2, 00:00');
   });
 
   it('opens the whole turn of an event and moves to the turns beside it', /** Back leads to where the first turn was opened. */ async () => {

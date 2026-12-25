@@ -658,11 +658,13 @@ definitions by identifier.
 
 ### P22.9 in-game book
 
-*Written, not built and not run. People, facts, bonds, factions, unread marks and private notes are still missing.*
+*Written, not built and not run. Unread marks and private notes are still missing.*
 
-Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md)). Both use the admission and
+Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
+[ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)). Both use the admission and
 the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
-and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `things`, `quests`, `adversaries` or `chronicle`.
+and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `people`, `things`, `recipes`, `quests`, `tales`,
+`factions`, `adversaries` or `chronicle`.
 
 - `GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` answers 200 with
   `scope`, `locale`, `contentAvailable`, `section`, `total`, `entries`, `events` and `next`. An entry is `{ref, name, state, clock}`. `q` (at
@@ -670,17 +672,25 @@ and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `things`, 
   null in the chronicle, whose lines are in `events`, newest first. `next` is the cursor of the next part or null; in the chronicle it can be
   there after a part in which nothing was found, because one request examines at most 1,000 stored events.
 - `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
-  with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `thing`, `quest`, `meetings` and
-  `turn` as the section asks, `events` and `nextBefore`. For the chronicle `ref` is the `sequence` of any event of the turn. A page the
+  with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `person`, `thing`, `recipe`, `quest`,
+  `tale`, `faction`, `meetings` and `turn` as the section asks, `events` and `nextBefore`. For the chronicle `ref` is the `sequence` of any event of the turn. A page the
   character has none of is 404 `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
 
 | Section | `state` of an entry | What only its page has |
 | --- | --- | --- |
-| `places` | `here`, `visited`, `reachable`, `heard` | `place`: `first` and `last` arrival, `visits`, `ways` (`place`, `seconds`) |
+| `places` | `here`, `visited`, `reachable`, `heard` | `place`: `first` and `last` arrival, `visits`, `ways` (`place`, `seconds`), `people` last known there, `tales` about it |
+| `people` | `here`, `seen`, `heard` | `person`: `role`, `first` (`sequence`, `place`, `clock`), `last` (`place`, `clock`, `seen`, `informant`, `missed`), `life` (`active`, `away`, `captive`, `dead` or null), `bond` as in the panels, `stages`, `vows`, `facts` about them and what they `told` |
 | `things` | `carried`, `past` | `thing`: `held`, `appearance`, `rarity`, `rarityName` |
+| `recipes` | `learned` | `recipe`: `version`, `actionPoints`, `focus`, `cooldownRounds` of the latest version |
 | `quests` | the status, as in the panels | `quest`: the same form as in the panels |
+| `tales` | `knows`, `believes`, `rumored`, `suspects`, `doubts`, `common` | `tale`: `acquisition` (`observed`, `told`, `read`, `inferred` or null), `informant`, `about` (`section`, `ref`, `name`) or null |
+| `factions` | `hostile`, `wary`, `neutral`, `friendly`, `trusted` | `faction`: `changes` (`quest`, `effect` `better` or `worse`, `clock`) |
 | `adversaries` | `fighting`, `standing`, `defeated`, `surrendered`, `escaped` | `meetings`: the newest 100 fights with place, clock, last `round`, `outcome`, `fate`, and `known` from an assessment |
 | `chronicle` | `told` | `turn`: `place`, `previous` and `next` turn, `complete`, and the `passages` published about it |
+
+The `ref` of a person is the actor's identity, which stays the same when the name is learned. Where a person is and what has become of them
+is what the character last saw or was told, never the present state. `people`, `tales`, `facts`, `told`, `stages`, `vows` and `changes` have
+at most 100 rows. The name of a statement is the statement. A faction is listed once a quest the player can read has changed its view.
 
 An event is `{sequence, type, stateRevision, clock, place, statement}`; `place` is where the character was. Its statement, like those of the
 P10.5 journal and the player export since this task, says what places, items, quests and opponents are called where the pack has a public

@@ -256,6 +256,43 @@ class BookTest {
         assertEquals(0, index(Section.QUESTS, "purse").total());
     }
 
+    /**
+     * A faction is in the book once a quest has changed how it sees the character, in words only: neither the standing nor a clock of the
+     * pack is a number the player can read (ADR 0089).
+     */
+    @Test
+    void factionsAreToldInWords() throws Exception {
+        assertEquals(0, index(Section.FACTIONS, null).total());
+        play(QuestPack.withReputation());
+        assertEquals(0, index(Section.FACTIONS, null).total(), "a faction the character has had nothing to do with is not listed");
+        assertTrue(find(Section.FACTIONS, "wardens").isEmpty());
+        execute(new TypedCommand.AcceptQuest("survey"));
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(List.of("wardens friendly"), states(index(Section.FACTIONS, null)));
+        var wardens = page(Section.FACTIONS, "wardens");
+        assertEquals("Wardens", wardens.entry().name().text());
+        assertEquals("Keepers of the trail.", wardens.text().text());
+        assertEquals(List.of("survey better"), wardens.faction().changes().stream().map(change -> change.quest().ref() + " "
+                + change.effect()).toList());
+        assertFalse(JSON.writeValueAsString(wardens.faction()).contains("15"), "the page has no number of the standing");
+        assertEquals(List.of("hostile", "wary", "neutral", "neutral", "friendly", "friendly", "trusted"), java.util.stream.IntStream.of(-50,
+                -49, -9, 9, 10, 49, 50).mapToObj(Book::standing).toList());
+    }
+
+    /** What the character knows of a place stands on its page, and leads back to it. */
+    @Test
+    void aStatementLeadsToWhatItIsAbout() {
+        UUID told = about("location:grove", "STATEMENT", "The waystone hums at night.", "COMMON");
+        var tale = page(Section.TALES, told.toString());
+        assertEquals("common", tale.entry().state());
+        assertNull(tale.entry().clock());
+        assertNull(tale.tale().acquisition());
+        assertEquals("places", tale.tale().about().section());
+        assertEquals("grove", tale.tale().about().ref());
+        assertEquals(List.of(told.toString()), page(Section.PLACES, "grove").place().tales().stream().map(Book.Entry::ref).toList());
+        assertEquals(List.of("The waystone hums at night."), names(index(Section.TALES, "waystone")));
+    }
+
     /** Whoever was fought has a page with the fight, and with what an assessment made known; an ally has none. */
     @Test
     void adversariesRememberTheFights() throws Exception {
@@ -426,7 +463,8 @@ class BookTest {
                 + "updated_at) select ?, adventure_id, content_revision_id, 'Legacy save', 'legacy-seed', 'EXPLORATION', now(), now() "
                 + "from campaign where id = ?", legacy, campaign);
         campaign = legacy;
-        for (Section section : List.of(Section.PLACES, Section.THINGS, Section.QUESTS, Section.ADVERSARIES)) {
+        for (Section section : List.of(Section.PLACES, Section.PEOPLE, Section.THINGS, Section.RECIPES, Section.QUESTS, Section.TALES,
+                Section.FACTIONS, Section.ADVERSARIES)) {
             assertEquals(0, index(section, null).total(), section.wire());
         }
         assertEquals(List.of(), index(Section.CHRONICLE, null).events());

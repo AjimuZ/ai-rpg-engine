@@ -246,18 +246,29 @@ public class PlayPanels {
         }
         var bonds = BondView.all(jdbc, campaign, player, content.bonds());
         var names = KnownNames.of(jdbc, campaign, player, bonds.stream().map(bond -> bond.standing().person()).toList());
-        return bonds.stream().map(bond -> {
-            var standing = bond.standing();
-            var stage = standing.stage() == null ? null : new Text(standing.stage().name(), standing.stage().locale(),
-                    !standing.stage().locale().equals(locale.tag()));
-            return new Bond(standing.person(), names.get(standing.person()), standing.companion(), stage, standing.strained(),
-                    bond.reasons().stream().map(reason -> new BondReason(reason.cause().token(),
-                            reason.effect().name().toLowerCase(Locale.ROOT), reason.quest(), reason.quest() == null ? null
-                                    : definitionName(content, locale, reason.quest()),
-                            Clock.of(WorldClock.read(reason.worldSeconds())))).toList(),
-                    bond.tastes().stream().map(taste -> new Taste(taste.item(), definitionName(content, locale, taste.item()),
-                            taste.taste().token())).toList());
-        }).toList();
+        return bonds.stream().map(bond -> bond(bond, names.get(bond.standing().person()), content, locale)).toList();
+    }
+
+    /**
+     * Tell one bond with the public names of quests and items.
+     *
+     * @param bond what the player may know of it
+     * @param name what the player calls the person
+     * @param content pinned content
+     * @param locale narrative language
+     * @return the bond as a page shows it
+     */
+    static Bond bond(BondView.Bond bond, String name, PanelContent content, SupportedLocale locale) {
+        var standing = bond.standing();
+        var stage = standing.stage() == null ? null : new Text(standing.stage().name(), standing.stage().locale(),
+                !standing.stage().locale().equals(locale.tag()));
+        return new Bond(standing.person(), name, standing.companion(), stage, standing.strained(),
+                bond.reasons().stream().map(reason -> new BondReason(reason.cause().token(),
+                        reason.effect().name().toLowerCase(Locale.ROOT), reason.quest(), reason.quest() == null ? null
+                                : definitionName(content, locale, reason.quest()),
+                        Clock.of(WorldClock.read(reason.worldSeconds())))).toList(),
+                bond.tastes().stream().map(taste -> new Taste(taste.item(), definitionName(content, locale, taste.item()),
+                        taste.taste().token())).toList());
     }
 
     /**

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — People, rumors and factions in the book (P22.9, second part), 25 December 2026
+
+- The book has four new sections: people, facts and rumors, factions, and the abilities you made.
+- The page of a person says what you call them, how you met, where you last knew them to be and who told you, what became of them as far as
+  you know, your bond, your promises, what you know about them and what they told you. If something happened to them that nobody told you, the
+  page does not know it either.
+- Every fact and rumor has a page with who told you and what it is about. The book does not say whether it is true.
+- A faction appears after a quest has changed how it sees you. The page says in words how you stand and which quests changed it.
+- The pages lead to each other: from a place to the people you last knew there, from a person to what they said, and from a rumor to
+  what it is about.
+- Not in the book yet: marks for what is new, and your own notes.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — Interpret what you write as an action (P08.8), 25 December 2026
 
 - Outside a fight you can write what you want to do and press "Interpret as an action"

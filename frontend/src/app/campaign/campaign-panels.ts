@@ -15,19 +15,20 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID, output } from '@angular/core';
 import { UiIcon } from '../preview/ui-kit';
 import { ArtThumb } from './art-thumb';
+import { BondFacts } from './bond-facts';
 import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
-import { JournalEntry, PanelBond, PanelClock, PanelQuest, PanelTaste, PanelText, PlayPanels, TASTES } from './campaign-protocol';
+import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
 import {
-  attributeMessage, bondReasonMessage, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
-  promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage, tasteMessage,
+  attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
+  promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
 } from './campaign-messages';
 import { PhraseText } from './phrase';
 import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
 @Component({
-  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, PhraseText, QuestFacts, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-panels', imports: [ArtThumb, BondFacts, ItemArt, PhraseText, QuestFacts, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (panels(); as current) {
       <section class="play-panels" data-panels aria-labelledby="panels-title">
@@ -174,18 +175,7 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
               @for (bond of current.bonds; track bond.actorId) {
                 <li [attr.data-bond]="bond.actorId">
                   <p><strong>{{ bond.name }}</strong>@if (bond.stage; as stage) { · <span data-bond-stage [attr.lang]="stage.locale">{{ stage.text }}</span> }</p>
-                  @if (bond.companion) { <p data-companion i18n="@@campaign.panels.bondCompanion">Travels with you</p> }
-                  @if (bond.strained) { <p data-strained i18n="@@campaign.panels.bondStrained">Something stands between you now.</p> }
-                  @if (bond.reasons.length > 0) {
-                    <ul class="objectives">
-                      @for (reason of bond.reasons; track $index) {
-                        <li [attr.data-cause]="reason.cause" [attr.data-effect]="reason.effect"><app-phrase [runs]="reasonText(reason)" /> <span class="muted">({{ clock(reason) }})</span></li>
-                      }
-                    </ul>
-                  }
-                  @for (group of tastes(bond); track group.taste) {
-                    <p [attr.data-taste]="group.taste">{{ tasteText(group.taste) }}: @for (item of group.items; track item.itemId) {<span [attr.lang]="item.name?.locale ?? null">{{ name(item.name, item.itemId) }}</span>@if (!$last) {, }}</p>
-                  }
+                  <app-bond-facts [bond]="bond" />
                 </li>
               }
             </ul>
@@ -267,13 +257,6 @@ export class CampaignPanels {
   promiseText = promiseMessage;
   /** What keeps a promise the player owes. */
   keptBy = promiseConditionMessage;
-  reasonText = bondReasonMessage;
-  tasteText = tasteMessage;
-
-  /** The items of a bond's tastes by how the person takes them, the best first; a way nothing is taken in is left out. */
-  tastes(bond: PanelBond): readonly { readonly taste: PanelTaste['taste']; readonly items: readonly PanelTaste[] }[] {
-    return TASTES.map((taste) => ({ taste, items: bond.tastes.filter((item) => item.taste === taste) })).filter((group) => group.items.length > 0);
-  }
 
   /** Hash URL of the item definition's stable artwork, or null so the built-in icon is shown. */
   art(definitionId: string): string | null { return this.artwork()?.imageUrl('item', definitionId) ?? null; }
