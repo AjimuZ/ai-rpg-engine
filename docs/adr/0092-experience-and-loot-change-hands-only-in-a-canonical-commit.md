@@ -47,10 +47,11 @@ in campaigns that started before any of this existed.
 ## Consequences
 
 - Experience never comes from narration, from a single blow or from repeating a safe action.
-- A campaign that started before V39 begins at level 1 without points. If its content declares growth, it earns from then on; earlier
-  fights and quests are not paid afterwards.
+- A campaign that started before V39 begins at level 1 without points. Content sealed before P13.6-A cannot declare growth or loot, so a
+  campaign pinned to it stays as it is. Nothing is paid afterwards for a fight or a quest that has already ended.
 - Lots stay open as long as the campaign lasts. Only the newest 64 settled fights of a place are searched for them.
-- A challenge cannot pay items, a lot cannot be divided, and the possessions of a named NPC that joins a fight are not loot.
+- A challenge cannot pay items, and a lot cannot be divided. Only the lots that the template declares for a hostile participant are loot:
+  what an NPC owns in the world is not taken by winning a fight against them.
 - The comment at the head of migration V39 names ADR 0063, the number this record was expected to get. An applied migration cannot be
   changed; this record is the one it means.
 
