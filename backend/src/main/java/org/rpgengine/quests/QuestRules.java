@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
@@ -34,6 +35,12 @@ public record QuestRules(Map<String, Quest> quests) {
     /** Freeze the index in ascending identity order. */
     public QuestRules {
         quests = java.util.Collections.unmodifiableMap(new TreeMap<>(quests));
+    }
+
+    /** @return every condition of every quest */
+    public Stream<QuestPredicate> conditions() {
+        return quests.values().stream().flatMap(quest -> Stream.of(Stream.ofNullable(quest.availableWhen()),
+                quest.objectives().stream().map(Objective::when), quest.outcomes().stream().map(Outcome::when)).flatMap(part -> part));
     }
 
     /**

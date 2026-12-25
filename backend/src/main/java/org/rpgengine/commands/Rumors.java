@@ -161,7 +161,8 @@ final class Rumors {
                 if (player == null) {
                     continue;
                 }
-                deeds = deeds == null ? QuestFacts.read(jdbc, campaign, player, catalog.quests()) : deeds;
+                deeds = deeds == null ? QuestFacts.read(jdbc, campaign, player, catalog.quests(), catalog.conditions(),
+                        catalog.relationships()) : deeds;
                 if (!rumor.when().test(deeds)) {
                     continue;
                 }

@@ -75,8 +75,8 @@ public final class PackCompiler {
     /** Verdicts a challenge may be earned by; a defeat or a surrender of the player never earns one. */
     private static final Set<String> EARNING = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape",
             "stalemate");
-    /** Every verdict of a fight, which a bond or a deed may name (P22.7-A); a defeat or a surrender counts here too. */
-    private static final Set<String> VERDICTS = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape", "stalemate",
+    /** Every verdict of a fight, which a bond, a deed (P22.7-A) or a condition (P22.8) may name; a defeat or a surrender counts here too. */
+    static final Set<String> VERDICTS = Set.of("victory", "hostileSurrender", "objective", "agreement", "escape", "stalemate",
             "defeat", "playerSurrender");
     /** Most deeds one ending is marked with, and most marks of one fight. */
     private static final int MAX_DEEDS = 4;
@@ -91,7 +91,7 @@ public final class PackCompiler {
     /** What {@link #KEY_ID} expects, as an author reads it. */
     private static final String KEY_ID_TEXT = "Expected a lowercase identifier of at most 64 characters without a colon";
     /** Shape of one {@link #EARNING} word; the vocabulary itself is checked after the shape. */
-    private static final Pattern EARNING_WORD = Pattern.compile("[a-z][a-zA-Z]{0,31}");
+    static final Pattern EARNING_WORD = Pattern.compile("[a-z][a-zA-Z]{0,31}");
     private static final Set<String> VISIBILITY = Set.of("public", "secret");
     private static final Set<String> ITEM_TYPES = Set.of("weapon", "armor", "tool", "consumable", "treasure", "key", "misc");
     private static final Set<String> TARGET_POLICIES = Set.of("self", "single", "multiple", "area");
@@ -579,6 +579,13 @@ public final class PackCompiler {
                 }
             }
             return targets;
+        }
+
+        /** Raw data of a local definition (P22.8), or null. */
+        @Override
+        public Map<?, ?> data(String ref) {
+            Definition definition = byId.get(ref);
+            return definition == null ? null : definition.data();
         }
 
         /** Check the manifest entrypoint's location and creation profile references. */

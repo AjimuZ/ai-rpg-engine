@@ -42,7 +42,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><b>When a person answers.</b> All of these hold, and otherwise the narrator tells the operation as always:
  * <ul>
  *   <li>its public events are the words of the player's character to one person and what those words did between the two: a name, a
- *       fact or a rumor the person tells, a promise made or ended. Anything else that happened needs the narrator;</li>
+ *       fact or a rumor the person tells, a promise made or ended. A quest that becomes available or moves on with those words is only
+ *       in the journal, and the person hears nothing of it (P22.8). Anything else that happened needs the narrator;</li>
  *   <li>it is the campaign's latest commit, so the scene and the bond are those of that moment;</li>
  *   <li>the player's character perceives the person, who is alive and there;</li>
  *   <li>the pinned pack can be read, its root pack defines the person, and what they are inside does not repeat a statement or a fact
@@ -64,6 +65,8 @@ public class CharacterReplyAssembler {
     /** What words to one person can do between the two. */
     private static final Set<String> BETWEEN = Set.of("NAME_LEARNED", "FACT_LEARNED", "RUMOR_HEARD", "PROMISE_MADE", "PROMISE_KEPT",
             "PROMISE_BROKEN", "PROMISE_RELEASED", "BOND_DEEPENED");
+    /** What words can move in the player's journal, which is nothing the person could know of (P22.8). */
+    private static final Set<String> JOURNAL = Set.of("QUEST_AVAILABLE", "QUEST_OBJECTIVE_SATISFIED");
     /** Longest one statement of the snapshot may take: without the answer's context the narrator tells the operation. */
     private static final int STATEMENT_MILLIS = 1_500;
     private static final System.Logger LOG = System.getLogger(CharacterReplyAssembler.class.getName());
@@ -145,13 +148,14 @@ public class CharacterReplyAssembler {
             return Optional.empty();
         }
         UUID player = operation.player();
-        UUID who = addressed(operation.events(), player);
-        if (who == null || operation.events().size() > CharacterReplyContext.MAX_HEARD) {
+        var events = operation.events().stream().filter(event -> !JOURNAL.contains(event.type())).toList();
+        UUID who = addressed(events, player);
+        if (who == null || events.size() > CharacterReplyContext.MAX_HEARD) {
             return Optional.empty();
         }
         SupportedLocale locale = operation.locale();
         Map<UUID, String> names = KnownNames.of(jdbc, campaign, player, operation.people());
-        List<PublicFact> heard = names.containsKey(player) ? operation.statements(names) : null;
+        List<PublicFact> heard = names.containsKey(player) ? operation.statements(events, names) : null;
         if (heard == null) {
             return Optional.empty();
         }
@@ -220,7 +224,7 @@ public class CharacterReplyAssembler {
     /**
      * Find whom an operation is a line to.
      *
-     * @param events the operation's public events
+     * @param events the operation's public events, those of the journal left out
      * @param player the player's character
      * @return the one person spoken to, or null when nobody was or when something else happened too
      */

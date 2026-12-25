@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.rpgengine.world.RelationshipRules;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -18,15 +19,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * @param items units held by canonical item definition
  * @param worldTime the world clock in seconds
  * @param reputation standings derived from the ended quests
+ * @param social what is so between the player's character and the world
  */
 public record QuestFacts(QuestRules rules, QuestStore.Stored stored, Map<String, Long> items, long worldTime,
-        Reputation reputation) implements QuestPredicate.Facts {
+        Reputation reputation, SocialFacts social) implements QuestPredicate.Facts {
     /** Require the parts and freeze the counts. */
     public QuestFacts {
         Objects.requireNonNull(rules, "rules");
         Objects.requireNonNull(stored, "stored");
         items = Map.copyOf(items);
         Objects.requireNonNull(reputation, "reputation");
+        Objects.requireNonNull(social, "social");
     }
 
     /**
@@ -36,9 +39,12 @@ public record QuestFacts(QuestRules rules, QuestStore.Stored stored, Map<String,
      * @param campaign campaign already authorized by the caller
      * @param player the player's actor
      * @param rules quest rules of the campaign's pinned content
+     * @param needs what its conditions ask of the social world
+     * @param relationships its relationship rules by canonical NPC definition ID
      * @return the detached facts
      */
-    public static QuestFacts read(JdbcTemplate jdbc, UUID campaign, UUID player, QuestRules rules) {
+    public static QuestFacts read(JdbcTemplate jdbc, UUID campaign, UUID player, QuestRules rules, SocialFacts.Needs needs,
+            Map<String, RelationshipRules> relationships) {
         var stored = QuestStore.read(jdbc, campaign, player);
         var visited = new HashSet<>(stored.visited());
         visited.addAll(jdbc.queryForList("select location_id from actor where campaign_id = ? and id = ? and location_id is not "
@@ -57,7 +63,7 @@ public record QuestFacts(QuestRules rules, QuestStore.Stored stored, Map<String,
             }
         });
         return new QuestFacts(rules, new QuestStore.Stored(stored.states(), visited, stored.clocks()), items, clock,
-                Reputation.of(rules, endings));
+                Reputation.of(rules, endings), SocialFacts.read(jdbc, campaign, player, needs, relationships));
     }
 
     @Override

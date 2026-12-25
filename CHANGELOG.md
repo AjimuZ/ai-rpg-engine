@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Stories that wait for people (P22.8), 25 December 2026
+
+- A quest, a question, a rumor or a turn in somebody's life can now wait for what happened between you and people: that you met or spoke
+  with somebody, what the two of you are to each other, who travels with you, a promise and how it ended, something you heard or know, and
+  how a fight ended.
+- What you say can open a quest at once, and so can the end of a fight. Before, a quest noticed only when you did something else.
+- Somebody you speak to still answers for themselves when the same words open a quest or move one on.
+- Adventure authors: the new conditions are `met`, `spokenWith`, `companion`, `bond`, `bondStage`, `promise`, `knows`, `heard` and
+  `encounterEnded`. A name that the adventure does not declare is refused when it is imported.
+- Checked: read; the static analysis of the 839 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed, and nothing was built.
+
 ## Unreleased — What somebody is to you (P22.7-C), 25 December 2026
 
 - The page has a new section, "Bonds": for each person you have dealt with, what the two of you have become, whether something stands between

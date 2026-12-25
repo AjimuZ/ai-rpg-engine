@@ -386,7 +386,7 @@ public final class ExplorationOptions {
                 row -> {
                     origins.put(row.getObject(1, UUID.class), row.getString(2));
                 }, campaign, people.stream().map(Person::actorId).toArray(UUID[]::new));
-        var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests());
+        var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests(), catalog.conditions(), catalog.relationships());
         var pending = Lives.pending(jdbc, campaign, catalog);
         record Asked(UUID person, TopicRules.Topic topic) { }
         var asked = new ArrayList<Asked>();

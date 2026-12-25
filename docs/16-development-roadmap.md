@@ -8977,6 +8977,25 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: both journeys and the changed test were not run.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
+  - P22.8, conditions over the social world, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** Nine conditions: whom the player met and spoke with, companions, the value and the stages of a bond, promises, facts
+      heard or known, and how fights ended ([ADR 0086](adr/0086-conditions-read-the-social-world.md)). They work in quests, topics, rumors
+      and lives, and read records that already exist. Quests, lives and promises are now looked at after plain words and after the settlement
+      of a fight, in the same commit. A name that nobody declares, and something that can never be so, is refused at compile time.
+    - **Found while writing.** A quest that opens with a line would have taken the answer away from the person spoken to, because anything
+      beside the talk goes to the narrator. The journal is now left out of that decision and of what the person hears. A life could not
+      change with a settlement, because the plan refused it.
+    - **Different from the design.** The end of a promise, the value of a bond and new company count from the next command, because the events
+      of a command are fixed before the rules of the world run. The part of the day and the weekday wait for P22.10, moments and choices for
+      P22.11.
+    - Tests (new and changed, not executed): `SocialConditionsTest` (a real campaign with one quest for each condition), `QuestPredicateTest`,
+      `QuestPlanTest`, `PackCompilerTest`, `CombatPackTest` and `LocalActionResolverTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 839 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and the new queries against a database. Talks and settled fights are looked up in the events of a campaign;
+      the time this takes in a very long one was not measured.
+    - **Left open.** A condition that waits for itself is not reported. Neither sample uses a social condition yet (P22.17).
+    - **Next.** P22.9.
 - [ ] P22.9 Deliver the in-game book: places, items, quests, adversaries and chronicle first, then people, facts, bonds and
   factions, with search, links, unread marks and private notes. Exit: leak tests with a secret NPC and place, and a bounded page
   time on a 500-turn campaign.

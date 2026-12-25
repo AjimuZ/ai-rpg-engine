@@ -51,7 +51,7 @@ running.
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C). Open: consent (P22.7) |
-| Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
+| Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8). Open: the part of the day (P22.10), moments and choices (P22.11) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
@@ -237,10 +237,12 @@ It waits between moments, expires quietly and never punishes the player for not 
 
 ## 10. Campaigns without a fight
 
-**Conditions (P22.8).** New closed atoms: bond value or stage, met, spoken with, fact known, promise state, companion, encounter
-outcome, moment seen, choice made, part of the day and weekday. One evaluator serves quests, topics, moments, activities and
-endings. Quests are also evaluated after speech and after a settled fight. A threshold fires when it is crossed, once
-[Y3].
+**Conditions (P22.8; written, not executed; [ADR 0086](adr/0086-conditions-read-the-social-world.md)).** Closed atoms ask for a bond's
+value or stage, whom the player met and spoke with, a fact heard or known, the state of a promise, a companion and how a fight ended. One
+evaluator serves quests, topics, rumors and lives, and later moments, activities and endings. What waits is also looked at after plain
+words and after a settled fight. What a command itself says or settles counts at once; what its commit works out counts from the next one.
+A threshold fires when it is crossed, once [Y3]. Moments seen and choices made follow with P22.11, the part of the day
+and the weekday with P22.10.
 
 **Calendar and activities (P22.10).** A pack may name parts of the day, weekdays, months and dated events over the existing
 clock, which stays the only time authority. Two commands follow: do an activity (place, part of the day, duration, cost, result)

@@ -34,6 +34,7 @@ import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
@@ -102,7 +103,7 @@ import tools.jackson.databind.node.ObjectNode;
  * through the same recorded source; an attack's full calculation is an internal event. {@code COMBAT_USE_ITEM} is the one
  * tactical intention that reads the pinned catalog: its contract runs like any item use. A {@code heal} effect restores
  * the Health pool the pack's combat rule names, never above the maximum and never for a defeated participant.
- * Tactical commands skip the quest engine: possession facts they change are evaluated by the next exploration command.
+ * A step of a fight skips the quest engine: possession facts it changes are evaluated when the fight is settled.
  *
  * <p>Reactions, effects and abilities (P11.4): {@code COMBAT_USE_ABILITY} and {@code SET_REACTION_POLICY} read only the
  * frozen encounter, like the other tactical intentions. The plan's change of the player's Focus pool becomes a resource
@@ -125,8 +126,12 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Settlement (P11.5, ADR 0036): {@code SETTLE_ENCOUNTER} reads only the frozen encounter. Its plan ends the encounter at
  * {@code NARRATIVE_RESUME}, adds the unfinished round's seconds when there is one and moves the campaign back to exploration
- * with no pending decision; it changes no pool, item, location or exploration condition, and runs no quest step, so the next
- * exploration command evaluates what the fight changed, as after any tactical command.
+ * with no pending decision; the fight itself changes no pool, item, location or exploration condition there. Since P22.8 the quests,
+ * the lives and the promises are looked at in the same commit when the pinned catalog can be read, and by the next command otherwise.
+ *
+ * <p>The social world (P22.8, ADR 0086): conditions read it as committed before the command, and with what the command itself says and
+ * settles: whom the player spoke with, what they learned, the promise made, the stage begun and the verdict of the fight. What the commit
+ * works out afterwards (bond values, who travels along, who is seen on arrival, promises that end) counts from the next command.
  *
  * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
  * ({@link Lives}). The player learns one only by being there.
@@ -200,13 +205,26 @@ final class LocalActionResolver {
      * @param promises the player's open promises, and the language of a new one (P22.5-C)
      * @param people everybody whose life can still change (P22.6-A)
      * @param bond the stage this talk begins, or how the person takes this gift (P22.7-B)
+     * @param society what conditions read of the social world (P22.8)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
-            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond) {
+            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society) {
+        /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, Society.NONE);
+        }
+
         /** Snapshot in which no bond has a stage or a taste, the shape used before P22.7-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -324,7 +342,33 @@ final class LocalActionResolver {
             Objects.requireNonNull(promises, "promises");
             people = List.copyOf(people);
             Objects.requireNonNull(bond, "bond");
+            Objects.requireNonNull(society, "society");
         }
+    }
+
+    /**
+     * What conditions read of the social world, and what this command is about (P22.8).
+     *
+     * @param facts the facts as committed before the command
+     * @param spokenTo canonical definition of the person the command speaks to, or null
+     * @param settled canonical template of the fight the command settles, or null
+     */
+    record Society(SocialFacts facts, String spokenTo, String settled) {
+        /** No condition reads the social world. */
+        static final Society NONE = new Society(SocialFacts.NONE, null, null);
+
+        /** Require the facts. */
+        Society { Objects.requireNonNull(facts, "facts"); }
+    }
+
+    /**
+     * Whether what waits for a condition is looked at after a command: after everything except a step of a fight that goes on.
+     *
+     * @param command the intention
+     * @return true outside a fight, for entering one and for settling one
+     */
+    static boolean evaluates(TypedCommand command) {
+        return !(command instanceof TypedCommand.Tactical) || command instanceof TypedCommand.SettleEncounter;
     }
 
     /**
@@ -539,14 +583,14 @@ final class LocalActionResolver {
                     ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload());
                 }
             }
-            // A fight changes quest facts only through items, and the next exploration command evaluates them.
-            if (!(command instanceof TypedCommand.Tactical)) {
+            // What a fight changes is evaluated when it is settled (P22.8).
+            if (evaluates(command)) {
                 quests(command, catalog);
             }
             // Defence in depth: the rule gate bounded the step; the clock itself is bounded again at commit.
             elapsed = WorldClock.advance(snapshot.worldTimeSeconds(), elapsed) - snapshot.worldTimeSeconds();
             // Promises come last, because they wait for the quests and the time of this very command.
-            if (!(command instanceof TypedCommand.Tactical)) {
+            if (evaluates(command)) {
                 promises(command, catalog);
             }
             details.put("elapsedSeconds", elapsed);
@@ -907,7 +951,7 @@ final class LocalActionResolver {
 
         /**
          * Run the quest engine over the facts this command's effects produce, record its steps, and let the lives change that wait
-         * for what is now true. Skipped when the command carries no pinned catalog (speech changes no quest fact) or
+         * for what is now true. Skipped when the command carries no pinned catalog or
          * when nothing in the content depends on what the player did. The player's current location, the destination of a move and the
          * recorded visits all count as visited; a move also records its origin, so a place the player
          * started in is not forgotten once they leave it.
@@ -930,7 +974,10 @@ final class LocalActionResolver {
                 }
                 visited.add(move.destinationId());
             }
+            var social = snapshot.society().facts().with(said(command));
             var world = new QuestPlan.World() {
+                @Override public SocialFacts social() { return social; }
+
                 @Override public boolean visited(String location) { return visited.contains(location); }
 
                 @Override public long possessed(String item) { return inventory.total(snapshot.player(), item); }
@@ -968,6 +1015,29 @@ final class LocalActionResolver {
             var states = new LinkedHashMap<>(stored.states());
             states.putAll(result.after());
             lives(command, QuestPlan.facts(catalog.quests(), states, world));
+        }
+
+        /** What this command itself says and settles between the player's character and the world (P22.8). */
+        private List<SocialFacts.Fact> said(TypedCommand command) {
+            var said = new ArrayList<SocialFacts.Fact>();
+            String person = snapshot.society().spokenTo();
+            if (command instanceof TypedCommand.Speak speech && person != null) {
+                said.add(new SocialFacts.Met(person));
+                said.add(new SocialFacts.SpokenWith(person));
+                if (speech.promise() != null) {
+                    said.add(new SocialFacts.Promise(person, SocialFacts.PromiseState.OPEN));
+                }
+                if (snapshot.bond().stageId() != null) {
+                    said.add(new SocialFacts.Stage(person, snapshot.bond().stageId()));
+                }
+            }
+            snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
+                    : new SocialFacts.Learned(lesson.factRef())));
+            if (progress != null && snapshot.society().settled() != null) {
+                progress.notes().stream().filter(note -> note.type().equals("ENCOUNTER_SETTLED")).forEach(note -> said.addAll(
+                        SocialFacts.Fight.settled(snapshot.society().settled(), (String) note.payload().get("outcome"))));
+            }
+            return said;
         }
 
         /**

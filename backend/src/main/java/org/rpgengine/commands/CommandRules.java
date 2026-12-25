@@ -786,7 +786,8 @@ final class CommandRules {
                     campaign, person);
             var rules = origin == null ? null : catalog().topics().get(origin);
             var topic = rules == null ? null : rules.topic(topicId).orElse(null);
-            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests()),
+            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests(),
+                    catalog().conditions(), catalog().relationships()),
                     Lives.pending(jdbc, campaign, catalog())) || topic.deepens() != null && !Relationships.ready(jdbc, campaign,
                             catalog().relationships().get(origin), person, player, topic.deepens().id(), now())) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);

@@ -114,10 +114,11 @@ record CommittedOperation(UUID revision, String contentHash, long stateRevision,
     /**
      * State the events.
      *
+     * @param events events of this operation
      * @param names what the audience calls the people they name
      * @return one fact for each event, or null when one of them cannot be stated faithfully
      */
-    List<PublicFact> statements(Map<UUID, String> names) {
+    List<PublicFact> statements(List<Event> events, Map<UUID, String> names) {
         var facts = new ArrayList<PublicFact>();
         for (Event event : events) {
             var text = EventStatements.state(locale, event.type(), event.version(), event.payload(), names);

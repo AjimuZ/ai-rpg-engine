@@ -47,6 +47,8 @@ public class CommandRuleCatalogs {
             // and combat data (P11.5), and a draft is previewed against the pinned creative profile (P15.4-B); other
             // tactical intentions read the frozen encounter.
             "COMBAT_USE_ITEM", "READY_ITEM", "COMBAT_USE_DRAFT",
+            // Settling a fight needs no definition; it uses them, when available, for what its end changes in the story (P22.8).
+            "SETTLE_ENCOUNTER",
             // Learning a draft previews it against the pinned creative profile of the player's vocabulary (P15.4-B).
             "LEARN_DRAFT",
             // What keeps a promise can be a pinned quest, and a concealed person cannot be spoken to (P22.5-C).
@@ -209,7 +211,8 @@ public class CommandRuleCatalogs {
 
         /**
          * Return the catalog for the campaign's frozen pinned revision when there is one, for commands that
-         * are legal without definitions and only use them to evaluate clock-driven quests.
+         * are legal without definitions and only use them to look at what waits for a condition: waiting, plain words and the
+         * settlement of a fight.
          *
          * @param pinnedRevision revision read under the caller's campaign lock
          * @return the matching catalog, or null when absent or for another revision

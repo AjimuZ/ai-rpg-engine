@@ -1161,8 +1161,11 @@ quest engine that runs after every fact-changing command ([rules and categories]
   objectives, outcomes and merged item rewards); `CommandRuleCatalog` carries it, so a cached catalog
   keeps no authored text.
 - `QuestPredicate` copies the compiled world expression grammar (`visited`, `possesses`, `questStatus`,
-  `objective`, boolean and integer operators) and evaluates it over a `Facts` view. No atom reads dice,
-  the clock or prose.
+  `objective`, boolean and integer operators) and evaluates it over a `Facts` view. No atom reads dice
+  or prose; the world clock, standings and faction clocks came with P10.4 and P15.2.
+- `SocialFacts` (P22.8, [ADR 0086](../docs/adr/0086-conditions-read-the-social-world.md)) reads what the conditions of the pinned pack
+  ask of the social world, and only that: meetings, talks, companions, bonds, stages, promises, facts and settled fights. The resolver
+  adds what the command itself says or settles.
 - `QuestPlan` is the pure transition engine. `LocalActionResolver` runs it over the working
   `InventoryModel`, the destination of a move and the stored state; passes repeat in quest-identity
   order until nothing changes, and reward units are deposited through the same inventory model so later
@@ -1465,6 +1468,8 @@ for such a plan and requires it there, and `CanonicalCommitService` refuses any 
 V22 arrows allow the settlement once. Tests: `SettlementTest` (pure), the settlement checks in the seeded fights of
 `EncounterOutcomeTest`, and `SettlementCommandsTest` (PostgreSQL). Every deliberate weakening of P11.5 that still applies, including
 the catalogues of its packages A and B, fails a test; the roadmap entry lists them.
+
+Since P22.8 the same commit looks at the quests, lives and promises, when the pinned pack can be read.
 
 Limits: no reward, loot, recovery rule, effect conversion or escape destination exists yet (P13); a fight that ended inside a round
 cannot settle within one round of the clock's end; no frontend control sends the command yet (P12).
@@ -1819,7 +1824,7 @@ are provisional. No route or page changed.
   not.
 - Since P22.5-C `SPEAK` can carry a promise, and `KEEP_PROMISE` and `RELEASE_PROMISE` end one
   ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
-  `LocalActionResolver` settles what the player owes after every exploration command. Since P22.5-C.2 `ExplorationOptions` lists what
+  `LocalActionResolver` settles what the player owes after every exploration command and, since P22.8, when a fight is settled. Since P22.5-C.2 `ExplorationOptions` lists what
   each person here can be promised and the open promises with them, and `PlayPanels` says what keeps each one.
 - Since P22.6-A `Lives` holds what the pack says can become of a person ([ADR 0080](../docs/adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
   `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the

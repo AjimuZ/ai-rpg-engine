@@ -145,7 +145,7 @@ public class NarrationContextAssembler {
         if (!names.containsKey(player)) {
             return new Assembly.Unnarratable("context-unavailable");
         }
-        List<PublicFact> facts = operation.statements(names);
+        List<PublicFact> facts = operation.statements(operation.events(), names);
         if (facts == null) {
             return new Assembly.Unnarratable("unsupported-event");
         }

@@ -9,6 +9,9 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.SocialFacts;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Semantic validation tests: parse a small valid pack, then break one fact at a time. */
@@ -736,6 +739,81 @@ class PackCompilerTest {
                 "{\"path\":\"quests.json\",\"category\":\"quests\"},{\"path\":\"generation.json\""));
         files.put("quests.json", envelope(quest("ferry", "{\"visited\":\"market\"}").replace("\"id\":\"done\",",
                 "\"id\":\"done\"," + outcome)));
+        return files;
+    }
+
+    /**
+     * Conditions read the social world (P22.8, ADR 0086): each atom projects to the thing it names, and a name nobody declares, a wrong
+     * kind and something that can never be so are refused here instead of never holding in a campaign.
+     */
+    @Test
+    void validatesTheSocialAtoms() {
+        var atoms = Map.<String, Set<SocialFacts.Fact>>of(
+                "{\"met\":\"keeper\"}", Set.of(new SocialFacts.Met("keeper")),
+                "{\"spokenWith\":\"clerk\"}", Set.of(new SocialFacts.SpokenWith("clerk")),
+                "{\"companion\":\"keeper\"}", Set.of(new SocialFacts.Companion("keeper")),
+                "{\"bondStage\":{\"npc\":\"keeper\",\"id\":\"friend\"}}", Set.of(new SocialFacts.Stage("keeper", "friend")),
+                "{\"promise\":{\"to\":\"clerk\",\"status\":\"kept\"}}",
+                Set.of(new SocialFacts.Promise("clerk", SocialFacts.PromiseState.KEPT)),
+                "{\"knows\":{\"of\":\"keeper\",\"fact\":\"oil\"}}", Set.of(new SocialFacts.Learned("keeper/oil")),
+                "{\"heard\":{\"of\":\"keeper\",\"fact\":\"ghost\"}}",
+                Set.of(new SocialFacts.Heard("keeper/ghost"), new SocialFacts.Learned("keeper/ghost")));
+        atoms.forEach((atom, facts) -> assertEquals(new QuestPredicate.Social(facts), when(atom), atom));
+        String trust = "{\"bond\":{\"npc\":\"keeper\",\"dimension\":\"trust\"}}";
+        String trusted = "{\"ge\":[" + trust + ",3]}";
+        assertEquals(new QuestPredicate.Operation("ge", List.of(new QuestPredicate.BondValue(new SocialFacts.Bond("keeper", "trust")),
+                new QuestPredicate.Constant(3))), when(trusted));
+
+        var bad = new LinkedHashMap<String, List<String>>();
+        bad.put("REFERENCE_UNKNOWN", List.of("{\"met\":\"nobody\"}", trusted.replace("trust\"", "awe\""),
+                "{\"bondStage\":{\"npc\":\"keeper\",\"id\":\"partner\"}}", "{\"promise\":{\"to\":\"nobody\",\"status\":\"open\"}}",
+                "{\"knows\":{\"of\":\"keeper\",\"fact\":\"wick\"}}", "{\"heard\":{\"of\":\"market\",\"fact\":\"oil\"}}",
+                "{\"encounterEnded\":{\"encounter\":\"ambush\"}}"));
+        bad.put("REFERENCE_KIND", List.of("{\"met\":\"harbor\"}", "{\"spokenWith\":\"guild\"}", "{\"companion\":\"harbor\"}",
+                trusted.replace("keeper", "guild"), "{\"knows\":{\"of\":\"guild\",\"fact\":\"oil\"}}",
+                "{\"encounterEnded\":{\"encounter\":\"keeper\"}}"));
+        // The clerk has no bond at all, and what is false is nobody's knowledge.
+        bad.put("CONSTRAINT_CONFLICT", List.of("{\"companion\":\"clerk\"}", trusted.replace("keeper", "clerk"),
+                "{\"bondStage\":{\"npc\":\"clerk\",\"id\":\"friend\"}}", "{\"knows\":{\"of\":\"keeper\",\"fact\":\"ghost\"}}"));
+        bad.put("SCHEMA", List.of("{\"met\":1}", "{\"met\":{\"npc\":\"keeper\"}}", trust, trusted.replace("{\"bond\"", "{\"met\""),
+                "{\"ge\":[{\"bond\":{\"npc\":\"keeper\"}},3]}", trusted.replace("\"npc\"", "\"since\":1,\"npc\""),
+                "{\"promise\":{\"to\":\"keeper\"}}", "{\"promise\":{\"to\":\"keeper\",\"status\":\"forgotten\"}}",
+                "{\"knows\":{\"fact\":\"oil\"}}", "{\"heard\":\"oil\"}"));
+        // The bounds of the dimension bound the number: trust can be nothing.
+        bad.put("DIVISION_BY_ZERO", List.of("{\"gt\":[{\"div\":[10," + trust + "]},1]}"));
+        bad.forEach((code, conditions) -> conditions.forEach(condition -> assertEquals(code, failure(withBond(condition)), condition)));
+        rejectsAmount("SCHEMA", trust);
+
+        var alone = withBond("{\"companion\":\"keeper\"}");
+        String company = ",\"companion\":{\"dimension\":\"trust\",\"atLeast\":4}";
+        assertTrue(alone.get("npcs.json").contains(company), "mutation target missing");
+        alone.put("npcs.json", alone.get("npcs.json").replace(company, ""));
+        assertEquals("CONSTRAINT_CONFLICT", failure(alone), "a bond without company");
+    }
+
+    /** What the ferry quest waits for, as the campaign reads it. */
+    private static QuestPredicate when(String condition) {
+        return QuestRules.from(CampaignPackSnapshot.local(new PackCompiler().compile(parse(withBond(condition))))).quests().get("ferry")
+                .availableWhen();
+    }
+
+    /**
+     * The ferry quest waits for this condition. The keeper can trust, befriend and accompany the player, knows about the oil and has heard
+     * of a ghost that is none; the clerk is a person like others.
+     */
+    private static Map<String, String> withBond(String condition) {
+        var files = withRelationships(bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}", "{\"on\":\"gift\",\"dimension\":\"trust\",\"delta\":1}",
+                "{\"dimension\":\"trust\",\"atLeast\":4}").replace("\"causes\"", "\"stages\":{\"dimension\":\"trust\",\"steps\":[{\"id\":\"friend\","
+                + "\"name\":\"Friends\",\"atLeast\":2}]},\"causes\"") + "\"facts\":[{\"id\":\"oil\",\"text\":\"The oil is gone.\"},{\"id\":\"ghost\","
+                + "\"text\":\"A ghost walks.\",\"rumor\":{\"truth\":\"false\",\"from\":[\"keeper\"]}}],\"topics\":[{\"id\":\"tea\",\"ask\":\"Tea?\","
+                + "\"deepens\":\"friend\"}],");
+        String npcs = files.get("npcs.json");
+        int end = npcs.lastIndexOf("]}");
+        files.put("npcs.json", npcs.substring(0, end) + ",{\"id\":\"clerk\",\"kind\":\"npc\",\"data\":{\"name\":\"Clerk\",\"role\":\"Clerk\","
+                + "\"location\":\"market\"}}" + npcs.substring(end));
+        files.put("adventure.json", files.get("adventure.json").replace("{\"path\":\"generation.json\"",
+                "{\"path\":\"quests.json\",\"category\":\"quests\"},{\"path\":\"generation.json\""));
+        files.put("quests.json", envelope(quest("ferry", condition)));
         return files;
     }
 

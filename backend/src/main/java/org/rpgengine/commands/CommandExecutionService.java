@@ -15,6 +15,7 @@ import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -202,10 +203,8 @@ public class CommandExecutionService {
             // Admission's checks are not a reusable stamp: re-derive every premise under this lock.
             UUID player = CommandSemantics.requireEligible(jdbc, owner, adventure, campaign, intent.command());
             Set<UUID> participants = CommandRules.require(jdbc, campaign, player, intent.command(), content);
-            // A wait is legal without definitions; it only uses them to evaluate clock-driven quests.
-            var catalog = !needsCatalog(intent.command()) ? null
-                    : intent.command() instanceof TypedCommand.Wait ? content.optional(pinned.getValue())
-                    : content.require(pinned.getValue());
+            var catalog = legalWithoutCatalog(intent.command()) ? content.optional(pinned.getValue())
+                    : needsCatalog(intent.command()) ? content.require(pinned.getValue()) : null;
             return new Prepared(context, catalog, snapshot(campaign, player, participants, catalog, operation,
                     intent.command()));
         } catch (OperationAdmissionFailure rejected) {
@@ -224,6 +223,8 @@ public class CommandExecutionService {
     private LocalActionResolver.Snapshot snapshot(UUID campaign, UUID player, Set<UUID> participants,
             CommandRuleCatalog catalog, UUID operation, TypedCommand command) {
         boolean tactical = command instanceof TypedCommand.Tactical;
+        // A step of a fight that goes on changes nothing outside it; its settlement is looked at like any other command (P22.8).
+        boolean fighting = !LocalActionResolver.evaluates(command);
         var actor = jdbc.queryForObject("select location_id, row_version from actor where campaign_id = ? and id = ?",
                 (row, index) -> Map.entry(java.util.Optional.ofNullable(row.getString(1)), row.getLong(2)),
                 campaign, player);
@@ -299,22 +300,37 @@ public class CommandExecutionService {
             bond = Bonds.gift(jdbc, campaign, gift.recipientActorId(), item, catalog);
         }
         // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
-        var promises = tactical ? Promises.Ledger.NONE
+        var promises = fighting ? Promises.Ledger.NONE
                 : new Promises.Ledger(Promises.open(jdbc, campaign, player), Lessons.locale(jdbc, campaign));
         // Everybody whose life can still change; a fight changes nobody's (P22.6-A).
-        var people = tactical || catalog == null ? List.<Lives.Person>of() : Lives.people(jdbc, campaign, player, catalog);
+        var people = fighting || catalog == null ? List.<Lives.Person>of() : Lives.people(jdbc, campaign, player, catalog);
+        // What the conditions ask of the social world, and whom or which fight this command is about (P22.8).
+        var society = fighting || catalog == null || !catalog.remembersDeeds() ? LocalActionResolver.Society.NONE
+                : new LocalActionResolver.Society(SocialFacts.read(jdbc, campaign, player, catalog.conditions(), catalog.relationships()),
+                        command instanceof TypedCommand.Speak speech ? jdbc.queryForObject("select definition_id from actor where "
+                                + "campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()) : null,
+                        tactical ? EncounterWriter.active(jdbc, campaign).orElseThrow().templateId() : null);
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
                 stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises,
-                people, bond);
+                people, bond, society);
     }
 
     /**
-     * Whether resolving the intention consults pinned definitions: abilities, every item command, the
-     * quest commands, rest, and movement (a new visit or its duration can satisfy a quest objective).
-     * Waiting needs it too since P10.4, because a clock predicate can become true as time passes. Words alone
-     * change no fact a quest predicate reads, while a topic is pinned pack data (P22.5-A). A tactical intention
+     * Whether the command is legal without definitions and only uses them, when they can be read, to look at what waits for a
+     * condition: a clock that passed (P10.4), somebody spoken to, or a fight that ended (P22.8). A campaign whose legacy content cannot be
+     * read can therefore still talk, wait and leave a fight.
+     */
+    private static boolean legalWithoutCatalog(TypedCommand command) {
+        return command instanceof TypedCommand.Wait || command instanceof TypedCommand.SettleEncounter
+                || command instanceof TypedCommand.Speak speech && speech.topicId() == null;
+    }
+
+    /**
+     * Whether resolving the intention cannot do without pinned definitions: abilities, every item command, the
+     * quest commands, rest, and movement (a new visit or its duration can satisfy a quest objective). A topic is pinned pack
+     * data too (P22.5-A). A tactical intention
      * (P11.2) reads only the frozen encounter, so a fight in progress never depends on reloading the pinned
      * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is
      * pinned pack data like outside a fight, and readying one (P11.5), whose slot, hands and combat data are too;
@@ -322,9 +338,7 @@ public class CommandExecutionService {
      */
     private static boolean needsCatalog(TypedCommand command) {
         return command instanceof TypedCommand.CombatUseItem || command instanceof TypedCommand.ReadyItem
-                || command instanceof TypedCommand.CombatUseDraft
-                || command instanceof TypedCommand.Speak speech && speech.topicId() != null
-                || !(command instanceof TypedCommand.Speak) && !(command instanceof TypedCommand.Tactical);
+                || command instanceof TypedCommand.CombatUseDraft || !(command instanceof TypedCommand.Tactical);
     }
 
     /** Integral members of a stored JSON object; other values are omitted and so read as unknown. */

@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
 
 /**
  * Static analyzer for the closed, data-only expression language used by formulas, effect amounts,
@@ -21,13 +23,15 @@ import org.rpgengine.rules.WorldClock;
  *
  * <p>Scopes keep evaluation deterministic and side-effect free: {@link Scope#ACTOR} expressions
  * read an acting character (attributes, resources, skill ranks, dice); {@link Scope#WORLD}
- * predicates read canonical world state (visited locations, possessions, quest status, objectives and the bounded world clock)
- * and may not roll dice, so quest progress never depends on randomness.
+ * predicates read canonical world state (visited locations, possessions, quest status, objectives, the bounded world clock,
+ * standings, faction clocks and, since P22.8, whom the player met and spoke with, bonds, companions, promises, facts and how fights
+ * ended) and may not roll dice, so quest progress never depends on randomness.
  *
  * <p>Failure behavior: the first violation throws a located {@link PackException} with code
  * {@code LIMIT} (depth or node count), {@code COST} (dice budget), {@code DIVISION_BY_ZERO},
  * {@code OVERFLOW}, {@code RANGE} (inverted clamp bounds), {@code REFERENCE_UNKNOWN}/{@code
- * REFERENCE_KIND} (atoms) or {@code SCHEMA} (shape, type or scope errors).
+ * REFERENCE_KIND} (atoms), {@code CONSTRAINT_CONFLICT} (something that can never be so) or {@code SCHEMA} (shape, type or
+ * scope errors).
  */
 final class Expressions {
     /** Maximum nesting depth, counting the root as 1 (docs/09 section 7). */
@@ -49,10 +53,17 @@ final class Expressions {
     static final Set<String> QUEST_STATUSES = Set.of("undiscovered", "available", "active", "completed", "failed",
             "suspended");
 
+    /** Atoms of the social world (P22.8). */
+    private static final Set<String> SOCIAL = Set.of("met", "spokenWith", "companion", "bond", "bondStage", "promise", "knows", "heard",
+            "encounterEnded");
+    /** Authored spellings of where a promise stands; {@code SocialFacts.PromiseState} reads them. */
+    static final Set<String> PROMISE_STATES = Set.of("open", "kept", "broken", "released");
+
     private static final Set<String> VARIADIC = Set.of("add", "mul", "min", "max");
     private static final Set<String> BINARY = Set.of("sub", "div");
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     private static final Set<String> LOGIC = Set.of("all", "any");
+    private static final Set<String> NPC = Set.of("npc");
 
     private Expressions() {
     }
@@ -113,6 +124,12 @@ final class Expressions {
          * null when the faction is not local.
          */
         Map<String, Integer> clocks(String factionRef);
+
+        /**
+         * Raw data of an already resolved reference (P22.8), or null when the definition is not local. It may be compiled later, so a
+         * malformed part is read as missing here and reported where it is declared.
+         */
+        Map<?, ?> data(String ref);
     }
 
     /**
@@ -300,13 +317,16 @@ final class Expressions {
         /** Analyze a state-reading atom after checking it is readable in this scope. */
         private Interval atom(String name, Object argument, String at, boolean required) {
             boolean actor = Set.of("attribute", "resource", "skill", "dice").contains(name);
-            boolean world = Set.of("visited", "possesses", "questStatus", "objective", "worldTime", "reputation",
-                    "clock").contains(name);
+            boolean world = SOCIAL.contains(name) || Set.of("visited", "possesses", "questStatus", "objective", "worldTime",
+                    "reputation", "clock").contains(name);
             if (!actor && !world) {
                 throw error("SCHEMA", at, "Unknown operator or atom '" + name + "'");
             }
             if (actor != (scope == Scope.ACTOR)) {
                 throw error("SCHEMA", at, "'" + name + "' is not readable in " + scope.name().toLowerCase() + " expressions");
+            }
+            if (SOCIAL.contains(name)) {
+                return social(name, argument, at);
             }
             switch (name) {
                 case "attribute" -> {
@@ -410,6 +430,110 @@ final class Expressions {
                     return Interval.bool();
                 }
             }
+        }
+
+        /**
+         * Analyze an atom of the social world (P22.8, ADR 0086). Whom the player met, spoke with or promised something, and how a fight
+         * ended, can be asked of a dependency's people and fights too. A bond, a companion and a fact are read from the raw data of this
+         * pack, so that a name nobody declares fails here and not in a campaign.
+         */
+        private Interval social(String name, Object argument, String at) {
+            switch (name) {
+                case "met", "spokenWith" -> reference(argument, at, NPC);
+                case "companion" -> {
+                    if (!(relationship(reference(argument, at, NPC), at).get("companion") instanceof Map<?, ?>)) {
+                        throw error("CONSTRAINT_CONFLICT", at, "'" + argument + "' never travels along: its relationship has no companion rule");
+                    }
+                }
+                case "bond" -> {
+                    var f = new Fields(document, at, argument, context);
+                    String npc = f.ref("npc", NPC, true);
+                    String dimension = f.id("dimension", true);
+                    f.close();
+                    Map<?, ?> declared = entry(relationship(npc, PackDocument.child(at, "npc")).get("dimensions"), dimension);
+                    if (declared == null) {
+                        throw error("REFERENCE_UNKNOWN", PackDocument.child(at, "dimension"),
+                                "The relationship of '" + npc + "' has no dimension '" + dimension + "'");
+                    }
+                    // A malformed bound is reported at the NPC; here it can only widen the interval to what every dimension keeps.
+                    int limit = RelationshipRules.VALUE_LIMIT;
+                    long min = declared.get("min") instanceof Number low ? Math.max(-limit, low.intValue()) : -limit;
+                    long max = declared.get("max") instanceof Number high ? Math.min(limit, high.intValue()) : limit;
+                    return new Interval(Type.NUMBER, Math.min(min, max), Math.max(min, max));
+                }
+                case "bondStage" -> {
+                    var f = new Fields(document, at, argument, context);
+                    String npc = f.ref("npc", NPC, true);
+                    String stage = f.id("id", true);
+                    f.close();
+                    if (!(relationship(npc, PackDocument.child(at, "npc")).get("stages") instanceof Map<?, ?> stages)
+                            || entry(stages.get("steps"), stage) == null) {
+                        throw error("REFERENCE_UNKNOWN", PackDocument.child(at, "id"),
+                                "The relationship of '" + npc + "' has no stage '" + stage + "'");
+                    }
+                }
+                case "promise" -> {
+                    var f = new Fields(document, at, argument, context);
+                    f.ref("to", NPC, true);
+                    f.choice("status", PROMISE_STATES, null);
+                    f.close();
+                }
+                case "knows", "heard" -> {
+                    var f = new Fields(document, at, argument, context);
+                    String owner = f.ref("of", Set.of("location", "npc"), true);
+                    String fact = f.id("fact", true);
+                    f.close();
+                    Map<?, ?> data = context.data(owner);
+                    if (data == null) {
+                        throw error("SCHEMA", PackDocument.child(at, "of"), "Fact atoms may only name places and NPCs defined in this pack");
+                    }
+                    Map<?, ?> declared = entry(data.get("facts"), fact);
+                    if (declared == null) {
+                        throw error("REFERENCE_UNKNOWN", PackDocument.child(at, "fact"), "'" + owner + "' declares no fact '" + fact + "'");
+                    }
+                    if (name.equals("knows") && declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                        throw error("CONSTRAINT_CONFLICT", PackDocument.child(at, "fact"),
+                                "Nobody can know '" + fact + "': as a rumor it is not marked true. Use 'heard'");
+                    }
+                }
+                default -> {
+                    var f = new Fields(document, at, argument, context);
+                    f.ref("encounter", Set.of("encounter"), true);
+                    if (f.has("verdicts")) {
+                        List<String> verdicts = f.matchingAll("verdicts", PackCompiler.EARNING_WORD, PackCompiler.VERDICTS.size(),
+                                "Expected a verdict of a fight");
+                        if (verdicts.isEmpty() || !PackCompiler.VERDICTS.containsAll(verdicts)) {
+                            throw f.fail("verdicts", "Unsupported value; expected some of " + new TreeSet<>(PackCompiler.VERDICTS));
+                        }
+                    }
+                    f.close();
+                }
+            }
+            return Interval.bool();
+        }
+
+        /** Raw relationship of an NPC of this pack; the reference was resolved. */
+        private Map<?, ?> relationship(String npc, String at) {
+            Map<?, ?> data = context.data(npc);
+            if (data == null) {
+                throw error("SCHEMA", at, "Bond atoms may only name NPCs defined in this pack");
+            }
+            if (!(data.get("relationship") instanceof Map<?, ?> relationship)) {
+                throw error("CONSTRAINT_CONFLICT", at, "'" + npc + "' declares no relationship");
+            }
+            return relationship;
+        }
+
+        /** The raw entry of a list that has this ID, or null. */
+        private static Map<?, ?> entry(Object list, String id) {
+            if (list instanceof List<?> entries) {
+                for (Object entry : entries) {
+                    if (entry instanceof Map<?, ?> declared && id.equals(declared.get("id"))) {
+                        return declared;
+                    }
+                }
+            }
+            return null;
         }
 
         /** Read an identifier-valued atom argument. */

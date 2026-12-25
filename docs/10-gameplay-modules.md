@@ -55,7 +55,7 @@ Supported lifecycle: undiscovered → available → active → completed or fail
 
 Progress is derived from committed events and checked state. Avoid natural-language completion tests as the sole authority. A model can propose that an objective appears satisfied, but the engine evaluates its predicate. Completed quests cannot be re-awarded under a new paraphrase of the same source. Alternative outcomes have explicit settlement policies and consequences.
 
-Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). After every command that can change a fact a predicate reads (movement, item commands, ability use and the quest commands), a deterministic engine re-evaluates the pinned quests over committed state and the commit writes the result with the command's own effects:
+Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). After every command that can change a fact a predicate reads (movement, waiting, item commands, ability use, the quest commands and, since P22.8, words and the settlement of a fight), a deterministic engine re-evaluates the pinned quests over committed state and the commit writes the result with the command's own effects:
 
 - an `undiscovered` quest becomes `available` once its `availableWhen` holds (always, when it has none); becoming available is the discovery event, so eligibility and knowledge are not yet separate (rumors and issuers arrive with P10.5 and P15);
 - the player accepts an `available` quest, may suspend an `active` one and resume it; nothing else is a player request, and accepting does not need the issuer nearby yet;
@@ -66,7 +66,7 @@ Since P10.3 this lifecycle is executable ([ADR 0025](adr/0025-quest-lifecycle-ob
 
 - since P15.2-A an outcome may also change the player's standing with up to 8 factions (section 7), and later predicates in the same commit already read the new standing.
 
-Predicates for acquired facts, defeated encounters and completed interactions are not in the compiled grammar yet (the bounded clock is, since P10.4, and faction standing, since P15.2-A); the engine evaluates what the grammar offers and does not read prose. Since P10.5 the playthrough view shows the result: the quest panel lists every discovered quest from the engine's state with its objectives (done, open or optional) and, once ended, its outcome and the units it paid, while a hidden background quest stays out until its ending is committed. The journal beside it is the public event history, worded in the campaign's language and paged by a stable cursor. Neither panel computes anything; both display what the last commit stored.
+The compiled grammar also offers the bounded clock (P10.4), faction standing (P15.2-A) and, since P22.8 (written, not built, not run; [ADR 0086](adr/0086-conditions-read-the-social-world.md)), whom the player met and spoke with, bonds and their stages, companions, promises, facts heard or known, and how fights ended. Moments and choices come with P22.11 and the part of the day with P22.10. The engine evaluates what the grammar offers and does not read prose. Since P10.5 the playthrough view shows the result: the quest panel lists every discovered quest from the engine's state with its objectives (done, open or optional) and, once ended, its outcome and the units it paid, while a hidden background quest stays out until its ending is committed. The journal beside it is the public event history, worded in the campaign's language and paged by a stable cursor. Neither panel computes anything; both display what the last commit stored.
 
 An emergent quest is validated content: it needs an identity, achievable conditions, issuer/source, known or hidden scope, reward budget, and failure/expiry behavior. It is not simply an AI sentence ending in “quest completed.”
 
@@ -170,7 +170,7 @@ Limits:
 - No view, panel, receipt, journal event or narration context shows a clock, and there is no clock visibility setting.
 - Clocks only rise. They do not reset, repeat, run backwards or change reputation, NPCs or other state; their only effect is through quest predicates.
 - Causes and atoms cannot name quests or factions of dependency packs.
-- Quests are not evaluated during a fight. Clocks tick with round time, and quests react from the next exploration command.
+- Quests are not evaluated during a fight. Clocks tick with round time, and quests react when the fight is settled (P22.8).
 
 Knowledge propagates through witnesses, messages, travel, or other declared mechanisms. A remote town does not instantly know a player's private conversation. Off-scene events cannot grant the protagonist knowledge without a recorded discovery. Since P15.1-A, the declared mechanisms are witness NPCs and their delayed `reports` routes (section 6). They carry only where the player was seen. Travel-based and multi-hop propagation remain planned.
 

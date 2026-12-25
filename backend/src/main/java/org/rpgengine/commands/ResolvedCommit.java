@@ -148,11 +148,12 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
                 || recipe.eventIndex() >= events.size())) {
             throw new IllegalArgumentException("a learned recipe belongs to an exploration plan and cites one of its events");
         }
-        // What becomes of people (P22.6-A): once each, announced by an event of this plan, and never by a fight's step.
+        // What becomes of people (P22.6-A): once each, announced by an event of this plan, and by no step of a fight that goes on.
         lives = bounded(lives, Lives.MAX_CHANGES, "lives");
         var changed = new HashSet<UUID>();
         for (Lives.Turn turn : lives) {
-            if (!changed.add(turn.actorId()) || turn.eventIndex() >= events.size() || progress != null) {
+            if (!changed.add(turn.actorId()) || turn.eventIndex() >= events.size()
+                    || progress != null && progress.last().phase() != EncounterPhase.NARRATIVE_RESUME) {
                 throw new IllegalArgumentException("a life changes once in an exploration plan and cites one of its events");
             }
         }

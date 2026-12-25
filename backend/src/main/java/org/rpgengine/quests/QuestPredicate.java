@@ -7,10 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
+import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
 
 /**
  * Closed, immutable tree of the pack expression language in world scope (docs/09 section 7) and its
@@ -21,8 +24,10 @@ import org.rpgengine.rules.WorldClock;
  * <p>Atoms: {@code visited} (a location the player has stood in), {@code possesses} (units of an item
  * definition the player holds), {@code questStatus} and {@code objective} (a satisfied objective of a
  * quest), {@code worldTime} (whole elapsed units of the bounded in-world clock), {@code reputation}
- * (the player's standing with a faction, derived from ended quests, P15.2-A) and {@code clock} (segments filled
- * on a faction clock by earlier commits, P15.2-B). No atom rolls dice
+ * (the player's standing with a faction, derived from ended quests, P15.2-A), {@code clock} (segments filled
+ * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
+ * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
+ * {@code encounterEnded}. No atom rolls dice
  * or reads the wall clock, so evaluation is a pure function of the facts and never depends on randomness
  * or real time; the in-world clock moves only when a committed command resolves a duration.
  *
@@ -67,6 +72,14 @@ public sealed interface QuestPredicate {
          *         when no such clock exists
          */
         long clock(String faction, String clock);
+
+        /** @return what is so between the player's character and the world (P22.8) */
+        SocialFacts social();
+    }
+
+    /** @return this node and every node below it */
+    default Stream<QuestPredicate> nodes() {
+        return Stream.of(this);
     }
 
     /**
@@ -138,6 +151,34 @@ public sealed interface QuestPredicate {
                 yield new ClockValue(snapshot.resolve(pack, (String) fields.get("faction"), "faction").id(),
                         (String) fields.get("id"));
             }
+            case "met" -> Social.of(new SocialFacts.Met(npc(argument, snapshot, pack)));
+            case "spokenWith" -> Social.of(new SocialFacts.SpokenWith(npc(argument, snapshot, pack)));
+            case "companion" -> Social.of(new SocialFacts.Companion(npc(argument, snapshot, pack)));
+            case "bond" -> {
+                var fields = (Map<?, ?>) argument;
+                yield new BondValue(new SocialFacts.Bond(npc(fields.get("npc"), snapshot, pack), (String) fields.get("dimension")));
+            }
+            case "bondStage" -> {
+                var fields = (Map<?, ?>) argument;
+                yield Social.of(new SocialFacts.Stage(npc(fields.get("npc"), snapshot, pack), (String) fields.get("id")));
+            }
+            case "promise" -> {
+                var fields = (Map<?, ?>) argument;
+                yield Social.of(new SocialFacts.Promise(npc(fields.get("to"), snapshot, pack),
+                        SocialFacts.PromiseState.of((String) fields.get("status"))));
+            }
+            case "knows" -> Social.of(new SocialFacts.Learned(fact(argument, snapshot, pack)));
+            // Whoever knows a fact has also heard it.
+            case "heard" -> Social.of(new SocialFacts.Heard(fact(argument, snapshot, pack)),
+                    new SocialFacts.Learned(fact(argument, snapshot, pack)));
+            case "encounterEnded" -> {
+                var fields = (Map<?, ?>) argument;
+                String encounter = snapshot.resolve(pack, (String) fields.get("encounter"), "encounter").id();
+                List<?> verdicts = fields.get("verdicts") instanceof List<?> list ? list : List.of();
+                yield verdicts.isEmpty() ? Social.of(new SocialFacts.Fight(encounter, null))
+                        : Social.of(verdicts.stream().map(verdict -> new SocialFacts.Fight(encounter,
+                                RelationshipRules.verdict((String) verdict))).toArray(SocialFacts.Fact[]::new));
+            }
             case "objective" -> {
                 var fields = (Map<?, ?>) argument;
                 yield new Objective(snapshot.resolve(pack, (String) fields.get("quest"), "quest").id(),
@@ -145,6 +186,19 @@ public sealed interface QuestPredicate {
             }
             default -> throw new IllegalArgumentException("expression atom is not readable in world scope");
         };
+    }
+
+    /** Canonical ID of a referenced NPC. */
+    private static String npc(Object reference, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        return snapshot.resolve(pack, (String) reference, "npc").id();
+    }
+
+    /** The reference a claim about a fact stores; its owner is a place or an NPC of the declaring pack. */
+    private static String fact(Object argument, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        var fields = (Map<?, ?>) argument;
+        String owner = (String) fields.get("of");
+        boolean place = pack.definitions().stream().anyMatch(known -> known.id().equals(owner) && known.kind().equals("location"));
+        return KnowledgeRefs.fact(snapshot.resolve(pack, owner, place ? "location" : "npc").id(), (String) fields.get("fact"));
     }
 
     /** Boolean literal. */
@@ -269,6 +323,42 @@ public sealed interface QuestPredicate {
     }
 
     /**
+     * At least one of these things of the social world is so (P22.8).
+     *
+     * @param any the things, at least one
+     */
+    record Social(Set<SocialFacts.Fact> any) implements QuestPredicate {
+        /** Require something to look for. */
+        public Social {
+            any = Set.copyOf(any);
+            if (any.isEmpty()) {
+                throw new IllegalArgumentException("a social condition names something");
+            }
+        }
+
+        /** Look for any of these. */
+        static Social of(SocialFacts.Fact... any) {
+            return new Social(Set.of(any));
+        }
+
+        @Override public boolean test(Facts facts) { return any.stream().anyMatch(facts.social()::has); }
+        @Override public long value(Facts facts) { throw numeric(); }
+    }
+
+    /**
+     * The current value of one dimension of a bond (P22.8). Numeric within the bounds the pack gives that dimension; combine it with a
+     * comparison, for example {@code {"ge": [{"bond": {"npc": "mara", "dimension": "trust"}}, 5]}}.
+     *
+     * @param bond whose bond, and which dimension
+     */
+    record BondValue(SocialFacts.Bond bond) implements QuestPredicate {
+        /** Require the bond. */
+        public BondValue { Objects.requireNonNull(bond, "bond"); }
+        @Override public boolean test(Facts facts) { throw boolean_(); }
+        @Override public long value(Facts facts) { return facts.social().bond(bond); }
+    }
+
+    /**
      * Operator application in authored operand order.
      *
      * @param operator one of {@link #OPERATORS}
@@ -277,6 +367,11 @@ public sealed interface QuestPredicate {
     record Operation(String operator, List<QuestPredicate> operands) implements QuestPredicate {
         /** Freeze the operands. */
         public Operation { operands = List.copyOf(operands); }
+
+        @Override
+        public Stream<QuestPredicate> nodes() {
+            return Stream.concat(Stream.of(this), operands.stream().flatMap(QuestPredicate::nodes));
+        }
 
         @Override
         public boolean test(Facts facts) {

@@ -184,6 +184,12 @@ public final class QuestPlan {
         long clock(String faction, String clock);
 
         /**
+         * @return what is so between the player's character and the world (P22.8), as committed before this command and with what the
+         *         command itself says and settles
+         */
+        SocialFacts social();
+
+        /**
          * Hand reward units to the player.
          *
          * @param item canonical item definition ID
@@ -304,6 +310,8 @@ public final class QuestPlan {
         @Override public long worldTime() { return world.worldTime(); }
 
         @Override public long clock(String faction, String clock) { return world.clock(faction, clock); }
+
+        @Override public SocialFacts social() { return world.social(); }
 
         /** Stored endings and those of this evaluation count alike, so a cascade sees the standing it produced. */
         @Override

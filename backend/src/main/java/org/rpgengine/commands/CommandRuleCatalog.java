@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.rpgengine.characters.CharacterRuleCatalog;
 import org.rpgengine.combat.CombatRules;
@@ -18,6 +19,7 @@ import org.rpgengine.content.Definition;
 import org.rpgengine.creative.CreativeProfile;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.FactionClockRules;
@@ -159,6 +161,15 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
     boolean remembersDeeds() {
         return !quests.quests().isEmpty() || !lives.isEmpty() || rumors.stream().anyMatch(rumor -> rumor.when() != null)
                 || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null);
+    }
+
+    /** @return what the conditions of this content ask of the social world (P22.8) */
+    SocialFacts.Needs conditions() {
+        return SocialFacts.Needs.of(Stream.of(quests.conditions(),
+                topics.values().stream().flatMap(asked -> asked.topics().stream()).map(TopicRules.Topic::when),
+                rumors.stream().map(Rumors.Rumor::when),
+                lives.values().stream().flatMap(life -> life.changes().stream()).map(Lives.Change::when))
+                .flatMap(part -> part).filter(Objects::nonNull));
     }
 
     /** Catalog without faction clocks, the shape used before P15.2-B. */

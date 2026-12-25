@@ -18,6 +18,7 @@ import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
@@ -510,13 +511,51 @@ class LocalActionResolverTest {
         assertEquals(List.of(), steps(living(ALLY, LifeStatus.DEAD, null, true, Set.of(), back)));
         assertEquals(List.of(), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), never, back)));
 
-        // Plain speech carries no pinned rules, and more people than one command changes wait for the next one.
+        // More people than one command changes wait for the next one. Words let lives change too (P22.8), unless no pinned rules can be read.
         var crowd = java.util.stream.IntStream.rangeClosed(0, Lives.MAX_CHANGES)
                 .mapToObj(index -> living(new UUID(7, index), LifeStatus.ACTIVE, "grove", true, Set.of(), gone))
                 .toArray(Lives.Person[]::new);
         assertEquals(Lives.MAX_CHANGES, steps(crowd).size());
-        assertEquals(List.of(), LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Hello."), among(crowd), null, (o, s) -> 1)
-                .lives());
+        var hello = new TypedCommand.Speak(ALLY, "Hello.");
+        assertEquals(Lives.MAX_CHANGES, LocalActionResolver.resolve(hello, among(crowd), rules(crowd[0]), (o, s) -> 1).lives().size());
+        assertEquals(List.of(), LocalActionResolver.resolve(hello, among(crowd), null, (o, s) -> 1).lives());
+    }
+
+    /**
+     * Words count for what waits for them in the same command: whom they are for, and the promise they make. Conditions about somebody
+     * else, about how that promise ends and about company do not hold by it (P22.8).
+     */
+    @Test
+    void whatIsSaidCountsWithTheCommandThatSaysIt() {
+        var hello = new TypedCommand.Speak(ALLY, "Hello.");
+        var word = new TypedCommand.Speak(ALLY, "You have my word.", null, new TypedCommand.Promise(TypedCommand.Promise.Kept.WORD, null, null));
+        assertEquals(List.of("goes AWAY null"), waiting(hello, new SocialFacts.Met("ally")));
+        assertEquals(List.of("goes AWAY null"), waiting(hello, new SocialFacts.SpokenWith("ally")));
+        assertEquals(List.of("goes AWAY null"), waiting(word, new SocialFacts.Promise("ally", SocialFacts.PromiseState.OPEN)));
+        for (var not : List.of(new SocialFacts.SpokenWith("other"), new SocialFacts.Companion("ally"),
+                new SocialFacts.Promise("ally", SocialFacts.PromiseState.OPEN), new SocialFacts.Heard("ally/died"))) {
+            assertEquals(List.of(), waiting(hello, not), not.toString());
+        }
+        assertEquals(List.of(), waiting(word, new SocialFacts.Promise("ally", SocialFacts.PromiseState.KEPT)));
+        assertEquals(List.of(), waiting(new TypedCommand.Wait(60), new SocialFacts.SpokenWith("ally")));
+        // A step of a fight that goes on is not looked at; its settlement is.
+        assertFalse(LocalActionResolver.evaluates(new TypedCommand.EndActivation()));
+        assertTrue(LocalActionResolver.evaluates(new TypedCommand.SettleEncounter(UUID.randomUUID())));
+        assertTrue(LocalActionResolver.evaluates(hello));
+    }
+
+    /** What becomes of somebody who leaves as soon as this is so, when the command speaks to the ally. */
+    private static List<String> waiting(TypedCommand command, SocialFacts.Fact fact) {
+        var person = living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), new Lives.Change("goes", LifeStatus.AWAY, null,
+                new QuestPredicate.Social(Set.of(fact)), told("goes")));
+        var base = among(person);
+        var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), base.introductions(), base.lessons(), base.promises(), base.people(), base.bond(),
+                new LocalActionResolver.Society(SocialFacts.NONE, command instanceof TypedCommand.Speak ? "ally" : null, null));
+        return LocalActionResolver.resolve(command, snapshot, rules(person), (o, s) -> 1).lives().stream()
+                .map(turn -> turn.changeId() + " " + turn.after() + " " + turn.location()).toList();
     }
 
     /** What a waiting player's command does to these people: the change, the status and the place after it. */

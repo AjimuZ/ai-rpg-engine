@@ -432,7 +432,7 @@ An NPC may have `topics`, up to 12 closed entries:
 | --- | --- |
 | `id` | Required, unique in the NPC (`DUPLICATE`) |
 | `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
-| `when` | Optional condition over the player's quests, visits, belongings, standing and the time, in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
+| `when` | Optional condition over the player's quests, visits, belongings, standing and the time, and since P22.8 over what happened between people and in fights ([section 7](#7-bounded-expressions-and-effects)), in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
 | `reveals` | Required, unless the topic has `rumors` or `deepens`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE`. Since P22.5-B.2 an entry can be `{nameOf}` instead, and gives the name of another public NPC of this pack that has a `knownAs` label (anything else is `CONSTRAINT_CONFLICT`). The answer gives names before facts |
 | `rumors` | Boolean, default false. With `true` the answer is what the person has heard by then (below), and `reveals` is a `CONSTRAINT_CONFLICT` |
 | `deepens` | Optional: the stage of this NPC's bond that begins with the scene (P22.7-B, above). A stage the bond does not have is `REFERENCE_UNKNOWN`; together with `rumors` it is a `CONSTRAINT_CONFLICT`. A `when` applies as well |
@@ -631,7 +631,41 @@ Validate expression depth, node count, numeric ranges, division by zero, overflo
 
 Effects are declarative nodes such as damage, heal, move, apply/remove condition, modify a supported resource, reveal a permitted fact, or create a bounded item instance from an admitted definition. Each has target, timing, source, and validation rules. Conditional effects are acyclic and use pre-resolution or post-resolution timing explicitly.
 
-P04.3 implements this as a static analyzer (`Expressions`); nothing is evaluated at import. An expression is an integer or boolean constant, or a single-key object naming an operator (`add`, `mul`, `min`, `max` with 2..8 operands; `sub`, `div`, `clamp`; comparisons `eq ne lt le gt ge`; `all`, `any`, `not`) or an atom. Actor-scope atoms read `attribute`, `resource`, `skill` and `dice` (`{count 1..20, sides 2..100}`); world-scope quest predicates read `visited`, `possesses`, `questStatus`, `objective`, (since P10.4) `worldTime`, (since P15.2-A) `reputation` and (since P15.2-B) `clock` and may not roll dice. `reputation` takes one faction reference and is the player's standing with it, a number in -100..100 (for example `{"ge": [{"reputation": "wardens"}, 15]}`; see the quest semantics below). `clock` takes `{faction, id}` naming a faction clock of the same pack and is the number of its segments recorded as filled before the command, 0..its target (see faction clocks above). `worldTime` takes one unit (`seconds`, `minutes`, `hours` or `days`) and is the number of whole units of the bounded in-world clock that have elapsed since the campaign began, rounded down, with the clock's own proven interval (for example `{"ge": [{"worldTime": "hours"}, 8]}`); it is not readable in actor-scope expressions. Limits: depth 12, 200 nodes, 40 dice, integer constants within ±1,000,000, and every intermediate interval within ±10⁹. Numbers and booleans never mix. Violations are `LIMIT`, `COST`, `OVERFLOW`, `DIVISION_BY_ZERO` (a divisor interval containing zero), `RANGE` (inverted clamp), `REFERENCE_UNKNOWN`/`REFERENCE_KIND` or `SCHEMA`.
+P04.3 implements this as a static analyzer (`Expressions`); nothing is evaluated at import. An expression is an integer or boolean constant, or a single-key object naming an operator (`add`, `mul`, `min`, `max` with 2..8 operands; `sub`, `div`, `clamp`; comparisons `eq ne lt le gt ge`; `all`, `any`, `not`) or an atom. Actor-scope atoms read `attribute`, `resource`, `skill` and `dice` (`{count 1..20, sides 2..100}`); world-scope quest predicates read `visited`, `possesses`, `questStatus`, `objective`, (since P10.4) `worldTime`, (since P15.2-A) `reputation`, (since P15.2-B) `clock` and (since P22.8) the atoms of the social world below, and may not roll dice. `reputation` takes one faction reference and is the player's standing with it, a number in -100..100 (for example `{"ge": [{"reputation": "wardens"}, 15]}`; see the quest semantics below). `clock` takes `{faction, id}` naming a faction clock of the same pack and is the number of its segments recorded as filled before the command, 0..its target (see faction clocks above). `worldTime` takes one unit (`seconds`, `minutes`, `hours` or `days`) and is the number of whole units of the bounded in-world clock that have elapsed since the campaign began, rounded down, with the clock's own proven interval (for example `{"ge": [{"worldTime": "hours"}, 8]}`); it is not readable in actor-scope expressions. Limits: depth 12, 200 nodes, 40 dice, integer constants within ±1,000,000, and every intermediate interval within ±10⁹. Numbers and booleans never mix. Violations are `LIMIT`, `COST`, `OVERFLOW`, `DIVISION_BY_ZERO` (a divisor interval containing zero), `RANGE` (inverted clamp), `REFERENCE_UNKNOWN`/`REFERENCE_KIND`, `CONSTRAINT_CONFLICT` (something that can never be so) or `SCHEMA`.
+
+**Conditions over the social world (P22.8; written, not built, not run).** [ADR 0086](adr/0086-conditions-read-the-social-world.md) adds
+these atoms. They work wherever a condition does: in quests, topics, rumors and lives.
+
+| Atom | It holds when |
+| --- | --- |
+| `{"met": "mara"}` | The player's character has seen this person |
+| `{"spokenWith": "mara"}` | The character has said something to them |
+| `{"companion": "mara"}` | They travel along now. Their relationship must declare `companion` |
+| `{"bond": {"npc": "mara", "dimension": "trust"}}` | A number, the value of that dimension now, inside its bounds. Compare it: `{"ge": [{"bond": …}, 5]}` |
+| `{"bondStage": {"npc": "mara", "id": "friends"}}` | This stage of the bond has begun. It is never taken back, even while the bond is strained |
+| `{"promise": {"to": "mara", "status": "open"}}` | At least one promise of the character to them is `open`, `kept`, `broken` or `released`. One that the character only says they kept does not count as `kept` |
+| `{"knows": {"of": "mill", "fact": "owner"}}` | The character knows this fact. `of` is the place or person that declares it and is always written |
+| `{"heard": {"of": "mill", "fact": "owner"}}` | The character has heard it, as a rumor or as something known |
+| `{"encounterEnded": {"encounter": "ambush", "verdicts": ["escape", "agreement"]}}` | This fight was settled at least once with one of these verdicts; without `verdicts`, at all |
+
+`met`, `spokenWith`, `promise` and `encounterEnded` may name people and fights of a dependency; the others only those of this pack
+(`SCHEMA`). A stage, dimension or fact that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
+with somebody who has no `relationship`, and `knows` for a rumor whose `truth` is not `true` are `CONSTRAINT_CONFLICT`, because they
+could never hold. `verdicts` takes the words of `encounter-ended` above, each once.
+
+- What the command itself says or settles counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
+  bond, who travels along, who is seen on arrival and how a promise ended count from the next command.
+- A quest that opened, a rumor that started and a life that changed stay so when the bond falls again. A topic is offered only while its
+  condition holds, so for something that must not disappear ask for a `bondStage` and not for a value.
+- The compiler does not find a circle, such as the scene of a stage that waits for that stage. Such a condition never holds.
+- A quest that waits for a feeling tells the player something about it. Name it for what happens, not for the value.
+
+Example: Mara asks for help once the two are friends, or as soon as the player has got away from the ambush.
+
+```json
+"availableWhen": {"any": [{"bondStage": {"npc": "mara", "id": "friends"}},
+  {"encounterEnded": {"encounter": "ambush", "verdicts": ["escape"]}}]}
+```
 
 **Time and rest (P10.4).** A location link may declare `minutes` (an integer 0..1,440, default 0): the in-world time a move along that link takes. A `rule` definition of `ruleType: rest` lists `policies` (1..16), each with `id`, `name`, `minutes` (1..1,440), an optional `locationTag` (the player's location must carry that tag), `interruptionChancePercent` (0..99, default 0), up to eight `restores` (`resource`, `amount` 1..1,000,000; the resource must be declared by a `resources` rule of the pack and is restored up to its maximum) and up to eight `removesConditions` (condition references). A policy must restore a resource or remove a condition; policy IDs are unique within the pack, and restored resource keys belong to the declaring pack's vocabulary like ability costs. Rest rules are validated after the other rules because they read the resource vocabulary. See [ADR 0026](adr/0026-bounded-world-clock-travel-duration-and-rest.md) and [rest](10-gameplay-modules.md#8-rest-recovery-and-defeat).
 

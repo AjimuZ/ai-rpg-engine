@@ -447,8 +447,8 @@ targetId, reason}. A non-player activation with an attack may write `PARTICIPANT
 before `ACTIVATION_ENDED`. The receipt's `combat` gains `participants` [{participantId, side, zone, status}] and
 `strikes` [{attackerId, targetId, attackId, attackTotal, hit, strongHit, damage}] (only for an operation with any), and `options` gains `strikes`
 [{attackId, cost, targets, disabled}], `guard` {cost, available} and `useItem` {cost, available}. The player's Health
-change appears in `resources` and spent ammunition in `items`. Tactical commands skip the quest engine: the next
-exploration command evaluates the possession facts they change.
+change appears in `resources` and spent ammunition in `items`. Steps of a fight skip the quest engine: the
+possession facts they change are evaluated when the fight is settled (P22.8).
 
 
 ### P11.5 terminal predicates
@@ -551,8 +551,9 @@ It costs nothing, draws nothing and is never prevented. The verdict is decided a
 phase runs for it), ends every combat effect and Guard stance still held, and writes the public `ENCOUNTER_SETTLED` {encounterId,
 round, seconds, the verdict's outcome, objectiveId?, termsId?, roundCap?, objectives, participants: [{participantId, side, zone,
 status}], effectsEnded: [{participantId, effectId, stacks}]}, attributed to the player. In the same commit the campaign returns to
-`EXPLORATION` with no pending decision; nothing is refilled, moved, awarded or converted to an exploration condition, and no quest step
-runs. The receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
+`EXPLORATION` with no pending decision; nothing is refilled, moved, awarded or converted to an exploration condition. Since
+P22.8 (written, not built and not run) the quests, the lives and the promises are looked at in this commit too, so its events and its
+receipt may also carry theirs; without a readable pinned pack that waits for the next command. The receipt's `combat` shows `phase: NARRATIVE_RESUME`, the outcome, the final standings and `settlement` {seconds, effectsEnded},
 with no `options`. Like every command it owes narration. A lost response is retried with the same request ID and replays the stored
 receipt, writing nothing; a fresh request, and every other tactical intention, is then `MODE_ILLEGAL`. The campaign accepts exploration
 commands and a new `ENGAGE` at once. The canonical commit refuses any plan that leaves encounter mode without such a settlement.
@@ -605,6 +606,7 @@ hidden background quest and an unknown identity are indistinguishable. The commi
 under the campaign lock. Movement, every item command and ability use also run the quest engine over
 the facts they produce, so reaching a place or obtaining an item can finish an objective, end a quest
 and settle its reward in the same commit ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)).
+Since P22.8 plain words and the settlement of a fight run it too ([below](#p228-conditions-over-the-social-world)).
 Receipts gain a `quests` list of public transitions (`DISCOVERED`, `ACCEPTED`, `SUSPENDED`, `RESUMED`,
 `OBJECTIVE`, `COMPLETED`, `FAILED`, each with `questId`, plus `objectiveId` or `outcomeId`) only when
 one happened; reward units appear as `CREATED` item lines.
@@ -625,8 +627,8 @@ exact words in the campaign's language. Its `subject_ref` is what keeps it: `act
 
 After its own effects, its quests and its time, every exploration command settles the open promises the player owes, in the order they
 were made. Out of time is `BROKEN` first. Then a `return` is `FULFILLED` by speech to that person, when the player has moved since the
-promise was made, and a `quest` becomes `FULFILLED` or `BROKEN` with the quest. Tactical commands and reads settle nothing, and what
-somebody else owes is never settled.
+promise was made, and a `quest` becomes `FULFILLED` or `BROKEN` with the quest. The settlement of a fight does the same (P22.8). Other
+tactical commands and reads settle nothing, and what somebody else owes is never settled.
 
 | Event (public, v1) | Payload beside `actorId`, `debtorActorId` and `creditorActorId` |
 | --- | --- |
@@ -635,11 +637,27 @@ somebody else owes is never settled.
 | `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
 | `PROMISE_RELEASED` | `statement`, `locale` |
 
+### P22.8 conditions over the social world
+
+Decision: [ADR 0086](adr/0086-conditions-read-the-social-world.md). Written, not built and not run.
+
+Quests, topics, rumors and lives can wait for what happened between people and for how a fight ended ([atoms](09-adventure-packs.md#7-bounded-expressions-and-effects)).
+Two commands are therefore looked at that were not before: `SPEAK` without a topic or a promise, and `SETTLE_ENCOUNTER`. Neither needs
+the pinned pack to be legal; when it cannot be read, nothing that waits is looked at.
+
+| Counts with the command itself | Counts from the next command |
+| --- | --- |
+| The person addressed was met and spoken with | People seen on arrival |
+| Facts and rumors told, the stage begun, the promise made | The value of a bond, and who travels along because of it |
+| The verdict of the fight settled | How a promise ended, and the clocks of factions |
+
+The left column is known before the events of the command are fixed; the right one follows from them. No payload, event or refusal is new.
+
 ### P22.6-A lives
 
 Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
 
-After its quests, every command that carries the pinned pack (all but plain speech and tactical intentions) lets the changes happen
+After its quests, every command outside a fight, and since P22.8 the settlement of one, lets the changes happen
 that the pack declares for its people and that are now due. For each person it takes the first one in the author's order whose
 condition holds, that has not happened and that changes the status; one command changes at most 16 people, and the others follow with
 the next one. The conditions read the places visited, the quests as this command leaves them, belongings and the time after the
