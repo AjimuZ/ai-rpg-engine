@@ -40,6 +40,7 @@ PLAY_SETTINGS = {
     "ENGINE_GUIDE_MODE": "help",
     "ENGINE_COMBAT_AI_TACTICS_ENABLED": "false",
     "ENGINE_COMBAT_AI_REPLIES_ENABLED": "false",
+    "ENGINE_INTENT_ENABLED": "true",
 }
 # What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
 IMAGE_BUDGET = "10969"
@@ -371,12 +372,13 @@ class ComposeTest(unittest.TestCase):
         emptied = self.render(settings=dict.fromkeys(SLOT_SETTINGS, ""))["services"]["engine"]["environment"]
         self.assertFalse([name for name in SLOT_SETTINGS if emptied[name]])
 
-    def test_optional_help_during_play_is_off_until_the_owner_asks_for_it(self) -> None:
-        """A plain start and an emptied line give the default, which calls no runtime; the owner's value passes through."""
+    def test_optional_help_during_play_has_the_documented_defaults(self) -> None:
+        """A plain start and an emptied line give the default, which calls no runtime by itself; the owner's value passes through."""
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual(PLAY_SETTINGS, {name: environment[name] for name in PLAY_SETTINGS})
         self.assertFalse(set(PLAY_SETTINGS) & set(example_settings()), "the example must leave every switch commented")
-        chosen = {name: "ai" if name == "ENGINE_GUIDE_MODE" else "true" for name in PLAY_SETTINGS}
+        chosen = {name: "ai" if name == "ENGINE_GUIDE_MODE" else "false" if value == "true" else "true"
+                  for name, value in PLAY_SETTINGS.items()}
         for settings, expected in ((dict.fromkeys(PLAY_SETTINGS, ""), PLAY_SETTINGS), (chosen, chosen)):
             with self.subTest(settings=settings):
                 changed = self.render(settings=settings)["services"]["engine"]["environment"]

@@ -481,6 +481,7 @@ CAMPAIGN_CONTROLLERS = (
     "backend/src/main/java/org/rpgengine/campaign/CampaignStreamController.java",
     "backend/src/main/java/org/rpgengine/campaign/CampaignCreationController.java",
     "backend/src/main/java/org/rpgengine/intent/ActionsController.java",
+    "backend/src/main/java/org/rpgengine/intent/InterpretationsController.java",
     "backend/src/main/java/org/rpgengine/guide/GuideController.java",
     "backend/src/main/java/org/rpgengine/encounters/EncounterPlanController.java",
     "backend/src/main/java/org/rpgengine/panels/BookController.java",

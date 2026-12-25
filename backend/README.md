@@ -2133,10 +2133,13 @@ are provisional. No route or page changed.
 - Since P08.8-D the same package builds what an interpretation of typed words is told. `IntentContextAssembler` takes the listed
   options, the place and the narration the player read last, and gives places and abilities short names, because a dependency's
   definition ID is no valid contract reference; `IntentAliases` puts the real ones back. The phrases an output must not repeat
-  guard the task, without those the player typed. `IntentSettings` reads `engine.intent.*`. Nothing asks for an interpretation yet.
+  guard the task, without those the player typed. `IntentSettings` reads `engine.intent.*`.
+- Since P08.8-E `FreeTextActions` asks the runtime of the slot `light` for one proposal, holds it in memory and judges it on the
+  campaign's present state at every read ([turn protocol](../docs/07-turn-protocol.md#p088-e-interpretation-of-typed-words)).
+  `InterpretationsController` serves it ([API](../docs/13-api-and-ui.md#p088-interpretation-of-typed-words)). It submits no command.
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `IntentContextAssemblerTest`, `IntentSettingsTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
-`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `IntentContextAssemblerTest`, `IntentSettingsTest`, `FreeTextActionsTest`, `InterpretationHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
+`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: no page asks for an interpretation yet.
 
 ### Module absence and adventure independence (P15.5-A)
 

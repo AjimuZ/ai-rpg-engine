@@ -193,6 +193,8 @@ these rules:
   the browser learn only whether a key is loaded.
 - A slot assigned to a hosted service sends its prompts, with the story so far, to that provider. When quest planning
   is on, the `standard` slot also sends hidden canon. Settings shows the privacy class of every slot.
+- Interpreting typed words sends them to the slot `light`, with the place, the last narration and the actions the page lists,
+  only when the player asks for it. The engine neither stores nor logs these words. `ENGINE_INTENT_ENABLED=false` switches it off.
 - Four optional features send more to the provider of a text slot, signed-in runtimes included, and only after the owner
   switches them on ([docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract)):
   - a written answer of the guide sends the player's question and what the character knows, never hidden content;

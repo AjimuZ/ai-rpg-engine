@@ -64,13 +64,16 @@ services:
       # reports images as unavailable, so this alone generates nothing; compose.images.yaml sets both.
       ENGINE_PRESENTATION_IMAGES_ENABLED: ${ENGINE_PRESENTATION_IMAGES_ENABLED:-false}
       # Optional help from the narration runtime during play (docs/22 section 5). Each spends the owner's allowance
-      # and sends the provider more than the story, so none is on by default: preparing a fight that suits the player
-      # (ADR 0065), what the "Help" section offers (ADR 0066: off, help without AI, or ai), and in a fight the choices
-      # of the other participants and their answers (ADR 0069).
+      # and sends the provider more than the story, so these four are off by default: preparing a fight that suits the
+      # player (ADR 0065), what the "Help" section offers (ADR 0066: off, help without AI, or ai), and in a fight the
+      # choices of the other participants and their answers (ADR 0069).
       ENGINE_ENCOUNTERS_ENABLED: ${ENGINE_ENCOUNTERS_ENABLED:-false}
       ENGINE_GUIDE_MODE: ${ENGINE_GUIDE_MODE:-help}
       ENGINE_COMBAT_AI_TACTICS_ENABLED: ${ENGINE_COMBAT_AI_TACTICS_ENABLED:-false}
       ENGINE_COMBAT_AI_REPLIES_ENABLED: ${ENGINE_COMBAT_AI_REPLIES_ENABLED:-false}
+      # Reading typed words as an action is on: it runs only when the player asks, sends those words and what the page
+      # already shows, and proposes one action that the player confirms.
+      ENGINE_INTENT_ENABLED: ${ENGINE_INTENT_ENABLED:-true}
     secrets:
       - postgres_password
     # Only this service is reachable from the browser. Runtime inference egress

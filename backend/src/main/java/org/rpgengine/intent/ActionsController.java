@@ -29,10 +29,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ActionsController {
     private final ActionLists lists;
+    private final FreeTextActions freeText;
 
-    /** @param lists the listing service; a missing bean fails startup */
-    public ActionsController(ActionLists lists) {
+    /**
+     * @param lists the listing service; a missing bean fails startup
+     * @param freeText tells whether typed words can be interpreted now
+     */
+    public ActionsController(ActionLists lists, FreeTextActions freeText) {
         this.lists = Objects.requireNonNull(lists, "lists");
+        this.freeText = Objects.requireNonNull(freeText, "freeText");
     }
 
     /**
@@ -58,8 +63,7 @@ public class ActionsController {
             return error(400, "CAMPAIGN_READ_INPUT_INVALID");
         }
         try {
-            // No interpretation service exists yet, so typed words cannot be interpreted.
-            return ResponseEntity.ok(lists.read(owner, adventure, campaign, "disabled"));
+            return ResponseEntity.ok(lists.read(owner, adventure, campaign, freeText.capability()));
         } catch (PlayPanels.ScopeUnavailable unavailable) {
             return error(404, "CAMPAIGN_SCOPE_UNAVAILABLE");
         } catch (DataAccessException | TransactionException | IllegalStateException failure) {

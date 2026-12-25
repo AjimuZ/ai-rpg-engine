@@ -30,6 +30,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_STALE_REVISION: () => $localize`:@@campaign.error.staleRevision:The world has changed since this action was prepared. Refresh the current context before trying again.`,
   COMMAND_CAMPAIGN_BUSY: () => $localize`:@@campaign.error.busy:The playthrough is busy with another action. Wait a moment and check its status before retrying.`,
   COMMAND_ADMISSION_LIMIT: () => $localize`:@@campaign.error.admissionLimit:Too many actions are waiting. Wait for one to finish before sending another.`,
+  COMMAND_INTERPRETATION_UNKNOWN: () => $localize`:@@campaign.error.interpretationUnknown:That interpretation is no longer available. Nothing was changed.`,
   COMMAND_INVALID: () => $localize`:@@campaign.error.invalid:This action is not valid. Nothing was changed.`,
   COMMAND_MODE_ILLEGAL: () => $localize`:@@campaign.error.modeIllegal:This action is not available in the current situation.`,
   COMMAND_DECISION_UNAVAILABLE: () => $localize`:@@campaign.error.decisionUnavailable:There is no matching decision to answer right now.`,

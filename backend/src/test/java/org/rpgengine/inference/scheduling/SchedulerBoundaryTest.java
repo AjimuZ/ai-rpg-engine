@@ -20,6 +20,7 @@ import org.rpgengine.guide.GuideService;
 import org.rpgengine.inference.NarrationTaskPort;
 import org.rpgengine.inference.contract.ContractRunner;
 import org.rpgengine.inference.session.ScopedSessions;
+import org.rpgengine.intent.FreeTextActions;
 import org.rpgengine.narration.GroundedNarration;
 
 /**
@@ -83,7 +84,7 @@ class SchedulerBoundaryTest {
     void contractCallersTakeTheSchedulerNotTheRegistryOrThePort() {
         List<String> exposed = new ArrayList<>();
         for (Class<?> caller : List.of(ContractRunner.class, GroundedNarration.class, GuideService.class,
-                EncounterPlanning.class, TacticAdvisor.class, CombatReplyService.class)) {
+                EncounterPlanning.class, TacticAdvisor.class, CombatReplyService.class, FreeTextActions.class)) {
             for (Constructor<?> constructor : caller.getDeclaredConstructors()) {
                 for (Class<?> parameter : constructor.getParameterTypes()) {
                     if (parameter == ScopedSessions.class) {

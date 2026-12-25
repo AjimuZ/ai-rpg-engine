@@ -295,6 +295,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `POST /api/v1/campaigns/{id}/interpretations`, `GET …/{requestId}`, `POST …/{requestId}/cancel` | Typed words read as one proposed action, a question or a reason (P08.8-E; written, not built, not run) | Submits and stores nothing; the player confirms a proposal through the command route ([details](#p088-interpretation-of-typed-words)) |
 | `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
@@ -977,8 +978,8 @@ this order:
 - `available`, and `reason` when it is false: the `COMMAND_*` code an exploration command would be refused with now
   (`COMMAND_MODE_ILLEGAL`, `COMMAND_DECISION_UNAVAILABLE`, `COMMAND_ACTOR_UNAVAILABLE`, `COMMAND_DEPENDENCIES_MISSING` or
   `COMMAND_CONTENT_UNAVAILABLE`). Then `self` and `wait` are null and the lists are empty;
-- `interpretation`: whether typed words can be turned into an action: `enabled`, `disabled` by the owner, or `unavailable`. No
-  interpretation exists yet, so it is always `disabled`;
+- `interpretation`: whether typed words can be turned into an action ([below](#p088-interpretation-of-typed-words)): `enabled`,
+  `disabled` by the owner (`ENGINE_INTENT_ENABLED` in `.env`), or `unavailable` because no runtime takes work;
 - `self` and `people` (`actorId`, `name`): the player, and the actors at the same place that the player perceives. Here and in every
   other answer for the player, `name` is what the player's character calls the person: a public label until the name is learned
   (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
@@ -1067,6 +1068,45 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   the note there explains a review that was open.
 - A name from the pack carries its own language (`lang`) inside each sentence.
 - A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
+
+### P08.8 interpretation of typed words
+
+Written on 25 December 2026 (P08.8-E), not built and not run. `InterpretationsController` serves `FreeTextActions`; what an
+interpretation is, and what it never does, is in [docs/07](07-turn-protocol.md#p088-e-interpretation-of-typed-words). The player's page
+does not use it yet.
+
+- `POST /api/v1/campaigns/{campaignId}/interpretations?adventureId={uuid}` starts one. The body, at most 16,384 bytes, has exactly
+  `requestId` (a UUID chosen by the page), `expectedRevision`, `text` (1 to 4,000 characters, as for speech) and `reading`: null, or
+  `{"interpretationId", "readingId"}` to answer the question of an earlier interpretation of the same words. An equal body replays;
+  another one under the same `requestId` is a conflict. A new request stops an unfinished one of the campaign.
+- `GET /api/v1/campaigns/{campaignId}/interpretations/{requestId}?adventureId={uuid}` reads it, judged on the campaign as it is now.
+- `POST …/interpretations/{requestId}/cancel?adventureId={uuid}` with the body `{}` stops it. One that has ended stays as it is.
+
+Each answers 202 while the runtime has not answered and 200 otherwise, with these members:
+
+- `requestId`, `campaignId`, `baseRevision` and `locale`, the language of a question;
+- `status`, and `reason` where the table names one;
+- `command` (`commandType`, `payload`), only when `proposed`. Its confirmation is an ordinary `POST …/commands` with an
+  `expectedRevision` equal to `baseRevision`;
+- `clarification` (`question`, `readings` of `readingId` and `label`), only for `clarification`.
+
+| `status` | Meaning | `reason` |
+| --- | --- | --- |
+| `pending` | The runtime has not answered yet | null |
+| `proposed` | One command can be confirmed | null |
+| `clarification` | The player is asked which reading is meant | null |
+| `declined` | The words are no action that is possible here | `unsupported-intention`, `missing-information` or `not-permitted` |
+| `refused` | The rules refuse the proposed command now | the `COMMAND_*` code a submission would get |
+| `failed` | No usable answer came | `invalid-output`, `timed-out`, `no-model`, `limit`, `disabled`, `unavailable` or `error` |
+| `cancelled` | The player or a newer request stopped it | null |
+| `stale` | The campaign, its language or its terminology changed | null |
+
+`disabled` and `unavailable` are not kept, so the same request can be sent again. Errors: 400 `COMMAND_INPUT_MALFORMED`; 413
+`COMMAND_BODY_TOO_LARGE`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`, and `COMMAND_INTERPRETATION_UNKNOWN` for one that was never requested, has
+expired or was lost at a restart; 409 `COMMAND_REQUEST_CONFLICT`, `COMMAND_STALE_REVISION` or `COMMAND_DEPENDENCIES_MISSING`; 422
+`COMMAND_INVALID` for unusable words or a reading that does not belong to them, and the code of the list of actions when nothing can
+be done now; 429 `COMMAND_ADMISSION_LIMIT` when too many are unfinished; 503 `COMMAND_STORAGE_UNAVAILABLE`; 403 from admission. No
+error repeats the words.
 
 ### P20.3-C narration runtime status
 

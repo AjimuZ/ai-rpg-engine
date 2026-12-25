@@ -86,7 +86,7 @@ class ActionsHttpTest {
         assertEquals("en", body.get("locale").asText());
         assertTrue(body.get("available").asBoolean());
         assertTrue(body.get("reason").isNull());
-        assertEquals("disabled", body.get("interpretation").asText());
+        assertEquals("unavailable", body.get("interpretation").asText(), "the test context has no runtime");
         assertEquals("{\"actorId\":\"" + world.player() + "\",\"name\":\"Player\"}", body.get("self").toString());
         assertEquals("[{\"destinationId\":\"grove\",\"name\":{\"text\":\"Lantern Grove\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"travelSeconds\":1800}]", body.get("destinations").toString());

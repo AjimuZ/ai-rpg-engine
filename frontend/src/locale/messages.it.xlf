@@ -11172,5 +11172,14 @@
       <target>Guarda chi commercia qui</target>
       </segment>
     </unit>
+    <unit id="campaign.error.interpretationUnknown">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:33</note>
+      </notes>
+      <segment>
+        <source>That interpretation is no longer available. Nothing was changed.</source>
+      <target>Quell’interpretazione non è più disponibile. Non è cambiato nulla.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

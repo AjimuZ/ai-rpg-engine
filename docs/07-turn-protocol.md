@@ -1088,7 +1088,7 @@ or runner configuration is changed. See the [recovery evidence](../backend/READM
 
 ## 4. Planning and validation
 
-Capture a consistent state revision and assemble authorized context. Known structured actions bypass AI interpretation. Free text may need a Codex intent proposal. An ambiguous action that could spend a rare item, make a binding commitment, or affect several targets requires clarification before spending anything.
+Capture a consistent state revision and assemble authorized context. Known structured actions bypass AI interpretation. Free text may need an intent proposal of the selected runtime ([below](#p088-e-interpretation-of-typed-words)). An ambiguous action that could spend a rare item, make a binding commitment, or affect several targets requires clarification before spending anything.
 
 The proposal identifies intent, existing content IDs, targets, requested effects, a bounded content-creation proposal when necessary, and referenced facts. It does not contain authoritative dice results, resource deltas, or a claim that a reward has been granted.
 
@@ -1122,6 +1122,27 @@ re-rolling. P07.5 adds player cancellation and the equivalent-new-attempt policy
 equivalent request at the same revision after a cancelled, failed or rejected attempt
 shares that attempt's draw stream and so obtains the same values (see
 [P07.5](#p075-public-stream-cancellation-and-presentation-jobs)).
+
+### P08.8-E interpretation of typed words
+
+Written on 25 December 2026, not built and not run. `FreeTextActions` reads the player's words as at most one command, `MOVE`, `WAIT`,
+`SPEAK` or `USE_ABILITY`, before any operation exists.
+
+- **It has no authority.** An interpretation has no operation, journal row, random draw, world time or commit. The player confirms the
+  proposed command, which then goes through section 3 like any other. Only a press of the player's button starts one.
+- **What is sent.** The words, the place, the narration read last, the terminology and the listed options, in the campaign's language
+  ([docs/21 section 14](21-ai-task-contracts-and-prompts.md#14-implemented-intent-and-narration-contracts-p082)). Nothing the
+  player does not know is sent.
+- **What comes back.** One command; a question with two to four readings; or a reason. Speech must be a part of the player's own words.
+  Choosing a reading that names everything proposes at once; any other is interpreted again within that reading. After two answered
+  questions in a row the reply is `missing-information` instead of a third.
+- **Judged when read.** A proposal or question made for another revision, recovery generation, content, language or terminology is
+  stale. The admission rules judge a proposal at every read: a refused one shows its code and no command.
+- **One at a time.** A newer request of the campaign stops an unfinished one. A stop always wins over an answer that comes later. An
+  interpretation without an outcome ends ten seconds after its budget.
+- **In memory only.** Requests are held in the process, at most `engine.intent.capacity`, and a finished one for
+  `engine.intent.retention-seconds`. No table and no log has the words; the scheduler's ledger records only that a task ran. After a
+  restart the player asks again.
 
 ## 5. Canonical commit
 

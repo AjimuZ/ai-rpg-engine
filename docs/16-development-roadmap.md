@@ -2541,6 +2541,23 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       `PlanningBoundaryTest` also keeps the package away from preparation records.
     - Verification (25 December 2026): read; the static analysis described above reports no error;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build and every test.
+  - P08.8-E, the engine interprets typed words when asked, 25 December 2026 (written, not built and not run; this box stays
+    unchecked).
+    - **Service.** `FreeTextActions` asks the runtime of the slot `light` and returns one command, a question with readings, or a
+      reason. It submits nothing. A complete reading becomes a proposal without a second task; a third question in a row is not asked.
+    - **Present state.** Every read judges the answer again: one for another revision, language or terminology is `stale`, and one the
+      rules refuse is `refused` with the code of the command route. A stop wins over a late answer.
+    - **Privacy.** The words are held in memory for ten minutes at most after the end, and are in no table, log or error.
+    - **Routes.** `InterpretationsController` ([API](13-api-and-ui.md#p088-interpretation-of-typed-words)). The list of actions now
+      reports `enabled`, `disabled` or `unavailable`.
+    - **Switch.** `ENGINE_INTENT_ENABLED`, default `true`, because nothing runs before the player asks. The finer bounds stay engine
+      properties.
+    - **Not connected.** The page has no button for it yet (P08.8-F).
+    - Tests (new, not executed): `FreeTextActionsTest` (16), `InterpretationHttpTest` (5); changed: `ActionsHttpTest`,
+      `SchedulerBoundaryTest`, `test_compose.py`, `campaign-messages.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis described above reports no error;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build, every test and any answer of
+      a runtime.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

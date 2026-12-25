@@ -8,6 +8,8 @@ import java.util.function.Supplier;
 
 import org.rpgengine.commands.CommandRuleCatalogs;
 import org.rpgengine.commands.ExplorationOptions;
+import org.rpgengine.commands.OperationAdmissionFailure;
+import org.rpgengine.commands.TypedCommand;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
@@ -76,6 +78,14 @@ public class ActionReader {
     }
 
     /**
+     * What an interpretation is judged on.
+     *
+     * @param head the campaign as it is now
+     * @param refusal why the command would be refused now, or null
+     */
+    record Verdict(Head head, OperationAdmissionFailure.Kind refusal) { }
+
+    /**
      * Authorize the scope and read the options.
      *
      * @param content the campaign's pinned catalog, loaded before this call by {@link CommandRuleCatalogs#pinned}
@@ -98,6 +108,17 @@ public class ActionReader {
             return new Scene(seen, options == null ? List.of()
                     : story(campaign, options.self().actorId(), seen.head().stateRevision()));
         });
+    }
+
+    /**
+     * Authorize the scope and judge a command with the rules a submission meets first. Failures and the other parameters are those
+     * of {@link #read}.
+     *
+     * @param command an exploration command, or null to read the head alone
+     */
+    Verdict judge(UUID owner, UUID adventure, UUID campaign, CommandRuleCatalogs.Content content, TypedCommand command) {
+        return within(() -> new Verdict(head(owner, adventure, campaign), command == null ? null
+                : ExplorationOptions.refusal(jdbc, campaign, content, command).orElse(null)));
     }
 
     /** Run one read in a snapshot of its own. */
