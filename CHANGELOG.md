@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — People pass on rumors, also about you (P22.5-B), 25 December 2026
+
+- You can ask people what they have heard. What they pass on stays in "What you know" as something you only heard, with who told you
+  and when, and nothing says whether it is true.
+- Rumors travel: the reed cutter hears from the ferry keeper after half an hour. Some start with what you do, such as crossing the
+  ford.
+- Somebody who was there can confirm a rumor. The entry then says that you know it, and from whom.
+- The narrator is told to keep a rumor uncertain and never to say whether it is true.
+- Lantern Ford and Neon Alley have three rumors each, and both residents of each can be asked.
+- Adventure authors can turn a fact into a rumor, with who has heard it first, whether it is so and what starts it, and write a
+  question for rumors.
+- Playthroughs that already exist keep the version they started with, without rumors.
+- Checked: read; a static analysis of all 808 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, and no language model was used. The Italian
+  texts had no independent review.
+
 ## Unreleased — Ask people what they know (P22.5-A), 25 December 2026
 
 - "What you can do here" now lists what you can ask each person in front of you. Ask, and they answer; the answer stays in "What you

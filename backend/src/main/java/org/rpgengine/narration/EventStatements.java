@@ -121,6 +121,15 @@ public final class EventStatements {
                         : it ? informant + " dice a " + actor + ": \"" + fact + "\""
                         : informant + " tells " + actor + ": \"" + fact + "\"";
             }
+            case "RUMOR_HEARD" -> {
+                // P22.5-B: the author's words again, told by somebody who only heard them. Whether they are true is not in the event.
+                String actor = name(payload, "actorId", names);
+                String informant = name(payload, "informantActorId", names);
+                String rumor = token(payload, "statement");
+                yield actor == null || informant == null || rumor == null ? null
+                        : it ? informant + " riporta a " + actor + " una voce: \"" + rumor + "\""
+                        : informant + " passes on a rumor to " + actor + ": \"" + rumor + "\"";
+            }
             case "ABILITY_USED" -> {
                 String actor = name(payload, "actorId", names);
                 String ability = token(payload, "abilityId");

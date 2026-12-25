@@ -161,7 +161,7 @@ class NamesLearnedInPlayTest extends NarrationCampaign {
         }
     }
 
-    /** A rumour or a false claim is not a name; what is held as true or is common knowledge is. An unknown viewer has none. */
+    /** A rumor or a false claim is not a name; what is held as true or is common knowledge is. An unknown viewer has none. */
     @Test
     void onlyAHeldTrueNameCounts() {
         assertEquals("Gate keeper", name(null, world.warden()));

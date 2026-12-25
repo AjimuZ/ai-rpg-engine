@@ -284,12 +284,8 @@ class LocalActionResolverTest {
     void aTopicTeachesItsFacts() {
         var talk = new TypedCommand.Speak(ALLY, "Who moved the stones?", "stones");
         UUID spring = UUID.randomUUID();
-        var base = introducing(null);
-        var asking = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
-                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
-                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), null, List.of(new Lessons.Lesson("warden/stones", null, "actor:" + ALLY, "I moved the stones.", "en"),
-                        new Lessons.Lesson("trailhead/spring", spring, "location:trailhead", "La sorgente è asciutta.", "it")));
+        var asking = learning(new Lessons.Lesson("warden/stones", null, "actor:" + ALLY, "I moved the stones.", "en", false, null),
+                new Lessons.Lesson("trailhead/spring", spring, "location:trailhead", "La sorgente è asciutta.", "it", false, null));
         var result = LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1);
         assertEquals(List.of("SPEECH_DELIVERED", "FACT_LEARNED", "FACT_LEARNED"),
                 result.events().stream().map(event -> event.body().eventType()).toList());
@@ -308,7 +304,45 @@ class LocalActionResolverTest {
                 KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1), first);
         assertEquals(List.of(spring, 2), List.of(second.claimId(), second.sourceEvent()));
         assertEquals(result, LocalActionResolver.resolve(talk, asking, null, (o, s) -> 1));
-        assertEquals(1, LocalActionResolver.resolve(talk, base, null, (o, s) -> 1).events().size());
+        assertEquals(1, LocalActionResolver.resolve(talk, learning(), null, (o, s) -> 1).events().size());
+    }
+
+    /** A snapshot in which the answer teaches these lessons and the person's name is known. */
+    private static LocalActionResolver.Snapshot learning(Lessons.Lesson... lessons) {
+        var base = introducing(null);
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), null, List.of(lessons));
+    }
+
+    /**
+     * A rumor is a public event of its own and leaves hearsay, over the claim the world already holds. Hearing the same thing from
+     * somebody who knows replaces the hearsay.
+     */
+    @Test
+    void aRumorIsHeardAndKnowingReplacesIt() {
+        var talk = new TypedCommand.Speak(ALLY, "Have you heard anything?", "rumors");
+        UUID claim = UUID.randomUUID();
+        var hearsay = new KnowledgeChange.Supersession(UUID.randomUUID(), 0);
+        var heard = LocalActionResolver.resolve(talk, learning(new Lessons.Lesson("trailhead/bridge", claim, "location:trailhead",
+                "The bridge will fall.", "en", true, null)), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "RUMOR_HEARD"), heard.events().stream().map(event -> event.body().eventType()).toList());
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + ALLY
+                + "\",\"statement\":\"The bridge will fall.\",\"locale\":\"en\"}", heard.events().getLast().body().payload());
+        assertEquals(EventVisibility.PUBLIC, heard.events().getLast().visibility());
+        var rumor = assertInstanceOf(KnowledgeChange.Belief.class, heard.knowledge().getFirst());
+        assertEquals(List.of(new KnowledgeChange.Belief(rumor.beliefId(), PLAYER, claim, KnowledgeChange.Stance.RUMORED,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, null, 1)), heard.knowledge());
+
+        var told = LocalActionResolver.resolve(talk, learning(new Lessons.Lesson("trailhead/bridge", claim, "location:trailhead",
+                "The bridge will fall.", "en", false, hearsay)), null, (o, s) -> 1);
+        assertEquals("FACT_LEARNED", told.events().getLast().body().eventType());
+        var known = assertInstanceOf(KnowledgeChange.Belief.class, told.knowledge().getFirst());
+        assertEquals(List.of(new KnowledgeChange.Belief(known.beliefId(), PLAYER, claim, KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.TOLD, ALLY, null, hearsay, 1)), told.knowledge());
+        assertThrows(IllegalArgumentException.class, () -> new Lessons.Lesson("trailhead/bridge", null, "location:trailhead", "Text.",
+                "en", true, null));
     }
 
     /** The same inputs and draws give byte-identical effects, events and receipt details. */

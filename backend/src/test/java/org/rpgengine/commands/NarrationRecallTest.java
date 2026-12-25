@@ -175,7 +175,7 @@ class NarrationRecallTest extends NarrationCampaign {
                 "The lighthouse hides a smuggler.");
         claim(null, null, null, Disclosure.COMMON, Truth.TRUE, "The lighthouse burns every night.");
         claim(null, null, null, Disclosure.HOLDERS, Truth.TRUE, "The lighthouse will fall.");
-        assertEquals(List.of("recall.1|Rumour that reached Player: \"The lighthouse is haunted.\".",
+        assertEquals(List.of("recall.1|Rumor that reached Player: \"The lighthouse is haunted.\".",
                 "recall.2|Common knowledge: \"The lighthouse burns every night.\"."),
                 recalled(narrated(execute(new TypedCommand.Speak(world.warden(), "What do people say about the lighthouse?")))));
     }

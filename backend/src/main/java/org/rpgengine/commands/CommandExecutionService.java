@@ -281,7 +281,7 @@ public class CommandExecutionService {
                 ? KnownNames.introduction(jdbc, campaign, player, speech.recipientActorId()).orElse(null) : null;
         // What the chosen topic still teaches; the rule gate admitted it under the same locks (P22.5-A).
         var lessons = command instanceof TypedCommand.Speak speech && speech.topicId() != null
-                ? Lessons.of(jdbc, campaign, player, catalog.topics().get(jdbc.queryForObject("select definition_id from actor "
+                ? Lessons.of(jdbc, campaign, player, speech.recipientActorId(), catalog.topics().get(jdbc.queryForObject("select definition_id from actor "
                         + "where campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()))
                         .topic(speech.topicId()).orElseThrow(), catalog) : List.<Lessons.Lesson>of();
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
@@ -296,8 +296,8 @@ public class CommandExecutionService {
      * Waiting needs it too since P10.4, because a clock predicate can become true as time passes. Words alone
      * change no fact a quest predicate reads, while a topic is pinned pack data (P22.5-A). A tactical intention
      * (P11.2) reads only the frozen encounter, so a fight in progress never depends on reloading the pinned
-     * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is pinned pack data like outside a fight, and
-     * readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
+     * pack. The exceptions are the two item intentions of a fight: using an item (P11.3), whose use contract is
+     * pinned pack data like outside a fight, and readying one (P11.5), whose slot, hands and combat data are too; and using a draft (P15.4-B), previewed against the
      * pinned creative profile.
      */
     private static boolean needsCatalog(TypedCommand command) {

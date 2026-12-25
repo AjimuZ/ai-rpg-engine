@@ -1814,11 +1814,14 @@ are provisional. No route or page changed.
 - Since P22.5-A it also lists what each person can be asked ([ADR 0077](../docs/adr/0077-a-question-teaches-facts-the-author-wrote.md)).
   `TopicRules` holds the pinned questions and answers, `quests.QuestFacts` answers their conditions, and `Lessons` says which facts
   are still new to the player. `SPEAK` with a `topicId` commits those facts through `LocalActionResolver`.
+- Since P22.5-B a topic may pass on rumors ([ADR 0078](../docs/adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)). `Rumors` starts
+  and moves them inside the canonical commit, after `world.NpcWorld`, and `Lessons` reads what a person has heard and the player has
+  not.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest` and `TopicsInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest` and `RumorsInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the
 route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)

@@ -32,9 +32,9 @@ import org.rpgengine.world.RelationshipRules;
  * faction clocks (P15.2-B), and ability contracts
  * including their compiled effect programs. It is
  * derived only from a sealed, recompiled {@link CampaignPackSnapshot}. The only authored prose it retains is the questions
- * and answers of conversation topics ({@link TopicRules}), which are bounded and which a resolver or the list of actions reads
- * one at a time; no other secret text, display name or localization is held, so caching it costs little memory
- * and cannot leak content. Effect programs hold only types, targets, resource keys and
+ * and answers of conversation topics ({@link TopicRules}) and the rumors ({@link Rumors}), which are bounded and which a resolver
+ * or the list of actions reads one at a time; no other secret text, display name or localization is held, so caching it costs
+ * little memory and cannot leak content. Effect programs hold only types, targets, resource keys and
  * bounded expressions ({@link EffectProgram}). Every identity is canonical: root definitions keep their local
  * ID and dependency definitions use {@code pack#id}, exactly as campaign creation stores
  * actor locations, skills and learned abilities. Pinned content never changes for a
@@ -74,14 +74,15 @@ import org.rpgengine.world.RelationshipRules;
  * @param progression growth profiles, reward sources of encounters and quest endings, and the lots hostile participants
  *        carry (P13.6-A); {@link ProgressionRules#NONE} when the closure declares none of them
  * @param topics what every NPC definition that declares topics can be asked about, keyed by canonical ID (P22.5-A)
+ * @param rumors facts that somebody may only have heard, with who has them first (P22.5-B)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
         Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
-        ProgressionRules progression, Map<String, TopicRules> topics) {
-    /** Catalog without conversation topics, the shape used before P22.5-A. */
+        ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors) {
+    /** Catalog without conversation topics or rumors, the shape used before P22.5. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
             Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
@@ -89,7 +90,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
             Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
             ProgressionRules progression) {
         this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
-                quests, rests, combat, npcs, relationships, clocks, creative, progression, Map.of());
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, Map.of(), List.of());
     }
 
     /** Catalog without progression rules, the shape used before P13.6-A. */
@@ -131,6 +132,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         creative = Map.copyOf(creative);
         Objects.requireNonNull(progression, "progression");
         topics = Map.copyOf(topics);
+        rumors = List.copyOf(rumors);
     }
 
     /** Catalog without faction clocks, the shape used before P15.2-B. */
@@ -215,11 +217,16 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var clocks = new HashMap<FactionClockRules.Key, FactionClockRules.Clock>();
         var creative = new HashMap<String, CreativeProfile>();
         var topics = new HashMap<String, TopicRules>();
+        var rumors = new ArrayList<Rumors.Rumor>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
                 String id = pack == snapshot.root() ? definition.id() : packId + "#" + definition.id();
                 var data = definition.data();
+                boolean place = definition.kind().equals("location");
+                if (place || definition.kind().equals("npc")) {
+                    rumors.addAll(Rumors.compile(snapshot, pack, definition.id(), place, objects(data.get("facts"))));
+                }
                 switch (definition.kind()) {
                     case "location" -> {
                         // Only links the author marked accessible are traversable; a blocked
@@ -287,7 +294,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         }
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
-                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics);
+                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics, rumors);
     }
 
     /**

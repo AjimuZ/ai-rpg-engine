@@ -21,7 +21,7 @@ so a rule added to one of them would have been missing from the others.
 3. **The name and the label are both stored when the campaign is created** (V43, `actor.known_as`), in its language. Neither
    changes later: learning a name adds knowledge and rewrites nothing.
 4. **Knowing a name is knowledge like any other** (ADR 0007): a current, true claim about the person with the property `name`, which
-   the viewer knows or believes, or which is common knowledge. A rumour is not enough. The people of the world know each other's
+   the viewer knows or believes, or which is common knowledge. A rumor is not enough. The people of the world know each other's
    names, and a player's character knows its own.
 5. **One rule for every reader.** The SQL function `actor_name_for(viewer, actor)` answers what a viewer calls a person, and
    `KnownNames` is its Java side. The actions, the resume card, the panels, the player's export, the image requests, the public

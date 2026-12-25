@@ -3,20 +3,34 @@ package org.rpgengine.commands;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
+import org.rpgengine.content.PackCompiler;
+import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What the player's character still has to learn from a topic of conversation (P22.5-A, ADR 0077). A fact is one claim for the
  * whole campaign, whoever tells it, found by the pack fact it states (V44). A fact is never told twice:
- * one the character already holds, one that is common knowledge and one the world corrected are left out.
+ * one the character already knows, one that is common knowledge and one the world corrected are left out.
+ *
+ * <p>A rumor (P22.5-B, ADR 0078) is told by somebody who only heard it, so the character only hears it too. Whoever knows the same
+ * fact and tells it turns that hearsay into knowledge.
  */
 final class Lessons {
+    /** What some people have heard and the player has not: hearsay about a fact of the pinned pack that the world did not correct. */
+    private static final String HEARSAY = " from knowledge_belief b join knowledge_claim c on c.campaign_id = b.campaign_id and c.id = "
+            + "b.claim_id where b.campaign_id = ? and b.holder_actor_id = any(?) and b.superseded_revision is null and b.stance = "
+            + "'RUMORED' and c.superseded_revision is null and c.disclosure = 'HOLDERS' and c.fact_ref = any(cast(? as text[])) "
+            + "and not exists(select 1 from knowledge_belief p where p.campaign_id = b.campaign_id and p.claim_id = b.claim_id "
+            + "and p.holder_actor_id = ? and p.superseded_revision is null)";
+
     /** Static reader only. */
     private Lessons() { }
 
@@ -28,14 +42,20 @@ final class Lessons {
      * @param subjectRef typed reference of the place or person it is about
      * @param statement the fact as it is told
      * @param locale language of the statement
+     * @param hearsay whether the person only heard it, so the player only hears it too
+     * @param replaces what the player held about it until now, which knowing it replaces, or null
      */
-    record Lesson(String factRef, UUID claimId, String subjectRef, String statement, String locale) {
-        /** Require every part except the stored claim. */
+    record Lesson(String factRef, UUID claimId, String subjectRef, String statement, String locale, boolean hearsay,
+            KnowledgeChange.Supersession replaces) {
+        /** Require every part except the stored claim and the replaced belief. */
         Lesson {
             Objects.requireNonNull(factRef, "factRef");
             KnowledgeRefs.require(subjectRef, "subjectRef");
             Objects.requireNonNull(statement, "statement");
             Objects.requireNonNull(locale, "locale");
+            if (hearsay && (claimId == null || replaces != null)) {
+                throw new IllegalArgumentException("a rumor is stored before it is told, and only to somebody who has not heard it");
+            }
         }
     }
 
@@ -44,8 +64,9 @@ final class Lessons {
      *
      * @param claimId its claim
      * @param known whether there is nothing new to tell about it
+     * @param belief what the player holds about it without knowing it, such as a rumor, or null
      */
-    record Held(UUID claimId, boolean known) { }
+    record Held(UUID claimId, boolean known, KnowledgeChange.Supersession belief) { }
 
     /** @return the language the campaign is told in, {@code en} or {@code it} */
     static String locale(JdbcTemplate jdbc, UUID campaign) {
@@ -67,13 +88,50 @@ final class Lessons {
         var held = new HashMap<String, Held>();
         if (!facts.isEmpty()) {
             jdbc.query("select c.fact_ref, c.id, c.superseded_revision is not null or c.truth <> 'TRUE' or c.disclosure = 'COMMON' or "
-                    + "exists(select 1 from knowledge_belief b where b.campaign_id = c.campaign_id and b.claim_id = c.id and "
-                    + "b.holder_actor_id = ? and b.superseded_revision is null) from knowledge_claim c where c.campaign_id = ? "
+                    + "coalesce(b.stance = 'KNOWS', false), b.id, b.row_version from knowledge_claim c left join knowledge_belief b "
+                    + "on b.campaign_id = c.campaign_id and b.claim_id = c.id and b.holder_actor_id = ? and b.superseded_revision is "
+                    + "null where c.campaign_id = ? "
                     + "and c.fact_ref = any(cast(? as text[]))", row -> {
-                        held.put(row.getString(1), new Held(row.getObject(2, UUID.class), row.getBoolean(3)));
+                        UUID belief = row.getObject(4, UUID.class);
+                        held.put(row.getString(1), new Held(row.getObject(2, UUID.class), row.getBoolean(3),
+                                belief == null ? null : new KnowledgeChange.Supersession(belief, row.getLong(5))));
                     }, player, campaign, facts.stream().map(TopicRules.Fact::ref).distinct().toArray(String[]::new));
         }
         return held;
+    }
+
+    /**
+     * Read which people have a rumor for the player.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign scope
+     * @param player the player's actor
+     * @param people people of the campaign
+     * @param catalog pinned rules
+     * @return those who heard something the player has neither heard nor learned
+     */
+    static Set<UUID> gossips(JdbcTemplate jdbc, UUID campaign, UUID player, Collection<UUID> people, CommandRuleCatalog catalog) {
+        return catalog.rumors().isEmpty() || people.isEmpty() ? Set.of() : new HashSet<>(jdbc.queryForList(
+                "select distinct b.holder_actor_id" + HEARSAY, UUID.class, campaign, people.toArray(new UUID[0]), refs(catalog),
+                player));
+    }
+
+    /** The rumors one person tells now, the latest heard first; the others follow when the player asks again. */
+    private static List<Lesson> rumors(JdbcTemplate jdbc, UUID campaign, UUID player, UUID teller, CommandRuleCatalog catalog) {
+        String locale = locale(jdbc, campaign);
+        return jdbc.query("select c.fact_ref, c.id" + HEARSAY + " order by b.learned_world_time desc, c.fact_ref limit ?",
+                (row, index) -> {
+                    String ref = row.getString(1);
+                    var fact = catalog.rumors().stream().map(Rumors.Rumor::fact)
+                            .filter(known -> known.ref().equals(ref)).findFirst().orElseThrow();
+                    var text = fact.text().get(locale);
+                    return new Lesson(ref, row.getObject(2, UUID.class), subject(jdbc, campaign, fact, catalog), text.text(),
+                            text.locale(), true, null);
+                }, campaign, new UUID[] {teller}, refs(catalog), player, PackCompiler.TOPIC_FACTS_MAX);
+    }
+
+    private static String[] refs(CommandRuleCatalog catalog) {
+        return catalog.rumors().stream().map(rumor -> rumor.fact().ref()).toArray(String[]::new);
     }
 
     /**
@@ -82,11 +140,16 @@ final class Lessons {
      * @param jdbc JDBC access joined to the caller's locked transaction
      * @param campaign campaign scope
      * @param player the player's actor
-     * @param topic a topic the rule gate admitted
+     * @param teller the person asked
+     * @param topic a topic of that person the rule gate admitted
      * @param catalog pinned rules, which say who is no secret
-     * @return the new facts in the author's order; empty when the character knows them all
+     * @return the new facts in the author's order, or the person's latest rumors; empty when the character has nothing to learn
      */
-    static List<Lesson> of(JdbcTemplate jdbc, UUID campaign, UUID player, TopicRules.Topic topic, CommandRuleCatalog catalog) {
+    static List<Lesson> of(JdbcTemplate jdbc, UUID campaign, UUID player, UUID teller, TopicRules.Topic topic,
+            CommandRuleCatalog catalog) {
+        if (topic.rumors()) {
+            return rumors(jdbc, campaign, player, teller, catalog);
+        }
         String locale = locale(jdbc, campaign);
         var held = held(jdbc, campaign, player, topic.facts());
         var lessons = new ArrayList<Lesson>();
@@ -95,7 +158,8 @@ final class Lessons {
             if (stored == null || !stored.known()) {
                 var text = fact.text().get(locale);
                 lessons.add(new Lesson(fact.ref(), stored == null ? null : stored.claimId(),
-                        subject(jdbc, campaign, fact, catalog), text.text(), text.locale()));
+                        subject(jdbc, campaign, fact, catalog), text.text(), text.locale(), false,
+                        stored == null ? null : stored.belief()));
             }
         }
         return List.copyOf(lessons);
@@ -105,7 +169,7 @@ final class Lessons {
      * The person a fact is about, as an actor of the campaign, so that a memory of the fact is found when that person is there.
      * A concealed person stays a definition, which no reader turns into a name.
      */
-    private static String subject(JdbcTemplate jdbc, UUID campaign, TopicRules.Fact fact, CommandRuleCatalog catalog) {
+    static String subject(JdbcTemplate jdbc, UUID campaign, TopicRules.Fact fact, CommandRuleCatalog catalog) {
         if (fact.place()) {
             return KnowledgeRefs.location(fact.owner());
         }

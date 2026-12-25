@@ -636,7 +636,7 @@ operation, never reused by another one and never re-rolled for it.
 | --- | --- | --- | --- |
 | `MOVE` | Typed `Placement` of the player at the destination, guarded by its actor row version | The authored `minutes` of the link (0 when it declares none) | `ACTOR_MOVED` {actorId, from, to, seconds} |
 | `WAIT` | None | Exactly the requested seconds | `TIME_PASSED` {seconds} |
-| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} only in the first case, then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact |
+| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} only in the first case, then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
@@ -1058,7 +1058,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v6`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v7`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1080,8 +1080,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   searched for. A search that fails, or a statement of it that takes more than a second, costs the
   memories, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
-  ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name and since P22.5-A a fact somebody
-  told, at event version 1. An unknown
+  ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
+  told and since P22.5-B a rumor somebody passed on, at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
   longer than 1,000 characters (for example very long speech) makes the operation
   unnarratable, and the receipt is its presentation at once.

@@ -96,7 +96,12 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   `TRUE`, `HOLDERS` claim when somebody first tells it to the player, who then `KNOWS` it, `TOLD` by
   that person. `fact_ref` (V44) says which fact it is, as a content reference that a restored copy
   keeps. A fact nobody was told is pack content, not a row: the player's readers never show it.
-  One the player holds, a `COMMON` one and a superseded or untrue one are not told again.
+  One the player knows, a `COMMON` one and a superseded or untrue one are not told again.
+- **Rumors (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)).** A rumor is the claim of a pack fact with the
+  truth its author gave it, and one `RUMORED` belief for each person who has heard it: `INFERRED` for those it starts with, `TOLD`
+  with the informant and the time of arrival for the others. Every commit that carries the pinned pack starts the rumors that are
+  due and delivers what has arrived. The player's belief is `RUMORED` too, until somebody who knows tells the same fact: `KNOWS`
+  then supersedes it. A superseded claim is not passed on.
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.

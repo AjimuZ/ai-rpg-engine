@@ -301,13 +301,13 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
 - `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
 
-The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A) and topics (P22.5-A).
+The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B).
 
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 
 - `schedule`: 1..24 entries `{from, location}`. `from` is `HH:MM` from `00:00` to `23:59`; any other value is `SCHEMA`. Start times strictly increase. The entry in force at 00:00 (an entry starting then, or else the last one) must be the NPC's `location`. Both rules are `CONSTRAINT_CONFLICT`.
 - `witness`: boolean, default false.
-- `reports`: up to 8 `{to, minutes}`. `to` is another NPC, named at most once. `minutes` is 0..1440, default 0. A self or repeated recipient, and any route on an NPC that is not a witness, is `CONSTRAINT_CONFLICT`.
+- `reports`: up to 8 `{to, minutes}`. `to` is another NPC, named at most once. `minutes` is 0..1440, default 0. A self or repeated recipient, and any route on an NPC that is not a witness, is `CONSTRAINT_CONFLICT`. Since P22.5-B a route also carries rumors (below).
 
 A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKNOWN`. The runtime meaning is in [gameplay modules section 6](10-gameplay-modules.md#6-npcs-companions-and-relationships).
 
@@ -375,7 +375,8 @@ An NPC may have `topics`, up to 12 closed entries:
 | `id` | Required, unique in the NPC (`DUPLICATE`) |
 | `ask` | Required: the question as the player asks it, at most 140 characters (`SCHEMA`). It is public like the NPC, and is listed as soon as the topic is open |
 | `when` | Optional condition over the player's quests, visits, belongings, standing and the time, in the same form as a quest's `when` and with the same errors. Without it the topic is always open |
-| `reveals` | 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE` |
+| `reveals` | Required, unless the topic has `rumors`: 1..4 closed entries `{of, fact}`. `of` names a place or another NPC of this pack; without it the fact is this NPC's own. A fact that is not declared is `REFERENCE_UNKNOWN`, and a repeated one is `DUPLICATE` |
+| `rumors` | Boolean, default false. With `true` the answer is what the person has heard by then (below), and `reveals` is a `CONSTRAINT_CONFLICT` |
 
 A topic is listed while it is open and has something new to tell. Several people may tell the same fact; the player learns it once.
 Write a fact as one or two plain sentences that stay true, because the player keeps them, and let nobody be named whom the player may
@@ -386,6 +387,28 @@ not have met. An overlay translates `/topics/<id>/ask` and `/facts/<id>/text` wi
 "topics": [{"id": "trade", "ask": "Have you always cut reeds here?", "reveals": [{"fact": "father"}]},
   {"id": "far-side", "ask": "What is on the far bank?", "when": {"visited": "ford-camp"},
     "reveals": [{"of": "far-bank", "fact": "dry-path"}]}]
+```
+
+**Rumors (P22.5-B; written, not built, not run).** [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md) lets people talk
+about things they only heard, also about what the player did. It needs no module. A fact with an `id` may have one closed object
+`rumor`:
+
+| Field | Rule |
+| --- | --- |
+| `from` | Required: 1..4 NPCs who have heard it first (`SCHEMA`), each named once (`DUPLICATE`) |
+| `truth` | `"true"`, `"false"` or `"unknown"`, default `"unknown"` (`SCHEMA`). It is stored for the rules and the owner's correction, and no answer for the player says it |
+| `when` | Optional condition, as for a topic. The rumor starts with the first action at which it holds; without it, with the first action of the playthrough |
+
+A fact without an `id` cannot be a rumor (`CONSTRAINT_CONFLICT`), and a pack has at most 32 (`LIMIT`). A rumor travels along the
+`reports` routes, which only a witness can have, and goes on from everybody who heard it. The player hears it from a person with a
+topic that has `rumors: true`: up to four at a time, the latest first, each as hearsay. Such a topic is listed while that person has
+something new, so give it to everybody who should be worth asking. A topic may also reveal the same fact, told by somebody who knows,
+only when its `truth` is `"true"` (`CONSTRAINT_CONFLICT`). Example:
+
+```json
+"facts": [{"id": "stranger-crossed", "text": "A stranger has made it across the ford.", "visibility": "secret",
+  "rumor": {"truth": "true", "from": ["ferry-keeper"],
+    "when": {"questStatus": {"quest": "crossing", "status": "completed"}}}}]
 ```
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.

@@ -34,9 +34,10 @@ record TopicRules(List<Topic> topics) {
      * @param id identifier local to the NPC
      * @param ask the question, by language
      * @param when condition over what the player did and has, or null when the topic is always available
-     * @param facts what the answer tells, 1..4 in the author's order
+     * @param facts what the answer tells as known, 1..4 in the author's order, or none when it passes on rumors
+     * @param rumors whether the answer is what the person has heard by then instead (P22.5-B)
      */
-    record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts) {
+    record Topic(String id, Map<String, Wording> ask, QuestPredicate when, List<Fact> facts, boolean rumors) {
         /** Require an ID and freeze the parts. */
         Topic {
             Objects.requireNonNull(id, "id");
@@ -94,18 +95,34 @@ record TopicRules(List<Topic> topics) {
         PackLocalization texts = pack.localization();
         return new TopicRules(declared.stream().map(topic -> {
             String id = (String) topic.get("id");
-            var facts = ((List<?>) topic.get("reveals")).stream().map(entry -> {
+            var revealed = topic.get("reveals") instanceof List<?> list ? list : List.of();
+            var facts = revealed.stream().map(entry -> {
                 var reveal = (Map<?, ?>) entry;
                 String owner = reveal.get("of") instanceof String of ? of : npc;
                 String fact = (String) reveal.get("fact");
                 boolean place = pack.definitions().stream()
                         .anyMatch(known -> known.id().equals(owner) && known.kind().equals("location"));
-                return new Fact(snapshot.resolve(pack, owner, place ? "location" : "npc").id(), place, fact,
-                        wordings(texts, owner, "/facts/" + fact + "/text"));
+                return fact(snapshot, pack, owner, place, fact);
             }).toList();
             return new Topic(id, wordings(texts, npc, "/topics/" + id + "/ask"),
-                    topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts);
+                    topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts,
+                    Boolean.TRUE.equals(topic.get("rumors")));
         }).toList());
+    }
+
+    /**
+     * One validated fact of a pack.
+     *
+     * @param snapshot compiled closure, for canonical identities
+     * @param pack pack that declares the fact
+     * @param owner local ID of the place or NPC that declares it
+     * @param place whether the owner is a place
+     * @param id identifier local to the owner
+     * @return the fact in both languages
+     */
+    static Fact fact(CampaignPackSnapshot snapshot, CompiledPack pack, String owner, boolean place, String id) {
+        return new Fact(snapshot.resolve(pack, owner, place ? "location" : "npc").id(), place, id,
+                wordings(pack.localization(), owner, "/facts/" + id + "/text"));
     }
 
     /** One text in both languages of the game. */

@@ -700,6 +700,44 @@ class PackCompilerTest {
         assertNotNull(new PackCompiler().compile(parse(withNpcRules(facts.replace("Only for the author.", limit + "o"), ""))));
     }
 
+    /**
+     * A rumor is a fact with an ID, the people who have heard it first, whether it is so and what starts it. A topic passes on
+     * rumors instead of telling facts, and only a true one can also be told as known.
+     */
+    @Test
+    void validatesRumorsAndWhoCanTellThemAsKnown() {
+        String rumor = "\"rumor\":{\"truth\":\"true\",\"from\":[\"keeper\"],\"when\":{\"visited\":\"market\"}}";
+        String fact = "{\"id\":\"oil\",\"text\":\"The oil is gone.\"," + rumor + "}";
+        String facts = "\"facts\":[" + fact + "],";
+        String asked = "\"topics\":[{\"id\":\"news\",\"ask\":\"Any news?\",\"rumors\":true}],";
+        String told = "\"topics\":[{\"id\":\"lamp\",\"ask\":\"Why?\",\"reveals\":[{\"fact\":\"oil\"}]}],";
+        for (String good : List.of(facts + asked, facts + told, facts.replace("\"truth\":\"true\",", "") + asked,
+                facts.replace("\"true\"", "\"false\"") + asked, facts + told.replace("\"reveals\"", "\"rumors\":false,\"reveals\""))) {
+            assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(good, ""))).warnings(), good);
+        }
+
+        for (String bad : List.of(facts.replace("\"true\"", "true"), facts.replace("\"true\"", "\"maybe\""),
+                facts.replace("[\"keeper\"]", "[]"), facts.replace("\"from\":[\"keeper\"],", ""),
+                facts.replace("\"from\"", "\"source\":\"keeper\",\"from\""), asked.replace("true", "false"),
+                asked.replace("true", "\"yes\""))) {
+            assertEquals("SCHEMA", failure(withNpcRules(bad, "")), bad);
+        }
+        assertEquals("DUPLICATE", failure(withNpcRules(facts.replace("\"keeper\"", "\"keeper\",\"keeper\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts.replace("\"keeper\"", "\"nobody\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts.replace("\"market\"", "\"nowhere\""), "")));
+        // Without an ID nothing could find it again.
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"id\":\"oil\",", ""), "")));
+        // What is false or open is nobody's knowledge.
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"true\"", "\"false\"") + told, "")));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts.replace("\"truth\":\"true\",", "") + told, "")));
+        assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts + told.replace("\"reveals\"", "\"rumors\":true,\"reveals\""), "")));
+
+        String many = java.util.stream.IntStream.range(0, PackCompiler.RUMORS_MAX)
+                .mapToObj(index -> fact.replace("\"oil\"", "\"oil" + index + "\"")).collect(java.util.stream.Collectors.joining(","));
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules("\"facts\":[" + many + "],", ""))));
+        assertEquals("LIMIT", failure(withNpcRules("\"facts\":[" + many + "," + fact + "],", "")));
+    }
+
     /** The keeper with these fields, in a pack whose manifest enables the relationships module. */
     private static Map<String, String> withRelationships(String fields) {
         var files = withNpcRules(fields, "");

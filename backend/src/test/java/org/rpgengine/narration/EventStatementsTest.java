@@ -85,6 +85,16 @@ class EventStatementsTest {
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(told)).contains(WARDEN));
     }
 
+    /** A rumor is stated as one, from the person who passes it on; nothing in the statement says whether it is so. */
+    @Test
+    void statesARumorAsOne() {
+        String heard = "{\"actorId\":\"" + PLAYER + "\",\"informantActorId\":\"" + WARDEN
+                + "\",\"statement\":\"The bridge will fall.\",\"locale\":\"en\"}";
+        assertEquals("Warden passes on a rumor to Mira: \"The bridge will fall.\"", state(SupportedLocale.EN, "RUMOR_HEARD", heard));
+        assertEquals("Warden riporta a Mira una voce: \"The bridge will fall.\"", state(SupportedLocale.IT, "RUMOR_HEARD", heard));
+        assertNull(state(SupportedLocale.EN, "RUMOR_HEARD", heard.replace("\"statement\"", "\"other\"")));
+    }
+
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
     @Test
     void statesTimeAndRestEvents() {

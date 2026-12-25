@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -115,6 +116,11 @@ public final class PackCompiler {
     public static final int TOPIC_FACTS_MAX = 4;
     /** Longest fact somebody can tell; it is a sentence or two that the player keeps. */
     public static final int FACT_TEXT_MAX = 500;
+    /** Most people who have one rumor first, and most rumors of one pack (P22.5-B). */
+    public static final int RUMOR_FROM_MAX = 4;
+    public static final int RUMORS_MAX = 32;
+    /** Authored spellings of whether a rumor is so. */
+    private static final Set<String> RUMOR_TRUTHS = Set.of("true", "false", "unknown");
     /** Kinds of definition that declare facts. */
     private static final Set<String> FACT_OWNERS = Set.of("location", "npc");
     /** Italian forms of address: informal, formal, and the old or regional formal one. */
@@ -225,6 +231,8 @@ public final class PackCompiler {
         private int merchants;
         /** NPCs so far by the location a campaign starts them at, to warn about a place too crowded to perceive. */
         private final Map<String, Integer> npcsAt = new HashMap<>();
+        /** Rumors declared so far, for the bound of the pack. */
+        private int rumors;
         /** Appearance identities must be unique across items so artwork binds to exactly one item. */
         private final Set<String> appearances = new HashSet<>();
         /** "Requires" relations whose cycles would make content unsatisfiable or loop forever. */
@@ -1505,6 +1513,9 @@ public final class PackCompiler {
         /**
          * Read the facts shared by world definitions. A fact with an {@code id}, unique in its definition, can be told by a topic
          * (P22.5-A) and is therefore short; one without an ID only describes the world to the author's tools.
+         *
+         * <p>A fact with an ID may carry a {@code rumor} (P22.5-B, ADR 0078): who has heard it first, 1..{@value #RUMOR_FROM_MAX}
+         * NPCs, an optional condition that starts it, and whether it is so. It travels along the report routes of those who heard it.
          */
         private void facts(Fields f) {
             Set<String> ids = new HashSet<>();
@@ -1517,9 +1528,33 @@ public final class PackCompiler {
                     }
                     atMost(fact, "text", text, FACT_TEXT_MAX);
                 }
+                rumor(fact, id);
                 fact.choice("visibility", VISIBILITY, "public");
                 fact.close();
             }
+        }
+
+        /** Validate the optional rumor of one fact. */
+        private void rumor(Fields fact, String id) {
+            Fields rumor = fact.object("rumor", false);
+            if (rumor == null) {
+                return;
+            }
+            if (id == null) {
+                throw fact.fail("CONSTRAINT_CONFLICT", "rumor", "Only a fact with an ID can be a rumor");
+            }
+            if (++rumors > RUMORS_MAX) {
+                throw fact.fail("LIMIT", "rumor", "A pack declares at most " + RUMORS_MAX + " rumors");
+            }
+            rumor.choice("truth", RUMOR_TRUTHS, "unknown");
+            if (rumor.refs("from", Set.of("npc"), RUMOR_FROM_MAX).isEmpty()) {
+                throw rumor.fail("from", "A rumor starts with 1.." + RUMOR_FROM_MAX + " NPCs");
+            }
+            if (rumor.has("when")) {
+                Expressions.analyze(rumor.document(), rumor.at("when"), rumor.value("when", true), Expressions.Scope.WORLD,
+                        Expressions.Type.BOOLEAN, this);
+            }
+            rumor.close();
         }
 
         /**
@@ -1527,6 +1562,9 @@ public final class PackCompiler {
          * question the player asks, an optional condition over the player's quests, visits, belongings, standing and time, and
          * 1..{@value #TOPIC_FACTS_MAX} facts it tells. A fact belongs to this NPC, or to the place or NPC of this pack that
          * {@code of} names; it is read from the raw definition, because that one may be compiled later.
+         *
+         * <p>A topic with {@code rumors: true} names no fact: the answer is what the NPC has heard by then (P22.5-B). A rumor can
+         * also be told as known, by somebody who was there, but only when it is true.
          */
         private void topics(Fields f, Definition self) {
             Set<String> ids = new HashSet<>();
@@ -1539,16 +1577,24 @@ public final class PackCompiler {
                     Expressions.analyze(topic.document(), topic.at("when"), topic.value("when", true), Expressions.Scope.WORLD,
                             Expressions.Type.BOOLEAN, this);
                 }
+                boolean hearsay = topic.bool("rumors", false);
+                if (hearsay && topic.has("reveals")) {
+                    throw topic.fail("CONSTRAINT_CONFLICT", "reveals", "A topic tells either facts or rumors");
+                }
                 Set<String> told = new HashSet<>();
-                for (Fields reveal : topic.objects("reveals", 1, TOPIC_FACTS_MAX)) {
+                for (Fields reveal : topic.objects("reveals", hearsay ? 0 : 1, TOPIC_FACTS_MAX)) {
                     String of = reveal.ref("of", FACT_OWNERS, false);
                     Definition owner = byId.get(of == null ? self.id() : of);
                     if (owner == null) {
                         throw reveal.fail("of", "A topic tells facts of this pack's own places and NPCs");
                     }
                     String fact = reveal.id("fact", true);
-                    if (!declaresFact(owner, fact)) {
+                    Map<?, ?> declared = declaredFact(owner, fact);
+                    if (declared == null) {
                         throw reveal.fail("REFERENCE_UNKNOWN", "fact", "'" + owner.id() + "' declares no fact '" + fact + "'");
+                    }
+                    if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                        throw reveal.fail("CONSTRAINT_CONFLICT", "fact", "Nobody can know '" + fact + "': as a rumor it is not marked true");
                     }
                     if (!told.add(owner.id() + "/" + fact)) {
                         throw reveal.fail("DUPLICATE", "fact", "A topic tells a fact once");
@@ -1559,10 +1605,11 @@ public final class PackCompiler {
             }
         }
 
-        /** @return whether a definition, compiled or not, lists a fact with this ID */
-        private static boolean declaresFact(Definition owner, String fact) {
-            return owner.data().get("facts") instanceof List<?> facts && facts.stream()
-                    .anyMatch(entry -> entry instanceof Map<?, ?> declared && fact.equals(declared.get("id")));
+        /** @return the raw fact with this ID of a definition, compiled or not, or null when it lists none */
+        private static Map<?, ?> declaredFact(Definition owner, String fact) {
+            return owner.data().get("facts") instanceof List<?> facts ? facts.stream()
+                    .map(entry -> entry instanceof Map<?, ?> declared && fact.equals(declared.get("id")) ? declared : null)
+                    .filter(Objects::nonNull).findFirst().orElse(null) : null;
         }
 
         /** Location: links to other locations, initial conditions and knowledge visibility. */

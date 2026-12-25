@@ -222,7 +222,7 @@ class RecallTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"KNOWS|Aria knows|Aria sa",
             "BELIEVES|Aria believes, and may be wrong|Aria crede, e può sbagliare",
-            "RUMORED|Rumour that reached Aria|Voce giunta a Aria", "SUSPECTS|Aria suspects|Aria sospetta",
+            "RUMORED|Rumor that reached Aria|Voce giunta a Aria", "SUSPECTS|Aria suspects|Aria sospetta",
             "DOUBTS|Aria doubts|Aria dubita"})
     void namesHowTheStatementIsHeld(Stance stance, String english, String italian) {
         assertEquals(List.of("recall.1|" + english + ": \"The bridge is out.\"."),

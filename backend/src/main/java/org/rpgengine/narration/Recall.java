@@ -484,7 +484,7 @@ final class Recall {
         return switch (stance) {
             case KNOWS -> it ? player + " sa" : player + " knows";
             case BELIEVES -> it ? player + " crede, e può sbagliare" : player + " believes, and may be wrong";
-            case RUMORED -> it ? "Voce giunta a " + player : "Rumour that reached " + player;
+            case RUMORED -> it ? "Voce giunta a " + player : "Rumor that reached " + player;
             case SUSPECTS -> it ? player + " sospetta" : player + " suspects";
             case DOUBTS -> it ? player + " dubita" : player + " doubts";
         };

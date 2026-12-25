@@ -745,7 +745,9 @@ this order:
   (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md));
 - `topics` (`actorId`, `topicId`, `ask`; P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)): what a listed person can
   be asked about now and still has something new to say about, at most 64, by person and then in the author's order. `ask` is the
-  question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer;
+  question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer. Since P22.5-B a topic may ask for
+  rumors ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)); it is listed while that person has heard one the player has not,
+  and the answer has no mark for it;
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
@@ -776,7 +778,8 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
 - Asking (P22.5-A) sends the question the author wrote, which the review card shows in the language it is written in. The words in the
-  composer stay. The answer appears in "What you know" with who told it and when, and the question leaves the list.
+  composer stay. The answer appears in "What you know" with who told it and when, a rumor as not verified, and the question leaves the list once that
+  person has nothing new.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same

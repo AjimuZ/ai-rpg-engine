@@ -76,7 +76,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v6";
+    static final String POLICY = "rpgengine.narration.public-policy.v7";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();

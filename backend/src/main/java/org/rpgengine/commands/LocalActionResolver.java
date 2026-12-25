@@ -539,13 +539,14 @@ final class LocalActionResolver {
         }
 
         /**
-         * The person spoken to tells a fact of the chosen topic (P22.5-A, ADR 0077). The event carries the words the author wrote,
-         * and the player knows them from that person. The claim is written once in a campaign; a second learner only adds a belief.
+         * The person spoken to tells a fact of the chosen topic (P22.5-A, ADR 0077) or a rumor (P22.5-B, ADR 0078). The event carries
+         * the words the author wrote, and the player knows them, or has heard them, from that person. The claim is written once in a
+         * campaign; a second learner only adds a belief.
          */
         private void told(Lessons.Lesson lesson, UUID informant) {
-            event("FACT_LEARNED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
-                    .put("informantActorId", informant.toString()).put("statement", lesson.statement())
-                    .put("locale", lesson.locale()));
+            event(lesson.hearsay() ? "RUMOR_HEARD" : "FACT_LEARNED", EventVisibility.PUBLIC, payload()
+                    .put("actorId", snapshot.player().toString()).put("informantActorId", informant.toString())
+                    .put("statement", lesson.statement()).put("locale", lesson.locale()));
             int source = events.size() - 1;
             UUID claim = lesson.claimId();
             if (claim == null) {
@@ -555,8 +556,9 @@ final class LocalActionResolver {
                         KnowledgeChange.Truth.TRUE, null, source, lesson.factRef()));
             }
             knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.factRef())
-                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
-                    KnowledgeChange.Acquisition.TOLD, informant, null, null, source));
+                    .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
+                    lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
+                    KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
         }
 
         /**

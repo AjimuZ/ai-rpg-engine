@@ -64,7 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
  * a settlement's progress, which ends its own active encounter at {@code NARRATIVE_RESUME}; the V22 arrows allow that once.
  * Since P15.1-A every commit that carries the pinned catalog then applies the NPC world rules ({@link NpcWorld}):
  * schedules place NPCs for the committed world time, witnesses beside the acting player record where they saw it,
- * and due reports reach their recipients, all before the player's own observation and in the same transaction.
+ * due reports reach their recipients and rumors travel, all before the player's own observation and in the same transaction.
  * Since P15.1-B the relationship rules of an enabled {@code relationships} module run just before them
  * ({@link Relationships}): each change cites the event or commitment resolution that caused it, and companions follow
  * the player's move instead of their schedules. Since P15.2-B faction clocks run first in that group
@@ -326,6 +326,8 @@ public class CanonicalCommitService {
             scopes.addAll(bonds.scopes());
             scopes.addAll(NpcWorld.advanceWithin(jdbc, campaign.getId(), pinned.npcs(), player, at,
                     bonds.companions()));
+            // Rumors (P22.5-B) read what the player did, as committed above, and travel up to the committed world time.
+            scopes.addAll(Rumors.advanceWithin(jdbc, campaign.getId(), player, pinned, at));
         }
         if (player != null) {
             var perception = CommandRules.perceived(jdbc, campaign.getId(), player, rules);

@@ -8736,7 +8736,7 @@ old packs working unchanged, and ships in English and Italian.
       another text of a pack may still name somebody not met yet, and the compiler does not check translated texts. Published prose
       keeps the label. V40–V42 are reserved for work outside this tree: a database that applied V43 without them refuses them later.
     - **Next.** P22.5: speech that has an effect.
-- [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and
+- [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumors with a source, promises made, kept, broken and
   released. Exit: "What you know" and "Promises" fill in play, and no model text can create an entry.
   - P22.5-A, questions that teach facts, 25 December 2026 (written, not built and not run; this box stays unchecked).
     - **Delivered.** An NPC definition may have topics, and a fact of a place or an NPC may have an ID
@@ -8762,6 +8762,24 @@ old packs working unchanged, and ships in English and Italian.
       `PlayPanelsTest` and `campaign-panels.spec.ts`. The offline checks of the backup tool, updated for V44, pass with one skipped,
       which needs symbolic links. V44 was not applied to a database.
     - **Next.** P22.5-B: rumors with a source.
+  - P22.5-B, rumors with a source, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A fact with an ID may be a rumor ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)): who has heard it
+      first, whether it is so, and what starts it. Every commit that carries the pinned pack starts the rumors that are due and lets
+      them travel along the report routes, from everybody who heard them. A topic can ask for rumors: the player hears up to four, as
+      hearsay from that person, with the public event `RUMOR_HEARD`. Somebody who knows turns it into knowledge. No answer for the
+      player says whether a rumor is true. Both samples have three rumors, one of them about the player's own crossing; in Neon Alley
+      also in Italian. The policy label is now version 7. No migration and no change of the page.
+    - Tests (new and changed, not executed): `RumorsInPlayTest`; new cases in `PackCompilerTest`, `LocalActionResolverTest` and
+      `EventStatementsTest`; one word changed in `RecallTest` and `NarrationRecallTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 808 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. The static type check of the page
+      sources and the offline checks of the backup tool, which this step does not change, report what they reported before.
+    - Not proven: every test, the time a commit takes with many rumors, and whether a real narrator keeps a rumor uncertain. The
+      Italian texts had no second reader.
+    - **Left open.** Rumors have no effect on what an NPC does. A fact that contradicts a rumor leaves both on the page. The compiler
+      does not warn about a topic for rumors that no route reaches. The owner's correction, the only place that reads the truth of a
+      claim, has no page.
+    - **Next.** Being told somebody's name, then P22.5-C: promises.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

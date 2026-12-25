@@ -49,7 +49,7 @@ running.
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
-| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A). Open: rumours (P22.5-B) and promises (P22.5-C), so "Promises" stays empty |
+| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), and people pass on rumors (P22.5-B). Open: promises (P22.5-C), so "Promises" stays empty |
 | Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
@@ -156,9 +156,11 @@ Pack facts have an ID, so they can be translated and unlocked. So far only a top
 page, by a visit, or when a predicate becomes true. Unlocks per commit are bounded and the rest stay due. A secret fact never
 reaches the narrator before its unlock, because what the narrator reads can end up in its prose.
 
-**Rumours** are the same facts with the stance RUMORED and a named source. The page says "You heard this from Mara on day 5. Not
-verified." Whether a rumour is true never appears in any reply. One source keeps a rumour list that nothing in play ever fills
-[T1], so the first delivery must include a sample rumour that travels.
+**Rumors (P22.5-B, written: [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md))** are the same facts with the stance
+RUMORED and a named source. They start with the people the author names, also because of something the player did, and travel along
+the report routes. The page says "Heard from Mara", when, and "Not verified". Whether a rumor is true never appears in any reply. One
+source keeps a rumor list that nothing in play ever fills [T1], so both samples have rumors that
+travel.
 
 ## 8. The in-game book
 
@@ -171,7 +173,7 @@ build the same idea from stored rows alone [O2], with an allowlist of fields a p
 | People | how you met, last place and time seen *as far as you know*, role, what you know and from whom, promises, moments, bond words | actors, sightings, claims, commitments, relationship changes |
 | Places | heard of, reached or visited; dates, people seen there, quests, routes with travel time; district, city, region | visits, movement events, pack locations |
 | Factions | what is publicly known, your standing in words, what changed it | quest endings, clocks |
-| Things and tales | notable items, recipes, facts and rumours, each with its source | inventory events, claims |
+| Things and tales | notable items, recipes, facts and rumors, each with its source | inventory events, claims |
 | Adversaries | seen, faced, understood, and how each encounter ended. "Understood" comes from observing, talking or an authored fact, not from a kill [W1] | encounter participants, assessments |
 | Quests | state, objectives reached, public outcome | quest state |
 | Chronicle | events by day and place; a line opens the passage that told it | public events, published narration |
