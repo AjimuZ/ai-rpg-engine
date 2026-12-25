@@ -1072,8 +1072,8 @@ during a fight or while the playthrough is paused, and during a re-read it can b
 ### P08.8 interpretation of typed words
 
 Written on 25 December 2026 (P08.8-E), not built and not run. `InterpretationsController` serves `FreeTextActions`; what an
-interpretation is, and what it never does, is in [docs/07](07-turn-protocol.md#p088-e-interpretation-of-typed-words). The player's page
-does not use it yet.
+interpretation is, and what it never does, is in [docs/07](07-turn-protocol.md#p088-e-interpretation-of-typed-words). The playthrough
+page asks for one since P08.8-F ([below](#p088-f-interpretation-on-the-playthrough-page)).
 
 - `POST /api/v1/campaigns/{campaignId}/interpretations?adventureId={uuid}` starts one. The body, at most 16,384 bytes, has exactly
   `requestId` (a UUID chosen by the page), `expectedRevision`, `text` (1 to 4,000 characters, as for speech) and `reading`: null, or
@@ -1082,7 +1082,7 @@ does not use it yet.
 - `GET /api/v1/campaigns/{campaignId}/interpretations/{requestId}?adventureId={uuid}` reads it, judged on the campaign as it is now.
 - `POST …/interpretations/{requestId}/cancel?adventureId={uuid}` with the body `{}` stops it. One that has ended stays as it is.
 
-Each answers 202 while the runtime has not answered and 200 otherwise, with these members:
+Each answers 200, and a request the runtime has not answered yet gets 202, with these members:
 
 - `requestId`, `campaignId`, `baseRevision` and `locale`, the language of a question;
 - `status`, and `reason` where the table names one;
@@ -1107,6 +1107,29 @@ expired or was lost at a restart; 409 `COMMAND_REQUEST_CONFLICT`, `COMMAND_STALE
 `COMMAND_INVALID` for unusable words or a reading that does not belong to them, and the code of the list of actions when nothing can
 be done now; 429 `COMMAND_ADMISSION_LIMIT` when too many are unfinished; 503 `COMMAND_STORAGE_UNAVAILABLE`; 403 from admission. No
 error repeats the words.
+
+#### P08.8-F interpretation on the playthrough page
+
+Written on 25 December 2026, not built and not run. "What you can do here" starts with "Interpret as an action"
+(`campaign-interpretation.ts`), which reads the draft of the composer. So a draft has two exits that never replace each other: Send says
+it, and this button asks what action it means.
+
+- Only a press of the button sends the draft to the configured runtime, and the text beside the button says so. Nothing is
+  interpreted while the player types.
+- A proposal opens the review card of the list, marked "Understood from your draft". The card is written from the list, like that of a
+  pressed row: it shows the action, its cost or time, and the exact words that would be spoken. Only its confirm button sends the
+  command. The whole draft is emptied once the command is committed, unless it was changed meanwhile.
+- A proposal that the shown list does not offer is refused by the page, whatever the reply says.
+- A question shows its readings as buttons, with "None of these". The question and the readings are shown as plain text and carry
+  their language (`lang`). An answer is a new request for the same words.
+- While it waits, the page reads once per second and offers "Stop". The rest of the page stays usable. A lost reply is repeated under
+  the same `requestId`; after three in a row the page gives up and says so.
+- An answer for a draft that has changed since, or for another revision, is dropped with a sentence that says why.
+- Every other end is one sentence in a status region, and the draft stays. Codes are never shown.
+- The focus moves to the card or to the question only when it was inside this block. When a control disappears under the focus, the
+  focus goes to the button. While the button cannot be used it carries `aria-disabled` and keeps the focus.
+- With `disabled` or `unavailable` a sentence stands in place of the button, and the list works as before. During a fight or a pause the
+  whole section is absent.
 
 ### P20.3-C narration runtime status
 
@@ -1266,7 +1289,7 @@ Show the current passage and optionally a compact preceding exchange; the comple
 
 Offer up to three concise, optional replies/questions/actions when useful, especially after an NPC question. They are dynamic suggestions grounded in the current public situation and pending decision, not a fixed branching story script. For example, after a question about investigating a lighthouse: “I'll come with you,” “What do you know about it?” and “Let's look from here first.” The player can always ignore them and write freely.
 
-Selecting a chip **fills an editable draft**; only the separate, explicit Send action submits it. Do not overwrite a nonempty unsent draft without a deliberate replacement action. Label speech, question and action suggestions clearly; consequential actions disclose known costs and targets. All submitted drafts use the same validation/idempotency pipeline as typed input. Suggestions must not reveal hidden information, invent available objects or imply the protagonist has agreed. No suggestions is a valid outcome. Invalidate them when the source scene/revision/pending decision changes, and do not resubmit them on reconnect. Their absence or generation failure never disables the composer.
+Selecting a chip **fills an editable draft**; only the separate, explicit Send action submits it. Outside a fight a draft can also be interpreted as an action, which needs its own press and its own confirmation ([P08.8-F](#p088-f-interpretation-on-the-playthrough-page)). Do not overwrite a nonempty unsent draft without a deliberate replacement action. Label speech, question and action suggestions clearly; consequential actions disclose known costs and targets. All submitted drafts use the same validation/idempotency pipeline as typed input. Suggestions must not reveal hidden information, invent available objects or imply the protagonist has agreed. No suggestions is a valid outcome. Invalidate them when the source scene/revision/pending decision changes, and do not resubmit them on reconnect. Their absence or generation failure never disables the composer.
 
 ### 6.3 Graphics, persistent portraits and item identity
 

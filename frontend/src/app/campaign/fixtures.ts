@@ -292,6 +292,14 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     wait: { maxSeconds: 3_600 }, ...overrides };
 }
 
+/** An interpretation of the player's words (P08.8-E) in one status; `proposed` proposes the journey to the grove unless `change` says otherwise. */
+export function interpretation(requestId: string, status: string, change: object = {}): object {
+  return { requestId, campaignId: CAMPAIGN, baseRevision: 2, status, reason: null,
+    command: status === 'proposed' ? { commandType: 'MOVE', payload: { destinationId: 'grove' } } : null,
+    clarification: status === 'clarification' ? { question: 'Where do you go?', readings: [{ readingId: 'go', label: 'To the grove' }, { readingId: 'stay', label: 'Nowhere' }] } : null,
+    locale: 'en', ...change };
+}
+
 /** Scriptable fake server for the campaign endpoints. */
 export class CampaignServer {
   readonly calls: string[] = [];
@@ -343,6 +351,14 @@ export class CampaignServer {
   readonly guideAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to a question; throwing a TypeError models a lost reply. */
   guideReply: () => Response | Promise<Response> = () => json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404);
+  /** Requests to interpret words (P08.8-F) with their CSRF header and decoded body, in order. */
+  readonly interpretations: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
+  /** Reply to such a request; throwing a TypeError models a lost reply. */
+  interpretationReply: (body: Record<string, any>) => Response | Promise<Response> = (body) => json(interpretation(body['requestId'], 'pending'), 202);
+  /** What a read of an interpretation finds, called on every read; a thrown TypeError models a lost reply. */
+  interpretationBody: (requestId: string) => object = (requestId) => interpretation(requestId, 'proposed');
+  /** Identities of the interpretations the player stopped. */
+  readonly interpretationStops: string[] = [];
   /** Shops (P17.1-D.5), called on every read so a test can change them after a purchase; null answers 404, as without the route. */
   shopsBody: (() => unknown) | null = null;
   /** Preparation of a fight (P13.2-C.7), called on every read; null answers 404, as for a server without the route. */
@@ -384,6 +400,19 @@ export class CampaignServer {
         try { return Promise.resolve(this.planReply()); } catch (error) { return Promise.reject(error); }
       }
       return Promise.resolve(this.planBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.planBody()));
+    }
+    const interpreted = /\/interpretations(?:\/([0-9a-f-]{36})(\/cancel)?)?\?/.exec(url);
+    if (interpreted) {
+      try {
+        if (interpreted[2] !== undefined) {
+          this.interpretationStops.push(interpreted[1]);
+          return Promise.resolve(json(interpretation(interpreted[1], 'cancelled')));
+        }
+        if (interpreted[1] !== undefined) return Promise.resolve(json(this.interpretationBody(interpreted[1])));
+        const body = JSON.parse(String(init?.body));
+        this.interpretations.push({ csrf: (init?.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body });
+        return Promise.resolve(this.interpretationReply(body));
+      } catch (error) { return Promise.reject(error); }
     }
     if (url.includes('/shops?')) {
       return Promise.resolve(this.shopsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.shopsBody()));

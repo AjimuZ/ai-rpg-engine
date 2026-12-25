@@ -16,7 +16,8 @@
  * submits the playthrough creation form (P14.1-C) and repeated with the same request identity after a lost reply, and
  * {@link CampaignTransport.requestImage}, called only from a runtime artwork button (P17.6-C); it changes no game state. Two more POSTs
  * change nothing in the playthrough: a question to the help section ({@link CampaignTransport.askGuide}, P15.3-B) and the ask for a
- * prepared fight ({@link CampaignTransport.requestEncounterPlan}, P13.2-C.7). Nothing here submits a draft or anything on its own.
+ * prepared fight ({@link CampaignTransport.requestEncounterPlan}, P13.2-C.7). The draft leaves the device in two ways only, both pressed by the player:
+ * as spoken words, and to be read as an action ({@link CampaignTransport.interpret}, P08.8-F), which proposes and changes nothing.
  */
 import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { SavedLibraryClient, LIBRARY_FETCH } from '../library/saved-library-client';
@@ -27,6 +28,7 @@ import {
 } from './campaign-protocol';
 import { GuideReply, GuideView, parseGuideReply, parseGuideView } from './campaign-guide-protocol';
 import { EncounterPlan, parseEncounterPlan } from './encounter-plan-protocol';
+import { Interpretation, InterpretationRequest, parseInterpretation } from './interpretation-protocol';
 import { parseShops, ShopView } from './shop-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
@@ -247,6 +249,30 @@ export class CampaignTransport {
   async requestEncounterPlan(scope: CampaignScope, signal: AbortSignal): Promise<EncounterPlan> {
     return parseEncounterPlan(await this.ask(`/api/v1/campaigns/${scope.campaignId}/encounter/plan?adventureId=${scope.adventureId}`, {}, signal),
       scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Have the player's words read as one action (P08.8-F), called only from the player's button. It commits nothing: the reply is at most a
+   * proposal the player has to confirm. Repeating an equal request after a lost reply is safe. A 403 renews the session once.
+   *
+   * @throws CampaignProtocolError as {@link askGuide}
+   */
+  async interpret(scope: CampaignScope, request: InterpretationRequest, signal: AbortSignal): Promise<Interpretation> {
+    return parseInterpretation(await this.ask(this.interpretations(scope, ''), request, signal), scope.campaignId, request.requestId);
+  }
+
+  /** Read where an interpretation stands, judged on the playthrough as it is now (P08.8-F). */
+  async interpretation(scope: CampaignScope, requestId: string, signal: AbortSignal): Promise<Interpretation> {
+    return parseInterpretation(await this.json(this.interpretations(scope, `/${requestId}`), signal), scope.campaignId, requestId);
+  }
+
+  /** Stop an interpretation the player no longer waits for (P08.8-F); one that has ended stays as it is. */
+  async stopInterpretation(scope: CampaignScope, requestId: string, signal: AbortSignal): Promise<void> {
+    await this.ask(this.interpretations(scope, `/${requestId}/cancel`), {}, signal);
+  }
+
+  private interpretations(scope: CampaignScope, rest: string): string {
+    return `/api/v1/campaigns/${scope.campaignId}/interpretations${rest}?adventureId=${scope.adventureId}`;
   }
 
   /** Send one POST whose repetition is safe and return its decoded JSON; 200 and 202 are the only successes. */

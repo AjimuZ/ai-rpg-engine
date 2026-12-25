@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1337);
+    expect(CATALOG.size).toBe(1357);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -811,6 +811,41 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(text('[data-trade-confirm]')).toBe(message('combat.confirm'));
     expect([...englishLeftovers(section), ...englishText(section)]).toEqual([]);
     expect(accessibilityProblems(section)).toEqual([]);
+  });
+
+  it('renders the interpretation of a draft with the reviewed Italian wording and no English leftovers', /** P08.8-F. */ async () => {
+    const { fixtures } = modules;
+    const server = new fixtures.CampaignServer();
+    server.actionsBody = () => fixtures.actionListing({ interpretation: 'enabled' });
+    // The first answer is a question, the second the proposal; both arrive at once, so the test waits for no poll.
+    server.interpretationReply = (body) => fixtures.json(body['reading'] === null
+      ? fixtures.interpretation(body['requestId'], 'clarification', { locale: 'it', clarification: { question: 'Dove vai?', readings: [{ readingId: 'go', label: 'Al bosco' }, { readingId: 'stay', label: 'Resto qui' }] } })
+      : fixtures.interpretation(body['requestId'], 'proposed', { command: { commandType: 'WAIT', payload: { seconds: 600 } } }));
+    configure(server);
+    const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
+    const root = fixture.nativeElement as HTMLElement;
+    await until(fixture, () => root.querySelector('[data-interpret]') !== null, 'actions');
+    const block = root.querySelector('app-campaign-interpretation')!;
+    const text = (selector: string) => normalize(root.querySelector(selector)?.textContent ?? '');
+    expect(text('[data-interpret]')).toBe(message('campaign.intent.ask'));
+    expect(text('#intent-help')).toBe(message('campaign.intent.help'));
+    const field = root.querySelector('#campaign-input') as HTMLTextAreaElement;
+    field.value = 'Aspetto un poco.';
+    field.dispatchEvent(new Event('input'));
+    await until(fixture, () => root.querySelector('[data-interpret]')!.getAttribute('aria-disabled') === null, 'ready');
+    (root.querySelector('[data-interpret]') as HTMLButtonElement).click();
+    await until(fixture, () => root.querySelector('[data-interpret-question]') !== null, 'question');
+    expect(text('#intent-question-title')).toBe(message('campaign.intent.questionTitle'));
+    expect(text('[data-reading-none]')).toBe(message('campaign.intent.none'));
+    expect([...englishLeftovers(block), ...englishText(block)]).toEqual([]);
+    expect(accessibilityProblems(block)).toEqual([]);
+    (root.querySelector('[data-reading="go"]') as HTMLButtonElement).click();
+    await until(fixture, () => root.querySelector('[data-action-understood]') !== null, 'card');
+    expect(text('[data-action-understood]')).toBe(message('campaign.intent.understood'));
+    const card = root.querySelector('[data-action-review]')!;
+    expect([...englishLeftovers(card), ...englishText(card)]).toEqual([]);
+    expect(accessibilityProblems(card)).toEqual([]);
+    expect(server.commands).toEqual([]);
   });
 
   it('formats Italian receipts with the committed numbers and only locale digit grouping', /** Same mechanics as English. */ () => {

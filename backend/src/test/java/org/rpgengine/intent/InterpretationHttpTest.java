@@ -100,7 +100,7 @@ class InterpretationHttpTest {
                 send("POST", path(world.adventure(), world.campaign(), "/" + request + "/cancel"), "{}"));
     }
 
-    /** 202 while the runtime works, 200 afterwards, and the shapes of a question and of a proposal. */
+    /** 202 for a request the runtime works on, 200 for every read, and the shapes of a question and of a proposal. */
     @Test
     void repliesHaveAFixedShape() {
         var runtime = new IntentTaskPort();
@@ -117,6 +117,7 @@ class InterpretationHttpTest {
         var pending = controller.interpret(request(body(first, 0, WORDS, null)), campaign, adventure);
         assertEquals(202, pending.getStatusCode().value());
         assertEquals("pending", tree(pending).get("status").asText());
+        assertEquals(200, controller.read(request(null), campaign, first.toString(), adventure).getStatusCode().value());
         var asked = runtime.seen.getFirst();
         runtime.open.getFirst().complete(asked.asks("Where to?", List.of(IntentTaskPort.reading("go", "To the grove", "MOVE", "d1"),
                 IntentTaskPort.reading("stay", "Nowhere", "WAIT"))));

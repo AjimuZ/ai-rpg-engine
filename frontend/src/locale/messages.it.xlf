@@ -11181,5 +11181,185 @@
       <target>Quell’interpretazione non è più disponibile. Non è cambiato nulla.</target>
       </segment>
     </unit>
+    <unit id="campaign.intent.ask">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:6</note>
+      </notes>
+      <segment>
+        <source>Interpret as an action</source>
+      <target>Interpreta come azione</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.help">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:7</note>
+      </notes>
+      <segment>
+        <source>Interpreting sends your draft to the configured AI model, which only proposes an action. Nothing happens until you confirm it.</source>
+      <target>Interpretare invia la tua bozza al modello di IA configurato, che propone soltanto un’azione. Non succede nulla finché non la confermi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.off">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:8</note>
+      </notes>
+      <segment>
+        <source>Interpreting drafts is turned off. Choose an action below instead.</source>
+      <target>L’interpretazione delle bozze è disattivata. Scegli invece un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.unavailable">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:9</note>
+      </notes>
+      <segment>
+        <source>No AI model can interpret drafts right now. Choose an action below instead.</source>
+      <target>Al momento nessun modello di IA può interpretare le bozze. Scegli invece un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.pending">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:10</note>
+      </notes>
+      <segment>
+        <source>Interpreting your draft…</source>
+      <target>Interpretazione della tua bozza…</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.stop">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:11</note>
+      </notes>
+      <segment>
+        <source>Stop</source>
+      <target>Interrompi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.understood">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:12</note>
+      </notes>
+      <segment>
+        <source>Understood from your draft</source>
+      <target>Capito dalla tua bozza</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.questionTitle">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:13</note>
+      </notes>
+      <segment>
+        <source>One question first</source>
+      <target>Prima una domanda</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.none">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:14</note>
+      </notes>
+      <segment>
+        <source>None of these</source>
+      <target>Nessuna di queste</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.stopped">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:15</note>
+      </notes>
+      <segment>
+        <source>Interpreting was stopped. Nothing was changed.</source>
+      <target>L’interpretazione è stata interrotta. Non è cambiato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.stale">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:16</note>
+      </notes>
+      <segment>
+        <source>Things changed while your draft was being interpreted. Interpret it again.</source>
+      <target>Qualcosa è cambiato mentre la tua bozza veniva interpretata. Interpretala di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.edited">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:17</note>
+      </notes>
+      <segment>
+        <source>Your draft changed, so the earlier interpretation was dropped.</source>
+      <target>La tua bozza è cambiata, quindi l’interpretazione precedente è stata scartata.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.lost">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:18</note>
+      </notes>
+      <segment>
+        <source>The connection was lost while interpreting. Nothing was changed; interpret it again.</source>
+      <target>La connessione si è persa durante l’interpretazione. Non è cambiato nulla; interpretala di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.timedOut">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:19</note>
+      </notes>
+      <segment>
+        <source>Interpreting took too long and was stopped. Try again, or choose an action below.</source>
+      <target>L’interpretazione ha richiesto troppo tempo ed è stata interrotta. Riprova o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.failed">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:20</note>
+      </notes>
+      <segment>
+        <source>Your draft could not be interpreted. Try again, or choose an action below.</source>
+      <target>Non è stato possibile interpretare la tua bozza. Riprova o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.missing">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:27</note>
+      </notes>
+      <segment>
+        <source>Your draft leaves out something needed. Add it and try again, or choose an action below.</source>
+      <target>Alla tua bozza manca qualcosa di necessario. Aggiungilo e riprova, oppure scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.unsupported">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:28</note>
+      </notes>
+      <segment>
+        <source>That cannot be done as one action yet. Try simpler words, or choose an action below.</source>
+      <target>Questo non si può ancora fare come un’unica azione. Prova con parole più semplici o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.notPermitted">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:29</note>
+      </notes>
+      <segment>
+        <source>Nothing you can do here matches your draft. Write something else, or choose an action below.</source>
+      <target>Nulla di ciò che puoi fare qui corrisponde alla tua bozza. Scrivi altro o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.noModel">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:30</note>
+      </notes>
+      <segment>
+        <source>No usable model is assigned to this kind of task. Check Settings → Models, or choose an action below.</source>
+      <target>A questo tipo di attività non è assegnato alcun modello utilizzabile. Controlla Impostazioni → Modelli o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.intent.limit">
+      <notes>
+        <note category="location">src/app/campaign/interpretation-messages.ts:31</note>
+      </notes>
+      <segment>
+        <source>The AI model cannot take more work right now. Try again later, or choose an action below.</source>
+      <target>Al momento il modello di IA non può accettare altro lavoro. Riprova più tardi o scegli un’azione qui sotto.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

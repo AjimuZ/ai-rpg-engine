@@ -704,15 +704,20 @@ export class CampaignPlaythrough {
     } finally { this.speaking.set(false); }
   }
 
+  /** Empty the draft that a committed action came from, unless the player has changed it meanwhile. */
+  private used(draft: string | null, operation: OperationView): void {
+    if (draft !== null && operation.committedRevision !== null && this.input.draft().text === draft) this.input.edit('');
+  }
+
   /**
    * Empty the draft once its words are committed, unless the player has changed it meanwhile, and return what the player has to learn
    * about them, or null when they were simply said. `REPEATED`: a repeated request had been committed at or before `shown`, the
    * revision on the page at the press, and the player may have meant to say the same words a second time. `UNDECIDED`: the operation
    * can still end without saying them. `UNSAID`: it ended without saying them. In the last two cases the draft stays.
    */
-  private said(text: string, operation: OperationView, repeated: boolean, shown: number): 'REPEATED' | 'UNDECIDED' | 'UNSAID' | null {
+  private said(draft: string | null, operation: OperationView, repeated: boolean, shown: number): 'REPEATED' | 'UNDECIDED' | 'UNSAID' | null {
+    this.used(draft, operation);
     if (operation.committedRevision === null) return decided(operation) ? 'UNSAID' : 'UNDECIDED';
-    if (this.input.draft().text === text) this.input.edit('');
     return repeated && operation.committedRevision <= shown ? 'REPEATED' : null;
   }
 
@@ -737,7 +742,8 @@ export class CampaignPlaythrough {
         words: words !== null,
         report: (code) => this.actionProblem.set(code),
         answered: (operation, repeated) => {
-          const outcome = words === null ? null : this.said(words, operation, repeated, view.stateRevision);
+          if (words === null) this.used(request.draft, operation);
+          const outcome = words === null ? null : this.said(request.draft, operation, repeated, view.stateRevision);
           // Words that were not said keep their card, which can send them again. The line beside Send speaks only of what Send can repeat.
           if (words !== null && outcome !== 'UNSAID') this.speech.set(outcome);
           if (outcome === 'UNSAID' || outcome === 'UNDECIDED') this.actionProblem.set(outcome);

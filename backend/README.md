@@ -2139,7 +2139,7 @@ are provisional. No route or page changed.
   `InterpretationsController` serves it ([API](../docs/13-api-and-ui.md#p088-interpretation-of-typed-words)). It submits no command.
 
 Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `IntentContextAssemblerTest`, `IntentSettingsTest`, `FreeTextActionsTest`, `InterpretationHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest`, `LivesInPlayTest`,
-`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Limit: no page asks for an interpretation yet.
+`EpisodesTest` and `EpisodesInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the route. Since P08.8-F it also asks for an interpretation when the player presses the button.
 
 ### Module absence and adventure independence (P15.5-A)
 

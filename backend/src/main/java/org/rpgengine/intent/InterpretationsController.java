@@ -28,8 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code /api/v1/campaigns/{campaignId}/interpretations}. {@link LocalHttpAdmission} enforces local admission, which for a
  * {@code POST} includes the CSRF proof, and makes every response {@code no-store}.
  *
- * <p>A reply is a {@link FreeTextActions.View}: 202 while the runtime has not answered, else 200, also when the words led to
- * nothing. No route submits a command: the browser sends the one the player confirms to the command route.
+ * <p>A reply is a {@link FreeTextActions.View} with status 200, also when the words led to nothing. Only a request that the runtime
+ * has not answered yet gets 202. No route submits a command: the browser sends the one the player confirms to the command route.
  *
  * <p>Errors: 400 {@code COMMAND_INPUT_MALFORMED}; 413 {@code COMMAND_BODY_TOO_LARGE}; 404 {@code CAMPAIGN_SCOPE_UNAVAILABLE} and
  * {@code COMMAND_INTERPRETATION_UNKNOWN}; 409, 422 and 429 with the code a command would be refused with; 503
@@ -77,8 +77,10 @@ public class InterpretationsController {
         } catch (IllegalArgumentException | IOException malformed) {
             return error(400, "COMMAND_INPUT_MALFORMED");
         }
-        return answer(request, campaignId, adventureId, (owner, scope) -> actions.interpret(owner, scope.adventure(),
+        var reply = answer(request, campaignId, adventureId, (owner, scope) -> actions.interpret(owner, scope.adventure(),
                 scope.campaign(), asked));
+        return reply.getBody() instanceof FreeTextActions.View view && view.status().equals(FreeTextActions.Status.PENDING.wire())
+                ? ResponseEntity.accepted().body(view) : reply;
     }
 
     /**
@@ -128,8 +130,8 @@ public class InterpretationsController {
             return error(403, "LOCAL_ADMISSION_DENIED");
         }
         try {
-            var view = ask.apply(owner, new Scope(CampaignCommandJson.uuid(adventureId), CampaignCommandJson.uuid(campaignId)));
-            return ResponseEntity.status(view.status().equals(FreeTextActions.Status.PENDING.wire()) ? 202 : 200).body(view);
+            return ResponseEntity.ok(ask.apply(owner, new Scope(CampaignCommandJson.uuid(adventureId),
+                    CampaignCommandJson.uuid(campaignId))));
         } catch (CampaignCommandJson.Malformed malformed) {
             return error(400, "COMMAND_INPUT_MALFORMED");
         } catch (FreeTextActions.Refused refused) {

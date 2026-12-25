@@ -5,7 +5,7 @@
  */
 import { CampaignProtocolError, PanelText } from './campaign-protocol';
 
-/** Whether typed words can be interpreted; the page only reads it, no control depends on it yet. */
+/** Whether a draft can be interpreted (P08.8-F); only `enabled` shows the button, and the list itself never depends on it. */
 export const INTERPRETATION_CAPABILITIES = ['enabled', 'disabled', 'unavailable'] as const;
 export type InterpretationCapability = (typeof INTERPRETATION_CAPABILITIES)[number];
 /** Who a use can be aimed at; `area` exists only in a fight, so the server always blocks it here. */

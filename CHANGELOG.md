@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Interpret what you write as an action (P08.8), 25 December 2026
+
+- Outside a fight you can write what you want to do and press "Interpret as an action"
+  ([details](docs/13-api-and-ui.md#p088-f-interpretation-on-the-playthrough-page)). The configured AI model reads your draft and proposes
+  one of the actions you can do here.
+- Nothing happens until you confirm the proposal. If your words can mean several things, you get a question with a few answers.
+- Your draft goes to the model only when you press the button. "Send" still says your words, as before.
+- `ENGINE_INTENT_ENABLED=false` turns this off. The list of actions works without it, and without any model.
+- Checked: a compiler front end analysed the code and the types of the page without building it; the repository checks pass. Not
+  checked: the new tests were not executed, no model answered, and no browser showed the button.
+
 ## Unreleased — Trade on the page (P17.1-D.5), 25 December 2026
 
 - "See who trades here" on the page of a playthrough lists the merchants where you are: what they sell, which of your items they would

@@ -2552,12 +2552,27 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       reports `enabled`, `disabled` or `unavailable`.
     - **Switch.** `ENGINE_INTENT_ENABLED`, default `true`, because nothing runs before the player asks. The finer bounds stay engine
       properties.
-    - **Not connected.** The page has no button for it yet (P08.8-F).
+    - **Connected** to the page by P08.8-F below.
     - Tests (new, not executed): `FreeTextActionsTest` (16), `InterpretationHttpTest` (5); changed: `ActionsHttpTest`,
       `SchedulerBoundaryTest`, `test_compose.py`, `campaign-messages.spec.ts`.
     - Verification (25 December 2026): read; the static analysis described above reports no error;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build, every test and any answer of
       a runtime.
+  - P08.8-F, the player asks for an interpretation on the page, 25 December 2026 (written, not built and not run; this box stays
+    unchecked).
+    - **Page.** "Interpret as an action" reads the draft of the composer ([behavior](13-api-and-ui.md#p088-f-interpretation-on-the-playthrough-page)).
+      A proposal opens the review card of the list; only its confirm button sends the command. Send stays the way to say the draft.
+    - **Refused by the page.** A proposal outside the shown list, for another revision or for a draft that has changed.
+    - **Question.** Its text and its readings are shown as plain text in their own language; "None of these" leaves it.
+    - **Server.** Only the request that starts an interpretation answers 202; a read and a stop answer 200.
+    - **Texts.** 20 new units (catalog 1357). The Italian had one author pass and no independent review.
+    - Tests (new, not executed): `campaign-interpretation.spec.ts` and one case in `italian-variant.spec.ts`; changed:
+      `InterpretationHttpTest`, `fixtures.ts`.
+    - Verification (25 December 2026): read; type-checked with TypeScript 6.0.3 against hand-written stand-ins for the Angular types,
+      which does not cover templates; the static analysis of the Java sources reports no error;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build, every test, the block in a
+      browser or with a screen reader, and any answer of a runtime.
+    - Still open in P08.8: the decision record and the review of the exit checks.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

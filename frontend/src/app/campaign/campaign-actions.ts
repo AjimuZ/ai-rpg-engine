@@ -1,7 +1,8 @@
 /**
  * "What you can do here" (P08.8-C, docs/13 "P08.8 exploration actions"): the actions the server lists for the player outside a fight,
  * each chosen, reviewed and confirmed by the player. It needs no model, so a playthrough can be played when none is configured, and it
- * is how the player speaks first to somebody.
+ * is how the player speaks first to somebody. When the server offers it, the player can also have the draft read as one of these
+ * actions ({@link CampaignInterpretation}, P08.8-F), which opens the same card.
  *
  * A row only opens a review card, where a use or a gift also asks for whom and how many, and a promise what keeps it and by when. The
  * single `confirmed` output fires from the card's confirm button and from nothing else, and the page sends it; this component only
@@ -13,6 +14,7 @@ import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked, viewChild,
 } from '@angular/core';
 import { ActionListing } from './campaign-actions-protocol';
+import { CampaignInterpretation, UnderstoodAction } from './campaign-interpretation';
 import { campaignErrorMessage } from './campaign-messages';
 import { PanelResource } from './campaign-protocol';
 import { CampaignScope, CampaignTransport } from './campaign-session';
@@ -22,6 +24,7 @@ import {
   actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, missingMessage, promiseConditions, PromiseTerm, promiseTimes,
   quantityMessage, targetLimitMessage,
 } from './exploration-messages';
+import { intentLabels } from './interpretation-messages';
 import { PhraseText } from './phrase';
 
 /** One confirmed action for the page to send. */
@@ -31,9 +34,14 @@ export interface ActionRequest {
   readonly command: TacticalCommand;
   /** The revision the player reviewed the action at. */
   readonly revision: number;
-  /** The draft that is said or promised, so the page can empty it once the server holds it; null for a question of the pack and every other action. */
+  /** The player's words that are said or promised; null for a question of the pack and every other action. */
   readonly words: string | null;
+  /** The draft these words or this action came from, so the page can empty it once the server holds the action; null for one that used no draft. */
+  readonly draft: string | null;
 }
+
+/** The choice under review, the revision it was made at, and the draft it was read from when the player had that interpreted. */
+interface PreparedAction { readonly choice: ActionChoice; readonly revision: number; readonly draft: string | null }
 
 /**
  * The words the card repeats, with their language when it is known: a question is the pack's text and an open promise was stored with
@@ -58,7 +66,7 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
 
 /** List the actions of one revision and hand an explicitly confirmed one to the page. */
 @Component({
-  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush, imports: [PhraseText],
+  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignInterpretation, PhraseText],
   styles: `
     :host { display: block; }
     .actions { margin-block: 1.5rem; }
@@ -88,12 +96,16 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
           @if (here.reason !== null) { <p class="muted" data-actions-unavailable>{{ reasonText(here.reason) }}</p>
           } @else if (groups().length === 0) { <p class="muted" data-actions-nothing>{{ t.nothing }}</p>
           } @else { <p class="muted">{{ t.help }}</p> }
+          @if (here.available) {
+            <app-campaign-interpretation [scope]="scope()" [listing]="here" [draft]="draft()" [busy]="sending() || current() === null" (asked)="movedOn.set(false)" (understood)="understand($event)" />
+          }
         } @else { <p class="muted" role="status" data-actions-failed>{{ t.listFailed }}</p> }
         <p class="muted" role="status" data-actions-moved>{{ movedOn() && problemText() === null ? t.movedOn : '' }}</p>
         @if (problemText(); as why) { <p class="notice" role="alert" data-action-problem>{{ why }}</p> }
         @if (review(); as card) {
           <section class="review" aria-labelledby="action-review-title" data-action-review>
             <h5 id="action-review-title" tabindex="-1" #cardTitle>{{ t.previewTitle }}</h5>
+            @if (card.interpreted) { <p class="muted" data-action-understood>{{ understoodText }}</p> }
             <p data-action-sentence><strong><app-phrase [runs]="card.sentence" /></strong></p>
             @if (card.words !== null) { <blockquote data-action-words [attr.lang]="card.wordsLang">{{ card.words }}</blockquote> }
             @if (card.targets; as who) {
@@ -195,13 +207,13 @@ export class CampaignActions {
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
   private readonly cardTitle = viewChild<ElementRef<HTMLElement>>('cardTitle');
   readonly t = actionLabels();
+  readonly understoodText = intentLabels().understood;
   readonly listing = signal<ActionListing | null>(null);
   /** True when the last read of the list failed; nothing is offered then. */
   readonly failed = signal(false);
   /** True after an open card was discarded because the playthrough moved on, until the next choice. */
   readonly movedOn = signal(false);
-  /** The choice under review and the revision it was made at. */
-  readonly prepared = signal<{ readonly choice: ActionChoice; readonly revision: number } | null>(null);
+  readonly prepared = signal<PreparedAction | null>(null);
   /** The list while it describes the shown revision, else null: only this one can be acted on. */
   readonly current = computed(() => { const listing = this.listing(); return listing !== null && listing.stateRevision === this.revision() ? listing : null; });
   private readonly wording = computed((): ActionWording => ({ locale: this.locale, resources: this.resources() }));
@@ -224,7 +236,7 @@ export class CampaignActions {
     const chosen: readonly string[] = choice.kind === 'give' ? choice.recipientActorId === null ? [] : [choice.recipientActorId]
       : choice.kind === 'ability' || choice.kind === 'use' ? choice.targetActorIds : [];
     return {
-      choice, targets, units, chosen, gift: choice.kind === 'give',
+      choice, targets, units, chosen, gift: choice.kind === 'give', interpreted: mark.draft !== null,
       sentence: choiceMessage(listing, choice, this.locale),
       ...wordsOf(listing, choice),
       conditions: promiseConditions(listing, choice), times: promiseTimes(listing, choice, this.locale),
@@ -296,10 +308,21 @@ export class CampaignActions {
   open(row: ActionRow): void {
     const listing = this.current();
     if (row.choice === null || listing === null || this.sending()) return;
+    this.prepare({ choice: row.choice, revision: listing.stateRevision, draft: null }, true);
+  }
+
+  /** Review the action the draft was read as; like a pressed row, this sends nothing. */
+  understand(found: UnderstoodAction): void {
+    if (this.current()?.stateRevision !== found.revision || this.sending()) return;
+    this.prepare({ choice: found.choice, revision: found.revision, draft: found.draft }, found.focus);
+  }
+
+  /** Show the card of one choice in place of any other; the focus moves to it unless the player is working somewhere else. */
+  private prepare(mark: PreparedAction, focus: boolean): void {
     this.dismissed.emit();
     this.movedOn.set(false);
-    this.prepared.set({ choice: row.choice, revision: listing.stateRevision });
-    afterNextRender(/** The card exists only after this render. */ () => this.cardTitle()?.nativeElement.focus(), { injector: this.injector });
+    this.prepared.set(mark);
+    if (focus) afterNextRender(/** The card exists only after this render. */ () => this.cardTitle()?.nativeElement.focus(), { injector: this.injector });
   }
 
   /** Select or clear one person for the action under review. */
@@ -332,7 +355,8 @@ export class CampaignActions {
     const resolved = resolveAction(this.current(), mark.choice);
     if (!resolved.ok) return;
     const choice = mark.choice;
-    this.confirmed.emit({ key: requestKey(choice), command: resolved.command, revision: mark.revision, words: choice.kind === 'say' || choice.kind === 'promise' ? choice.text : null });
+    const words = choice.kind === 'say' || choice.kind === 'promise' ? choice.text : null;
+    this.confirmed.emit({ key: requestKey(choice), command: resolved.command, revision: mark.revision, words, draft: mark.draft ?? words });
   }
 
   /** Replace the choice under review; a changed choice is another request, so the last problem no longer applies. */
