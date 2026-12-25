@@ -1817,12 +1817,15 @@ are provisional. No route or page changed.
 - Since P22.5-B a topic may pass on rumors ([ADR 0078](../docs/adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)). `Rumors` starts
   and moves them inside the canonical commit, after `world.NpcWorld`, and `Lessons` reads what a person has heard and the player has
   not.
+- Since P22.5-C `SPEAK` can carry a promise, and `KEEP_PROMISE` and `RELEASE_PROMISE` end one
+  ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
+  `LocalActionResolver` settles what the player owes after every exploration command. The route does not list them yet.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest` and `RumorsInPlayTest`, written and not executed yet. Since P08.8-C the playthrough page reads the
-route. Limit: typed words are not interpreted.
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest` and `PromisesInPlayTest`, written and not
+executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)
 

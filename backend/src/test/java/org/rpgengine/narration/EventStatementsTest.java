@@ -100,6 +100,41 @@ class EventStatementsTest {
         assertNull(state(SupportedLocale.EN, "RUMOR_HEARD", heard.replace("\"statement\"", "\"other\"")));
     }
 
+    /**
+     * A promise is stated with who made it, its time to the minute and, when it ends, its words and how it ended. A cause nobody knows,
+     * a person without a name or a moment outside the clock leaves no statement.
+     */
+    @Test
+    void statesAPromiseAndItsEnd() {
+        String parties = "{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + WARDEN + "\"";
+        assertEquals("The words of Mira are a promise to Warden.", state(SupportedLocale.EN, "PROMISE_MADE", parties + "}"));
+        assertEquals("The words of Mira are a promise to Warden. It is due by 18:05 on day 2.",
+                state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":151500}"));
+        assertEquals("Le parole di Mira sono una promessa a Warden. Il termine è il giorno 2 alle 18:05.",
+                state(SupportedLocale.IT, "PROMISE_MADE", parties + ",\"dueWorldTime\":151500}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":-1}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_MADE", parties + ",\"dueWorldTime\":\"soon\"}"));
+
+        String end = parties + ",\"statement\":\"I will come back.\",\"locale\":\"en\"";
+        assertEquals("Mira tells Warden that this promise is kept: \"I will come back.\"",
+                state(SupportedLocale.EN, "PROMISE_KEPT", end + ",\"basis\":\"word\"}"));
+        assertEquals("Con il ritorno da Warden, Mira mantiene questa promessa: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", end + ",\"basis\":\"return\"}"));
+        assertEquals("Mira mantiene questa promessa a Warden, perché la missione è completata: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", end + ",\"basis\":\"quest\"}"));
+        assertEquals("Il tempo è scaduto e Mira non mantiene questa promessa a Warden: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_BROKEN", end + ",\"cause\":\"late\"}"));
+        assertEquals("The quest has failed and Mira cannot keep this promise to Warden: \"I will come back.\"",
+                state(SupportedLocale.EN, "PROMISE_BROKEN", end + ",\"cause\":\"failed\"}"));
+        assertEquals("Warden scioglie Mira da questa promessa: \"I will come back.\"",
+                state(SupportedLocale.IT, "PROMISE_RELEASED", end + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_KEPT", end + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_BROKEN", end + ",\"cause\":\"other\"}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_RELEASED", parties + "}"));
+        assertNull(state(SupportedLocale.EN, "PROMISE_RELEASED", end.replace(WARDEN.toString(), new UUID(9, 9).toString()) + "}"));
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(end + "}")).contains(WARDEN));
+    }
+
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
     @Test
     void statesTimeAndRestEvents() {

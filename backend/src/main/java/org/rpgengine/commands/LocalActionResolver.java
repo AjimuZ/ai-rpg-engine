@@ -31,6 +31,7 @@ import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.DeterministicDraw;
@@ -49,6 +50,9 @@ import tools.jackson.databind.node.ObjectNode;
  * ordered events with calculation inputs and draw ordinals, receipt details and the query
  * scopes the effects change. It performs no I/O of its own; only the supplied
  * {@link Draws} reaches storage, and only to reserve or replay draws.
+ *
+ * <p>Promises (P22.5-C): speech that promises opens a commitment, two commands end one, and after every exploration command the
+ * open promises of the player's character are settled against the clock, the quests and who was spoken to. No word is read.
  *
  * <p>Items (P10.2): item commands edit an {@link InventoryModel} of the participants' stacks and
  * return the resulting {@link ItemPlan}; ability and item-use effects may create items, each with a
@@ -188,14 +192,15 @@ final class LocalActionResolver {
      * @param introductions the names the player learns in this talk: the person's own first (P22.4-B), then those of others that the
      *        chosen topic gives (P22.5-B.2)
      * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
+     * @param promises the player's open promises, and the language of a new one (P22.5-C)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
-            List<Lessons.Lesson> lessons) {
-        /** Snapshot without learned recipes and without anything a talk teaches, the shape used before P15.4-B. */
+            List<Lessons.Lesson> lessons, Promises.Ledger promises) {
+        /** Snapshot without learned recipes, promises or anything a talk teaches, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
                 UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
@@ -203,7 +208,7 @@ final class LocalActionResolver {
                 Set<UUID> wornInstances) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, List.of(), List.of(),
-                    List.of());
+                    List.of(), Promises.Ledger.NONE);
         }
 
         /** Snapshot without worn instance identities, the shape used before P11.5. */
@@ -285,6 +290,7 @@ final class LocalActionResolver {
             wornInstances = Set.copyOf(wornInstances);
             recipes = List.copyOf(recipes);
             lessons = List.copyOf(lessons);
+            Objects.requireNonNull(promises, "promises");
         }
     }
 
@@ -397,8 +403,10 @@ final class LocalActionResolver {
         private TacticalPlan progress;
         /** The recipe version a {@code LEARN_DRAFT} stores (P15.4-B); null otherwise. */
         private LearnedRecipes.Learning recipe;
-        /** What the player comes to know (P22.4-B). */
+        /** What the player comes to know (P22.4-B), and the promises made and ended (P22.5-C). */
         private final List<KnowledgeChange> knowledge = new ArrayList<>();
+        /** The promise this command itself ends, so it is not looked at again. */
+        private UUID endedPromise;
         private final InventoryModel inventory;
         private int nextOrdinal;
         private int nextInstance;
@@ -463,6 +471,9 @@ final class LocalActionResolver {
                         details.put("topicId", speech.topicId());
                         snapshot.lessons().forEach(lesson -> told(lesson, speech.recipientActorId()));
                     }
+                    if (speech.promise() != null) {
+                        promised(speech);
+                    }
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
@@ -480,6 +491,16 @@ final class LocalActionResolver {
                 case TypedCommand.SuspendQuest suspend -> details.put("questId", suspend.questId());
                 case TypedCommand.ResumeQuest resume -> details.put("questId", resume.questId());
                 case TypedCommand.LearnDraft learn -> learn(learn, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.KeepPromise keep -> {
+                    var promise = promise(keep.commitmentId());
+                    endedPromise = promise.id();
+                    kept(promise, TypedCommand.Promise.Kept.WORD);
+                }
+                case TypedCommand.ReleasePromise release -> {
+                    var promise = promise(release.commitmentId());
+                    endedPromise = promise.id();
+                    ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload());
+                }
             }
             // A fight changes quest facts only through items, and the next exploration command evaluates them.
             if (!(command instanceof TypedCommand.Tactical)) {
@@ -487,6 +508,10 @@ final class LocalActionResolver {
             }
             // Defence in depth: the rule gate bounded the step; the clock itself is bounded again at commit.
             elapsed = WorldClock.advance(snapshot.worldTimeSeconds(), elapsed) - snapshot.worldTimeSeconds();
+            // Promises come last, because they wait for the quests and the time of this very command.
+            if (!(command instanceof TypedCommand.Tactical)) {
+                promises(command, catalog);
+            }
             details.put("elapsedSeconds", elapsed);
             details.put("turnAdvanced", true);
             details.putNull("pendingDecision");
@@ -553,6 +578,102 @@ final class LocalActionResolver {
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
                     lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
                     KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
+        }
+
+        /**
+         * The words just spoken are a promise (P22.5-C, ADR 0079). The event says so without repeating them, because the speech
+         * event of the same command carries them; the commitment keeps them for as long as it is open.
+         */
+        private void promised(TypedCommand.Speak speech) {
+            var promise = speech.promise();
+            Long due = promise.dueInSeconds() == null ? null : snapshot.worldTimeSeconds() + promise.dueInSeconds();
+            var made = parties(snapshot.player(), speech.recipientActorId()).put("basis", promise.kept().wire());
+            if (due != null) {
+                made.put("dueWorldTime", due);
+            }
+            event("PROMISE_MADE", EventVisibility.PUBLIC, made);
+            knowledge.add(new KnowledgeChange.Commitment(UUID.nameUUIDFromBytes((snapshot.operationId() + "/promise")
+                    .getBytes(StandardCharsets.UTF_8)), KnowledgeChange.CommitmentKind.PROMISE, snapshot.player(),
+                    speech.recipientActorId(), Promises.subject(promise, speech.recipientActorId()), speech.text(),
+                    snapshot.promises().locale(), true, KnowledgeChange.CommitmentDisclosure.PARTIES, due, events.size() - 1));
+        }
+
+        /**
+         * End the promises of the player's character that this command settles, in the order they were made. The time decides first:
+         * what is kept too late is broken. Then a promise to come back is kept by speaking with that person after a journey, and
+         * one to complete a quest ends with the quest. A promise on the character's word waits for the player to say so, and what
+         * somebody else owes is never settled here.
+         */
+        private void promises(TypedCommand command, CommandRuleCatalog catalog) {
+            long now = snapshot.worldTimeSeconds() + elapsed;
+            var quests = catalog == null ? Map.<String, QuestRules.Quest>of() : catalog.quests().quests();
+            for (Promises.Open promise : snapshot.promises().open()) {
+                if (!promise.debtor().equals(snapshot.player()) || promise.id().equals(endedPromise)) {
+                    continue;
+                }
+                if (promise.late(now)) {
+                    broken(promise, "late");
+                    continue;
+                }
+                switch (promise.kept(quests)) {
+                    case WORD -> { }
+                    case RETURN -> {
+                        if (promise.travelled() && command instanceof TypedCommand.Speak speech
+                                && speech.recipientActorId().equals(promise.creditor())) {
+                            kept(promise, TypedCommand.Promise.Kept.RETURN);
+                        }
+                    }
+                    case QUEST -> {
+                        var status = questStatus(promise.questId());
+                        if (status == QuestStatus.COMPLETED) {
+                            kept(promise, TypedCommand.Promise.Kept.QUEST);
+                        } else if (status == QuestStatus.FAILED) {
+                            broken(promise, "failed");
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Status of a quest after this command, or null when it has never moved. */
+        private QuestStatus questStatus(String questId) {
+            for (var write : questChanges.states()) {
+                if (write.questId().equals(questId)) {
+                    return write.status();
+                }
+            }
+            var stored = snapshot.stored().states().get(questId);
+            return stored == null ? null : stored.status();
+        }
+
+        /** The open promise the rule gate accepted. */
+        private Promises.Open promise(UUID commitment) {
+            return snapshot.promises().open().stream().filter(open -> open.id().equals(commitment)).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("validated promise is not open"));
+        }
+
+        /** A promise is kept, and the event says how: only the last basis is somebody's word. */
+        private void kept(Promises.Open promise, TypedCommand.Promise.Kept basis) {
+            ended(promise, KnowledgeChange.CommitmentStatus.FULFILLED, "PROMISE_KEPT", payload().put("basis", basis.wire()));
+        }
+
+        /** A promise can no longer be kept: its time is over ({@code late}) or its quest failed ({@code failed}). */
+        private void broken(Promises.Open promise, String cause) {
+            ended(promise, KnowledgeChange.CommitmentStatus.BROKEN, "PROMISE_BROKEN", payload().put("cause", cause));
+        }
+
+        /** Announce the end of a promise with its exact words and close the stored commitment. */
+        private void ended(Promises.Open promise, KnowledgeChange.CommitmentStatus status, String type, ObjectNode how) {
+            var end = parties(promise.debtor(), promise.creditor()).put("statement", promise.terms()).put("locale", promise.locale());
+            end.setAll(how);
+            event(type, EventVisibility.PUBLIC, end);
+            knowledge.add(new KnowledgeChange.Resolution(promise.id(), promise.rowVersion(), status, events.size() - 1));
+        }
+
+        /** Payload that names the acting player and the two people of a promise. */
+        private ObjectNode parties(UUID debtor, UUID creditor) {
+            return payload().put("actorId", snapshot.player().toString()).put("debtorActorId", debtor.toString())
+                    .put("creditorActorId", creditor.toString());
         }
 
         /**
@@ -789,7 +910,7 @@ final class LocalActionResolver {
                 default -> null;
             };
             var result = QuestPlan.evaluate(catalog.quests(), stored.states(), world, request,
-                    ResolvedCommit.MAX_EVENTS - events.size());
+                    ResolvedCommit.MAX_EVENTS - events.size() - snapshot.promises().open().size());
             var indexes = new ArrayList<Integer>();
             for (QuestPlan.Step step : result.steps()) {
                 indexes.add(events.size());

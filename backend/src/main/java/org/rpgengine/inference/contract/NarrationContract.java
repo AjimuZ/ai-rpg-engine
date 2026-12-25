@@ -61,6 +61,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             An event that says somebody tells something is their answer: let them say it in this scene in their own way, \
             with nothing added and nothing left out. A rumor they pass on is something they only heard: keep it uncertain, and \
             never say whether it is true. \
+            Words are a promise only when an event or a fact says so, and a promise is kept, broken or over only when an event or \
+            a fact says so: never let anybody make, keep or break another one. \
             Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \

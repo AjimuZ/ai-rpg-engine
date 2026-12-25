@@ -159,6 +159,47 @@ class RelationshipWorldTest {
     }
 
     /**
+     * A promise the engine saw kept or broken moves trust, citing the event that ended it. Only saying that one is kept moves
+     * nothing, so nobody is won over by claims (P22.5-C).
+     */
+    @Test
+    void onlyAPromiseTheEngineSawKeptMovesTrust() throws Exception {
+        start(true);
+        run(promising(TypedCommand.Promise.Kept.WORD, null));
+        assertEquals(List.of("SPOKEN_TO"), changes().stream().map(change -> change.get(2)).toList());
+        run(new TypedCommand.KeepPromise(open()));
+        assertEquals(1, changes().size());
+
+        run(promising(TypedCommand.Promise.Kept.WORD, 60L));
+        run(new TypedCommand.Wait(120));
+        assertEquals(List.of(revision(), 0L, "PROMISE_BROKEN", -4, 4, 0, "LEFT", "trust"), changes().getLast().subList(0, 8));
+        assertEquals(List.of("PROMISE_BROKEN", revision()), cause((Long) changes().getLast().get(8)));
+
+        run(promising(TypedCommand.Promise.Kept.RETURN, null));
+        run(new TypedCommand.Move("grove"));
+        run(new TypedCommand.Move("trailhead"));
+        run(new TypedCommand.Speak(guide, "Here I am."));
+        assertEquals(List.of(revision(), 1L, "PROMISE_KEPT", 1, 4, 5, "", "trust"), changes().getLast().subList(0, 8));
+        assertEquals(List.of("PROMISE_KEPT", revision()), cause((Long) changes().getLast().get(8)));
+
+        // The guide now travels along, so coming back to them would mean nothing.
+        var back = promising(TypedCommand.Promise.Kept.RETURN, null);
+        assertEquals(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, assertThrows(OperationAdmissionFailure.class,
+                () -> execution.execute(owner, adventure, campaign, new OperationAdmissionService.Command(
+                        UUID.randomUUID().toString(), revision(), back.type(), back.payload()))).kind());
+    }
+
+    /** Words to the guide that are a promise. */
+    private TypedCommand promising(TypedCommand.Promise.Kept kept, Long dueInSeconds) {
+        return new TypedCommand.Speak(guide, "You have my word.", null, new TypedCommand.Promise(kept, null, dueInSeconds));
+    }
+
+    /** The one open promise. */
+    private UUID open() {
+        return jdbc.queryForObject("select id from actor_commitment where campaign_id = ? and status = 'OPEN'", UUID.class, campaign);
+    }
+
+    /**
      * The module disabled: the relationship field is refused at registration, and the same world without it runs the
      * same commands with no relationship row, no relationship scope and the guide kept on its schedule.
      */
@@ -265,8 +306,8 @@ class RelationshipWorldTest {
      * Fixture variant with one guide NPC whose schedule keeps it at the trailhead all day.
      *
      * @param module whether the manifest enables the relationships module
-     * @param rules whether the guide declares relationship rules: trust -5..5 from 0, +2 when spoken to, companion
-     *        from 4
+     * @param rules whether the guide declares relationship rules: trust -5..5 from 0, +2 when spoken to, +1 for a kept and
+     *        -4 for a broken promise, companion from 4
      */
     private static Map<String, byte[]> pack(Map<String, byte[]> fixture, boolean module, boolean rules) {
         var files = new TreeMap<>(fixture);
@@ -276,7 +317,9 @@ class RelationshipWorldTest {
         if (rules) {
             guide.put("relationship", Map.of(
                     "dimensions", List.of(Map.of("id", "trust", "min", -5, "max", 5, "initial", 0)),
-                    "causes", List.of(Map.of("on", "spoken-to", "dimension", "trust", "delta", 2)),
+                    "causes", List.of(Map.of("on", "spoken-to", "dimension", "trust", "delta", 2),
+                            Map.of("on", "promise-kept", "dimension", "trust", "delta", 1),
+                            Map.of("on", "promise-broken", "dimension", "trust", "delta", -4)),
                     "companion", Map.of("dimension", "trust", "atLeast", 4)));
         }
         files.put("npcs.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions",

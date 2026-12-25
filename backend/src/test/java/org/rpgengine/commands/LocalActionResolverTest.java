@@ -8,8 +8,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.campaign.EventVisibility;
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.quests.QuestPlan;
+import org.rpgengine.quests.QuestRules;
+import org.rpgengine.quests.QuestStatus;
+import org.rpgengine.quests.QuestStore;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -333,7 +338,133 @@ class LocalActionResolverTest {
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
                 base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
                 base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), List.of(), List.of(lessons));
+                base.recipes(), List.of(), List.of(lessons), Promises.Ledger.NONE);
+    }
+
+    /**
+     * A promise is one public event after the speech and one open commitment with the exact words: what keeps it is its subject, and
+     * its time counts from now. The same words without the promise leave nothing.
+     */
+    @Test
+    void aPromiseIsRecordedWithWhatKeepsIt() {
+        var kinds = new java.util.LinkedHashMap<TypedCommand.Promise, String>();
+        kinds.put(new TypedCommand.Promise(Kept.WORD, null, null), null);
+        kinds.put(new TypedCommand.Promise(Kept.RETURN, null, 600L), "actor:" + ALLY);
+        kinds.put(new TypedCommand.Promise(Kept.QUEST, "dep#survey", 60L), "definition:dep#survey");
+        kinds.forEach((promise, subject) -> {
+            var talk = new TypedCommand.Speak(ALLY, "Hai la mia parola.", null, promise);
+            var result = LocalActionResolver.resolve(talk, owing(1_000), null, (o, s) -> 1);
+            assertEquals(List.of("SPEECH_DELIVERED", "PROMISE_MADE"), types(result));
+            Long due = promise.dueInSeconds() == null ? null : 1_000 + promise.dueInSeconds();
+            assertEquals("{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + ALLY
+                    + "\",\"basis\":\"" + promise.kept().wire() + "\"" + (due == null ? "" : ",\"dueWorldTime\":" + due) + "}",
+                    result.events().getLast().body().payload());
+            assertEquals(EventVisibility.PUBLIC, result.events().getLast().visibility());
+            var made = assertInstanceOf(KnowledgeChange.Commitment.class, result.knowledge().getFirst());
+            assertEquals(List.of(new KnowledgeChange.Commitment(made.commitmentId(), KnowledgeChange.CommitmentKind.PROMISE, PLAYER,
+                    ALLY, subject, "Hai la mia parola.", "it", true, KnowledgeChange.CommitmentDisclosure.PARTIES, due, 1)),
+                    result.knowledge());
+            assertEquals(result, LocalActionResolver.resolve(talk, owing(1_000), null, (o, s) -> 1));
+        });
+        assertEquals(List.of(), LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Hai la mia parola."), owing(1_000), null,
+                (o, s) -> 1).knowledge());
+    }
+
+    /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */
+    @Test
+    void openPromisesEndInTheOrderTheyWereMade() {
+        var late = open(PLAYER, ALLY, null, 1_059L, false);
+        var back = open(PLAYER, ALLY, "actor:" + ALLY, 1_060L, true);
+        var word = open(PLAYER, ALLY, null, 1_060L, true);
+        var stayed = open(PLAYER, ALLY, "actor:" + ALLY, null, false);
+        var elsewhere = open(PLAYER, STRANGER, "actor:" + STRANGER, null, true);
+        var owed = open(ALLY, PLAYER, "actor:" + PLAYER, 5L, true);
+        var waited = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000, late, back, word, stayed, elsewhere, owed),
+                null, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "PROMISE_BROKEN"), types(waited));
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + ALLY
+                + "\",\"statement\":\"Parola mia.\",\"locale\":\"it\",\"cause\":\"late\"}",
+                waited.events().getLast().body().payload());
+        assertEquals(List.of(new KnowledgeChange.Resolution(late.id(), 3, KnowledgeChange.CommitmentStatus.BROKEN, 1)),
+                waited.knowledge());
+
+        var spoken = LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Eccomi."),
+                owing(1_060, late, back, word, stayed, elsewhere, owed), null, (o, s) -> 1);
+        assertEquals(List.of("SPEECH_DELIVERED", "PROMISE_BROKEN", "PROMISE_KEPT"), types(spoken));
+        assertEquals("return", payload(spoken, 2).path("basis").asString());
+        assertEquals(List.of(new KnowledgeChange.Resolution(late.id(), 3, KnowledgeChange.CommitmentStatus.BROKEN, 1),
+                new KnowledgeChange.Resolution(back.id(), 3, KnowledgeChange.CommitmentStatus.FULFILLED, 2)), spoken.knowledge());
+    }
+
+    /** A quest promise follows the quest; without the pinned quests nothing is decided. */
+    @Test
+    void aQuestDecidesItsPromise() {
+        var promise = open(PLAYER, ALLY, "definition:survey", null, false);
+        for (var status : List.of(QuestStatus.ACTIVE, QuestStatus.SUSPENDED, QuestStatus.COMPLETED, QuestStatus.FAILED)) {
+            var base = owing(0, promise);
+            var stored = new QuestStore.Stored(Map.of("survey", new QuestPlan.State(status, status.terminal() ? "end" : null, 0,
+                    Set.of())), Set.of());
+            var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                    base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), stored, 0, base.conditions(),
+                    base.worn(), null, base.learned(), base.wornInstances(), base.recipes(), List.of(), List.of(), base.promises());
+            var quest = new QuestRules.Quest("survey", false, QuestStatus.AVAILABLE, null, List.of(), List.of());
+            var catalog = new CommandRuleCatalog(UUID.randomUUID(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                    new org.rpgengine.characters.CharacterRuleCatalog(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                    new QuestRules(Map.of("survey", quest)), Map.of());
+            var result = LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, catalog, (o, s) -> 1);
+            assertEquals(switch (status) {
+                case COMPLETED -> List.of("TIME_PASSED", "PROMISE_KEPT");
+                case FAILED -> List.of("TIME_PASSED", "PROMISE_BROKEN");
+                default -> List.of("TIME_PASSED");
+            }, types(result), status.name());
+            if (status.terminal()) {
+                assertEquals(status == QuestStatus.COMPLETED ? "quest" : "failed", payload(result, 1).path(
+                        status == QuestStatus.COMPLETED ? "basis" : "cause").asString());
+            }
+            assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, null,
+                    (o, s) -> 1)));
+        }
+    }
+
+    /** The two commands end exactly the promise they name, which is not settled a second time. */
+    @Test
+    void aPromiseIsEndedByCommand() {
+        var word = open(PLAYER, ALLY, null, 1_000L, true);
+        var owed = open(ALLY, PLAYER, null, null, true);
+        var kept = LocalActionResolver.resolve(new TypedCommand.KeepPromise(word.id()), owing(1_000, word, owed), null, (o, s) -> 1);
+        assertEquals(List.of("PROMISE_KEPT"), types(kept));
+        assertEquals("word", payload(kept, 0).path("basis").asString());
+        assertEquals(List.of(new KnowledgeChange.Resolution(word.id(), 3, KnowledgeChange.CommitmentStatus.FULFILLED, 0)),
+                kept.knowledge());
+        assertEquals(0, kept.world().elapsedSeconds());
+
+        var released = LocalActionResolver.resolve(new TypedCommand.ReleasePromise(owed.id()), owing(1_000, word, owed), null,
+                (o, s) -> 1);
+        assertEquals(List.of("PROMISE_RELEASED"), types(released));
+        assertEquals(List.of(ALLY.toString(), PLAYER.toString()), List.of(payload(released, 0).path("debtorActorId").asString(),
+                payload(released, 0).path("creditorActorId").asString()));
+        assertEquals(List.of(new KnowledgeChange.Resolution(owed.id(), 3, KnowledgeChange.CommitmentStatus.RELEASED, 0)),
+                released.knowledge());
+        assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.KeepPromise(UUID.randomUUID()),
+                owing(0, word), null, (o, s) -> 1));
+    }
+
+    private static List<String> types(LocalActionResolver.Resolution result) {
+        return result.events().stream().map(event -> event.body().eventType()).toList();
+    }
+
+    /** One open promise with the words {@code Parola mia.} */
+    private static Promises.Open open(UUID debtor, UUID creditor, String subject, Long due, boolean travelled) {
+        return new Promises.Open(UUID.randomUUID(), 3, debtor, creditor, subject, "Parola mia.", "it", due, travelled);
+    }
+
+    /** The standard snapshot at a time, in an Italian campaign with these open promises. */
+    private static LocalActionResolver.Snapshot owing(long clock, Promises.Open... open) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(), clock,
+                base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(), base.recipes(), List.of(),
+                List.of(), new Promises.Ledger(List.of(open), "it"));
     }
 
     /**
@@ -415,7 +546,7 @@ class LocalActionResolverTest {
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
                 base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
                 base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), List.of(introductions), List.of());
+                base.recipes(), List.of(introductions), List.of(), Promises.Ledger.NONE);
     }
 
     /** Player at trailhead with vigor 3/8 and focus 5/10; the ally shares pack:a, the stranger uses pack:b. */

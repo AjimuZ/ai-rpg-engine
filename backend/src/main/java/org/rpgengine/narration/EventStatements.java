@@ -2,12 +2,14 @@ package org.rpgengine.narration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldClock;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -134,6 +136,24 @@ public final class EventStatements {
                 yield actor == null || informant == null || rumor == null ? null
                         : it ? informant + " riporta a " + actor + " una voce: \"" + rumor + "\""
                         : informant + " passes on a rumor to " + actor + ": \"" + rumor + "\"";
+            }
+            case "PROMISE_MADE" -> {
+                // P22.5-C: the words are in the speech event of the same command.
+                String debtor = name(payload, "debtorActorId", names);
+                String creditor = name(payload, "creditorActorId", names);
+                boolean timed = payload.has("dueWorldTime");
+                String due = timed ? moment(it, number(payload, "dueWorldTime")) : "";
+                yield debtor == null || creditor == null || due == null ? null
+                        : it ? "Le parole di " + debtor + " sono una promessa a " + creditor + "."
+                                + (timed ? " Il termine è " + due + "." : "")
+                        : "The words of " + debtor + " are a promise to " + creditor + "." + (timed ? " It is due by " + due + "." : "");
+            }
+            case "PROMISE_KEPT", "PROMISE_BROKEN", "PROMISE_RELEASED" -> {
+                String debtor = name(payload, "debtorActorId", names);
+                String creditor = name(payload, "creditorActorId", names);
+                String words = token(payload, "statement");
+                String end = debtor == null || creditor == null ? null : promiseEnd(it, type, payload, debtor, creditor);
+                yield end == null || words == null ? null : end + ": \"" + words + "\"";
             }
             case "ABILITY_USED" -> {
                 String actor = name(payload, "actorId", names);
@@ -659,6 +679,37 @@ public final class EventStatements {
         return it ? seconds + (seconds == 1 ? " secondo" : " secondi") : seconds + (seconds == 1 ? " second" : " seconds");
     }
 
+    /** A moment of the world clock to the minute, or null when it is missing or outside the clock. */
+    private static String moment(boolean it, Long seconds) {
+        if (seconds == null || seconds < 0 || seconds > WorldClock.END_SECONDS) {
+            return null;
+        }
+        var at = WorldClock.read(seconds);
+        String time = String.format(Locale.ROOT, "%02d:%02d", at.hour(), at.minute());
+        return it ? "il giorno " + at.day() + " alle " + time : time + " on day " + at.day();
+    }
+
+    /** How a promise ended (P22.5-C), or null when the event does not say it in a known way. It never says more than was seen. */
+    private static String promiseEnd(boolean it, String type, JsonNode payload, String debtor, String creditor) {
+        if (type.equals("PROMISE_RELEASED")) {
+            return it ? creditor + " scioglie " + debtor + " da questa promessa" : creditor + " lets " + debtor + " off this promise";
+        }
+        String how = token(payload, type.equals("PROMISE_KEPT") ? "basis" : "cause");
+        return how == null ? null : switch (type + ":" + how) {
+            case "PROMISE_KEPT:word" -> it ? debtor + " dice a " + creditor + " che questa promessa è mantenuta"
+                    : debtor + " tells " + creditor + " that this promise is kept";
+            case "PROMISE_KEPT:return" -> it ? "Con il ritorno da " + creditor + ", " + debtor + " mantiene questa promessa"
+                    : debtor + " has come back to " + creditor + " and keeps this promise";
+            case "PROMISE_KEPT:quest" -> it ? debtor + " mantiene questa promessa a " + creditor + ", perché la missione è completata"
+                    : debtor + " keeps this promise to " + creditor + ", because the quest is completed";
+            case "PROMISE_BROKEN:late" -> it ? "Il tempo è scaduto e " + debtor + " non mantiene questa promessa a " + creditor
+                    : "The time is over and " + debtor + " breaks this promise to " + creditor;
+            case "PROMISE_BROKEN:failed" -> it ? "La missione è fallita e " + debtor + " non può mantenere questa promessa a " + creditor
+                    : "The quest has failed and " + debtor + " cannot keep this promise to " + creditor;
+            default -> null;
+        };
+    }
+
     /** @return the known display name of the actor referenced by {@code field}, or null */
     private static String name(JsonNode node, String field, Map<UUID, String> names) {
         return known(node.path(field), names);
@@ -774,7 +825,7 @@ public final class EventStatements {
     public static List<UUID> referencedActors(JsonNode payload) {
         var actors = new ArrayList<UUID>();
         for (String field : List.of("actorId", "speakerActorId", "recipientActorId", "fromActorId", "toActorId",
-                "counterpartyActorId", "informantActorId")) {
+                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId")) {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));

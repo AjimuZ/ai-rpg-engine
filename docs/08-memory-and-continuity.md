@@ -85,7 +85,10 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   subject's real location at commit. A `TOLD` sighting records what the observer was told,
   even if it is wrong.
 - **Commitments.** Lateness is derived at read time (`overdue` when world time is past the
-  deadline). Reading never resolves, expires or advances anything.
+  deadline). Reading never resolves, expires or advances anything. Since P22.5-C
+  ([ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)) the player makes promises with a member of `SPEAK`, and an
+  exploration command ends those the player owes when their condition happens or their time is over. Agreements, obligations and
+  what somebody else owes stay open until a trusted plan or the player resolves them.
 - **Reveals.** Rules disclose a `knowledge: secret` location or NPC origin to the player only
   through a current `TRUE` `EXISTS` claim about that location or actor. The claim must be
   `COMMON`, or the player must currently `KNOWS` or `BELIEVES` it. Rumors, suspicions, doubts,

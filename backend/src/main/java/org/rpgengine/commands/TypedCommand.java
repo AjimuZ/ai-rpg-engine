@@ -1,6 +1,7 @@
 package org.rpgengine.commands;
 
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,9 @@ import org.rpgengine.creative.DraftPreview;
  * ability and changing a predeclared reaction policy; since P11.5 also answering the offer on the table, readying or
  * stowing one held item, assessing one participant, withdrawing toward an escape zone and settling a decided fight, which
  * returns the campaign to exploration; since P15.4-B also using a creative draft, the one explicit operation that executes
- * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Unknown types fail closed.
+ * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Since P22.5-C speech can also be a
+ * {@link Promise}, and the player can say that a promise is kept ({@link KeepPromise}) or end it by agreement
+ * ({@link ReleasePromise}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -42,7 +45,8 @@ public sealed interface TypedCommand
         TypedCommand.EndActivation, TypedCommand.CombatSpeak, TypedCommand.Interact, TypedCommand.Strike,
         TypedCommand.Guard, TypedCommand.CombatUseItem, TypedCommand.CombatUseAbility, TypedCommand.SetReactionPolicy,
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
-        TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft {
+        TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
+        TypedCommand.KeepPromise, TypedCommand.ReleasePromise {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -85,15 +89,20 @@ public sealed interface TypedCommand
                     yield new Wait(seconds.longValueExact());
                 }
                 case "SPEAK" -> {
-                    // The topic is optional, and its member is absent rather than null, so words alone keep their old payload.
+                    // The topic and the promise are optional, never both, and their members are absent rather than null, so words
+                    // alone keep their old payload.
                     boolean asks = payload.containsKey("topicId");
+                    boolean promises = payload.containsKey("promise");
                     if (asks) {
                         fields(payload, "recipientActorId", "text", "topicId");
+                    } else if (promises) {
+                        fields(payload, "recipientActorId", "text", "promise");
                     } else {
                         fields(payload, "recipientActorId", "text");
                     }
                     yield new Speak(CampaignCommandJson.uuid(payload.get("recipientActorId")),
-                            text(payload.get("text"), 4000), asks ? text(payload.get("topicId"), 128) : null);
+                            text(payload.get("text"), 4000), asks ? text(payload.get("topicId"), 128) : null,
+                            promises ? promise(payload.get("promise")) : null);
                 }
                 case "USE_ABILITY" -> {
                     fields(payload, "abilityId", "targetActorIds");
@@ -252,6 +261,14 @@ public sealed interface TypedCommand
                     fields(payload, "recipeId", "draft");
                     yield new LearnDraft(text(payload.get("recipeId"), 32), draft(payload.get("draft")));
                 }
+                case "KEEP_PROMISE" -> {
+                    fields(payload, "commitmentId");
+                    yield new KeepPromise(CampaignCommandJson.uuid(payload.get("commitmentId")));
+                }
+                case "RELEASE_PROMISE" -> {
+                    fields(payload, "commitmentId");
+                    yield new ReleasePromise(CampaignCommandJson.uuid(payload.get("commitmentId")));
+                }
                 default -> throw invalid();
             };
         } catch (IllegalArgumentException | ArithmeticException failure) {
@@ -266,7 +283,8 @@ public sealed interface TypedCommand
                 "TRANSFER_ITEM", "TRADE_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST", "ENGAGE",
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
-                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT").contains(type);
+                "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "KEEP_PROMISE", "RELEASE_PROMISE")
+                .contains(type);
     }
 
     /**
@@ -288,6 +306,31 @@ public sealed interface TypedCommand
             throw invalid();
         }
         return number.intValueExact();
+    }
+
+    /**
+     * Decode a promise (P22.5-C): {@code kept} always, {@code questId} for a quest only, {@code dueInSeconds} when it has a time.
+     * No field says that a promise is made to somebody else, kept or broken.
+     */
+    private static Promise promise(Object value) {
+        if (!(value instanceof Map<?, ?> promise)) {
+            throw invalid();
+        }
+        var kept = wire(Promise.Kept.values(), promise.get("kept"), Promise.Kept::wire);
+        var names = new HashSet<String>(Set.of("kept"));
+        if (kept == Promise.Kept.QUEST) {
+            names.add("questId");
+        }
+        boolean timed = promise.containsKey("dueInSeconds");
+        if (timed) {
+            names.add("dueInSeconds");
+        }
+        fields(promise, names.toArray(String[]::new));
+        if (timed && !(promise.get("dueInSeconds") instanceof BigInteger)) {
+            throw invalid();
+        }
+        return new Promise(kept, kept == Promise.Kept.QUEST ? text(promise.get("questId"), 256) : null,
+                timed ? ((BigInteger) promise.get("dueInSeconds")).longValueExact() : null);
     }
 
     /** Decode one side of a trade: a list of exact {@code {itemInstanceId, quantity}} objects. */
@@ -415,31 +458,128 @@ public sealed interface TypedCommand
     }
 
     /**
-     * Player-authored words to an existing actor; no promise or social outcome is implied. With a topic the player also chooses
-     * what to ask about (P22.5-A). The words stay the player's: the pack decides what the topic teaches, never the words.
+     * Player-authored words to an existing actor; the words alone imply no promise and no social outcome. With a topic the player
+     * also chooses what to ask about (P22.5-A). The words stay the player's: the pack decides what the topic teaches, never the
+     * words. With a promise the player also binds the character to these words (P22.5-C).
      *
      * @param recipientActorId who hears the words
      * @param text the words
      * @param topicId a topic of that person, or null for words alone
+     * @param promise what keeps the promise that the words are, or null for words that promise nothing
      */
-    record Speak(UUID recipientActorId, String text, String topicId) implements TypedCommand {
-        /** Require a recipient, 1..4000 UTF-16 units of meaningful, scalar Unicode text and a bounded topic, if any. */
+    record Speak(UUID recipientActorId, String text, String topicId, Promise promise) implements TypedCommand {
+        /**
+         * Require a recipient, 1..4000 UTF-16 units of meaningful, scalar Unicode text, a bounded topic, if any, and at most
+         * {@link Promises#MAX_WORDS} units for a promise, which asks nothing.
+         */
         public Speak {
-            if (recipientActorId == null) { throw invalid(); }
-            text = TypedCommand.text(text, 4000);
+            if (recipientActorId == null || topicId != null && promise != null) { throw invalid(); }
+            text = TypedCommand.text(text, promise == null ? 4000 : Promises.MAX_WORDS);
             topicId = topicId == null ? null : TypedCommand.text(topicId, 128);
+        }
+        /** Words, or a question about a topic. */
+        public Speak(UUID recipientActorId, String text, String topicId) {
+            this(recipientActorId, text, topicId, null);
         }
         /** Words alone. */
         public Speak(UUID recipientActorId, String text) {
-            this(recipientActorId, text, null);
+            this(recipientActorId, text, null, null);
         }
         /** @return the fixed speech identifier */
         public String type() { return "SPEAK"; }
-        /** @return exact submitted wording, canonical recipient identity and the topic when one was chosen */
+        /** @return exact submitted wording, canonical recipient identity, and the topic or the promise when one was chosen */
         public Map<String, Object> payload() {
-            return topicId == null ? Map.of("recipientActorId", recipientActorId.toString(), "text", text)
-                    : Map.of("recipientActorId", recipientActorId.toString(), "text", text, "topicId", topicId);
+            String recipient = recipientActorId.toString();
+            return topicId != null ? Map.of("recipientActorId", recipient, "text", text, "topicId", topicId)
+                    : promise != null ? Map.of("recipientActorId", recipient, "text", text, "promise", promise.payload())
+                    : Map.of("recipientActorId", recipient, "text", text);
         }
+    }
+
+    /**
+     * What makes spoken words a promise (P22.5-C, ADR 0079): what keeps it and, when there is one, the time it must be kept in.
+     *
+     * @param kept what keeps it
+     * @param questId the quest to complete, for {@link Kept#QUEST} only
+     * @param dueInSeconds world seconds from now, or null for a promise without a time
+     */
+    record Promise(Kept kept, String questId, Long dueInSeconds) {
+        /** What keeps a promise. */
+        public enum Kept {
+            /** The character's word: only the player can say that it is kept. */
+            WORD("word"),
+            /** Speaking with that person again after having travelled. */
+            RETURN("return"),
+            /** Completing one quest. */
+            QUEST("quest");
+
+            private final String wire;
+
+            /** @param wire the lowercase spelling of payloads and events */
+            Kept(String wire) {
+                this.wire = wire;
+            }
+
+            /** @return the lowercase wire name */
+            public String wire() {
+                return wire;
+            }
+        }
+
+        /** Require a quest exactly when one keeps the promise, and a time of one minute to thirty days, if any. */
+        public Promise {
+            if (kept == null || (kept == Kept.QUEST) != (questId != null)
+                    || dueInSeconds != null && (dueInSeconds < Promises.MIN_DUE || dueInSeconds > Promises.MAX_DUE)) {
+                throw invalid();
+            }
+            questId = questId == null ? null : TypedCommand.text(questId, 256);
+        }
+
+        /** @return the closed member of the speech, without the fields that say nothing */
+        Map<String, Object> payload() {
+            var fields = new HashMap<String, Object>(Map.of("kept", kept.wire()));
+            if (questId != null) {
+                fields.put("questId", questId);
+            }
+            if (dueInSeconds != null) {
+                fields.put("dueInSeconds", dueInSeconds);
+            }
+            return Map.copyOf(fields);
+        }
+    }
+
+    /**
+     * The character tells the person that a promise to them is kept (P22.5-C). Only a promise on the character's word needs it: the
+     * engine sees by itself that the character came back or completed a quest.
+     *
+     * @param commitmentId the open promise
+     */
+    record KeepPromise(UUID commitmentId) implements TypedCommand {
+        /** Require the promise. */
+        public KeepPromise {
+            if (commitmentId == null) { throw invalid(); }
+        }
+        /** @return the fixed identifier */
+        public String type() { return "KEEP_PROMISE"; }
+        /** @return the canonical promise identity */
+        public Map<String, Object> payload() { return Map.of("commitmentId", commitmentId.toString()); }
+    }
+
+    /**
+     * End an open promise by agreement, in person (P22.5-C): the character asks to be let off what they promised, or lets the
+     * other person off.
+     *
+     * @param commitmentId the open promise
+     */
+    record ReleasePromise(UUID commitmentId) implements TypedCommand {
+        /** Require the promise. */
+        public ReleasePromise {
+            if (commitmentId == null) { throw invalid(); }
+        }
+        /** @return the fixed identifier */
+        public String type() { return "RELEASE_PROMISE"; }
+        /** @return the canonical promise identity */
+        public Map<String, Object> payload() { return Map.of("commitmentId", commitmentId.toString()); }
     }
 
     /**

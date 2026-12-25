@@ -26,7 +26,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <ol>
  *   <li><b>Causes.</b> The typed facts of this revision that a rule can name are read in event-sequence order:
  *       the acting player's {@code SPEECH_DELIVERED}, {@code ITEM_TRANSFERRED} and {@code ITEM_TRADED} events toward
- *       an NPC, and every commitment resolved FULFILLED or BROKEN at this revision whose creditor is an NPC. For each
+ *       an NPC, and every commitment resolved FULFILLED or BROKEN at this revision whose creditor is an NPC, except a promise
+ *       that is kept only because the player says so (P22.5-C). For each
  *       cause the NPC's rules declare, the value of that dimension toward the other actor moves by the declared
  *       delta, clamped to its bounds. A change that leaves the value as it was is not recorded. Every recorded
  *       change is one immutable {@code relationship_change} row that cites its cause event (and, for a promise, the
@@ -136,6 +137,21 @@ public final class Relationships {
         return new Outcome(scopes, companions);
     }
 
+    /**
+     * Whether an NPC is a companion of a player now, by the same rule as after a commit.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign scope
+     * @param rules what the pinned content declares for that NPC, or null
+     * @param npc NPC actor
+     * @param player player actor
+     * @return true while the recorded value is at least the companion threshold; false without a threshold
+     */
+    public static boolean accompanies(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player) {
+        return rules != null && rules.companion() != null && rules.companion().holds(value(jdbc, campaign,
+                new Npc(npc, rules, null, 0), player, rules.companion().dimension(), new HashMap<>()));
+    }
+
     /** Read every NPC actor whose definition has relationship rules, in identity order. */
     private static Map<UUID, Npc> load(JdbcTemplate jdbc, UUID campaign, Map<String, RelationshipRules> rules) {
         var npcs = new LinkedHashMap<UUID, Npc>();
@@ -177,9 +193,12 @@ public final class Relationships {
                         }
                     }, campaign, at.revision(), player);
         }
-        jdbc.query("select resolved_event_sequence, status, creditor_actor_id, debtor_actor_id, id from actor_commitment "
-                + "where campaign_id = ? and resolved_revision = ? and status in ('FULFILLED', 'BROKEN') "
-                + "order by resolved_event_sequence, id", row -> {
+        // A promise that only the debtor says is kept moves no value (P22.5-C, ADR 0079): the engine did not see it kept.
+        jdbc.query("select c.resolved_event_sequence, c.status, c.creditor_actor_id, c.debtor_actor_id, c.id from "
+                + "actor_commitment c where c.campaign_id = ? and c.resolved_revision = ? and c.status in ('FULFILLED', 'BROKEN') "
+                + "and not exists(select 1 from campaign_event e where e.campaign_id = c.campaign_id and e.sequence = "
+                + "c.resolved_event_sequence and e.event_type = 'PROMISE_KEPT' and e.payload ->> 'basis' = 'word') "
+                + "order by c.resolved_event_sequence, c.id", row -> {
                     found.add(new Occurrence(row.getLong(1), "FULFILLED".equals(row.getString(2))
                             ? RelationshipRules.Trigger.PROMISE_KEPT : RelationshipRules.Trigger.PROMISE_BROKEN,
                             row.getObject(3, UUID.class), row.getObject(4, UUID.class), row.getObject(5, UUID.class)));

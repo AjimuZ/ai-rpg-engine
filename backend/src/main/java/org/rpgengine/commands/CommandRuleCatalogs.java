@@ -49,6 +49,8 @@ public class CommandRuleCatalogs {
             "COMBAT_USE_ITEM", "READY_ITEM", "COMBAT_USE_DRAFT",
             // Learning a draft previews it against the pinned creative profile of the player's vocabulary (P15.4-B).
             "LEARN_DRAFT",
+            // What keeps a promise can be a pinned quest, and a concealed person cannot be spoken to (P22.5-C).
+            "KEEP_PROMISE", "RELEASE_PROMISE",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

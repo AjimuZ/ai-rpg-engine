@@ -106,7 +106,8 @@ Relationship dimensions are pack-defined bounded values, such as trust or respec
   - `spoken-to`: the player addressed the NPC;
   - `gift`: the player gave it units of an item;
   - `trade`: the player traded with it;
-  - `promise-kept` or `promise-broken`: a commitment owed to the NPC was resolved FULFILLED or BROKEN.
+  - `promise-kept` or `promise-broken`: a commitment owed to the NPC was resolved FULFILLED or BROKEN. A promise kept only on the
+    character's word is not such a cause (P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)).
 - `companion` (optional): `{dimension, atLeast}`. The threshold must lie above the initial value.
 
 In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 64 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion.

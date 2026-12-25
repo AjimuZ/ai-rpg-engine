@@ -164,7 +164,7 @@ closed until their contracts and rule services are implemented.
 | --- | --- | --- |
 | `MOVE` | `destinationId` | Nonblank stable content reference, at most 256 UTF-16 units |
 | `WAIT` | `seconds` | Exact JSON integer, 1..86,400 |
-| `SPEAK` | `recipientActorId`, `text`, optional `topicId` (P22.5-A) | Canonical UUID; nonblank text, at most 4,000 UTF-16 units; a topic ID of at most 128, absent and never null for words alone |
+| `SPEAK` | `recipientActorId`, `text`, and optionally either `topicId` (P22.5-A) or `promise` (P22.5-C, [below](#p225-c-promises)) | Canonical UUID; nonblank text, at most 4,000 UTF-16 units; a topic ID of at most 128, absent and never null for words alone |
 
 Text remains exact: no trimming, Unicode normalization or decimal/string coercion.
 The wait cap is an input ceiling, not permission to advance a day. P07.3 below adds
@@ -237,6 +237,7 @@ and actor overrides are never part of it; the server derives them during resolut
 | | P10.4: the link's duration fits what is left of the bounded world clock | `TIME_ILLEGAL` |
 | `SPEAK` | The recipient is another actor of this campaign, shares the player's non-null current location and is perceivable (below) | `ACTOR_UNAVAILABLE` |
 | | P22.5-A: a `topicId` names a topic the pack gives that person, on a condition the player meets now. An unknown topic is the same refusal | `PREREQUISITE_UNMET` |
+| | P22.5-C: a `promise` passes the rules of [promises](#p225-c-promises) | `TIME_ILLEGAL`, `QUEST_UNAVAILABLE`, `PREREQUISITE_UNMET` |
 | `USE_ABILITY` | Ownership: a pinned ability the player has a `learned_ability` row for | `ABILITY_UNAVAILABLE` |
 | | Prerequisites: every prerequisite ability learned and every skill at or above its rank in `character_state.skills` (missing means rank 0) | `PREREQUISITE_UNMET` |
 | | Target policy: `self` takes no explicit target, `single` exactly one, `multiple` one to `maxTargets`; `area` needs encounter zones (P11) and every unknown policy fails closed | `TARGET_ILLEGAL` |
@@ -606,6 +607,32 @@ Receipts gain a `quests` list of public transitions (`DISCOVERED`, `ACCEPTED`, `
 `OBJECTIVE`, `COMPLETED`, `FAILED`, each with `questId`, plus `objectiveId` or `outcomeId`) only when
 one happened; reward units appear as `CREATED` item lines.
 
+### P22.5-C promises
+
+Decision: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md). Written, not built and not run.
+
+| Type | Exact payload | Rules, in order; the first failure wins |
+| --- | --- | --- |
+| `SPEAK` with `promise` | `text` of at most 500 UTF-16 units and `promise` {`kept`: `word`, `return` or `quest`; `questId` (1..256) for `quest` only; optional `dueInSeconds`, 60..2,592,000}, never beside `topicId` | The time fits the world clock (`TIME_ILLEGAL`); the quest is pinned, not hidden, known and not ended (`QUEST_UNAVAILABLE`); the player owes fewer than 8 open promises, fewer than 3 to this person and none to them with the same condition, and a `return` is not promised to a companion (`PREREQUISITE_UNMET`) |
+| `KEEP_PROMISE` | `commitmentId` | An open `PROMISE` the player owes on their word and whose time is not over (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
+| `RELEASE_PROMISE` | `commitmentId` | An open `PROMISE` between the player and somebody, in time when the player owes it (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
+
+None of them takes world time. A promise becomes one open `actor_commitment` of the player to the person, `quoted`, `PARTIES`, with the
+exact words in the campaign's language. Its `subject_ref` is what keeps it: `actor:<person>` for `return`, `definition:<quest>` for
+`quest`, none for `word`. A commitment with any other subject counts as given on the character's word.
+
+After its own effects, its quests and its time, every exploration command settles the open promises the player owes, in the order they
+were made. Out of time is `BROKEN` first. Then a `return` is `FULFILLED` by speech to that person, when the player has moved since the
+promise was made, and a `quest` becomes `FULFILLED` or `BROKEN` with the quest. Tactical commands and reads settle nothing, and what
+somebody else owes is never settled.
+
+| Event (public, v1) | Payload beside `actorId`, `debtorActorId` and `creditorActorId` |
+| --- | --- |
+| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command |
+| `PROMISE_KEPT` | `statement`, `locale`, `basis` |
+| `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
+| `PROMISE_RELEASED` | `statement`, `locale` |
+
 ### P07.4 local action execution
 
 `CommandExecutionService` turns one registered intention into one canonical commit in the
@@ -636,7 +663,7 @@ operation, never reused by another one and never re-rolled for it.
 | --- | --- | --- | --- |
 | `MOVE` | Typed `Placement` of the player at the destination, guarded by its actor row version | The authored `minutes` of the link (0 when it declares none) | `ACTOR_MOVED` {actorId, from, to, seconds} |
 | `WAIT` | None | Exactly the requested seconds | `TIME_PASSED` {seconds} |
-| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor |
+| `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor. With a promise, `PROMISE_MADE` instead of the last two ([below](#p225-c-promises)) |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
@@ -1058,7 +1085,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v7`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v8`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1081,7 +1108,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   memories, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
-  told and since P22.5-B a rumor somebody passed on, at event version 1. An unknown
+  told, since P22.5-B a rumor somebody passed on and since P22.5-C a promise made or ended, at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
   longer than 1,000 characters (for example very long speech) makes the operation
   unnarratable, and the receipt is its presentation at once.

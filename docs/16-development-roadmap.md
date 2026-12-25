@@ -8791,6 +8791,24 @@ old packs working unchanged, and ships in English and Italian.
       read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test. **Left open.** A rumor or a text that contains a name still does not teach it.
     - **Next.** P22.5-C: promises.
+  - P22.5-C.1, promises in the engine, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** `SPEAK` can carry a promise ([ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)): on the character's
+      word, to come back, or to complete a quest, with or without a time. Every exploration command keeps or breaks the ones it
+      settles; `KEEP_PROMISE` and `RELEASE_PROMISE` end the others face to face. Four public events say so with the exact words. Bonds
+      count a promise the engine saw kept and any broken one, not one kept on the character's word. The policy label is now version 8.
+      No migration.
+    - **Differs from the design.** An item delivered is not a condition. A promise kept by an explicit action moves no bond, because
+      it could be repeated without limit. What somebody else owes the character is not settled.
+    - Tests (new and changed, not executed): `PromisesInPlayTest`; new cases in `TypedCommandTest`, `LocalActionResolverTest`,
+      `EventStatementsTest` and `RelationshipWorldTest`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 810 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. The static type check of the page
+      sources and the offline checks of the backup tool, which this step does not change, report what they reported before.
+    - Not proven: every test, and whether a real narrator leaves promises alone that no event mentions. The Italian statements had no
+      second reader.
+    - **Left open.** The person always agrees to release the character. Somebody who becomes a companion after the promise keeps it with
+      the first journey made together. "Promises" lists only the open ones.
+    - **Next.** P22.5-C.2: the page's controls.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

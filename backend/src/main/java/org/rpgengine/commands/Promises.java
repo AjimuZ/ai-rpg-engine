@@ -1,0 +1,137 @@
+package org.rpgengine.commands;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
+import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.rules.WorldClock;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * The promises of the player's character (P22.5-C, ADR 0079): what each one waits for and when it ends. A promise is made only when
+ * the player says so with the command; no word, whoever wrote it, is ever read as one.
+ *
+ * <p>The condition is the subject of the stored commitment: the person for a promise to come back, the quest for a promise to finish
+ * it, and none for a promise on the character's word. The engine ends the first two when the fact happens, and every promise the
+ * character owes once its time is over. It never ends what somebody else owes.
+ */
+final class Promises {
+    /** Longest wording of a promise, so that it can be repeated whole when the promise ends. */
+    static final int MAX_WORDS = 500;
+    /** Most open promises the character owes to one person, and to everybody. */
+    static final int MAX_TO_ONE = 3;
+    static final int MAX_OPEN = 8;
+    /** Shortest and longest time a promise may set, in world seconds: one minute and thirty days. */
+    static final long MIN_DUE = WorldClock.MINUTE;
+    static final long MAX_DUE = 30 * WorldClock.DAY;
+
+    private static final String DEFINITION = "definition:";
+
+    /** Static reader only. */
+    private Promises() { }
+
+    /**
+     * One open promise as read under the campaign lock.
+     *
+     * @param id its commitment
+     * @param rowVersion storage version the commit must still observe
+     * @param debtor who promised
+     * @param creditor who was promised
+     * @param subjectRef what it is about, or null
+     * @param terms the exact words
+     * @param locale their language
+     * @param due world time it must be kept by, or null
+     * @param travelled whether the player's character travelled since it was made
+     */
+    record Open(UUID id, long rowVersion, UUID debtor, UUID creditor, String subjectRef, String terms, String locale, Long due,
+            boolean travelled) {
+        /** Require every part except the subject and the time. */
+        Open {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(debtor, "debtor");
+            Objects.requireNonNull(creditor, "creditor");
+            Objects.requireNonNull(terms, "terms");
+            Objects.requireNonNull(locale, "locale");
+        }
+
+        /** Whether its time is over at that moment; the last second still counts. */
+        boolean late(long worldSeconds) {
+            return due != null && worldSeconds > due;
+        }
+
+        /** The quest it waits for, or null. */
+        String questId() {
+            return subjectRef != null && subjectRef.startsWith(DEFINITION) ? subjectRef.substring(DEFINITION.length()) : null;
+        }
+
+        /**
+         * What keeps it. A subject the engine cannot watch, such as a place, leaves the promise to the character's word.
+         *
+         * @param quests quests of the pinned packs, by canonical ID
+         */
+        Kept kept(Map<String, ?> quests) {
+            return KnowledgeRefs.actor(creditor).equals(subjectRef) ? Kept.RETURN
+                    : questId() != null && quests.containsKey(questId()) ? Kept.QUEST : Kept.WORD;
+        }
+
+        /** The other party of the promise. */
+        UUID other(UUID player) {
+            return player.equals(debtor) ? creditor : debtor;
+        }
+    }
+
+    /**
+     * The open promises a command reads and may end.
+     *
+     * @param open open promises the player is party to, in the order they were made
+     * @param locale language the campaign is told in, which is the language of a new promise
+     */
+    record Ledger(List<Open> open, String locale) {
+        /** No promise, for a calculation that cannot make or end one. */
+        static final Ledger NONE = new Ledger(List.of(), "en");
+
+        /** Freeze the list. */
+        Ledger {
+            open = List.copyOf(open);
+            Objects.requireNonNull(locale, "locale");
+        }
+    }
+
+    /**
+     * Subject of a promise that the player makes now.
+     *
+     * @param promise the promise of the command
+     * @param person who is promised
+     * @return the typed reference that says what keeps it, or null for the character's word
+     */
+    static String subject(TypedCommand.Promise promise, UUID person) {
+        return switch (promise.kept()) {
+            case WORD -> null;
+            case RETURN -> KnowledgeRefs.actor(person);
+            case QUEST -> KnowledgeRefs.require(DEFINITION + promise.questId(), "subjectRef");
+        };
+    }
+
+    /**
+     * Read the open promises between the player's character and other people, in the order they were made. Agreements and
+     * obligations are not promises and stay as they are.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign scope
+     * @param player the player's actor
+     * @return the promises the character owes and those owed to it
+     */
+    static List<Open> open(JdbcTemplate jdbc, UUID campaign, UUID player) {
+        return jdbc.query("select c.id, c.row_version, c.debtor_actor_id, c.creditor_actor_id, c.subject_ref, c.terms, c.terms_locale, "
+                + "c.due_world_time, exists(select 1 from campaign_event e where e.campaign_id = c.campaign_id and e.event_type = "
+                + "'ACTOR_MOVED' and e.actor_id = ? and e.sequence > c.made_event_sequence) from actor_commitment c where "
+                + "c.campaign_id = ? and c.status = 'OPEN' and c.kind = 'PROMISE' and (c.debtor_actor_id = ? or "
+                + "c.creditor_actor_id = ?) order by c.made_event_sequence, c.id", (row, index) -> new Open(
+                        row.getObject(1, UUID.class), row.getLong(2), row.getObject(3, UUID.class), row.getObject(4, UUID.class),
+                        row.getString(5), row.getString(6), row.getString(7), row.getObject(8, Long.class), row.getBoolean(9)),
+                player, campaign, player, player);
+    }
+}

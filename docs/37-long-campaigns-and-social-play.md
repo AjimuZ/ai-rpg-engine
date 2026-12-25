@@ -49,7 +49,7 @@ running.
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
-| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), and people pass on rumors (P22.5-B). Open: promises (P22.5-C), so "Promises" stays empty |
+| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made and end by command (P22.5-C.1). Open: the controls of the page for them, so "Promises" stays empty there |
 | Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |
@@ -147,10 +147,12 @@ P22.5 gives words three possible effects, all chosen by the player and confirmed
 - **Ask about a topic (P22.5-A, written: [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)).** An NPC declares
   `topics`: a question, a condition and the pack facts it reveals. The answer writes the claim and the player's belief, with the
   NPC as informant. A topic is listed while it still teaches something.
-- **Promise something.** The player's exact words, the person and an optional deadline in world time become a commitment. Reading
-  a promise out of free text may only *propose* it; it never creates one.
-- **Keep, break or release a promise.** Kept by an engine condition (item delivered, quest ended, meeting held) or by an explicit
-  action. An overdue promise becomes BROKEN when world time passes its deadline.
+- **Promise something (P22.5-C, written: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)).** The player's exact words,
+  the person and an optional deadline in world time become a commitment. Reading a promise out of free text may only *propose* it; it
+  never creates one, and nothing proposes one yet.
+- **Keep, break or release a promise.** Kept by an engine condition (the quest ended, the character came back) or by an explicit
+  action, which moves no bond. An overdue promise becomes BROKEN when world time passes its deadline. An item delivered is not a
+  condition yet.
 
 Pack facts have an ID, so they can be translated and unlocked. So far only a topic opens one. By design a fact also opens with its
 page, by a visit, or when a predicate becomes true. Unlocks per commit are bounded and the rest stay due. A secret fact never

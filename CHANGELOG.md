@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Promises are made, kept and broken (P22.5-C.1), 25 December 2026
+
+- The engine can now record a promise your character makes to somebody: to come back, to complete a quest, or simply on their word,
+  with or without a time limit. The page cannot send one yet; that is the next step.
+- A promise to come back is kept when you speak with that person again after a journey, and one about a quest when you complete it. It
+  is broken when the quest fails or the time is over.
+- You can tell somebody that a promise is kept, ask to be let off, or let them off, always face to face.
+- Bonds of adventures that have them count a promise the engine saw kept and any broken one. Only saying that a promise is kept wins
+  nobody over.
+- The narrator is told when a promise is made or ends, and never to make up another one.
+- Checked: read; the static analysis of the 810 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks pass. Not checked: the new tests were not executed and nothing was built.
+
 ## Unreleased — Somebody else can tell you a name (P22.5-B.2), 25 December 2026
 
 - Ask the ferry keeper who cuts the reeds and you learn his name before you meet him. Every screen and the narrator use it from then

@@ -291,10 +291,13 @@ public class CommandExecutionService {
                 lessons = Lessons.of(jdbc, campaign, player, person, topic, catalog);
             }
         }
+        // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
+        var promises = tactical ? Promises.Ledger.NONE
+                : new Promises.Ledger(Promises.open(jdbc, campaign, player), Lessons.locale(jdbc, campaign));
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises);
     }
 
     /**
