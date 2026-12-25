@@ -27,15 +27,18 @@ import org.rpgengine.rules.WorldClock;
  * <p>A bond may also have stages (P22.7-B, ADR 0084). A stage begins with a scene the player starts, once the value and the days allow
  * it, and is never taken back; while the value is below what the latest stage asked for, the bond is strained.
  *
+ * <p>A pack that also enables the {@code romance} module can say how an adult answers a romance ({@link RomanceRules}, P22.7-D).
+ *
  * @param dimensions bounded dimensions by local identifier, for example {@code trust}; 1..{@value #MAX_DIMENSIONS}
  * @param causes how typed committed facts change those dimensions; 1..{@value #MAX_CAUSES}, one per trigger, target and
  *        dimension
  * @param companion threshold that makes the NPC a companion, or null when it never joins the party
  * @param stages what the bond can become, or null without stages
  * @param tastes how the NPC takes an item, by canonical item ID; an item that is not here leaves it as a gift without a taste
+ * @param romance how the NPC answers a romance, or null for somebody who cannot be asked
  */
 public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> causes, Companion companion, Stages stages,
-        Map<String, Taste> tastes) {
+        Map<String, Taste> tastes, RomanceRules romance) {
     /** Most dimensions one NPC declares; equal to the pack compiler's bound. */
     public static final int MAX_DIMENSIONS = 4;
     /** Most causes one NPC declares; equal to the pack compiler's bound. */
@@ -275,6 +278,12 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         this(dimensions, causes, companion, null, Map.of());
     }
 
+    /** Rules without a romance, the shape used before P22.7-D. */
+    public RelationshipRules(Map<String, Dimension> dimensions, List<Cause> causes, Companion companion, Stages stages,
+            Map<String, Taste> tastes) {
+        this(dimensions, causes, companion, stages, tastes, null);
+    }
+
     /** Freeze the rules; an unknown dimension, a repeated cause or an unreachable threshold is a construction defect. */
     public RelationshipRules {
         tastes = Map.copyOf(tastes);
@@ -305,6 +314,20 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
                 throw new IllegalArgumentException("stages lie above the initial value of a declared dimension, within bounds");
             }
         }
+        if (romance != null && romance.dimension() != null && !dimensions.containsKey(romance.dimension())) {
+            throw new IllegalArgumentException("a romance depends on a declared dimension");
+        }
+    }
+
+    /**
+     * Add how the NPC answers a romance.
+     *
+     * @param npc data of the NPC definition these rules were read from
+     * @return these rules with its romance, or unchanged when it declares none or is not declared an adult
+     */
+    public RelationshipRules romantic(Map<?, ?> npc) {
+        var found = RomanceRules.of(npc, dimensions);
+        return found == null ? this : new RelationshipRules(dimensions, causes, companion, stages, tastes, found);
     }
 
     /**

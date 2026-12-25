@@ -50,7 +50,7 @@ running.
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
-| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C). Open: consent (P22.7) |
+| Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C); a romance is asked for and answered (P22.7-D). Open: the other person starting (P22.11) |
 | Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8). Open: the part of the day (P22.10), moments and choices (P22.11) |
 | The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, lines with names, marks for what is new, bookmarks and notes (P22.9). Open: the time of a page on a long campaign |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
@@ -225,7 +225,8 @@ amends are made. A scene can open small things: a secret, a place, a contact. St
 **Tastes (P22.7-B; written, not executed).** `loved`, `liked`, `disliked` and `refuses` list items or tags. A gift's price never matters,
 and a taste never turns a no into a yes: what is refused stays with the player. The book shows a taste learned on the page of the person (P22.9-B).
 
-**Romance is a separate module, off by default**, and needs both the pack and the player to switch it on:
+**Romance is a separate module, off by default**, and needs both the pack and the player to switch it on. The owner agreed to it for the first
+version on 25 December 2026 (P22.7-D; written, not executed; [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md)):
 
 - The compiler refuses a romance block on an NPC without `adult: true`, and the player confirms an adult protagonist. The check is
   repeated at commit. It is a rule of the engine, not a sentence in a prompt.
@@ -233,8 +234,8 @@ and a taste never turns a no into a yes: what is refused stays with the player. 
   The person answers from authored rules: yes, not yet with a visible reason, or no. No model and no dice decide it: in
   one source a refusal near the threshold is a die roll, so asking again can work [O3]. Attraction, exclusivity and
   the player's consent to advances are checked in code there too [O4].
-- An authored "not interested" is permanent and cannot be worn down. A refusal costs nothing the first time and keeps the
-  friendship. Either side can step back at any time.
+- An authored "not interested" is permanent and cannot be worn down. A refusal costs nothing and keeps the
+  friendship. Either side can step back at any time. As built, a refusal costs nothing at any time, because nothing can be asked twice on one day.
 - Stated boundaries, on either side, override every value.
 - Scenes are not explicit; they close before intimacy. A campaign setting can lower the tone further, not raise it.
 
@@ -383,7 +384,7 @@ three promises, a festival, quests without a required fight and one encounter th
 
 | Decision | Changes | Owner input |
 | --- | --- | --- |
-| Romance as an adult-only, consent-based, optional module | ADR 0050 decision 7; gameplay modules sections 6 and 12 | **Yes**: whether it belongs to v1 |
+| Romance as an adult-only, consent-based, optional module | ADR 0050 decision 7; gameplay modules sections 6 and 12 | **Yes**: whether it belongs to v1. Answered on 25 December 2026: it does ([ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md)) |
 | Bonds shown as words | ADR 0050 decision 7 (values are hidden from every audience) | No |
 | Joining by invitation | ADR 0050 decision 5 (membership is only derived) | No |
 | The player's fall and standing allies | ADR 0032 | No |

@@ -18,6 +18,7 @@ import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.Relationships;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -62,8 +63,10 @@ public final class BondView {
      * @param companion whether they travel with the player's character now
      * @param stage what the bond has become, or null while no stage has begun
      * @param strained whether something stands between the two since that stage
+     * @param romance what is or was between the two in love ({@link Romances.Standing#token}, P22.7-D), or null for nothing and while the
+     *        player has romance turned off
      */
-    public record Standing(UUID person, boolean companion, Stage stage, boolean strained) { }
+    public record Standing(UUID person, boolean companion, Stage stage, boolean strained, String romance) { }
 
     /** Whether something did the bond good. */
     public enum Effect {
@@ -107,7 +110,8 @@ public final class BondView {
 
         /** @return whether there is anything to tell */
         private boolean tells() {
-            return standing.companion() || standing.stage() != null || !reasons.isEmpty() || !tastes.isEmpty();
+            return standing.companion() || standing.stage() != null || standing.romance() != null || !reasons.isEmpty()
+                    || !tastes.isEmpty();
         }
     }
 
@@ -129,7 +133,8 @@ public final class BondView {
         for (CompiledPack pack : snapshot.packs().values()) {
             for (var definition : pack.definitions()) {
                 if (definition.kind().equals("npc") && definition.data().get("relationship") instanceof Map<?, ?> declared) {
-                    rules.put(snapshot.resolve(pack, definition.id(), "npc").id(), RelationshipRules.of(declared));
+                    rules.put(snapshot.resolve(pack, definition.id(), "npc").id(), RelationshipRules.of(declared).romantic(
+                            definition.data()));
                 }
             }
         }
@@ -230,6 +235,8 @@ public final class BondView {
                     reached.computeIfAbsent(person, id -> new LinkedHashSet<>()).add(row.getString(2));
                     stages.put(person, new Stage(row.getString(3), row.getString(4)));
                 }, campaign, player.toString(), people.stream().map(person -> person.id().toString()).toArray(String[]::new));
+        boolean romance = people.stream().anyMatch(person -> person.rules().romance() != null)
+                && Romances.settings(jdbc, campaign).on();
         return people.stream().map(person -> {
             var rules = person.rules();
             var companion = rules.companion();
@@ -237,7 +244,10 @@ public final class BondView {
             boolean travels = companion != null && person.here() && companion.holds(value(values, person, companion.dimension()))
                     && Relationships.accompanies(jdbc, campaign, rules, person.id(), player);
             return new Standing(person.id(), travels, stages.get(person.id()), rules.stages() != null && rules.strained(
-                    reached.getOrDefault(person.id(), Set.of()), value(values, person, rules.stages().dimension())));
+                    reached.getOrDefault(person.id(), Set.of()), value(values, person, rules.stages().dimension())),
+                    // Somebody who has stepped back shows it as soon as the two stand before each other.
+                    !romance || rules.romance() == null ? null : Romances.standing(jdbc, campaign, rules, person.id(), player,
+                            person.here() ? null : person.revision()).token());
         }).toList();
     }
 

@@ -810,6 +810,12 @@ export interface PanelBondReason {
   readonly questName: PanelText | null;
   readonly clock: PanelClock;
 }
+/** The steps of a romance, in order (P22.7-D). */
+export const ROMANCE_STEPS = ['interested', 'courting', 'together', 'committed'] as const;
+export type RomanceStep = (typeof ROMANCE_STEPS)[number];
+/** Where a romance stands: at a step, or over because the player (`ended`) or the other person (`left`) stepped back. */
+export const ROMANCE_STANDINGS = [...ROMANCE_STEPS, 'ended', 'left'] as const;
+export type RomanceStanding = (typeof ROMANCE_STANDINGS)[number];
 export interface PanelTaste { readonly itemId: string; readonly name: PanelText | null; readonly taste: (typeof TASTES)[number] }
 /** The bond with somebody as of the last time the player's character dealt with them; never a number. */
 export interface PanelBond {
@@ -820,6 +826,8 @@ export interface PanelBond {
   /** The author's name for what the bond has become, or null while it has not become anything yet. */
   readonly stage: PanelText | null;
   readonly strained: boolean;
+  /** What the two are or were to each other in love, or null: before anything happened, and while the player has romance turned off. */
+  readonly romance: RomanceStanding | null;
   /** What changed it lately, newest first. */
   readonly reasons: readonly PanelBondReason[];
   readonly tastes: readonly PanelTaste[];
@@ -875,6 +883,7 @@ export function panelBond(value: unknown): PanelBond {
   const strained = flag(row, 'strained');
   if (strained && stage === null) invalid('strained');
   return { actorId: uuid(row, 'actorId'), name: token(row, 'name', 200), companion: flag(row, 'companion'), stage, strained,
+    romance: row['romance'] === null ? null : choice(row, 'romance', ROMANCE_STANDINGS),
     reasons: list(row, 'reasons', 3).map((entry): PanelBondReason => {
       const item = record(entry, 'reasons');
       const cause = choice(item, 'cause', BOND_CAUSES);

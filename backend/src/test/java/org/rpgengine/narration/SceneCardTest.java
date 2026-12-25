@@ -20,6 +20,7 @@ import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.narration.SceneCard.Voice;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,6 +69,26 @@ class SceneCardTest {
                 + "Mara è in viaggio con Aria.", "scene.bond.2|Oswin è in viaggio con Aria.", "scene.bond.3|Tra Aria e Edda: Volti noti."),
                 rendered(new Scene(SupportedLocale.IT, "Aria", 0, null, null, List.of(), List.of(), bonds, List.of(), List.of()))
                         .subList(1, 4));
+    }
+
+    /** A romance is told after what the bond has become, with the tone the player chose; every standing has words (P22.7-D). */
+    @Test
+    void tellsARomanceInTheToneThePlayerChose() {
+        var bond = List.of(new Bond(MARA, "Mara", true, en("Trail friends"), false, "together", true));
+        assertEquals("scene.bond.1|Between Aria and Mara: Trail friends. Aria and Mara are a couple. Tone: words and small gestures only. "
+                + "Mara travels with Aria.", bond(SupportedLocale.EN, bond));
+        assertEquals("scene.bond.1|La storia d'amore tra Aria e Mara è finita per scelta di Mara.",
+                bond(SupportedLocale.IT, List.of(new Bond(MARA, "Mara", false, null, false, "left", false))));
+        for (var step : RomanceRules.Step.values()) {
+            for (var locale : SupportedLocale.values()) {
+                assertTrue(bond(locale, List.of(new Bond(MARA, "Mara", false, null, false, step.token(), false))).contains("Mara"));
+            }
+        }
+    }
+
+    /** The one bond of a scene with nothing else to tell. */
+    private static String bond(SupportedLocale locale, List<Bond> bonds) {
+        return rendered(new Scene(locale, "Aria", 0, null, null, List.of(), List.of(), bonds, List.of(), List.of())).get(1);
     }
 
     /** A captive is introduced as one, because anybody who is there can see it. */

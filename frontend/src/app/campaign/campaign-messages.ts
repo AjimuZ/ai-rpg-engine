@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelClock, PanelCondition, PanelDiscovery,
-  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
   TacticNotice,
 } from './campaign-protocol';
 import { Phrase, plain, within } from './phrase';
@@ -69,6 +69,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   BOOK_PAGE_UNAVAILABLE: () => $localize`:@@campaign.error.bookPage:Your character knows of nothing like that, so the book has no such page.`,
   BOOK_MARK_CHANGED: () => $localize`:@@campaign.error.bookMark:This page was changed in another window, and your change was not saved. Look at what is saved now, then save again.`,
   BOOK_NOTES_FULL: () => $localize`:@@campaign.error.bookNotes:Five notes are already shared with the narrator. Stop sharing one of them first. Nothing was saved.`,
+  ROMANCE_NOT_OFFERED: () => $localize`:@@campaign.error.romance:Nobody in this adventure can be interested in a romance, so there is nothing to turn on. Nothing was saved.`,
   STREAM_CAPACITY_EXCEEDED: () => $localize`:@@campaign.error.streamCapacity:Too many live updates are open. Close another tab and try again.`,
 };
 
@@ -153,6 +154,8 @@ export function commandTypeLabel(commandType: string): string {
     case 'REST': return $localize`:@@campaign.command.rest:Rest`;
     case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
     case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
+    case 'ASK_ROMANCE': return $localize`:@@campaign.command.askRomance:Ask about a romance`;
+    case 'END_ROMANCE': return $localize`:@@campaign.command.endRomance:End a romance`;
     case 'ADVANCE_CHARACTER': return $localize`:@@campaign.command.advanceCharacter:Improve your character`;
     case 'CLAIM_LOOT': return $localize`:@@campaign.command.claimLoot:Take items left behind`;
     default: return commandType;
@@ -466,6 +469,18 @@ function bondCauseMessage(reason: PanelBondReason): Phrase {
     case 'deed': return plain($localize`:@@campaign.panels.bondDeed:what they saw you do`);
     case 'quest-ended': return within((quest) => $localize`:@@campaign.panels.bondQuest:how the quest “${quest}:quest:” ended`,
       [{ text: displayName(reason.questName, reason.questId ?? '?'), lang: reason.questName?.locale ?? null }]);
+  }
+}
+
+/** Say where a romance with somebody stands (P22.7-D), as the player's character knows it. */
+export function romanceMessage(standing: RomanceStanding): string {
+  switch (standing) {
+    case 'interested': return $localize`:@@campaign.romance.interested:You like each other, and you have said so.`;
+    case 'courting': return $localize`:@@campaign.romance.courting:You are seeing each other.`;
+    case 'together': return $localize`:@@campaign.romance.together:You are a couple.`;
+    case 'committed': return $localize`:@@campaign.romance.committed:You have promised each other a life together.`;
+    case 'ended': return $localize`:@@campaign.romance.ended:Your romance is over, as you chose.`;
+    case 'left': return $localize`:@@campaign.romance.left:Your romance is over: the other person stepped back.`;
   }
 }
 

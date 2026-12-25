@@ -3,7 +3,7 @@
  * what the player can do now outside a fight. A reply with another scope, an unknown value, a missing or extra field or an
  * inconsistent combination is refused whole, so nothing the server did not promise reaches the screen.
  */
-import { CampaignProtocolError, PanelText } from './campaign-protocol';
+import { CampaignProtocolError, PanelText, ROMANCE_STANDINGS, ROMANCE_STEPS, RomanceStanding, RomanceStep } from './campaign-protocol';
 
 /** Whether a draft can be interpreted (P08.8-F); only `enabled` shows the button, and the list itself never depends on it. */
 export const INTERPRETATION_CAPABILITIES = ['enabled', 'disabled', 'unavailable'] as const;
@@ -70,6 +70,29 @@ export interface ActionRest {
   readonly interruptionPercent: number;
   readonly restores: readonly ActionAmount[];
 }
+/**
+ * What the player can ask or end with one person in matters of love (P22.7-D). `ask` is the step after `standing` while it can be asked
+ * for now, else null; `endable` says that the player can step back. One of the two always holds, and only an ending is possible with
+ * somebody who is elsewhere.
+ */
+export interface ActionCourtship {
+  readonly actorId: string;
+  readonly name: string;
+  readonly standing: RomanceStanding | null;
+  readonly ask: RomanceStep | null;
+  readonly endable: boolean;
+}
+/** What the player allows in matters of love, and with whom something can be asked or ended now; nobody while it is off. */
+export interface ActionRomance {
+  readonly on: boolean;
+  /** The last step the player wants to be offered. */
+  readonly farthest: RomanceStep;
+  /** Whether it is told with words and small gestures only. */
+  readonly reserved: boolean;
+  readonly people: readonly ActionCourtship[];
+}
+/** Body of `POST …/romance`. `adult` is the player's word that the character is an adult, without which `on` is refused. */
+export interface RomanceSettings { readonly on: boolean; readonly adult: boolean; readonly farthest: RomanceStep; readonly reserved: boolean }
 
 /** What the player can do at one committed revision. When `available` is false every list is empty and `reason` says why. */
 export interface ActionListing {
@@ -90,10 +113,13 @@ export interface ActionListing {
   readonly rests: readonly ActionRest[];
   /** Longest wait in seconds; 0 when no more time can pass. */
   readonly maxWaitSeconds: number;
+  /** Null when nobody in the adventure can be interested, and while nothing is available. */
+  readonly romance: ActionRomance | null;
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
-const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64,
+  courtships: 256 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
@@ -169,16 +195,35 @@ function item(value: unknown): ActionItem {
     wear: wear === null ? null : { blocked: refusal(wear['blocked'], 'blocked') }, giveable: flag(row['giveable'], 'giveable') };
 }
 
+/** Read what can be asked and ended in matters of love; a row that contradicts itself or the player's own limits is refused. */
+function romance(value: unknown): ActionRomance {
+  const source = exact(value, ['on', 'farthest', 'reserved', 'people'], 'romance');
+  const on = flag(source['on'], 'on');
+  const farthest = choice(source['farthest'], ROMANCE_STEPS, 'farthest');
+  const people = rows(source['people'], MAX_ROWS.courtships, 'romance', (entry): ActionCourtship => {
+    const row = exact(entry, ['actorId', 'name', 'standing', 'ask', 'endable'], 'romance');
+    const standing = row['standing'] === null ? null : choice(row['standing'], ROMANCE_STANDINGS, 'standing');
+    const ask = row['ask'] === null ? null : choice(row['ask'], ROMANCE_STEPS, 'ask');
+    const endable = flag(row['endable'], 'endable');
+    // A romance that did not begin or is over has no step, so the first one follows it.
+    const step = ROMANCE_STEPS.findIndex((known) => known === standing);
+    const next = ask === null ? endable : ROMANCE_STEPS.indexOf(ask) === step + 1 && step + 1 <= ROMANCE_STEPS.indexOf(farthest);
+    if (!next || (endable && step < 0)) invalid('romance');
+    return { ...person({ actorId: row['actorId'], name: row['name'] }), standing, ask, endable };
+  });
+  return on || people.length === 0 ? { on, farthest, reserved: flag(source['reserved'], 'reserved'), people } : invalid('romance');
+}
+
 /**
  * Validate a listing against the route's scope.
  *
  * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
  *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge or a promise
- *   for somebody not listed or a pledge about a quest not listed
+ *   for somebody not listed, a pledge about a quest not listed, or a step of a romance to ask somebody not listed
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
   const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
-    'abilities', 'items', 'quests', 'rests', 'wait'], 'listing');
+    'abilities', 'items', 'quests', 'rests', 'wait', 'romance'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -227,14 +272,16 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
         interruptionPercent: integer(row['interruptionPercent'], 0, 100, 'interruptionPercent'), restores: amounts(row['restores'], 'restores') };
     }),
     maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
+    romance: source['romance'] === null ? null : romance(source['romance']),
   };
   if (listing.available !== (listing.reason === null) || listing.available !== (listing.self !== null)) invalid('available');
   const stranger = (row: { readonly actorId: string }): boolean => !listing.people.some((who) => who.actorId === row.actorId);
   if (listing.topics.some(stranger)) invalid('topics');
   if (listing.pledges.some((pledge) => stranger(pledge) || pledge.quests.some((id) => !listing.quests.some((quest) => quest.questId === id)))) invalid('pledges');
   if (listing.promises.some(stranger)) invalid('promises');
+  if (listing.romance?.people.some((who) => who.ask !== null && stranger(who))) invalid('romance');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.maxWaitSeconds;
-  if (!listing.available && offered > 0) invalid('available');
+  if (!listing.available && (offered > 0 || listing.romance !== null)) invalid('available');
   return listing;
 }

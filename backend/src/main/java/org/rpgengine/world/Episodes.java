@@ -63,6 +63,12 @@ public final class Episodes {
         PROMISE_RELEASED(false, false),
         /** The bond between the two became something more. */
         DEEPENED(true, false),
+        /** The player's character asked for more and did not get a yes (P22.7-D). */
+        COURTED(false, false),
+        /** The two took a step in a romance. */
+        ROMANCE(true, false),
+        /** The player's character ended the romance. */
+        PARTED(true, false),
         TAKEN(true, true),
         FREED(true, true),
         WENT_AWAY(false, false),
@@ -215,6 +221,11 @@ public final class Episodes {
             case "ITEM_TRANSFERRED" -> new Moment(sequence, Kind.GIFT, people(payload, "fromActorId", "toActorId"), true);
             case "GIFT_DECLINED" -> new Moment(sequence, Kind.DECLINED, people(payload, "fromActorId", "toActorId"), true);
             case "BOND_DEEPENED" -> new Moment(sequence, Kind.DEEPENED, people(payload, "counterpartyActorId"), true);
+            case "ROMANCE_ANSWERED" -> new Moment(sequence, "yes".equals(token(payload, "answer")) ? Kind.ROMANCE : Kind.COURTED,
+                    people(payload, "counterpartyActorId"), true);
+            // Somebody elsewhere is told, and nobody stands by.
+            case "ROMANCE_ENDED" -> new Moment(sequence, Kind.PARTED, people(payload, "counterpartyActorId"),
+                    payload.path("present").asBoolean(false));
             case "ITEM_TRADED" -> new Moment(sequence, Kind.TRADE, people(payload, "actorId", "counterpartyActorId"), true);
             case "ABILITY_USED", "ITEM_USED" -> {
                 var targets = new LinkedHashSet<UUID>();
@@ -295,7 +306,7 @@ public final class Episodes {
 
     private static boolean ends(Kind kind) {
         return kind == Kind.PROMISE_KEPT || kind == Kind.PROMISE_BROKEN || kind == Kind.PROMISE_RELEASED || kind == Kind.JOINED
-                || kind == Kind.LEFT;
+                || kind == Kind.LEFT || kind == Kind.PARTED;
     }
 
     private static Moment promise(long sequence, Kind kind, JsonNode payload, boolean open) {

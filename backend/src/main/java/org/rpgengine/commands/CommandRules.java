@@ -30,7 +30,10 @@ import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.Relationships;
+import org.rpgengine.world.RomanceRules;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -78,6 +81,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       clock ({@code TIME_ILLEGAL}); a companion who travels along cannot be promised a return. {@code KEEP_PROMISE} needs an
  *       open promise of the player on their word, {@code RELEASE_PROMISE} any open promise between the two, both the other person
  *       perceived here and what the player owes still in time. The other refusals are {@code PREREQUISITE_UNMET}.</li>
+ *   <li><b>Romance (P22.7-D)</b> — {@code ASK_ROMANCE} needs the player's own consent for this campaign with an adult protagonist, a
+ *       free person perceived here whom the author declares an adult and gives an answer, and exactly the next step, not beyond what
+ *       the player allows, not after a no and not twice in one world day. {@code END_ROMANCE} needs a romance that has not ended,
+ *       wherever the person is. Every refusal is {@code PREREQUISITE_UNMET}, so none says how somebody feels.</li>
  *   <li><b>Time and rest (P10.4)</b> — a wait is at most four hours, and every duration (travel along an
  *       authored link, waiting, a rest policy's full length) must fit the bounded clock. {@code REST} names a
  *       pinned policy whose required location tag the player's location carries and whose resource vocabulary
@@ -205,6 +212,14 @@ final class CommandRules {
             case TypedCommand.ClaimLoot claim -> check.loot(claim);
             case TypedCommand.KeepPromise keep -> participants.add(check.keepPromise(keep.commitmentId()));
             case TypedCommand.ReleasePromise release -> participants.add(check.releasePromise(release.commitmentId()));
+            case TypedCommand.AskRomance ask -> {
+                check.askRomance(ask.personActorId(), ask.step());
+                participants.add(ask.personActorId());
+            }
+            case TypedCommand.EndRomance end -> {
+                check.endRomance(end.personActorId());
+                participants.add(end.personActorId());
+            }
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
@@ -958,6 +973,41 @@ final class CommandRules {
                             catalog().relationships().get(origin), person, player, topic.deepens().id(), now())) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
+        }
+
+        /**
+         * The player may ask this person for this step now (P22.7-D, ADR 0091). Whoever is held captive is not asked, because nobody
+         * can answer freely there. What the person answers is not decided here: a no is an answer, not a refusal of the command.
+         */
+        void askRomance(UUID person, RomanceRules.Step step) {
+            if (person.equals(player)) {
+                throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
+            }
+            perceivable(person);
+            var rules = romantic(person);
+            var settings = Romances.settings(jdbc, campaign);
+            if (rules == null || !Boolean.TRUE.equals(jdbc.queryForObject("select life_status = 'ACTIVE' from actor where campaign_id = ? "
+                    + "and id = ?", Boolean.class, campaign, person))
+                    || Romances.standing(jdbc, campaign, rules, person, player, null).open(settings, now()) != step) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+        }
+
+        /** The player may end what they know to be going on, also with somebody who has turned away elsewhere without their knowledge. */
+        void endRomance(UUID person) {
+            var rules = romantic(person);
+            if (rules == null || !Romances.settings(jdbc, campaign).on()
+                    || Bonds.seen(jdbc, campaign, player, person, rules).step() == null) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+        }
+
+        /** The rules of somebody who can be asked for a romance, or null; an unknown identity has none either. */
+        private RelationshipRules romantic(UUID person) {
+            var origins = jdbc.queryForList("select definition_id from actor where campaign_id = ? and id = ? and kind = 'NPC'",
+                    String.class, campaign, person);
+            var rules = origins.isEmpty() || origins.getFirst() == null ? null : catalog().relationships().get(origins.getFirst());
+            return rules == null || rules.romance() == null ? null : rules;
         }
 
         /**

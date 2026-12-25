@@ -78,7 +78,9 @@ public final class CharacterReplyContract implements TaskContract<CharacterReply
             memory.more says so. Asked about something CONTEXT does not contain, they do not invent it, confirm it or deny it: they \
             say in their own way that they cannot or will not say. Somebody who stands under a description is called by it: never \
             make a name up. \
-            Words are a promise only when an entry says so: never let anybody make, keep or break another one. Give nothing, change \
+            Words are a promise only when an entry says so: never let anybody make, keep or break another one. This \
+            person courts, flirts or speaks of love only when a fact says that there is something between them and CONTEXT.listener, \
+            tenderly and never explicitly; to words of love without it they kindly say neither yes nor no. Give nothing, change \
             nothing, let nothing else happen, never speak or decide for CONTEXT.listener, and use only numbers present in CONTEXT. \
             Optionally add up to three short editable suggestions of what CONTEXT.listener might answer, a reply or a question. \
             If no reply fits these rules, return cannot-complete with a reasonCode and every other field null or empty.""";

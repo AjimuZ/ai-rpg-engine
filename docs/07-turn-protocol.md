@@ -711,6 +711,25 @@ tactical commands and reads settle nothing, and what somebody else owes is never
 | `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
 | `PROMISE_RELEASED` | `statement`, `locale` |
 
+### P22.7-D romance
+
+Decision: [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md). Written, not built and not run.
+
+| Type | Exact payload | Rules, in order; the first failure wins |
+| --- | --- | --- |
+| `ASK_ROMANCE` | `personActorId`, `step` (`interested`, `courting`, `together`, `committed`) | The person is somebody else and perceived here (`ACTOR_UNAVAILABLE`); the pack gives them romance rules, they are neither captive nor dead, the player has romance turned on, and `step` is the next one, not beyond the last the player allows, not refused for good and not answered "not yet" on this world day (`PREREQUISITE_UNMET`) |
+| `END_ROMANCE` | `personActorId` | Romance is turned on and, as far as the player knows, something is going on with that person, wherever they are (`PREREQUISITE_UNMET`) |
+
+Neither takes world time or moves a value of the bond. The player's setting is read again at commit under the campaign lock. The answer is an
+effect and never a refusal of the command. Of several reasons the first counts: the person does not go that far (`no`); there is somebody else
+and one of the two people wants to be the only one (`exclusive`); the bond is strained (`strained`); a stage of the bond is missing (`story`);
+the value is too low (`bond`); too few days have passed since the last step, or seven since an ending (`time`).
+
+| Event (public, v1) | Payload beside `actorId` and `counterpartyActorId` |
+| --- | --- |
+| `ROMANCE_ANSWERED` | `step`, `answer` (`yes`, `not-yet`, `no`) and, with `not-yet`, `reason` |
+| `ROMANCE_ENDED` | `step`, what the two were to each other, and `present`, whether the person was there |
+
 ### P22.8 conditions over the social world
 
 Decision: [ADR 0086](adr/0086-conditions-read-the-social-world.md). Written, not built and not run.
@@ -1228,7 +1247,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   voice ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). Since P22.7-C
   `scene.bond.*` says for each of them what the bond with the player's character has become, whether something
   stands between the two, and whether they travel along, as the player knows it
-  ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). The facts
+  ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). Since P22.7-D it also says where a romance stands while the
+  player has it turned on, and whether the player wants it told with words and small gestures only. The facts
   take at most 1,200 estimated tokens, and descriptions are given up first. Goals, personas,
   authored facts, beliefs, hidden quests, concealed people and promises between others are never
   read. The addressed character and everybody perceived may speak, never the player's character and never

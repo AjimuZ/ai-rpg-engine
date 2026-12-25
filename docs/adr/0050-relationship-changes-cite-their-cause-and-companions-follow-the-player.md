@@ -5,6 +5,8 @@
 - Changes: the engine contract now supports one module, `relationships`. The NPC definition gains one optional field
   that only that module allows. The pinned rule catalog and the canonical commit run the new rules. Migration V33 adds
   the `relationship_change` table. No route, panel or player command was added.
+- Later: romance, which this record leaves out, is a module of its own since
+  [ADR 0091](0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md). A value still creates no consent.
 
 ## Context
 

@@ -60,7 +60,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class CharacterReplyAssembler {
     /** Version label of this audience policy; its hash is part of the session scope, so a change of the rules renews the sessions. */
-    static final String POLICY = "rpgengine.narration.character-policy.v2";
+    static final String POLICY = "rpgengine.narration.character-policy.v3";
     private static final String POLICY_HASH = NarrationContextAssembler.sha256(POLICY);
     /** What words to one person can do between the two. */
     private static final Set<String> BETWEEN = Set.of("NAME_LEARNED", "FACT_LEARNED", "RUMOR_HEARD", "PROMISE_MADE", "PROMISE_KEPT",

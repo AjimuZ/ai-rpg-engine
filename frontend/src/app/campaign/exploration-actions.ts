@@ -7,7 +7,7 @@
  * page from sending what the list already rules out.
  */
 import { ActionListing, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
-import { PromiseCondition } from './campaign-protocol';
+import { PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ReplyRefusal, speakCommand } from './campaign-story-model';
 import { TacticalCommand } from './combat-actions';
 
@@ -26,6 +26,9 @@ export type ActionChoice =
   | { readonly kind: 'keep'; readonly commitmentId: string }
   /** End an open promise by agreement, whoever owes it. */
   | { readonly kind: 'release'; readonly commitmentId: string }
+  /** Ask somebody for the next step of a romance, or tell them that one is over; the person answers a question by the rules of the pack. */
+  | { readonly kind: 'court'; readonly personActorId: string; readonly step: RomanceStep }
+  | { readonly kind: 'part'; readonly personActorId: string }
   | { readonly kind: 'travel'; readonly destinationId: string }
   | { readonly kind: 'quest'; readonly questId: string; readonly step: QuestStep }
   | { readonly kind: 'ability'; readonly abilityId: string; readonly targetActorIds: readonly string[] }
@@ -67,6 +70,8 @@ export function rowKey(choice: ActionChoice): string {
     case 'promise': return `promise:${choice.recipientActorId}`;
     case 'keep': return `keep:${choice.commitmentId}`;
     case 'release': return `release:${choice.commitmentId}`;
+    case 'court': return `court:${choice.personActorId}`;
+    case 'part': return `part:${choice.personActorId}`;
     case 'travel': return `travel:${choice.destinationId}`;
     case 'quest': return `quest:${choice.questId}`;
     case 'ability': return `ability:${choice.abilityId}`;
@@ -93,6 +98,7 @@ export function requestKey(choice: ActionChoice): string {
     // A content ID may contain the separator, so it is encoded before the player's words follow it.
     case 'ask': return `ask:${choice.recipientActorId}:${encodeURIComponent(choice.topicId)}:${choice.text}`;
     case 'promise': return `${rowKey(choice)}:${choice.kept}:${choice.seconds ?? ''}:${encodeURIComponent(choice.questId ?? '')}:${choice.text}`;
+    case 'court':
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
     case 'use': return `${rowKey(choice)}:${choice.targetActorIds.join(',')}`;
@@ -190,6 +196,10 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
       ? command('KEEP_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
     case 'release': return listing.promises.some((open) => open.commitmentId === choice.commitmentId)
       ? command('RELEASE_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
+    case 'court': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.ask === choice.step)
+      ? command('ASK_ROMANCE', { personActorId: choice.personActorId, step: choice.step }) : refused('NOT_LISTED');
+    case 'part': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.endable)
+      ? command('END_ROMANCE', { personActorId: choice.personActorId }) : refused('NOT_LISTED');
     case 'travel': return listing.destinations.some((place) => place.destinationId === choice.destinationId)
       ? command('MOVE', { destinationId: choice.destinationId }) : refused('NOT_LISTED');
     case 'quest': {

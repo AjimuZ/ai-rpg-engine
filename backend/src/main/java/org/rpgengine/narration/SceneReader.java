@@ -19,6 +19,7 @@ import org.rpgengine.narration.SceneCard.Scene;
 import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestStatus;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -96,12 +97,15 @@ final class SceneReader {
         BondView.of(jdbc, moment.campaign(), moment.player(), content.bonds(), people.stream().map(Person::actorId).toList())
                 .forEach(standing -> standings.put(standing.person(), standing));
         var bonds = new ArrayList<Bond>();
+        boolean reserved = standings.values().stream().anyMatch(standing -> standing.romance() != null)
+                && Romances.settings(jdbc, moment.campaign()).reserved();
         for (Person person : people) {
             var standing = standings.get(person.actorId());
             String stage = standing == null || standing.stage() == null ? null : SceneCard.line(standing.stage().name());
-            if (standing != null && (stage != null || standing.companion())) {
+            if (standing != null && (stage != null || standing.companion() || standing.romance() != null)) {
                 bonds.add(new Bond(person.actorId(), person.name(), standing.companion(), stage == null ? null
-                        : new Text(stage, SupportedLocale.fromTag(standing.stage().locale())), standing.strained()));
+                        : new Text(stage, SupportedLocale.fromTag(standing.stage().locale())), standing.strained(),
+                        standing.romance(), reserved));
             }
         }
         return bonds;

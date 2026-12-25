@@ -396,6 +396,11 @@ public final class Relationships {
         return RelationshipRules.share(cause, earlier[0], earlier[1]);
     }
 
+    /** The recorded value of one relationship, else its initial one. */
+    static int value(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player, String dimension) {
+        return value(jdbc, campaign, new Npc(npc, rules, null, 0, true), player, dimension, new HashMap<>());
+    }
+
     /** Current value of one relationship: this commit's latest change, else the latest recorded one, else initial. */
     private static int value(JdbcTemplate jdbc, UUID campaign, Npc holder, UUID subject, String dimension,
             Map<Key, Integer> values) {

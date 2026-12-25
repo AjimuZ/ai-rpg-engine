@@ -54,7 +54,7 @@ const DEBT = line('0c8f1f8e-6a55-4d43-9d0c-1f4a2b7c9e10', 'The miller owes three
 const PERSON = page('people', KEEPER, { text: text('Wears a grey coat.'), person: { role: text('Trail keeper'),
   first: { sequence: 3, place: link('grove', 'Quiet Grove'), clock: clock(1) },
   last: { place: link('grove', 'Quiet Grove'), clock: clock(2), seen: false, informant: link('9f1c2f55-0c0e-4b57-8a52-3f0d8a6f7b21', 'Old recluse'), missed: clock(3) },
-  life: 'captive', bond: { actorId: NEIGHBOUR, name: 'Gate keeper', companion: true, stage: text('Trail friends'), strained: false,
+  life: 'captive', bond: { actorId: NEIGHBOUR, name: 'Gate keeper', companion: true, stage: text('Trail friends'), strained: false, romance: 'courting',
     reasons: [{ cause: 'gift', effect: 'better', questId: null, questName: null, clock: clock(2) }], tastes: [{ itemId: 'coin', name: text('Coin'), taste: 'liked' }] },
   stages: [{ sequence: 5, name: text('Trail friends'), clock: clock(2) }],
   vows: [{ kind: 'PROMISE', owed: true, terms: text('I will bring the oil.'), status: 'open', made: clock(1), due: clock(4), ended: null },
@@ -254,6 +254,7 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     expect(words('[data-book-missed]')).toBe('No longer there when you came back: Day 3, 00:00');
     expect(words('[data-book-first]')).toBe('First met: Day 1, 00:00 · Quiet Grove · Whole turn');
     expect(words('[data-book-bond] [data-bond-stage]')).toBe('Trail friends');
+    expect(words('[data-book-bond] [data-romance="courting"]')).toBe('You are seeing each other.');
     expect(words('[data-book-bond] [data-taste="liked"]')).toBe('Likes: Coin');
     expect([...root.querySelectorAll('[data-vow] > p:first-child')].map((row) => row.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       'Promise · you owe it · Open, made Day 1, 00:00 · Due Day 4, 00:00', 'Agreement · owed to you · Kept, Day 2, 00:00']);

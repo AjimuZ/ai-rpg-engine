@@ -325,7 +325,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                         if (data.get("relationship") instanceof Map<?, ?> declared) {
                             relationships.put(id, RelationshipRules.of(declared,
                                     local -> pack == snapshot.root() ? local : packId + "#" + local, deeds,
-                                    Bonds.tastes(snapshot, pack, declared.get("tastes"))));
+                                    Bonds.tastes(snapshot, pack, declared.get("tastes"))).romantic(data));
                         }
                         var asked = objects(data.get("topics"));
                         if (!asked.isEmpty()) {

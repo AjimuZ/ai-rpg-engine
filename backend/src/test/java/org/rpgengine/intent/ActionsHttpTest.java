@@ -79,7 +79,7 @@ class ActionsHttpTest {
     void listsTheOptionsInAFixedShape() throws Exception {
         JsonNode body = listing(world.campaign());
         assertEquals(List.of("scope", "locale", "available", "reason", "interpretation", "self", "destinations", "people",
-                "topics", "pledges", "promises", "abilities", "items", "quests", "rests", "wait"), names(body));
+                "topics", "pledges", "promises", "abilities", "items", "quests", "rests", "wait", "romance"), names(body));
         assertEquals(JSON.readTree("{\"adventureId\":\"" + world.adventure() + "\",\"campaignId\":\"" + world.campaign()
                 + "\",\"contentRevisionId\":\"" + world.revision() + "\",\"stateRevision\":0}"), body.get("scope"));
         assertEquals(List.of("adventureId", "campaignId", "contentRevisionId", "stateRevision"), names(body.get("scope")));
@@ -109,6 +109,7 @@ class ActionsHttpTest {
                 + "\"interruptionPercent\":0,\"restores\":[{\"resourceKey\":\"vigor\",\"amount\":2}]}]",
                 body.get("rests").toString());
         assertEquals("{\"maxSeconds\":14400}", body.get("wait").toString());
+        assertTrue(body.get("romance").isNull(), "nobody in this pack can be interested");
     }
 
     /** An open promise is listed under the identity the panels give it, with the exact words and nothing the page does not need. */
@@ -187,7 +188,7 @@ class ActionsHttpTest {
         JsonNode body = listing(world.campaign());
         assertFalse(body.get("available").asBoolean());
         assertEquals(code, body.get("reason").asText());
-        assertTrue(body.get("self").isNull() && body.get("wait").isNull());
+        assertTrue(body.get("self").isNull() && body.get("wait").isNull() && body.get("romance").isNull());
         for (String list : List.of("destinations", "people", "topics", "pledges", "promises", "abilities", "items", "quests",
                 "rests")) {
             assertEquals("[]", body.get(list).toString(), list);

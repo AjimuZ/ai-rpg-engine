@@ -296,6 +296,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
 | `POST /api/v1/campaigns/{id}/book/{section}/opened`, `POST /api/v1/campaigns/{id}/book/{section}/mark` | How far the player has read, a bookmark and a note (P22.9-C; written, not built, not run) | The player's own marks: no revision, event or world time changes; only a note the player shares reaches the narrator ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `POST /api/v1/campaigns/{id}/romance` | What the player allows in matters of love (P22.7-D; written, not built, not run) | The player's own setting: no revision, event or world time changes. Off by default ([details](#p227-d-romance)) |
 | `POST /api/v1/campaigns/{id}/interpretations`, `GET …/{requestId}`, `POST …/{requestId}/cancel` | Typed words read as one proposed action, a question or a reason (P08.8-E; written, not built, not run) | Submits and stores nothing; the player confirms a proposal through the command route ([details](#p088-interpretation-of-typed-words)) |
 | `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
@@ -596,7 +597,7 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
 - `bonds` (P22.7-C, [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md); written, not built, not run): the people the
   character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
   (what the player calls them), `companion`, `stage` (the author's name in the language it began in, or null), `strained` (only with a
-  stage), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
+  stage), since P22.7-D `romance` ([below](#p227-d-romance)), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
   `promise-broken`, `quest-ended`, `encounter-ended`, `deed`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
   `quest-ended` only, and `clock`. A taste has `itemId`, `name` and `taste` (`loved`, `liked`, `disliked`, `refuses`). All of it is as of the
   last time the two dealt with each other. Values and dimensions are never sent. Empty without relationship rules and while the pinned content
@@ -995,7 +996,7 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, and since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -1032,7 +1033,8 @@ this order:
 - `quests` (`questId`, `name`, `step`): the known quests the player can `accept`, `suspend` or `resume`, at most 64;
 - `rests` (`restId`, `name`, `seconds`, `interruptionPercent`, `restores` of `resourceKey` and `amount`): the rests that can be
   taken here now, at most 64. An interruption halves the length and the amounts;
-- `wait` (`maxSeconds`), or null when no more time can pass.
+- `wait` (`maxSeconds`), or null when no more time can pass;
+- `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance)).
 
 The name of a place, ability, item, quest or rest is `{text, locale, fallback}`, or null for a definition without a public name
 and for every definition of a dependency pack. The options come from the admission rules themselves
@@ -1044,7 +1046,7 @@ everything again.
 route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
 during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
 
-- The rows are grouped as asking, talking, promising, open promises, places, quests, abilities, items and time. Something the player
+- The rows are grouped as moments that deepen a bond, romance, asking, talking, promising, open promises, places, quests, abilities, items and time. Something the player
   has but cannot use now is named with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered
   up to `maxSeconds`.
 - A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks
@@ -1094,6 +1096,34 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   the note there explains a review that was open.
 - A name from the pack carries its own language (`lang`) inside each sentence.
 - A failed read offers nothing and leaves the rest of the page usable. "Check for updates" reads the list again.
+
+### P22.7-D romance
+
+*Written, not built and not run* ([ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md)).
+
+`romance` in the list of actions has `on`, `farthest` (`interested`, `courting`, `together` or `committed`: the last step the player wants to be
+offered), `reserved` and `people`, which is empty while it is off. Before the player decides, it is off, `committed` and not reserved. A
+person is listed while something can be asked or ended with them now:
+
+- `actorId` and `name`, as everywhere;
+- `standing`: `interested`, `courting`, `together` or `committed`; `ended` when the player stepped back or `left` when the person did; null before
+  anything happened. For somebody elsewhere it is as of the last meeting;
+- `ask`: the next step, when it can be asked for now, else null. It is offered also to somebody who will say no;
+- `endable`: whether the player can end it. Only that is possible with somebody elsewhere, who is then not in the list `people` of the reply.
+
+`bonds` of the panels and `bond` on the page of a person in the book have `romance` with the same words as `standing`, or null, also while it is off.
+
+`POST /api/v1/campaigns/{campaignId}/romance?adventureId={uuid}` stores what the player allows. It needs local admission and the CSRF token. The
+body has exactly `on`, `adult`, `farthest` and `reserved`. `adult` is the player's word that the protagonist is an adult. It answers 204, also
+when nothing changed; 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed body or `on` without `adult`; 403 `LOCAL_ADMISSION_DENIED`; 404
+`CAMPAIGN_SCOPE_UNAVAILABLE`; 409 `ROMANCE_NOT_OFFERED` when it is turned on where nobody can be interested; 413 `COMMAND_BODY_TOO_LARGE`; 503
+`CAMPAIGN_READ_STORAGE_UNAVAILABLE`.
+
+**On the page.** Where the adventure has somebody who can be interested, "What you can do here" ends with a closed form
+(`romance-settings.ts`) that says whether romance is on. It cannot be turned on before "My character is an adult" is ticked, and nothing is
+stored before "Save these choices". Then the page reads everything again. A question and an ending are rows like every other action and are
+reviewed first. The card says that asking costs nothing, when one can ask again and that a no is final. The Bonds panel and the book tell where a
+romance stands in one sentence.
 
 ### P08.8 interpretation of typed words
 

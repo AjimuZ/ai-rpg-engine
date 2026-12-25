@@ -6,7 +6,8 @@
  *
  * A row only opens a review card, where a use or a gift also asks for whom and how many, and a promise what keeps it and by when. The
  * single `confirmed` output fires from the card's confirm button and from nothing else, and the page sends it; this component only
- * reads. A card is discarded as soon as the playthrough moves to another revision, because the list it came from no longer describes
+ * reads. The one exception is what the player allows in matters of love ({@link RomanceSettingsCard}, P22.7-D), which is no action of the
+ * character and is stored by its own form. A card is discarded as soon as the playthrough moves to another revision, because the list it came from no longer describes
  * the world; the player is told, and a focus that was inside the card moves to the section title. A fight or a pause removes the whole
  * section, so the page is told whether a review was open and whether it has to take the focus.
  */
@@ -26,6 +27,7 @@ import {
 } from './exploration-messages';
 import { intentLabels } from './interpretation-messages';
 import { PhraseText } from './phrase';
+import { RomanceSettingsCard } from './romance-settings';
 
 /** One confirmed action for the page to send. */
 export interface ActionRequest {
@@ -66,7 +68,7 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
 
 /** List the actions of one revision and hand an explicitly confirmed one to the page. */
 @Component({
-  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignInterpretation, PhraseText],
+  selector: 'app-campaign-actions', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignInterpretation, PhraseText, RomanceSettingsCard],
   styles: `
     :host { display: block; }
     .actions { margin-block: 1.5rem; }
@@ -169,6 +171,9 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
             </ul>
           </section>
         }
+        @if (listing()?.romance; as romance) {
+          <app-romance-settings [scope]="scope()" [romance]="romance" [busy]="sending() || current() === null" (stored)="allowed.emit()" />
+        }
       </section>
     }
   `,
@@ -198,6 +203,8 @@ export class CampaignActions {
   readonly confirmed = output<ActionRequest>();
   /** The player opened, changed or left a card, so the page forgets the last problem. */
   readonly dismissed = output<void>();
+  /** The player changed what they allow in matters of love; the page reads everything again, because the bonds show it too. */
+  readonly allowed = output<void>();
   /** A fight or a pause removes the section while a review was open or the focus was inside. */
   readonly interrupted = output<{ readonly review: boolean; readonly focus: boolean }>();
   private readonly transport = inject(CampaignTransport);

@@ -251,7 +251,7 @@ final class LocalActionResolver {
      * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
      * @param promises the player's open promises, and the language of a new one (P22.5-C)
      * @param people everybody whose life can still change (P22.6-A)
-     * @param bond the stage this talk begins, or how the person takes this gift (P22.7-B)
+     * @param bond the stage this talk begins or how the person takes this gift (P22.7-B), or what becomes of a romance (P22.7-D)
      * @param society what conditions read of the social world (P22.8)
      * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
      * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
@@ -701,6 +701,13 @@ final class LocalActionResolver {
                     endedPromise = promise.id();
                     ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload());
                 }
+                case TypedCommand.AskRomance ask -> answered(ask.personActorId());
+                case TypedCommand.EndRomance end -> {
+                    details.put("personActorId", end.personActorId().toString());
+                    event("ROMANCE_ENDED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                            .put("counterpartyActorId", end.personActorId().toString())
+                            .put("step", snapshot.bond().romance().step().token()).put("present", snapshot.bond().romance().together()));
+                }
             }
             // What a fight changes is evaluated when it is settled (P22.8).
             if (evaluates(command)) {
@@ -785,6 +792,21 @@ final class LocalActionResolver {
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
                     lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
                     KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
+        }
+
+        /**
+         * The person answers a question of the player's character (P22.7-D, ADR 0091). The event is the only record of a step. Neither the
+         * question nor any answer counts as a talk, so asking moves no value of the bond.
+         */
+        private void answered(UUID person) {
+            var romance = snapshot.bond().romance();
+            details.put("personActorId", person.toString());
+            var answer = payload().put("actorId", snapshot.player().toString()).put("counterpartyActorId", person.toString())
+                    .put("step", romance.step().token()).put("answer", romance.answer().token());
+            if (romance.answer().reason() != null) {
+                answer.put("reason", romance.answer().reason());
+            }
+            event("ROMANCE_ANSWERED", EventVisibility.PUBLIC, answer);
         }
 
         /** The scene just played begins a stage of the bond (P22.7-B, ADR 0084). The event is its only record, and nothing takes it back. */

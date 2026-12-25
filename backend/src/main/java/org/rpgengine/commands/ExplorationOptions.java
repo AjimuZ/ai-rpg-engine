@@ -15,12 +15,15 @@ import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.Relationships;
+import org.rpgengine.world.RomanceRules;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, using an
- * ability or an item, wearing and giving items, and taking up or setting aside a quest. It says what the player of one campaign
- * could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks the command's own gates —
+ * ability or an item, wearing and giving items, taking up or setting aside a quest, and asking for or ending a romance. It says
+ * what the player of one campaign could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks
+ * the command's own gates —
  * the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed
  * destination or person is one that a submission on the same committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT}
  * and {@code ENGAGE} are not listed here.
@@ -209,6 +212,31 @@ public final class ExplorationOptions {
         }
     }
 
+    /**
+     * What the player can ask or end with one person in matters of love (P22.7-D). Somebody who has said no, or whose answer was "not
+     * yet" today, is not asked again; a person with nothing to ask or to end is absent.
+     *
+     * @param actorId the person, who is elsewhere when only an ending is possible
+     * @param name what the player calls them
+     * @param standing what the two are or were to each other as far as the player knows, or null before anything happened
+     * @param ask the step that can be asked for now, or null
+     * @param endable whether the player can step back
+     */
+    public record Courtship(UUID actorId, String name, String standing, RomanceRules.Step ask, boolean endable) { }
+
+    /**
+     * Romance in a campaign whose content has somebody who can be interested.
+     *
+     * @param settings what the player allows
+     * @param people with whom something can be asked or ended now; none while the player has it turned off
+     */
+    public record Romance(Romances.Settings settings, List<Courtship> people) {
+        /** Freeze the people. */
+        public Romance {
+            people = List.copyOf(people);
+        }
+    }
+
     /** A known quest and the one step the player can take with it now. */
     public record Quest(String questId, QuestStep step) { }
 
@@ -228,10 +256,11 @@ public final class ExplorationOptions {
      * @param rests rests that can be taken here, by ID, at most {@link #MAX_RESTS}
      * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end; the wait rule's limit, shortened to what
      *        is left of the bounded clock
+     * @param romance what the player allows and can ask, or null when nobody in the content can be interested
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
             List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Ability> abilities, List<Item> items,
-            List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
+            List<Quest> quests, List<Rest> rests, long maxWaitSeconds, Romance romance) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
@@ -304,7 +333,8 @@ public final class ExplorationOptions {
                 topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
                 promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
-                Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now))), null);
+                Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now)),
+                romance(jdbc, campaign, player, content, catalog, people, now)), null);
     }
 
     /**
@@ -440,6 +470,52 @@ public final class ExplorationOptions {
                 .map(promise -> new OpenPromise(promise.id(), promise.other(player), promise.debtor().equals(player),
                         promise.terms(), promise.locale(), gate(jdbc, campaign, player, content,
                                 new TypedCommand.KeepPromise(promise.id())).isEmpty())).toList();
+    }
+
+    /**
+     * Whom the player can ask for a step of a romance, among the listed people, and with whom they can end one, wherever that person is.
+     * The gate answers both. Nothing is said about somebody the author wrote as not interested: until they are asked, the question is
+     * offered like to anybody else.
+     */
+    private static Romance romance(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog, List<Person> people, long now) {
+        if (!Romances.offered(catalog.relationships())) {
+            return null;
+        }
+        var settings = Romances.settings(jdbc, campaign);
+        if (!settings.on()) {
+            return new Romance(settings, List.of());
+        }
+        var here = people.stream().map(Person::actorId).toList();
+        var known = new java.util.LinkedHashSet<>(here);
+        // Whoever once agreed to a step; the gate leaves out those with whom it is over.
+        jdbc.query("select distinct payload ->> 'counterpartyActorId' from campaign_event where campaign_id = ? and event_type = "
+                + "'ROMANCE_ANSWERED' and payload ->> 'answer' = 'yes' and payload ->> 'actorId' = ? order by 1", row -> {
+                    known.add(UUID.fromString(row.getString(1)));
+                }, campaign, player.toString());
+        if (known.isEmpty()) {
+            return new Romance(settings, List.of());
+        }
+        var origins = new HashMap<UUID, String>();
+        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null", row -> {
+            origins.put(row.getObject(1, UUID.class), row.getString(2));
+        }, campaign, known.toArray(UUID[]::new));
+        var names = KnownNames.of(jdbc, campaign, player, known);
+        var listed = new ArrayList<Courtship>();
+        for (UUID person : known) {
+            var rules = origins.containsKey(person) ? catalog.relationships().get(origins.get(person)) : null;
+            if (rules == null || rules.romance() == null) {
+                continue;
+            }
+            var standing = Bonds.seen(jdbc, campaign, player, person, rules);
+            var next = here.contains(person) ? standing.open(settings, now) : null;
+            boolean asks = next != null && gate(jdbc, campaign, player, content, new TypedCommand.AskRomance(person, next)).isEmpty();
+            boolean ends = gate(jdbc, campaign, player, content, new TypedCommand.EndRomance(person)).isEmpty();
+            if (asks || ends) {
+                listed.add(new Courtship(person, names.get(person), standing.token(), asks ? next : null, ends));
+            }
+        }
+        return new Romance(settings, listed);
     }
 
     /**

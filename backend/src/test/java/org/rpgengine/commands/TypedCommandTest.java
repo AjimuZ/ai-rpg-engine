@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
+import org.rpgengine.world.RomanceRules;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,6 +29,7 @@ class TypedCommandTest {
                 new TypedCommand.Speak(UUID.randomUUID(), "I will find it.", null,
                         new TypedCommand.Promise(Kept.QUEST, "dep#survey", 2_592_000L)),
                 new TypedCommand.KeepPromise(UUID.randomUUID()), new TypedCommand.ReleasePromise(UUID.randomUUID()),
+                new TypedCommand.AskRomance(UUID.randomUUID(), RomanceRules.Step.COURTING), new TypedCommand.EndRomance(UUID.randomUUID()),
                 new TypedCommand.UseAbility("dep#mend", List.of(UUID.randomUUID(), UUID.randomUUID())),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of()),
                 new TypedCommand.UseItem(UUID.randomUUID(), List.of(UUID.randomUUID(), UUID.randomUUID())),
@@ -103,6 +105,23 @@ class TypedCommandTest {
         }
         assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.KeepPromise(null));
         assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ReleasePromise(null));
+    }
+
+    /** A question about a romance names the person and one known step, and an ending the person alone (P22.7-D). */
+    @Test
+    void rejectsMalformedRomance() {
+        String person = UUID.randomUUID().toString();
+        assertTrue(TypedCommand.registered("ASK_ROMANCE") && TypedCommand.registered("END_ROMANCE"));
+        assertInvalid("ASK_ROMANCE", Map.of("personActorId", person));
+        assertInvalid("ASK_ROMANCE", Map.of("personActorId", "none", "step", "courting"));
+        for (String step : List.of("", "COURTING", "married", "ended")) {
+            assertInvalid("ASK_ROMANCE", Map.of("personActorId", person, "step", step));
+        }
+        assertInvalid("ASK_ROMANCE", Map.of("personActorId", person, "step", "courting", "answer", "yes"));
+        assertInvalid("END_ROMANCE", Map.of());
+        assertInvalid("END_ROMANCE", Map.of("personActorId", person, "step", "courting"));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.AskRomance(null, RomanceRules.Step.COURTING));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.EndRomance(null));
     }
 
     /** Effect, batch, administrative and not-yet-supported action types cannot masquerade as player intentions. */

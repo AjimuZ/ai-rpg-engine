@@ -2130,6 +2130,11 @@ are provisional. No route or page changed.
   ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
   `LocalActionResolver` settles what the player owes after every exploration command and, since P22.8, when a fight is settled. Since P22.5-C.2 `ExplorationOptions` lists what
   each person here can be promised and the open promises with them, and `PlayPanels` says what keeps each one.
+- Since P22.7-D `ASK_ROMANCE` and `END_ROMANCE` belong to the optional module `romance`
+  ([ADR 0091](../docs/adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md); written, not built, not run). `world.RomanceRules`
+  holds what the pack declares and gives the answer, `world.Romances` reads where a romance stands from the events and from
+  `relationship_change`, and `CommandRules` admits the question. `RomanceSettings` stores what the player allows, and `intent.RomanceController`
+  serves it. `Bonds` keeps the answer of the present command for the narrator and says what the player knows of somebody elsewhere.
 - Since P22.6-A `Lives` holds what the pack says can become of a person ([ADR 0080](../docs/adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
   `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the
   world, and `world.LifeStatus` says who takes part in those rules. Visited places are now also recorded in packs without quests, as

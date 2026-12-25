@@ -15,6 +15,7 @@ import org.rpgengine.content.PackTextParser;
 import org.rpgengine.creative.AbilityDraft;
 import org.rpgengine.creative.DraftPreview;
 import org.rpgengine.progression.Advancement;
+import org.rpgengine.world.RomanceRules;
 
 /**
  * Closed vocabulary of player intentions, never effects or generic field writes.
@@ -35,7 +36,8 @@ import org.rpgengine.progression.Advancement;
  * opponent left at the player's location ({@link ClaimLoot}), and since P17.1-D.3 buy from a merchant and sell to one at its
  * fixed prices ({@link Shopping}). Since P22.5-C speech can also be a
  * {@link Promise}, and the player can say that a promise is kept ({@link KeepPromise}) or end it by agreement
- * ({@link ReleasePromise}). Unknown types fail closed.
+ * ({@link ReleasePromise}). Since P22.7-D the player can ask somebody for the next step of a romance ({@link AskRomance}) and step
+ * back from it ({@link EndRomance}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -50,7 +52,8 @@ public sealed interface TypedCommand
         TypedCommand.Guard, TypedCommand.CombatUseItem, TypedCommand.CombatUseAbility, TypedCommand.SetReactionPolicy,
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
         TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
-        TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot, TypedCommand.KeepPromise, TypedCommand.ReleasePromise {
+        TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot, TypedCommand.KeepPromise, TypedCommand.ReleasePromise,
+        TypedCommand.AskRomance, TypedCommand.EndRomance {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -295,6 +298,15 @@ public sealed interface TypedCommand
                     fields(payload, "commitmentId");
                     yield new ReleasePromise(CampaignCommandJson.uuid(payload.get("commitmentId")));
                 }
+                case "ASK_ROMANCE" -> {
+                    fields(payload, "personActorId", "step");
+                    yield new AskRomance(CampaignCommandJson.uuid(payload.get("personActorId")),
+                            RomanceRules.Step.of(text(payload.get("step"), 16)));
+                }
+                case "END_ROMANCE" -> {
+                    fields(payload, "personActorId");
+                    yield new EndRomance(CampaignCommandJson.uuid(payload.get("personActorId")));
+                }
                 default -> throw invalid();
             };
         } catch (IllegalArgumentException | ArithmeticException failure) {
@@ -310,7 +322,7 @@ public sealed interface TypedCommand
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
                 "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER", "CLAIM_LOOT",
-                "KEEP_PROMISE", "RELEASE_PROMISE").contains(type);
+                "KEEP_PROMISE", "RELEASE_PROMISE", "ASK_ROMANCE", "END_ROMANCE").contains(type);
     }
 
     /**
@@ -618,6 +630,40 @@ public sealed interface TypedCommand
         public String type() { return "RELEASE_PROMISE"; }
         /** @return the canonical promise identity */
         public Map<String, Object> payload() { return Map.of("commitmentId", commitmentId.toString()); }
+    }
+
+    /**
+     * Ask a person for the next step of a romance, face to face (P22.7-D, ADR 0091). It is a question with an answer, never a
+     * statement that the step happens: the person's own rules answer it.
+     *
+     * @param personActorId who is asked
+     * @param step the step the player saw offered, so an answer never belongs to another question
+     */
+    record AskRomance(UUID personActorId, RomanceRules.Step step) implements TypedCommand {
+        /** Require the person and the step. */
+        public AskRomance {
+            if (personActorId == null || step == null) { throw invalid(); }
+        }
+        /** @return the fixed identifier */
+        public String type() { return "ASK_ROMANCE"; }
+        /** @return the canonical person identity and the spelling of the step */
+        public Map<String, Object> payload() { return Map.of("personActorId", personActorId.toString(), "step", step.token()); }
+    }
+
+    /**
+     * Step back from a romance (P22.7-D). It needs no agreement and no meeting, and nobody can refuse it.
+     *
+     * @param personActorId the other person
+     */
+    record EndRomance(UUID personActorId) implements TypedCommand {
+        /** Require the person. */
+        public EndRomance {
+            if (personActorId == null) { throw invalid(); }
+        }
+        /** @return the fixed identifier */
+        public String type() { return "END_ROMANCE"; }
+        /** @return the canonical person identity */
+        public Map<String, Object> payload() { return Map.of("personActorId", personActorId.toString()); }
     }
 
     /**

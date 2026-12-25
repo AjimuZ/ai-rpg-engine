@@ -616,6 +616,53 @@ class PackCompilerTest {
     }
 
     /**
+     * How somebody answers a romance needs the module and a declared adult (P22.7-D). The steps come in order without a gap, none asks for
+     * less than the one before, and the author can say instead that the person is never interested.
+     */
+    @Test
+    void validatesARomanceOnlyForADeclaredAdult() {
+        String steps = "\"steps\":[{\"step\":\"interested\",\"atLeast\":1},{\"step\":\"courting\",\"atLeast\":3,\"afterDays\":2}]";
+        String romance = "{\"dimension\":\"trust\",\"exclusive\":false,\"endsBelow\":-1," + steps + "}";
+        for (String valid : List.of(romance, "{\"never\":true}", "{\"dimension\":\"trust\"," + steps + "}")) {
+            assertNotNull(new PackCompiler().compile(parse(withRomance(valid, true))), valid);
+            assertEquals("CONSTRAINT_CONFLICT", failure(withRomance(valid, false)), "nobody undeclared can be asked");
+        }
+        var off = withRomance(romance, true);
+        off.put("adventure.json", off.get("adventure.json").replace(",{\"id\":\"romance\"}", ""));
+        assertEquals("MODULE_DISABLED", failure(off));
+        var configured = withRomance(romance, true);
+        configured.put("adventure.json", configured.get("adventure.json").replace("{\"id\":\"romance\"}",
+                "{\"id\":\"romance\",\"configuration\":\"rules.json\"}"));
+        assertEquals("CONSTRAINT_CONFLICT", failure(configured));
+
+        String first = "{\"step\":\"interested\",\"atLeast\":1}";
+        for (String bad : List.of(romance.replace("\"interested\"", "\"together\""), romance.replace(first + ",", ""),
+                romance.replace("\"atLeast\":1", "\"atLeast\":0"), romance.replace("\"atLeast\":1", "\"atLeast\":4"),
+                romance.replace("\"atLeast\":3", "\"atLeast\":6"), romance.replace("\"atLeast\":1", "\"atLeast\":1,\"afterDays\":1"),
+                romance.replace("\"endsBelow\":-1", "\"endsBelow\":2"), romance.replace("\"endsBelow\":-1", "\"endsBelow\":-6"))) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withRomance(bad, true)), bad);
+        }
+        for (String bad : List.of(romance.replace("\"trust\"", "\"respect\""),
+                romance.replace("\"afterDays\":2", "\"stage\":\"friend\""))) {
+            assertEquals("REFERENCE_UNKNOWN", failure(withRomance(bad, true)), bad);
+        }
+        for (String bad : List.of("{\"never\":false}", "{\"never\":true," + steps + "}", "{\"dimension\":\"trust\",\"steps\":[]}",
+                romance.replace("courting", "married"), romance.replace("\"afterDays\":2", "\"afterDays\":31"))) {
+            assertEquals("SCHEMA", failure(withRomance(bad, true)), bad);
+        }
+    }
+
+    /** The keeper, with trust from -5 to 5 and these romance rules, in a pack that enables both modules. */
+    private static Map<String, String> withRomance(String romance, boolean adult) {
+        var files = withRelationships((adult ? "\"adult\":true," : "") + bond("{\"id\":\"trust\",\"min\":-5,\"max\":5}",
+                "{\"on\":\"spoken-to\",\"dimension\":\"trust\",\"delta\":2}", null).replace("\"causes\"",
+                        "\"romance\":" + romance + ",\"causes\""));
+        files.put("adventure.json", files.get("adventure.json").replace("{\"id\":\"relationships\"}",
+                "{\"id\":\"relationships\"},{\"id\":\"romance\"}"));
+        return files;
+    }
+
+    /**
      * A bond can also hang on how a quest of the pack ends, or on a deed that an ending shows (P22.7-A). A cause names what it is about
      * once, and only what its trigger takes; "any ending" shares a quest with no other cause of the same dimension.
      */

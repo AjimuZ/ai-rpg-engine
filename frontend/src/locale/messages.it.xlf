@@ -11964,5 +11964,293 @@
       <target>Cinque note sono già condivise con il narratore. Prima smetti di condividerne una. Nulla è stato salvato.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.courtInterested">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:160</note>
+      </notes>
+      <segment>
+        <source>Tell <ph id="0" equiv="name" disp="name"/> that you like them</source>
+      <target>Di’ a <ph id="0" equiv="name" disp="name"/> che ti piace</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.courtCourting">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/> to start seeing each other</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/> di iniziare a frequentarvi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.courtTogether">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:162</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/> to be a couple</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/> di stare insieme</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.courtCommitted">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:163</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/> to promise each other a life together</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/> di promettervi una vita insieme</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.part">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:166</note>
+      </notes>
+      <segment>
+        <source>End the romance with <ph id="0" equiv="name" disp="name"/></source>
+      <target>Chiudi la storia d’amore con <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.romanceTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:192</note>
+      </notes>
+      <segment>
+        <source>Romance</source>
+      <target>Storie d’amore</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.courtFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:294</note>
+      </notes>
+      <segment>
+        <source>The answer is yes, not yet or no. Asking costs nothing.</source>
+      <target>La risposta è sì, non ancora oppure no. Chiedere non costa nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.courtAgain">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:295</note>
+      </notes>
+      <segment>
+        <source>After “not yet” you can ask again from the next day. A no is final.</source>
+      <target>Dopo un “non ancora” puoi chiedere di nuovo dal giorno seguente. Un no è definitivo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.partElsewhere">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:298</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="name" disp="name"/> is not here, but you can end it all the same.</source>
+      <target><ph id="0" equiv="name" disp="name"/> è altrove, ma puoi chiuderla lo stesso.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.partFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:299</note>
+      </notes>
+      <segment>
+        <source>It is over at once, and the rest of your bond stays as it is. It cannot begin again for at least a week.</source>
+      <target>Finisce subito, e il resto del vostro legame rimane com’è. Non può ricominciare per almeno una settimana.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.romance">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:72</note>
+      </notes>
+      <segment>
+        <source>Nobody in this adventure can be interested in a romance, so there is nothing to turn on. Nothing was saved.</source>
+      <target>In questa avventura nessuno può provare interesse per una storia d’amore, quindi non c’è nulla da attivare. Nulla è stato salvato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.askRomance">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:157</note>
+      </notes>
+      <segment>
+        <source>Ask about a romance</source>
+      <target>Chiedi di una storia d’amore</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.endRomance">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:158</note>
+      </notes>
+      <segment>
+        <source>End a romance</source>
+      <target>Chiudi una storia d’amore</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.interested">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:478</note>
+      </notes>
+      <segment>
+        <source>You like each other, and you have said so.</source>
+      <target>Vi piacete, e ve lo siete detto.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.courting">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:479</note>
+      </notes>
+      <segment>
+        <source>You are seeing each other.</source>
+      <target>Vi frequentate.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.together">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:480</note>
+      </notes>
+      <segment>
+        <source>You are a couple.</source>
+      <target>State insieme.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.committed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:481</note>
+      </notes>
+      <segment>
+        <source>You have promised each other a life together.</source>
+      <target>Tra voi c’è la promessa di una vita insieme.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.ended">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:482</note>
+      </notes>
+      <segment>
+        <source>Your romance is over, as you chose.</source>
+      <target>La vostra storia d’amore è finita per tua scelta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.left">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:483</note>
+      </notes>
+      <segment>
+        <source>Your romance is over: the other person stepped back.</source>
+      <target>La vostra storia d’amore è finita: l’altra persona ha fatto un passo indietro.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.stepInterested">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:18</note>
+      </notes>
+      <segment>
+        <source>Liking each other</source>
+      <target>Piacersi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.stepCourting">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:19</note>
+      </notes>
+      <segment>
+        <source>Seeing each other</source>
+      <target>Frequentarsi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.stepTogether">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:20</note>
+      </notes>
+      <segment>
+        <source>Being a couple</source>
+      <target>Stare insieme</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.stepCommitted">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:21</note>
+      </notes>
+      <segment>
+        <source>Promising a life together</source>
+      <target>Promettersi una vita insieme</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.summaryOn">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:43</note>
+      </notes>
+      <segment>
+        <source>Romance is turned on</source>
+      <target>Le storie d’amore sono attive</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.summaryOff">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:43</note>
+      </notes>
+      <segment>
+        <source>Romance is turned off</source>
+      <target>Le storie d’amore sono disattivate</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.help">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:45</note>
+      </notes>
+      <segment>
+        <source>You always ask first and can end a romance at any time. Others can refuse, and a no is final. Words you write are never read as such a question, and nothing explicit is told or shown.</source>
+      <target>La prima mossa è sempre tua, e puoi chiudere una storia d’amore in qualsiasi momento. Le altre persone possono rifiutare, e un no è definitivo. Le parole che scrivi non vengono mai lette come una richiesta del genere, e nulla di esplicito viene raccontato o mostrato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.allow">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:46</note>
+      </notes>
+      <segment>
+        <source>Allow romance in this playthrough</source>
+      <target>Permetti storie d’amore in questa partita</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.adult">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:47</note>
+      </notes>
+      <segment>
+        <source>My character is an adult</source>
+      <target>Il mio personaggio è una persona adulta</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.farthest">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:48</note>
+      </notes>
+      <segment>
+        <source>Go no further than</source>
+      <target>Non andare oltre</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.reserved">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:52</note>
+      </notes>
+      <segment>
+        <source>Keep it reserved: only words and small gestures</source>
+      <target>Mantieni un tono riservato: solo parole e piccoli gesti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.save">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:53</note>
+      </notes>
+      <segment>
+        <source>Save these choices</source>
+      <target>Salva queste scelte</target>
+      </segment>
+    </unit>
+    <unit id="campaign.romance.needsAdult">
+      <notes>
+        <note category="location">src/app/campaign/romance-settings.ts:58</note>
+      </notes>
+      <segment>
+        <source>To turn it on, confirm that your character is an adult.</source>
+      <target>Per attivarle, conferma che il tuo personaggio è una persona adulta.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

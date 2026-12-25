@@ -21,6 +21,7 @@ import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
+import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -666,13 +667,46 @@ class LocalActionResolverTest {
         assertFalse(payload(LocalActionResolver.resolve(gift, offering(stack, null), null, (o, s) -> 1), 0).has("reception"));
     }
 
+    /**
+     * A question about a romance commits the answer with its reason and nothing else, and an ending says what it ended and whether the
+     * other person was there (P22.7-D).
+     */
+    @Test
+    void commitsWhatIsAnsweredAndWhatEnds() {
+        var ask = new TypedCommand.AskRomance(ALLY, RomanceRules.Step.COURTING);
+        String asked = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + ALLY + "\",\"step\":\"courting\",\"answer\":";
+        for (var answer : Map.of(RomanceRules.Answer.YES, "\"yes\"}", RomanceRules.Answer.NO, "\"no\"}", RomanceRules.Answer.BOND,
+                "\"not-yet\",\"reason\":\"bond\"}").entrySet()) {
+            var said = LocalActionResolver.resolve(ask, courting(new Bonds.Romance(RomanceRules.Step.COURTING, answer.getKey(), true)),
+                    null, (ordinal, sides) -> 1);
+            assertEquals(List.of("ROMANCE_ANSWERED"), types(said));
+            assertEquals(asked + answer.getValue(), said.events().getFirst().body().payload());
+            assertEquals(ALLY.toString(), details(said).path("personActorId").asString());
+        }
+        var ended = LocalActionResolver.resolve(new TypedCommand.EndRomance(ALLY),
+                courting(new Bonds.Romance(RomanceRules.Step.TOGETHER, null, false)), null, (ordinal, sides) -> 1);
+        assertEquals(List.of("ROMANCE_ENDED"), types(ended));
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + ALLY + "\",\"step\":\"together\",\"present\":false}",
+                ended.events().getFirst().body().payload());
+    }
+
+    /** The standard snapshot, in which this comes of a question or an ending. */
+    private static LocalActionResolver.Snapshot courting(Bonds.Romance romance) {
+        return turning(List.of(), new Bonds.Turn(null, null, null, null, romance));
+    }
+
     /** The standard snapshot, whose player holds a stack that the other person takes like this. */
     private static LocalActionResolver.Snapshot offering(InventoryModel.Stack stack, RelationshipRules.Taste taste) {
+        return turning(List.of(stack), new Bonds.Turn(null, null, null, taste));
+    }
+
+    /** The standard snapshot with these stacks and what the command does to a bond. */
+    private static LocalActionResolver.Snapshot turning(List<InventoryModel.Stack> stacks, Bonds.Turn turn) {
         var base = snapshot();
         return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
-                base.skills(), base.pools(), base.vocabularies(), base.operationId(), List.of(stack), base.stored(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), stacks, base.stored(),
                 base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
-                base.recipes(), List.of(), List.of(), Promises.Ledger.NONE, List.of(), new Bonds.Turn(null, null, null, taste));
+                base.recipes(), List.of(), List.of(), Promises.Ledger.NONE, List.of(), turn);
     }
 
     /** The same inputs and draws give byte-identical effects, events and receipt details. */

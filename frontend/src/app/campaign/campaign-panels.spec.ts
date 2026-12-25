@@ -67,6 +67,8 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     ['a quest beside another cause', (body) => { body['bonds'][0]['reasons'][0]['questId'] = 'gate'; }],
     ['more reasons than the server tells', (body) => { body['bonds'][0]['reasons'] = Array.from({ length: 4 }, () => body['bonds'][0]['reasons'][0]); }],
     ['a strain on a bond that has not begun', (body) => { body['bonds'][0]['stage'] = null; }],
+    ['a bond that does not say where a romance stands', (body) => { delete body['bonds'][0]['romance']; }],
+    ['an unknown standing of a romance', (body) => { body['bonds'][0]['romance'] = 'married'; }],
     ['an unknown taste', (body) => { body['bonds'][0]['tastes'][0]['taste'] = 'neutral'; }],
     ['an unsupported text language', (body) => { body['quests'][0]['name']['locale'] = 'fr'; }],
     ['a non-object body', (body) => { for (const key of Object.keys(body)) delete body[key]; }],
@@ -181,9 +183,17 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     expect(text(bond.querySelector('[data-strained]')!)).toBe('Something stands between you now.');
     expect([...bond.querySelectorAll('[data-cause]')].map(text)).toEqual(['Drove you apart: a promise you broke (Day 2, 01:00)',
       'Brought you closer: how the quest “Light the Gate” ended (Day 1, 00:01)']);
+    expect(bond.querySelector('[data-romance]')).toBeNull();
     // What the person loves comes first; an item without a public name keeps its identifier.
     expect([...bond.querySelectorAll('[data-taste]')].map(text)).toEqual(['Loves: far:pack#pear', 'Dislikes: Coin']);
   });
+
+  it.each([['together', 'You are a couple.'], ['left', 'Your romance is over: the other person stepped back.']])('says in words where a romance stands: %s',
+    /** The server sends it only while the player has romance turned on. */ async (standing, words) => {
+      server.panelsBody = mutate((body) => { body['bonds'][0]['romance'] = standing; });
+      const told = (await open()).querySelector(`[data-bond="${NEIGHBOUR}"] [data-romance]`)!;
+      expect([told.getAttribute('data-romance'), told.textContent]).toEqual([standing, words]);
+    });
 
   it('has no section for bonds while there are none', /** Most adventures declare none. */ async () => {
     server.panelsBody = mutate((body) => { body['bonds'] = []; });

@@ -1,6 +1,7 @@
 package org.rpgengine.narration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -575,6 +577,39 @@ class EventStatementsTest {
                 state(SupportedLocale.IT, "BOND_DEEPENED", deeper));
         assertEquals(null, state(SupportedLocale.EN, "BOND_DEEPENED", deeper.replace("\"name\"", "\"other\"")));
         assertEquals(List.of(PLAYER, WARDEN), EventStatements.referencedActors(JSON.readTree(deeper)));
+    }
+
+    /** A question about a romance is told with its answer, which costs nothing unless it is yes; an ending says who chose it (P22.7-D). */
+    @Test
+    void tellsTheAnswerToAQuestionAboutARomance() {
+        String asked = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN
+                + "\",\"step\":\"together\",\"answer\":\"yes\"}";
+        assertEquals("Warden says yes to Mira: from now on they are together.", state(SupportedLocale.EN, "ROMANCE_ANSWERED", asked));
+        assertEquals("Warden dice di sì a Mira: da ora stanno insieme.", state(SupportedLocale.IT, "ROMANCE_ANSWERED", asked));
+        String no = asked.replace("\"yes\"", "\"no\"");
+        assertEquals("Mira asks Warden whether they could be together. Warden answers no, and will not think otherwise. Nothing else "
+                + "changes between them.", state(SupportedLocale.EN, "ROMANCE_ANSWERED", no));
+        assertEquals("Mira chiede a Warden di stare insieme. Warden risponde di no, e non cambierà idea. Tra loro non cambia nient'altro.",
+                state(SupportedLocale.IT, "ROMANCE_ANSWERED", no));
+        String later = asked.replace("\"yes\"", "\"not-yet\",\"reason\":\"bond\"");
+        assertEquals("Mira chiede a Warden di stare insieme. Warden risponde non ancora, perché non si conoscono ancora abbastanza. "
+                + "Tra loro non cambia nient'altro.", state(SupportedLocale.IT, "ROMANCE_ANSWERED", later));
+        // Every step, answer and reason the engine can record has a sentence in both languages.
+        for (var step : RomanceRules.Step.values()) {
+            for (var answer : RomanceRules.Answer.values()) {
+                String told = asked.replace("together", step.token()).replace("\"yes\"", "\"" + answer.token() + "\""
+                        + (answer.reason() == null ? "" : ",\"reason\":\"" + answer.reason() + "\""));
+                assertNotNull(state(SupportedLocale.EN, "ROMANCE_ANSWERED", told), told);
+                assertNotNull(state(SupportedLocale.IT, "ROMANCE_ANSWERED", told), told);
+            }
+        }
+        for (String unknown : List.of(asked.replace("together", "married"), asked.replace("\"yes\"", "\"maybe\""),
+                asked.replace("\"yes\"", "\"not-yet\""), later.replace("\"bond\"", "\"mood\""))) {
+            assertEquals(null, state(SupportedLocale.EN, "ROMANCE_ANSWERED", unknown), unknown);
+        }
+        assertEquals("Mira steps back: the romance with Warden is over.", state(SupportedLocale.EN, "ROMANCE_ENDED", asked));
+        assertEquals("Mira fa un passo indietro: la storia d'amore con Warden è finita.",
+                state(SupportedLocale.IT, "ROMANCE_ENDED", asked));
     }
 
     /** An unknown actor, a missing field or an empty trade side yields no statement, never an invented one. */

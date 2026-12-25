@@ -358,7 +358,7 @@ public class CommandExecutionService {
         var recipes = tactical ? List.<LearnedRecipes.Stored>of() : LearnedRecipes.latest(jdbc, campaign, player);
         var introductions = new ArrayList<KnownNames.Introduction>();
         var lessons = List.<Lessons.Lesson>of();
-        var bond = Bonds.Turn.NONE;
+        var bond = Bonds.romance(jdbc, campaign, player, command, catalog);
         if (command instanceof TypedCommand.Speak speech) {
             UUID person = speech.recipientActorId();
             // The name of the person spoken to, when the player does not know it yet (P22.4-B).

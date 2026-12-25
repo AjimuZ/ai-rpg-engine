@@ -237,7 +237,7 @@ function decided(operation: OperationView): boolean {
         }
         <app-campaign-actions [scope]="scope()" [revision]="actionsRevision()" [reads]="reads()" [draft]="input.draft().text" [resources]="panels()?.resources ?? []" [locked]="locked()"
           [sending]="sending()" [acting]="acting()" [problem]="actionProblem()" [answered]="actionsAnswered()" (confirmed)="act($event)" (dismissed)="actionProblem.set(null)"
-          (interrupted)="handOver($event, field)" />
+          (allowed)="refresh()" (interrupted)="handOver($event, field)" />
       </div>
     </section>
   `,

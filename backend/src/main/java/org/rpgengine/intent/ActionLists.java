@@ -130,6 +130,28 @@ public class ActionLists {
     public record Quest(String questId, PackGlossaries.LocalizedName name, String step) { }
 
     /**
+     * What the player can ask or end with one person in matters of love (P22.7-D).
+     *
+     * @param actorId the person
+     * @param name what the player calls them
+     * @param standing {@code interested}, {@code courting}, {@code together}, {@code committed}, {@code ended} by the player or
+     *        {@code left} by the person, as far as the player knows; null before anything happened
+     * @param ask the step that can be asked for now, or null
+     * @param endable whether the player can step back
+     */
+    public record Courtship(UUID actorId, String name, String standing, String ask, boolean endable) { }
+
+    /**
+     * Romance, which the player turns on for one campaign ({@link RomanceController}).
+     *
+     * @param on whether it is turned on
+     * @param farthest the last step the player wants to be offered
+     * @param reserved whether it is told with words and small gestures only
+     * @param people with whom something can be asked or ended now
+     */
+    public record Romance(boolean on, String farthest, boolean reserved, List<Courtship> people) { }
+
+    /**
      * A rest that can be taken here now.
      *
      * @param restId canonical policy ID
@@ -165,10 +187,12 @@ public class ActionLists {
      * @param rests rests that can be taken here
      * @param waiting the wait limit, or null when no time can pass or nothing is available; the wire calls it {@code wait}, a name
      *        that Java forbids for a record component
+     * @param romance what the player allows and can ask, or null when nobody in the content can be interested or nothing is available
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
-            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting) { }
+            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting,
+            Romance romance) { }
 
     /**
      * List the options of one owned campaign.
@@ -192,7 +216,7 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
@@ -215,7 +239,14 @@ public class ActionLists {
                 options.rests().stream().map(rest -> new Rest(rest.restId(), names.restName(adventure,
                         head.contentRevisionId(), head.locale(), rest.restId()).orElse(null), rest.seconds(),
                         rest.interruptionPercent(), costs(rest.restores()))).toList(),
-                options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null);
+                options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()));
+    }
+
+    /** Copy what the player allows and can ask, or null without anybody who can be interested. */
+    private static Romance romance(ExplorationOptions.Romance romance) {
+        return romance == null ? null : new Romance(romance.settings().on(), romance.settings().farthest().token(),
+                romance.settings().reserved(), romance.people().stream().map(person -> new Courtship(person.actorId(), person.name(),
+                        person.standing(), person.ask() == null ? null : person.ask().token(), person.endable())).toList());
     }
 
     /** The public name in the campaign's language, or null. */

@@ -1,10 +1,10 @@
 /**
- * What the player's character knows of a bond (P22.7-C): whether the person travels along, whether something stands between the two, what
- * changed it lately, and how the person takes gifts. The panels and the book (P22.9-B) show the same facts, so both use this part; each
+ * What the player's character knows of a bond (P22.7-C): whether the person travels along, whether something stands between the two, where a
+ * romance stands (P22.7-D), what changed it lately, and how the person takes gifts. The panels and the book (P22.9-B) show the same facts, so both use this part; each
  * names the person and the stage in its own way.
  */
 import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID } from '@angular/core';
-import { bondReasonMessage, clockMessage, displayName, tasteMessage } from './campaign-messages';
+import { bondReasonMessage, clockMessage, displayName, romanceMessage, tasteMessage } from './campaign-messages';
 import { PanelBond, PanelBondReason, PanelText, TASTES } from './campaign-protocol';
 import { PhraseText } from './phrase';
 
@@ -19,6 +19,7 @@ export function bondTexts(bond: PanelBond): readonly (PanelText | null)[] {
   template: `
     @if (bond().companion) { <p data-companion i18n="@@campaign.panels.bondCompanion">Travels with you</p> }
     @if (bond().strained) { <p data-strained i18n="@@campaign.panels.bondStrained">Something stands between you now.</p> }
+    @if (bond().romance; as standing) { <p [attr.data-romance]="standing">{{ romanceText(standing) }}</p> }
     @if (bond().reasons.length > 0) {
       <ul class="objectives">
         @for (reason of bond().reasons; track $index) {
@@ -39,6 +40,7 @@ export class BondFacts {
   private readonly locale = inject(LOCALE_ID);
   readonly name = displayName;
   readonly reasonText = bondReasonMessage;
+  readonly romanceText = romanceMessage;
   readonly tasteText = tasteMessage;
 
   clock(reason: PanelBondReason): string { return clockMessage(reason.clock, this.locale); }

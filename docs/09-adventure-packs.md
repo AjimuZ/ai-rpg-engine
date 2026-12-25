@@ -311,7 +311,7 @@ The `npcs.json` of each bundled sample is a working example with a witness, a re
 
 A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKNOWN`. The runtime meaning is in [gameplay modules section 6](10-gameplay-modules.md#6-npcs-companions-and-relationships).
 
-**NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`. The field holds:
+**NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`; the same holds for `romance` (below). The field holds:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. Values lie in -100..100 (outside is `SCHEMA`), and `initial` defaults to 0. A min not below max, or an initial value outside the bounds, is `CONSTRAINT_CONFLICT`. A repeated `id` is `DUPLICATE`.
 - `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended` or `deed` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
@@ -380,6 +380,38 @@ the id of a deed, or a taste nobody has found out. A topic with `deepens` is lis
 },
 "topics": [{"id": "tea", "ask": "Shall we have tea?", "deepens": "known"},
            {"id": "brother", "ask": "Who taught you to row?", "deepens": "friend", "reveals": [{"fact": "brother"}]}]
+```
+
+**Romance (P22.7-D; written, not built, not run).** [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md) lets an adult
+NPC answer a romance. Add `{"id": "romance"}` to `modules` beside `relationships`, and `romance` to the NPC's `relationship`. Without the module
+the field is `MODULE_DISABLED`; for an NPC without `adult: true` it is `CONSTRAINT_CONFLICT`. The player still has to turn romance on in each
+playthrough. Write either `{"never": true}` alone, for somebody who is not interested, or these fields:
+
+| Field | Rule |
+| --- | --- |
+| `dimension` | Required: the declared dimension that decides (`REFERENCE_UNKNOWN`) |
+| `steps` | Required: 1..4 closed entries, in the order `interested`, `courting`, `together`, `committed` without a gap (`CONSTRAINT_CONFLICT`). A step you leave out is a final no |
+| `exclusive` | Optional, default `true`: the person wants to be the only one |
+| `endsBelow` | Optional: the value under which the person steps back, from the minimum up to what the first step asks (`CONSTRAINT_CONFLICT`). Default: the initial value |
+
+A step has `step`, `atLeast` (the value from which the person agrees; above the initial value for the first step, never less than the step before
+and at most the maximum, else `CONSTRAINT_CONFLICT`), and optionally `stage`, a stage of the bond that must have begun (`REFERENCE_UNKNOWN`), and
+`afterDays`, 0..30 world days since the step before. Without `afterDays` the steps after the first need 2, 5 and 14 days; the first takes none
+(`CONSTRAINT_CONFLICT`).
+
+An NPC without the field is never offered. With `never` or a missing step, the player is offered the question like with anybody else and gets
+the no when they ask, so consider a topic in which the person says it before. Give the scenes of a romance to stages of the bond: `stage` then
+lets the person agree only after the scene.
+
+```json
+"adult": true,
+"relationship": {
+  "dimensions": [{"id": "affection", "min": -20, "max": 100}],
+  "causes": [{"on": "promise-kept", "dimension": "affection", "delta": 6}],
+  "romance": {"dimension": "affection", "endsBelow": 5,
+              "steps": [{"step": "interested", "atLeast": 10}, {"step": "courting", "atLeast": 25, "afterDays": 3},
+                        {"step": "together", "atLeast": 40}]}
+},
 ```
 
 **Character card (P22.4-A; written, not built, not run).** [ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)
@@ -817,7 +849,7 @@ unrendered text; future rendering must preserve the HTML/remote-fetch restrictio
 
 Do not label a pack valid merely because YAML parses. Narrative reachability cannot always be proved statically; distinguish warnings from guaranteed checks.
 
-P04.3 compiler codes: `engineCompatibility` and `ruleset.version` are SemVer 2.0.0 ranges of 1..4 space-separated comparators (`>=`, `<=`, `>`, `<`, `=`, default `=`); the pack and dependency versions are exact SemVer versions; malformed ones are `VERSION_SYNTAX`. The pack is checked against `EngineContract.current()` (engine 0.1.0, ruleset `skirmish` 1.0.0, provisional until P07, policy profile `standard`; since P15.1-B one module, `relationships`, which takes no `configuration`), giving `INCOMPATIBLE_ENGINE`, `INCOMPATIBLE_RULESET` and `UNSUPPORTED_MODULE`. `HASH_CONFLICT` fires when the catalog already has the same pack ID and version with a different content hash, or when a dependency's declared hash differs from the installed one. Other codes are `CYCLE`, `CONSTRAINT_CONFLICT` and the expression codes from section 7. The only non-blocking result of that task is the `UNREACHABLE_LOCATION` warning (`CompiledPack.warnings()`). It names locations that cannot be reached over links from the entrypoint. Locked links count as reachable, and move effects are ignored, so this is a heuristic rather than a guarantee.
+P04.3 compiler codes: `engineCompatibility` and `ruleset.version` are SemVer 2.0.0 ranges of 1..4 space-separated comparators (`>=`, `<=`, `>`, `<`, `=`, default `=`); the pack and dependency versions are exact SemVer versions; malformed ones are `VERSION_SYNTAX`. The pack is checked against `EngineContract.current()` (engine 0.1.0, ruleset `skirmish` 1.0.0, provisional until P07, policy profile `standard`; since P15.1-B the module `relationships`, since P15.4-B `creativeAbilities` and since P22.7-D `romance`, none of which takes a `configuration`), giving `INCOMPATIBLE_ENGINE`, `INCOMPATIBLE_RULESET` and `UNSUPPORTED_MODULE`. `HASH_CONFLICT` fires when the catalog already has the same pack ID and version with a different content hash, or when a dependency's declared hash differs from the installed one. Other codes are `CYCLE`, `CONSTRAINT_CONFLICT` and the expression codes from section 7. The only non-blocking result of that task is the `UNREACHABLE_LOCATION` warning (`CompiledPack.warnings()`). It names locations that cannot be reached over links from the entrypoint. Locked links count as reachable, and move effects are ignored, so this is a heuristic rather than a guarantee.
 
 ## 11. Author workflow
 
@@ -860,7 +892,7 @@ and one creation profile, no module, no locale, no asset). `ManualAuthoringExamp
    categories (`lore`, `credits`, `license`) need `.md` files.
 2. **Identity.** `id` is `namespace:name`; `version` is an exact SemVer. `engineCompatibility` and `ruleset.version` are
    ranges; the example uses the ones the current engine accepts (`>=0.1.0 <1.0.0`, ruleset `skirmish` `>=1.0.0 <2.0.0`).
-   Keep `modules` as `[]` unless you need `relationships` or `creativeAbilities`.
+   Keep `modules` as `[]` unless you need `relationships`, `creativeAbilities` or `romance`.
 3. **Definitions.** Each structured file is `{"schemaVersion": 1, "definitions": [...]}`; a definition is
    `{"id", "kind", "data"}`. The `rules.*` ids and `kind: "rule"` entries (attributes, resources, rarity tiers) are the
    ruleset's fixed slots. Every other id is yours, unique inside the pack, and referenced by id, never by display name.
@@ -909,8 +941,8 @@ and the engine contract are unchanged. This establishes the import portion of
 QA-01/02, not gameplay or full QA-33. The current contract has no module runtime,
 so both packs keep `modules: []`; distinct guide/creative settings and their
 behavior remain deferred until supported. (Since P15.1-B and P15.4-B the contract
-supports the `relationships` and `creativeAbilities` modules; these two fixtures
-still enable neither, and no guide module exists.) P04.6 adds reviewed EN/IT resources
+supports the `relationships` and `creativeAbilities` modules, and since P22.7-D
+`romance`; these two fixtures still enable none, and no guide module exists.) P04.6 adds reviewed EN/IT resources
 for every approved catalog leaf, source-owned tutorial/quote text and explicit
 English quote fallback in Italian. Source-only prose remains outside that coverage.
 

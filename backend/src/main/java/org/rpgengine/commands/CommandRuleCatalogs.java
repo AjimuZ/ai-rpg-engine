@@ -59,6 +59,8 @@ public class CommandRuleCatalogs {
             "CLAIM_LOOT",
             // What keeps a promise can be a pinned quest, and a concealed person cannot be spoken to (P22.5-C).
             "KEEP_PROMISE", "RELEASE_PROMISE",
+            // How somebody answers a romance is a pinned rule (P22.7-D).
+            "ASK_ROMANCE", "END_ROMANCE",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

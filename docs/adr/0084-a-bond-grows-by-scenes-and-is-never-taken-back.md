@@ -4,6 +4,8 @@
 - Extends [ADR 0050](0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) and
   [ADR 0083](0083-bonds-follow-what-the-player-does-not-how-often.md): a bond may have stages and tastes beside its values. Their rules
   stay as they are.
+- Later: romance is built as a module of its own ([ADR 0091](0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md)). It is still
+  no kind of a bond.
 
 ## Context
 

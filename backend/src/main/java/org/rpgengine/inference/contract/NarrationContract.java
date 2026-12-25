@@ -67,6 +67,9 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             never say whether it is true. \
             Words are a promise only when an event or a fact says so, and a promise is kept, broken or over only when an event or \
             a fact says so: never let anybody make, keep or break another one. \
+            Nobody courts, flirts or speaks of love unless an event or a fact says that there is something between them, and it begins, \
+            grows or ends only when an event says so. Tell it tenderly and never explicitly, and close the scene before intimacy. A \
+            no is accepted at once, without pressing, bargaining or blame. \
             Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \

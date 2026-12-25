@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.rpgengine.content.PackCompiler;
 import org.rpgengine.inference.contract.PublicFact;
@@ -139,8 +140,14 @@ final class SceneCard {
      * @param companion whether the person travels along
      * @param stage the author's name for what the bond has become, or null while no stage has begun
      * @param strained whether something stands between the two since then
+     * @param romance what the two are or were to each other in love, or null (P22.7-D)
+     * @param reserved whether the player wants it told with words and small gestures only
      */
-    record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained) {
+    record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained, String romance, boolean reserved) {
+        /** Without a romance, the shape used before P22.7-D. */
+        Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained) {
+            this(actorId, name, companion, stage, strained, null, false);
+        }
     }
 
     /**
@@ -294,7 +301,27 @@ final class SceneCard {
                         : " Now something stands between them.");
         String along = !bond.companion() ? "" : it ? name + " è in viaggio con " + player + "."
                 : name + " travels with " + player + ".";
-        return told.isEmpty() || along.isEmpty() ? told + along : told + " " + along;
+        return Stream.of(told, romance(bond, name, player, it), along).filter(part -> !part.isEmpty()).collect(Collectors.joining(" "));
+    }
+
+    /** What the two are or were to each other in love (P22.7-D), or nothing. */
+    private static String romance(Bond bond, String name, String player, boolean it) {
+        String told = switch (bond.romance()) {
+            case null -> "";
+            case "interested" -> it ? player + " e " + name + " si piacciono e se lo sono detto."
+                    : player + " and " + name + " like each other and have said so.";
+            case "courting" -> it ? player + " e " + name + " si frequentano." : player + " and " + name + " are courting.";
+            case "together" -> it ? player + " e " + name + " stanno insieme." : player + " and " + name + " are a couple.";
+            case "committed" -> it ? "Tra " + player + " e " + name + " c'è la promessa di una vita insieme."
+                    : player + " and " + name + " have promised each other a life together.";
+            case "ended" -> it ? "La storia d'amore tra " + player + " e " + name + " è finita per scelta di " + player + "."
+                    : "The romance between " + player + " and " + name + " is over, as " + player + " chose.";
+            case "left" -> it ? "La storia d'amore tra " + player + " e " + name + " è finita per scelta di " + name + "."
+                    : "The romance between " + player + " and " + name + " is over, as " + name + " chose.";
+            default -> throw new IllegalArgumentException("unknown standing of a romance");
+        };
+        return !bond.reserved() || told.isEmpty() ? told : told + (it ? " Tono: solo parole e piccoli gesti."
+                : " Tone: words and small gestures only.");
     }
 
     /** The day as a number and the hour as a part of the day; see the class description for why. */

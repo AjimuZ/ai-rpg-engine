@@ -262,7 +262,7 @@ public class PlayPanels {
         var standing = bond.standing();
         var stage = standing.stage() == null ? null : new Text(standing.stage().name(), standing.stage().locale(),
                 !standing.stage().locale().equals(locale.tag()));
-        return new Bond(standing.person(), name, standing.companion(), stage, standing.strained(),
+        return new Bond(standing.person(), name, standing.companion(), stage, standing.strained(), standing.romance(),
                 bond.reasons().stream().map(reason -> new BondReason(reason.cause().token(),
                         reason.effect().name().toLowerCase(Locale.ROOT), reason.quest(), reason.quest() == null ? null
                                 : definitionName(content, locale, reason.quest()),
@@ -509,11 +509,13 @@ public class PlayPanels {
      * @param companion whether the person travels along now
      * @param stage the author's name for what the bond has become, or null while no stage has begun
      * @param strained whether something stands between the two since that stage
+     * @param romance {@code interested}, {@code courting}, {@code together}, {@code committed}, {@code ended} by the player or {@code left}
+     *        by the person; null for nothing and while the player has romance turned off (P22.7-D)
      * @param reasons what changed it lately, newest first
      * @param tastes what the person was seen to think of a gift
      */
-    public record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained, List<BondReason> reasons,
-            List<Taste> tastes) { }
+    public record Bond(UUID actorId, String name, boolean companion, Text stage, boolean strained, String romance,
+            List<BondReason> reasons, List<Taste> tastes) { }
 
     /**
      * Something that changed a bond, in kind and never as an amount.

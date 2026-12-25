@@ -274,6 +274,19 @@ public final class EventStatements {
                         : it ? "Il legame tra " + person + " e " + actor + " si fa più profondo: \"" + stage + "\"."
                         : "The bond between " + person + " and " + actor + " grows deeper: \"" + stage + "\".";
             }
+            case "ROMANCE_ANSWERED" -> {
+                // P22.7-D: the question and the answer in one sentence, so neither is told without the other.
+                String actor = name(payload, "actorId", names);
+                String person = name(payload, "counterpartyActorId", names);
+                yield actor == null || person == null ? null : romance(it, payload, actor, person);
+            }
+            case "ROMANCE_ENDED" -> {
+                String actor = name(payload, "actorId", names);
+                String person = name(payload, "counterpartyActorId", names);
+                yield actor == null || person == null ? null
+                        : it ? actor + " fa un passo indietro: la storia d'amore con " + person + " è finita."
+                        : actor + " steps back: the romance with " + person + " is over.";
+            }
             case "ITEM_TRADED" -> {
                 String actor = name(payload, "actorId", names);
                 String counterparty = name(payload, "counterpartyActorId", names);
@@ -772,6 +785,62 @@ public final class EventStatements {
                     : "The quest has failed and " + debtor + " cannot keep this promise to " + creditor;
             default -> null;
         };
+    }
+
+    /**
+     * What a person answers to a question about a romance (P22.7-D), or null when the event does not say it in a known way. An answer other
+     * than yes says that nothing else changes, because neither a question nor a no costs anything between the two.
+     */
+    private static String romance(boolean it, JsonNode payload, String actor, String person) {
+        String step = token(payload, "step");
+        String answer = token(payload, "answer");
+        if (step == null || answer == null) {
+            return null;
+        }
+        if (answer.equals("yes")) {
+            return switch (step) {
+                case "interested" -> it ? person + " e " + actor + " si dicono di piacersi."
+                        : person + " and " + actor + " tell each other that they like each other.";
+                case "courting" -> it ? person + " accetta di frequentare " + actor + ": da ora si frequentano."
+                        : person + " agrees to see " + actor + " as more than a friend: from now on they are courting.";
+                case "together" -> it ? person + " dice di sì a " + actor + ": da ora stanno insieme."
+                        : person + " says yes to " + actor + ": from now on they are together.";
+                case "committed" -> it ? person + " dice di sì a " + actor + ": si promettono una vita insieme."
+                        : person + " says yes to " + actor + ": they promise each other a life together.";
+                default -> null;
+            };
+        }
+        String question = switch (step) {
+            case "interested" -> it ? "se tra loro potrebbe esserci più di un'amicizia" : "whether there could be more than friendship "
+                    + "between them";
+            case "courting" -> it ? "di iniziare a frequentarsi" : "whether they could start seeing each other";
+            case "together" -> it ? "di stare insieme" : "whether they could be together";
+            case "committed" -> it ? "di promettersi una vita insieme" : "whether they could promise each other a life together";
+            default -> null;
+        };
+        String said = answer.equals("no") ? it ? "di no, e non cambierà idea" : "no, and will not think otherwise"
+                : answer.equals("not-yet") ? notYet(it, token(payload, "reason"), actor) : null;
+        return question == null || said == null ? null
+                : it ? actor + " chiede a " + person + " " + question + ". " + person + " risponde " + said
+                        + ". Tra loro non cambia nient'altro."
+                : actor + " asks " + person + " " + question + ". " + person + " answers " + said
+                        + ". Nothing else changes between them.";
+    }
+
+    /** Why the answer is "not yet", which is what the player can do something about. */
+    private static String notYet(boolean it, String reason, String actor) {
+        String why = reason == null ? null : switch (reason) {
+            case "exclusive" -> it ? "perché nella vita di " + actor + " c'è già un'altra persona"
+                    : "because there is already somebody else in the life of " + actor;
+            case "strained" -> it ? "perché prima c'è qualcosa da sistemare tra loro"
+                    : "because something between them has to be made good first";
+            case "story" -> it ? "perché c'è ancora qualcosa che non hanno vissuto insieme"
+                    : "because there is still something they have not been through together";
+            case "bond" -> it ? "perché non si conoscono ancora abbastanza" : "because they do not know each other well enough yet";
+            case "time" -> it ? "perché è troppo presto" : "because it is too soon";
+            default -> null;
+        };
+        return why == null ? null : (it ? "non ancora, " : "not yet, ") + why;
     }
 
     /** @return the known display name of the actor referenced by {@code field}, or null */

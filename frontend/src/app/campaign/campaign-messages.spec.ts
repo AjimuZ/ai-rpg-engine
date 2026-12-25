@@ -44,6 +44,7 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     // Decisions between fights (P13.6-G).
     expect(['ADVANCE_CHARACTER', 'CLAIM_LOOT'].map(commandTypeLabel)).toEqual(['Improve your character', 'Take items left behind']);
     expect(['KEEP_PROMISE', 'RELEASE_PROMISE'].map(commandTypeLabel)).toEqual(['Keep a promise', 'End a promise by agreement']);
+    expect(['ASK_ROMANCE', 'END_ROMANCE'].map(commandTypeLabel)).toEqual(['Ask about a romance', 'End a romance']);
     expect(commandTypeLabel('CUSTOM_THING')).toBe('CUSTOM_THING');
     expect(fallbackNotice('it')).toContain('Italian');
     expect(fallbackNotice('en')).toContain('English');

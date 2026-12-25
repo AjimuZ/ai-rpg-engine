@@ -357,8 +357,12 @@ V49 scope (P22.9-C) adds the table `book_page_mark`: how far the player has read
 their notes. A note is the player's own text, so an archive holds it in clear like the rest of the campaign. The table is dumped whole, and
 a restore needs no retirement step. `test_backup.py` has not been run on it, and no live V49 dump/restore rehearsal has been run.
 
+V50 scope (P22.7-D) adds the table `campaign_romance`: whether the player allows a romance in a campaign, their word that the protagonist
+is an adult, the farthest step and the tone. The check of `actor_episode` knows three more kinds. The table is dumped whole, and a restore
+needs no retirement step. `test_backup.py` has not been run on it, and no live V50 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V49 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V50 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

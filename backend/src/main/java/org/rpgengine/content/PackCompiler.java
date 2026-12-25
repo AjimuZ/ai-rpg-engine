@@ -24,6 +24,7 @@ import org.rpgengine.rules.ZoneGraph;
 import org.rpgengine.world.FactionClockRules;
 import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
+import org.rpgengine.world.RomanceRules;
 
 /**
  * Semantic validation of a {@link ParsedPack}: stable IDs, dependency resolution, cross-references,
@@ -146,6 +147,11 @@ public final class PackCompiler {
     public static final String RELATIONSHIPS_MODULE = "relationships";
     /** Optional module that lets a pack declare one creative-abilities profile, a {@code ruleType: creative} rule (P15.4-B). */
     public static final String CREATIVE_MODULE = "creativeAbilities";
+    /** Optional module that lets the relationship rules of an adult NPC say how they answer a romance (P22.7-D, ADR 0091). */
+    public static final String ROMANCE_MODULE = "romance";
+    /** Authored spellings of the steps of a romance. */
+    private static final Set<String> ROMANCE_STEPS = java.util.Arrays.stream(RomanceRules.Step.values()).map(RomanceRules.Step::token)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     /** Operation kinds a creative profile may permit, by wire name (P15.4-B). */
     private static final Set<String> CREATIVE_KINDS = Set.of("damage", "heal", "apply", "remove");
     /** Authored spellings of the relationship triggers, from {@link RelationshipRules.Trigger}. */
@@ -368,8 +374,8 @@ public final class PackCompiler {
                             "Module '" + module + "' is not supported by engine " + contract.engineVersion()
                                     + " (pack contract " + EngineContract.PACK_CONTRACT + ")");
                 }
-                // Both modules read their rules from definitions (NPCs, a creative rule); a configuration file would be ignored.
-                if ((RELATIONSHIPS_MODULE.equals(module) || CREATIVE_MODULE.equals(module))
+                // Every module reads its rules from definitions (NPCs, a creative rule); a configuration file would be ignored.
+                if (Set.of(RELATIONSHIPS_MODULE, CREATIVE_MODULE, ROMANCE_MODULE).contains(module)
                         && modules.get(index).containsKey("configuration")) {
                     throw new PackException("CONSTRAINT_CONFLICT",
                             manifestDocument.location("/modules/" + index + "/configuration"),
@@ -2144,7 +2150,7 @@ public final class PackCompiler {
          * dimension once with a non-zero bounded delta and an optional limit, and an optional companion threshold above the dimension's
          * initial value. The field exists only for a pack that enables the {@code relationships} module; any other
          * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing. {@code stages} and {@code tastes}
-         * (P22.7-B) are described at {@link #stages} and {@link #tastes}.
+         * (P22.7-B) are described at {@link #stages} and {@link #tastes}, and {@code romance} (P22.7-D) at {@link #romance}.
          *
          * @return the stages of the bond in their order, possibly none
          */
@@ -2212,8 +2218,78 @@ public final class PackCompiler {
             }
             List<String> stages = stages(bond, dimensions);
             tastes(bond);
+            romance(f, bond, dimensions, stages);
             bond.close();
             return stages;
+        }
+
+        /**
+         * How an NPC answers a romance (P22.7-D, ADR 0091). The block needs the {@code romance} module and an NPC declared {@code adult:
+         * true}; age is never guessed from anything else. {@code never: true} stands alone and means not interested. Otherwise the steps
+         * come in order from {@code interested} without a gap, and the first one that is missing is how far the NPC goes. Each asks for
+         * at least as much as the one before, the first one for more than the initial value, optionally for a stage of the bond and, from
+         * the second, for days since the step before. {@code endsBelow}, the initial value by default, is where the NPC steps back.
+         */
+        private void romance(Fields npc, Fields bond, Map<String, int[]> dimensions, List<String> stages) {
+            Fields romance = bond.object("romance", false);
+            if (romance == null) {
+                return;
+            }
+            if (!moduleEnabled(ROMANCE_MODULE)) {
+                throw bond.fail("MODULE_DISABLED", "romance", "A romance needs the pack to enable the '" + ROMANCE_MODULE + "' module");
+            }
+            if (!npc.bool("adult", false)) {
+                throw bond.fail("CONSTRAINT_CONFLICT", "romance", "Only an NPC declared 'adult: true' can have romance rules");
+            }
+            if (romance.has("never")) {
+                if (!romance.bool("never", false)) {
+                    throw romance.fail("never", "Expected true; leave the field out for an NPC who can be interested");
+                }
+                romance.close();
+                return;
+            }
+            String dimension = romance.id("dimension", true);
+            int[] range = dimensions.get(dimension);
+            if (range == null) {
+                throw romance.fail("REFERENCE_UNKNOWN", "dimension", "Unknown relationship dimension");
+            }
+            romance.bool("exclusive", true);
+            int first = 0;
+            int before = range[2] + 1;
+            var order = RomanceRules.Step.values();
+            var steps = romance.objects("steps", 1, order.length);
+            for (int index = 0; index < steps.size(); index++) {
+                Fields step = steps.get(index);
+                if (!order[index].token().equals(step.choice("step", ROMANCE_STEPS, null))) {
+                    throw step.fail("CONSTRAINT_CONFLICT", "step", "Steps come in order without a gap; expected '" + order[index].token()
+                            + "'");
+                }
+                int atLeast = step.integer("atLeast", -RelationshipRules.VALUE_LIMIT, RelationshipRules.VALUE_LIMIT, null);
+                if (atLeast < before || atLeast > range[1]) {
+                    throw step.fail("CONSTRAINT_CONFLICT", "atLeast",
+                            "The first step lies above the initial value; no step asks for less than the one before or for more than "
+                                    + "the maximum");
+                }
+                before = atLeast;
+                if (index == 0) {
+                    first = atLeast;
+                }
+                if (step.has("afterDays")) {
+                    if (index == 0) {
+                        throw step.fail("CONSTRAINT_CONFLICT", "afterDays", "The first step follows no other");
+                    }
+                    step.integer("afterDays", 0, RelationshipRules.MAX_STAGE_DAYS, null);
+                }
+                if (step.has("stage") && !stages.contains(step.id("stage", true))) {
+                    throw step.fail("REFERENCE_UNKNOWN", "stage", "Unknown stage of the bond");
+                }
+                step.close();
+            }
+            int endsBelow = romance.integer("endsBelow", -RelationshipRules.VALUE_LIMIT, RelationshipRules.VALUE_LIMIT, range[2]);
+            if (endsBelow < range[0] || endsBelow > first) {
+                throw romance.fail("CONSTRAINT_CONFLICT", "endsBelow", "A romance ends from the minimum up to what its first step asks");
+            }
+            romance.close();
         }
 
         /**

@@ -12,7 +12,8 @@ abilities and exploration objectives through the same engine. This is content
 import evidence only. Both fixtures leave guide, creative abilities and romance
 disabled, without claiming gameplay checks. Since P15.1-B the engine supports the
 optional module `relationships` (section 6), and since P15.4-B also
-`creativeAbilities` (section 9). Every other module ID is still refused.
+`creativeAbilities` (section 9). Since P22.7-D it supports `romance` (section 6). Every other
+module ID is still refused.
 
 Since P10.1 the character part of this model is executable: attributes with ranges, skills with a
 maximum rank, derived statistics, learned abilities with prerequisites, conditions with stacking,
@@ -133,13 +134,29 @@ people the character has dealt with: what the bond has become, whether something
 three latest reasons in words, and the tastes discovered. Everything is as it was at the last meeting, so what somebody far away thinks by now is not
 shown. The narrator is told the same about the people present. A scene that begins a stage is set apart from ordinary questions.
 
+**Romance (P22.7-D; written, not built, not run; [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md)).** This is
+the optional module `romance`. It is off until both the pack and the player turn it on, and the player confirms that the protagonist is an
+adult. Only an NPC with `adult: true` can have rules for it.
+
+- A romance has four steps: interested, courting, together, committed. The player asks for the next one, and the person answers from the
+  author's rules: yes, not yet, or no. "Not yet" says why: there is somebody else, something stands between the two, a scene is missing, they do
+  not know each other well enough, or it is too soon. It can be asked again on the next world day.
+- A no is final. The author says how far a person goes, and no value changes that. Asking costs nothing, whatever the answer.
+- The player can end a romance at any time and from anywhere. The person steps back when the bond falls below a value the author set.
+  A new beginning needs seven world days. The rest of the bond stays.
+- Somebody can want to be the only one, which is the default: then they say "not yet" while the player is a couple with somebody else.
+- Words the player types never count as asking. The narrator speaks of love only when an event or a fact says so, never explicitly, and closes
+  the scene before intimacy. The player can ask for a more reserved tone and set the last step to be offered.
+- Turned off, nothing is offered, asked or told; what was recorded stays.
+
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 
 Limits:
 
 - The values, dimensions, thresholds and limits are shown to nobody. The page lists at most 100 people. Since P22.9-B each of them has a page in the book, which tells the bond in the same words.
 - Companions do not take part in combat, and have no control policy or formation.
-- Romance, expressed boundaries and faction relationships are not part of this module.
+- Romance is a module of its own. Expressed boundaries of a person reach only that person's own answers (P22.4-A), and faction relationships are
+  not part of this module.
 
 ## 7. World state, factions, and clocks
 
@@ -251,6 +268,7 @@ Model NPC intentions as persistent goals with priorities, prerequisites, known
 resources, remembered causes and commitments. Relationships include directed
 beliefs, rivalries/alliances, expressed boundaries and source-linked milestones;
 trust/affection numbers alone cannot create consent, romance or an obligation.
+Romance follows this since P22.7-D: a value only decides how a question is answered.
 Lies record the claimed fact and audience separately from canonical truth.
 Witnesses and causal message routes bound off-screen knowledge propagation.
 

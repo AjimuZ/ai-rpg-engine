@@ -9591,7 +9591,7 @@ old packs working unchanged, and ships in English and Italian.
       units of the Italian catalog agree; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, the new queries against a database, and the page in a browser.
     - **Left open.** Nobody begins a scene themselves yet (P22.11). People have no page of their own (P22.9). Neither sample declares a bond.
-    - **Next.** The romance module waits for the owner's decision ([docs/17](17-risks-and-open-decisions.md)). The rest of P22.7 is written.
+    - **Next.** P22.7-D, below, after the owner's decision ([docs/17](17-risks-and-open-decisions.md)).
   - P22.7, repairs after an independent review, 25 December 2026 (written, not built and not run; this box stays unchecked).
     - Two defects are fixed. The scripted panels of the two browser journeys (`frontend/tools`) had no `bonds`, so the page would have refused
       them and both journeys would have failed. A gift the person dislikes made the last real deed forgotten, a broken promise included; it
@@ -9601,6 +9601,29 @@ old packs working unchanged, and ships in English and Italian.
     - **For whoever lets a hidden person be revealed.** Nothing does yet. The page would then show a deed that this person saw while hidden; those
       reasons must be left out.
     - Not proven: both journeys and the changed test were not run.
+  - P22.7-D, the romance module, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The optional module `romance` ([ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md),
+      [docs/09](09-adventure-packs.md), [docs/13](13-api-and-ui.md#p227-d-romance)), which the owner decided on this day. An adult NPC may say in
+      `relationship.romance` how far they go and what each step asks. The player turns it on for one playthrough, confirms an adult
+      protagonist, and may set the last step and a more reserved tone (`campaign_romance`, V50). `ASK_ROMANCE` and `END_ROMANCE` are the only
+      ways in and out; the person answers yes, not yet with a reason, or no for good. The panels, the book, the narrator and the
+      person who answers know where it stands, and people remember it. The page has the form, the rows and their review.
+    - **Found while writing.** The step before had left invalid SQL in the cleanup of `CanonicalFoundationsPersistenceTest`
+      (`truncate book_page_mark, table …`), which would have failed that whole class. Fixed.
+    - **Different from the design.** A refusal costs nothing at any time, not only the first time, because the same question cannot be asked twice
+      on one day. That a person steps back is no event: it is read from the recorded change of the bond.
+    - Tests (new and changed, not executed): `RomanceRulesTest`, `RomanceInPlayTest`; `PackCompilerTest`, `TypedCommandTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `SceneCardTest`, `EpisodesTest`, `ActionsHttpTest`; `campaign-actions.spec.ts`,
+      `campaign-panels.spec.ts`, `campaign-book.spec.ts` and `campaign-messages.spec.ts`. The table was added to the database backup tool and
+      to the cleanup of 72 test classes.
+    - Verification (25 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files, and it does not read templates; every page message has its catalog entry (1456 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, migration V50 against a database, how well a model keeps to the tone, and the page in a browser. The wording
+      had one author pass in both languages and no review.
+    - **Left open.** Conditions of quests on a romance, a boundary of the player towards one person, the settings in the export of a
+      campaign, and the other person asking first (P22.11). Neither sample declares a romance.
+    - **Next.** The exit of P22.7 needs the tests to run.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
   - P22.8, conditions over the social world, 25 December 2026 (written, not built and not run; this box stays unchecked).

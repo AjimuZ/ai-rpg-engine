@@ -227,7 +227,7 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
       statementLocale: 'en', learnedRevision: 1, learnedWorldTime: 60 }],
       promisesTotal: 1, promises: [{ commitmentId: OP2, kind: 'PROMISE', direction: 'YOU_OWE', debtor: 'Mara', creditor: 'Warden',
         terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1, keptBy: 'quest', questId: 'survey' }] },
-    bonds: !named ? [] : [{ actorId: NEIGHBOUR, name: 'Ines', companion: true, stage: { text: 'Amici di viaggio', locale: 'it', fallback: true }, strained: true,
+    bonds: !named ? [] : [{ actorId: NEIGHBOUR, name: 'Ines', companion: true, stage: { text: 'Amici di viaggio', locale: 'it', fallback: true }, strained: true, romance: null,
       reasons: [{ cause: 'promise-broken', effect: 'worse', questId: null, questName: null, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 } },
         { cause: 'quest-ended', effect: 'better', questId: 'gate', questName: text('Light the Gate'), clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 } }],
       tastes: [{ itemId: 'coin', name: text('Coin'), taste: 'disliked' }, { itemId: 'far:pack#pear', name: null, taste: 'loved' }] }],
@@ -289,7 +289,7 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     quests: [{ questId: 'survey', name: text('Find the Waystone'), step: 'suspend' }, { questId: 'gate', name: text('Light the Gate'), step: 'accept' },
       { questId: 'oil', name: text('Bring Oil'), step: 'resume' }],
     rests: [{ restId: 'camp', name: text('Camp'), seconds: 28_800, interruptionPercent: 25, restores: [{ resourceKey: 'vigor', amount: 4 }] }],
-    wait: { maxSeconds: 3_600 }, ...overrides };
+    wait: { maxSeconds: 3_600 }, romance: null, ...overrides };
 }
 
 /** An interpretation of the player's words (P08.8-E) in one status; `proposed` proposes the journey to the grove unless `change` says otherwise. */
@@ -346,6 +346,10 @@ export class CampaignServer {
   /** Reply to such a write; the default stores a mark as it was asked for. Throwing a TypeError models a lost reply. */
   bookReply: (address: string, body: Record<string, any>) => Response | Promise<Response> = (address, body) => json(address.endsWith('/opened') ? { seen: body['revision'] }
     : { pinned: body['pinned'], note: body['note'], shared: body['shared'], version: body['version'] + 1 });
+  /** What the player allowed in matters of love (P22.7-D) with the CSRF header and the decoded body, in order. */
+  readonly romanceWrites: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
+  /** Reply to such a write; throwing a TypeError models a lost reply. */
+  romanceReply: () => Response | Promise<Response> = () => new Response(null, { status: 204 });
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -392,6 +396,10 @@ export class CampaignServer {
     if (url.includes('/resume?')) return (this.resumeHold ?? Promise.resolve()).then(() => json(this.resumeBody));
     if (url.includes('/actions?')) {
       return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
+    }
+    if (url.includes('/romance?')) {
+      this.romanceWrites.push({ csrf: (init?.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body: JSON.parse(String(init?.body)) });
+      return Promise.resolve().then(() => this.romanceReply());
     }
     if (url.includes('/book/')) {
       if (init?.method === 'POST') {

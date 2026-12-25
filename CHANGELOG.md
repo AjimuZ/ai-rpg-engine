@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — Romance, if you want it (P22.7, fourth part), 25 December 2026
+
+- An adventure can have adult characters who may fall in love with yours. It is off until you turn it on for a playthrough: "What you can
+  do here" then ends with a form where you also confirm that your character is an adult. The form appears only in adventures that have
+  such a character. The included samples do not yet.
+- You ask for each step: liking each other, seeing each other, being a couple, promising a life together. The other person says yes, not
+  yet and why, or no. Asking costs nothing. After "not yet" you can ask again the next day; a no is final.
+- You can end a romance at any time, wherever you are. The other person can step back too, when you have hurt the bond.
+- Nothing you type is ever taken as such a question. Nothing explicit is told or shown. You can set how far it may go and ask for a more
+  reserved tone.
+- For authors: the module `romance` and the field `relationship.romance` of an NPC with `adult: true`
+  ([details](docs/09-adventure-packs.md)).
+- Needs database migration V50, which runs at the next start. A campaign restored from its export starts with romance turned off.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests and the migration were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — What is new, bookmarks and notes in the book (P22.9, third part), 25 December 2026
 
 - Lines of the book say "New" until you have read their page, and again when your character learns more of it. A page marks what happened since

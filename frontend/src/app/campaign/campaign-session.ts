@@ -33,7 +33,7 @@ import { parseShops, ShopView } from './shop-protocol';
 import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
-import { ActionListing, parseActionListing } from './campaign-actions-protocol';
+import { ActionListing, parseActionListing, RomanceSettings } from './campaign-actions-protocol';
 import { BookIndex, BookMark, BookPage, BookSection, parseBookIndex, parseBookMark, parseBookPage } from './campaign-book-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
 
@@ -205,6 +205,19 @@ export class CampaignTransport {
   async actions(scope: CampaignScope, signal: AbortSignal): Promise<ActionListing> {
     const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/actions?adventureId=${scope.adventureId}`, signal);
     return parseActionListing(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Store what the player allows in matters of love in this playthrough (P22.7-D), called only from their own button. The world does not
+   * change, and repeating an equal call after a lost reply is safe. A 403 renews the session once.
+   *
+   * @throws CampaignProtocolError `api` with `ROMANCE_NOT_OFFERED` when nobody in the adventure can be interested, or as every other write
+   */
+  async allowRomance(scope: CampaignScope, settings: RomanceSettings, signal: AbortSignal): Promise<void> {
+    const path = `/api/v1/campaigns/${scope.campaignId}/romance?adventureId=${scope.adventureId}`;
+    let response = await this.post(path, settings, await this.csrf(false, signal), signal);
+    if (response.status === 403) response = await this.post(path, settings, await this.csrf(true, signal), signal);
+    if (response.status !== 204) throw await this.failure(response);
   }
 
   /**

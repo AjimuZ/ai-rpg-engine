@@ -7,8 +7,8 @@
  * result: only costs, times and limits the server listed are stated.
  */
 import { ActionAmount, ActionItem, ActionListing, ActionPromise, ActionUse } from './campaign-actions-protocol';
-import { campaignErrorMessage, displayName } from './campaign-messages';
-import { PanelResource, PanelText, PromiseCondition } from './campaign-protocol';
+import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
+import { PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
 import { Phrase, plain, within } from './phrase';
 
@@ -155,8 +155,30 @@ function promiseRows(listing: ActionListing): ActionRow[] {
   });
 }
 
+function courtLabel(name: string, step: RomanceStep): string {
+  switch (step) {
+    case 'interested': return $localize`:@@campaign.actions.courtInterested:Tell ${name}:name: that you like them`;
+    case 'courting': return $localize`:@@campaign.actions.courtCourting:Ask ${name}:name: to start seeing each other`;
+    case 'together': return $localize`:@@campaign.actions.courtTogether:Ask ${name}:name: to be a couple`;
+    case 'committed': return $localize`:@@campaign.actions.courtCommitted:Ask ${name}:name: to promise each other a life together`;
+  }
+}
+function partLabel(name: string): string { return $localize`:@@campaign.actions.part:End the romance with ${name}:name:`; }
+
+/** What the player calls somebody of the romance rows, who can be elsewhere. */
+function courtedName(listing: ActionListing, actorId: string): string { return listing.romance?.people.find((who) => who.actorId === actorId)?.name ?? ''; }
+
+/** The rows of a romance with everybody it concerns: the next step, where it can be asked for, and stepping back. */
+function romanceRows(listing: ActionListing): ActionRow[] {
+  return (listing.romance?.people ?? []).flatMap((who) => {
+    const standing = who.standing === null ? [] : plain(romanceMessage(who.standing));
+    return [...(who.ask === null ? [] : [row({ kind: 'court', personActorId: who.actorId, step: who.ask }, plain(courtLabel(who.name, who.ask)), standing)]),
+      ...(who.endable ? [row({ kind: 'part', personActorId: who.actorId }, plain(partLabel(who.name)), who.ask === null ? standing : [])] : [])];
+  });
+}
+
 /**
- * The groups of the list, in the order the page shows them: scenes that deepen a bond, questions, talking, promising, open promises, places, quests, abilities,
+ * The groups of the list, in the order the page shows them: scenes that deepen a bond, romance, questions, talking, promising, open promises, places, quests, abilities,
  * items, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
@@ -167,6 +189,7 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
   const groups: ActionGroup[] = [
     { id: 'moment', title: $localize`:@@campaign.actions.momentTitle:A moment with someone here`, note: '',
       rows: topicRows(listing, true, plain($localize`:@@campaign.actions.moment:This changes what you are to each other. It happens only once.`)) },
+    { id: 'romance', title: $localize`:@@campaign.actions.romanceTitle:Romance`, note: '', rows: romanceRows(listing) },
     { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '', rows: topicRows(listing, false) },
     { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`, note,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
@@ -219,6 +242,8 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
         : open?.owed ? $localize`:@@campaign.actions.askingRelease:You ask ${name}:name: to let you off this promise:`
           : $localize`:@@campaign.actions.givingRelease:You let ${name}:name: off this promise:`);
     }
+    case 'court': return plain(courtLabel(courtedName(listing, choice.personActorId), choice.step));
+    case 'part': return plain(partLabel(courtedName(listing, choice.personActorId)));
     case 'travel': return goLabel(nameOf(listing.destinations.find((place) => place.destinationId === choice.destinationId), choice.destinationId));
     case 'quest': return questLabel(nameOf(listing.quests.find((quest) => quest.questId === choice.questId), choice.questId), choice.step);
     case 'ability': return aimedMessage(listing, nameOf(listing.abilities.find((known) => known.abilityId === choice.abilityId), choice.abilityId), choice.targetActorIds, locale);
@@ -265,6 +290,13 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     facts.push(plain($localize`:@@campaign.actions.keepFact:The game takes your word for it.`));
   } else if (choice.kind === 'release') {
     facts.push(plain($localize`:@@campaign.actions.releaseFact:The promise ends without being kept or broken.`));
+  } else if (choice.kind === 'court') {
+    facts.push(plain($localize`:@@campaign.actions.courtFact:The answer is yes, not yet or no. Asking costs nothing.`),
+      plain($localize`:@@campaign.actions.courtAgain:After “not yet” you can ask again from the next day. A no is final.`));
+  } else if (choice.kind === 'part') {
+    const name = courtedName(listing, choice.personActorId);
+    if (!listing.people.some((who) => who.actorId === choice.personActorId)) facts.push(plain($localize`:@@campaign.actions.partElsewhere:${name}:name: is not here, but you can end it all the same.`));
+    facts.push(plain($localize`:@@campaign.actions.partFact:It is over at once, and the rest of your bond stays as it is. It cannot begin again for at least a week.`));
   } else if (choice.kind === 'ability') {
     facts.push(costsMessage(listing.abilities.find((known) => known.abilityId === choice.abilityId)?.costs ?? [], wording));
   } else if (choice.kind === 'use') {

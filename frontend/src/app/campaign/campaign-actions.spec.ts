@@ -31,6 +31,18 @@ const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, 
 /** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
 const alone = { people: [], topics: [], pledges: [], promises: [] };
 
+/** Somebody who is elsewhere, whom only a romance row names. */
+const ABSENT = '00000000-0000-4000-8000-0000000000d3';
+/** A romance the player allows: one person to ask first, one to ask further, and one elsewhere with whom it can only end. */
+const COURTSHIPS = [{ actorId: SPEAKER, name: 'Trail keeper', standing: 'left', ask: 'interested', endable: false },
+  { actorId: NEIGHBOUR, name: 'Ines', standing: 'courting', ask: 'together', endable: true },
+  { actorId: ABSENT, name: 'Bruno', standing: 'interested', ask: null, endable: true }];
+const romance = (change: Record<string, unknown> = {}) => ({ on: true, farthest: 'together', reserved: false, people: COURTSHIPS, ...change });
+/** The romance with the second person's row changed. */
+const courted = (change: Record<string, unknown>) => actionListing({ romance: romance({ people: [COURTSHIPS[0], { ...COURTSHIPS[1], ...change }] }) });
+/** What an adventure offers before the player has turned romance on. */
+const OFF = { on: false, farthest: 'committed', reserved: false, people: [] };
+
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
 
@@ -46,6 +58,12 @@ describe('Action listing replies', /** Everything the server sends is checked be
     expect(parsed({ rests: manyRests(64) }).rests).toHaveLength(64);
   });
 
+  it('reads what the player allows in matters of love and whom it concerns', /** Most adventures have none. */ () => {
+    expect(parsed().romance).toBeNull();
+    expect(parsed({ romance: OFF }).romance).toEqual(OFF);
+    expect(parsed({ romance: romance() }).romance).toEqual(romance());
+  });
+
   it.each<[string, unknown]>([
     ['a foreign scope', { ...actionListing(), scope: { ...actionListing().scope, campaignId: OTHER_CAMPAIGN } }],
     ['an extra top-level field', actionListing({ hidden: [] })],
@@ -59,6 +77,16 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a pledge that says what the person thinks', changed('pledges', { trust: 5 })],
     ['a promise with somebody who is not listed', changed('promises', { actorId: OP1 })],
     ['a promise without words', changed('promises', { words: ' ' })],
+    ['a listing without the member for romance', actionListing({ romance: undefined })],
+    ['somebody to court while romance is off', actionListing({ romance: romance({ on: false }) })],
+    ['a romance while nothing is available', actionListing({ ...nothing, romance: OFF })],
+    ['a value of the bond beside a romance', courted({ affection: 30 })],
+    ['a person with nothing to ask or to end', courted({ ask: null, endable: false })],
+    ['a question to somebody who is elsewhere', courted({ actorId: ABSENT })],
+    ['a step that does not follow', courted({ ask: 'committed' })],
+    ['a step further than the player allows', actionListing({ romance: romance({ farthest: 'courting' }) })],
+    ['the end of something that did not begin', courted({ standing: null, ask: 'interested' })],
+    ['an unknown standing', courted({ standing: 'married' })],
     ['an unknown target policy', changed('abilities', { targetPolicy: 'everyone' })],
     ['a refusal that is not a command code', changed('abilities', { blocked: 'The raider is watching' })],
     ['a stack of nothing', changed('items', { quantity: 0 })],
@@ -103,6 +131,21 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     [{ kind: 'wait', seconds: 3_600 }, 'WAIT', { seconds: 3_600 }],
   ])('turns %o into %s', /** Payloads hold exactly the members of the command. */ (choice, commandType, payload) => {
     expect(resolveAction(parsed(), choice)).toEqual({ ok: true, command: { commandType, payload } });
+  });
+
+  it('asks for the listed step of a romance and ends only what has begun', /** The person answers; the page never does. */ () => {
+    const listing = parsed({ romance: romance() });
+    expect(resolveAction(listing, { kind: 'court', personActorId: NEIGHBOUR, step: 'together' }))
+      .toEqual({ ok: true, command: { commandType: 'ASK_ROMANCE', payload: { personActorId: NEIGHBOUR, step: 'together' } } });
+    expect(resolveAction(listing, { kind: 'part', personActorId: ABSENT })).toEqual({ ok: true, command: { commandType: 'END_ROMANCE', payload: { personActorId: ABSENT } } });
+    const refused: ActionChoice[] = [{ kind: 'court', personActorId: NEIGHBOUR, step: 'committed' }, { kind: 'court', personActorId: ABSENT, step: 'courting' },
+      { kind: 'part', personActorId: SPEAKER }, { kind: 'part', personActorId: OP1 }];
+    for (const choice of refused) expect(resolveAction(listing, choice)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    // Turned off, or in an adventure without any, there is nothing to ask and nothing to end.
+    for (const other of [parsed(), parsed({ romance: OFF })]) {
+      expect(resolveAction(other, { kind: 'court', personActorId: NEIGHBOUR, step: 'together' })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+      expect(resolveAction(other, { kind: 'part', personActorId: NEIGHBOUR })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    }
   });
 
   it('puts an unworn item on', /** The change is the opposite of the present state. */ () => {
@@ -173,7 +216,9 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
       requestKey({ kind: 'wear', itemId: POTIONS, on: true }), requestKey({ kind: 'wear', itemId: POTIONS, on: false }),
       ...([['word', null, null], ['word', null, 3_600], ['return', null, null], ['quest', 'gate', null], ['quest', 'survey', null]] as const).map(([kept, questId, seconds]) =>
         requestKey({ kind: 'promise', recipientActorId: SPEAKER, text: 'Hello', kept, questId, seconds })),
-      requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW })];
+      requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW }),
+      requestKey({ kind: 'court', personActorId: SPEAKER, step: 'interested' }), requestKey({ kind: 'court', personActorId: SPEAKER, step: 'courting' }),
+      requestKey({ kind: 'part', personActorId: SPEAKER })];
     expect(new Set(keys).size).toBe(keys.length);
     // An ID that contains the separator does not run into the words.
     const vow = { kind: 'promise', recipientActorId: SPEAKER, kept: 'quest', seconds: null } as const;
@@ -241,6 +286,8 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   const note = () => find('[data-send-note]')?.textContent ?? '';
   /** The section of these actions; the combat panel marks its own list with the same attribute. */
   const section = () => find('app-campaign-actions [data-actions]');
+  /** How many rows a group has; none when it is absent. */
+  const rowsOf = (group: string) => root.querySelectorAll(`[data-action-group="${group}"] li`).length;
   const lost = () => { throw new TypeError('network'); };
   const committed = () => json(operation(OP2, 'COMMITTED', 1, true), 202);
   const listed = () => server.calls.filter((url) => url.includes('/actions?')).length;
@@ -457,6 +504,92 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
     expect(server.commands[0].body).toMatchObject({ commandType: 'RELEASE_PROMISE', payload: { commitmentId: RETURN_VOW } });
     expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Something else entirely.');
+  });
+
+  it('asks for a step of a romance or ends one from a card that says what it means', /** A no costs nothing, and nobody is asked by accident. */ async () => {
+    server.actionsBody = () => actionListing({ romance: romance() });
+    await open();
+    const rows = () => [...root.querySelectorAll('[data-action-group="romance"] li')].map((entry) => entry.textContent!.replace(/\s+/g, ' ').trim());
+    const facts = () => [...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent);
+    expect(rows()).toEqual(['Tell Trail keeper that you like them · Your romance is over: the other person stepped back.',
+      'Ask Ines to be a couple · You are seeing each other.', 'End the romance with Ines', 'End the romance with Bruno · You like each other, and you have said so.']);
+    await review(`part:${ABSENT}`);
+    expect(facts()).toEqual(['Bruno is not here, but you can end it all the same.',
+      'It is over at once, and the rest of your bond stays as it is. It cannot begin again for at least a week.']);
+    await review(`court:${NEIGHBOUR}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('Ask Ines to be a couple');
+    expect(facts()).toEqual(['The answer is yes, not yet or no. Asking costs nothing.', 'After “not yet” you can ask again from the next day. A no is final.']);
+    expect(server.commands).toEqual([]);
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'ASK_ROMANCE', payload: { personActorId: NEIGHBOUR, step: 'together' } });
+  });
+
+  /** The form with what the player allows, and its parts. */
+  const allowed = {
+    form: () => find<HTMLDetailsElement>('[data-romance-settings]'),
+    box: (name: string) => find<HTMLInputElement>(`[data-romance-${name}]`)!,
+    save: () => find<HTMLButtonElement>('[data-romance-save]')!,
+    status: () => find('#romance-status')!.textContent!.trim(),
+  };
+
+  it('turns romance on only for a character confirmed as an adult, and reads everything again', /** It starts turned off; the world does not change. */ async () => {
+    let settings: Record<string, unknown> = OFF;
+    server.actionsBody = () => actionListing({ romance: settings });
+    await open();
+    expect([allowed.form()!.open, allowed.form()!.querySelector('summary')!.textContent!.trim()]).toEqual([false, 'Romance is turned off']);
+    expect(find('[data-action-group="romance"]')).toBeNull();
+    expect(allowed.save().getAttribute('aria-disabled')).toBe('true');
+    allowed.box('on').click();
+    await until(() => allowed.status() === 'To turn it on, confirm that your character is an adult.');
+    allowed.save().click();
+    expect(server.romanceWrites).toEqual([]);
+    allowed.box('adult').click();
+    allowed.box('reserved').click();
+    const farthest = find<HTMLSelectElement>('[data-romance-farthest]')!;
+    expect([...farthest.options].map((option) => option.text)).toEqual(['Liking each other', 'Seeing each other', 'Being a couple', 'Promising a life together']);
+    expect(farthest.selectedIndex).toBe(3);
+    farthest.selectedIndex = 2;
+    farthest.dispatchEvent(new Event('change'));
+    await until(() => allowed.save().getAttribute('aria-disabled') === null);
+    const before = [listed(), server.calls.filter((url) => url.includes('/panels?')).length];
+    settings = romance({ reserved: true });
+    allowed.save().click();
+    await until(() => rowsOf('romance') === 4 && allowed.status() === 'Saved.');
+    expect(server.romanceWrites).toEqual([{ csrf: 'token', body: { on: true, adult: true, farthest: 'together', reserved: true } }]);
+    expect(allowed.form()!.querySelector('summary')!.textContent!.trim()).toBe('Romance is turned on');
+    // The bonds of the panels say where a romance stands, so they are read again like the list.
+    expect(listed()).toBeGreaterThan(before[0]);
+    expect(server.calls.filter((url) => url.includes('/panels?')).length).toBeGreaterThan(before[1]);
+    expect(server.commands).toEqual([]);
+  });
+
+  it('keeps the choices when they could not be saved, and turns it off again', /** Repeating the same request is safe. */ async () => {
+    let settings: Record<string, unknown> = romance();
+    server.actionsBody = () => actionListing({ romance: settings });
+    await open();
+    await until(() => action('wait:600')?.getAttribute('aria-disabled') === null);
+    server.romanceReply = lost;
+    allowed.box('on').click();
+    await until(() => allowed.save().getAttribute('aria-disabled') === null);
+    allowed.save().click();
+    await until(() => allowed.status() === 'This could not be saved. Saving again is safe.');
+    expect(allowed.box('on').checked).toBe(false);
+    server.romanceReply = () => json({ code: 'ROMANCE_NOT_OFFERED' }, 409);
+    allowed.save().click();
+    await until(() => allowed.status().startsWith('Nobody in this adventure can be interested in a romance'));
+    server.romanceReply = () => new Response(null, { status: 204 });
+    settings = { ...OFF, farthest: 'together' };
+    allowed.save().click();
+    await until(() => rowsOf('romance') === 0 && allowed.status() === 'Saved.');
+    expect(server.romanceWrites.map((write) => write.body['on'])).toEqual([false, false, false]);
+    // Turning it on another time needs the player's word again.
+    expect(allowed.box('adult').checked).toBe(false);
+  });
+
+  it('has no form for romance where nobody can be interested', /** Most adventures declare nobody. */ async () => {
+    await open();
+    expect(allowed.form()).toBeNull();
   });
 
   it('sends the words that were reviewed and keeps a draft changed meanwhile', /** The card is what the player confirmed. */ async () => {
