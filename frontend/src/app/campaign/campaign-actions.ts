@@ -3,11 +3,11 @@
  * each chosen, reviewed and confirmed by the player. It needs no model, so a playthrough can be played when none is configured, and it
  * is how the player speaks first to somebody.
  *
- * A row only opens a review card, where a use or a gift also asks for whom and how many. The single `confirmed` output fires from the
- * card's confirm button and from nothing else, and the page sends it; this component only reads. A card is discarded as soon as the
- * playthrough moves to another revision, because the list it came from no longer describes the world; the player is told, and a focus
- * that was inside the card moves to the section title. A fight or a pause removes the whole section, so the page is told whether a review
- * was open and whether it has to take the focus.
+ * A row only opens a review card, where a use or a gift also asks for whom and how many, and a promise what keeps it and by when. The
+ * single `confirmed` output fires from the card's confirm button and from nothing else, and the page sends it; this component only
+ * reads. A card is discarded as soon as the playthrough moves to another revision, because the list it came from no longer describes
+ * the world; the player is told, and a focus that was inside the card moves to the section title. A fight or a pause removes the whole
+ * section, so the page is told whether a review was open and whether it has to take the focus.
  */
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked, viewChild,
@@ -19,7 +19,8 @@ import { CampaignScope, CampaignTransport } from './campaign-session';
 import { TacticalCommand } from './combat-actions';
 import { ActionChoice, aimed, MAX_GIFT, requestKey, resolveAction, rowKey, targetsOf } from './exploration-actions';
 import {
-  actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, missingMessage, quantityMessage, targetLimitMessage,
+  actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, missingMessage, promiseConditions, PromiseTerm, promiseTimes,
+  quantityMessage, targetLimitMessage,
 } from './exploration-messages';
 import { PhraseText } from './phrase';
 
@@ -30,8 +31,29 @@ export interface ActionRequest {
   readonly command: TacticalCommand;
   /** The revision the player reviewed the action at. */
   readonly revision: number;
-  /** The draft an utterance came from, so the page can empty it once the server holds it; null for a question of the pack and every other action. */
+  /** The draft that is said or promised, so the page can empty it once the server holds it; null for a question of the pack and every other action. */
   readonly words: string | null;
+}
+
+/**
+ * The words the card repeats, with their language when it is known: a question is the pack's text and an open promise was stored with
+ * its language, while the player's new words are in whatever language the player writes.
+ */
+function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words: string | null; readonly wordsLang: string | null } {
+  switch (choice.kind) {
+    case 'say':
+    case 'promise': return { words: choice.text, wordsLang: null };
+    case 'ask': {
+      const topic = listing.topics.find((known) => known.actorId === choice.recipientActorId && known.topicId === choice.topicId);
+      return { words: choice.text, wordsLang: topic?.ask.locale ?? null };
+    }
+    case 'keep':
+    case 'release': {
+      const open = listing.promises.find((promise) => promise.commitmentId === choice.commitmentId);
+      return { words: open?.words ?? null, wordsLang: open?.locale ?? null };
+    }
+    default: return { words: null, wordsLang: null };
+  }
 }
 
 /** List the actions of one revision and hand an explicitly confirmed one to the page. */
@@ -47,7 +69,7 @@ export interface ActionRequest {
     li button[aria-pressed='true'] { font-weight: 700; outline: 2px solid var(--focus, Highlight); }
     button[aria-disabled='true'] { opacity: .6; cursor: default; }
     [role='status']:empty { margin: 0; }
-    button:focus-visible, input:focus-visible { outline: 3px solid var(--focus, Highlight); outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--focus, Highlight); outline-offset: 2px; }
     .review { border: 1px solid var(--line, currentColor); border-radius: .4rem; padding: .25rem .75rem; margin-block: .75rem; }
     blockquote { margin: .25rem 0; padding-left: .75rem; border-left: 3px solid var(--line, currentColor); white-space: pre-wrap; overflow-wrap: anywhere; }
     fieldset { margin: .5rem 0; }
@@ -55,6 +77,8 @@ export interface ActionRequest {
     fieldset input { flex: none; width: 1.25rem; height: 1.25rem; }
     .quantity label { margin-right: .5rem; }
     .quantity input { max-width: 8rem; }
+    .due label { margin-right: .5rem; }
+    .due select { min-height: 2.5rem; max-width: 100%; }
   `,
   template: `
     @if (!locked() && (listing() !== null || failed())) {
@@ -82,6 +106,21 @@ export interface ActionRequest {
                     (change)="aim(person.actorId, $event, who.many)" /> {{ person.actorId === selfId() ? t.you : person.name }}</label>
                 }
               </fieldset>
+            }
+            @if (card.conditions.length > 1) {
+              <fieldset data-promise-conditions>
+                <legend>{{ t.keptBy }}</legend>
+                @for (option of card.conditions; track $index) {
+                  <label><input type="radio" name="promise-condition" [checked]="option.chosen" [disabled]="sending()" (change)="keepBy(option.term)" />
+                    <span><app-phrase [runs]="option.label" /></span></label>
+                }
+              </fieldset>
+            }
+            @if (card.times.length > 1) {
+              <p class="due"><label for="promise-due">{{ t.byWhen }}</label>
+                <select id="promise-due" #due [disabled]="sending()" (change)="keepWithin(card.times[due.selectedIndex].seconds)" data-promise-due>
+                  @for (option of card.times; track option.seconds) { <option [selected]="option.chosen">{{ option.label }}</option> }
+                </select></p>
             }
             @if (card.units > 1) {
               <p class="quantity"><label for="action-quantity">{{ card.quantityLabel }}</label>
@@ -187,9 +226,8 @@ export class CampaignActions {
     return {
       choice, targets, units, chosen, gift: choice.kind === 'give',
       sentence: choiceMessage(listing, choice, this.locale),
-      words: choice.kind === 'say' || choice.kind === 'ask' ? choice.text : null,
-      // A question is the pack's text; the player's own words are in whatever language the player writes.
-      wordsLang: choice.kind === 'ask' ? listing.topics.find((topic) => topic.actorId === choice.recipientActorId && topic.topicId === choice.topicId)?.ask.locale ?? null : null,
+      ...wordsOf(listing, choice),
+      conditions: promiseConditions(listing, choice), times: promiseTimes(listing, choice, this.locale),
       targetLimit: targetLimitMessage(targets?.maximum ?? 1, this.locale),
       quantity: choice.kind === 'give' && !Number.isNaN(choice.quantity) ? String(choice.quantity) : '',
       quantityLabel: quantityMessage(units, this.locale),
@@ -275,6 +313,12 @@ export class CampaignActions {
     this.change((choice) => choice.kind === 'give' ? { ...choice, quantity: units } : choice);
   }
 
+  /** Choose what keeps the promise under review. */
+  keepBy(term: PromiseTerm): void { this.change((choice) => choice.kind === 'promise' ? { ...choice, ...term } : choice); }
+
+  /** Choose the time the promise under review has to be kept in, or null for none. */
+  keepWithin(seconds: number | null): void { this.change((choice) => choice.kind === 'promise' ? { ...choice, seconds } : choice); }
+
   /** Back out of the review without sending anything; focus returns to the row it came from. */
   cancel(): void {
     this.dismissed.emit();
@@ -287,7 +331,8 @@ export class CampaignActions {
     if (this.unready() || mark === null) return;
     const resolved = resolveAction(this.current(), mark.choice);
     if (!resolved.ok) return;
-    this.confirmed.emit({ key: requestKey(mark.choice), command: resolved.command, revision: mark.revision, words: mark.choice.kind === 'say' ? mark.choice.text : null });
+    const choice = mark.choice;
+    this.confirmed.emit({ key: requestKey(choice), command: resolved.command, revision: mark.revision, words: choice.kind === 'say' || choice.kind === 'promise' ? choice.text : null });
   }
 
   /** Replace the choice under review; a changed choice is another request, so the last problem no longer applies. */

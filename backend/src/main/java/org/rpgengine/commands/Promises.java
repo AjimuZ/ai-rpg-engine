@@ -1,5 +1,6 @@
 package org.rpgengine.commands;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * it, and none for a promise on the character's word. The engine ends the first two when the fact happens, and every promise the
  * character owes once its time is over. It never ends what somebody else owes.
  */
-final class Promises {
+public final class Promises {
     /** Longest wording of a promise, so that it can be repeated whole when the promise ends. */
     static final int MAX_WORDS = 500;
     /** Most open promises the character owes to one person, and to everybody. */
@@ -64,17 +65,16 @@ final class Promises {
 
         /** The quest it waits for, or null. */
         String questId() {
-            return subjectRef != null && subjectRef.startsWith(DEFINITION) ? subjectRef.substring(DEFINITION.length()) : null;
+            return Promises.questId(subjectRef);
         }
 
         /**
-         * What keeps it. A subject the engine cannot watch, such as a place, leaves the promise to the character's word.
+         * What keeps it.
          *
          * @param quests quests of the pinned packs, by canonical ID
          */
         Kept kept(Map<String, ?> quests) {
-            return KnowledgeRefs.actor(creditor).equals(subjectRef) ? Kept.RETURN
-                    : questId() != null && quests.containsKey(questId()) ? Kept.QUEST : Kept.WORD;
+            return Promises.kept(creditor, subjectRef, quests.keySet());
         }
 
         /** The other party of the promise. */
@@ -98,6 +98,55 @@ final class Promises {
             open = List.copyOf(open);
             Objects.requireNonNull(locale, "locale");
         }
+    }
+
+    /**
+     * What keeps a stored promise. A subject the engine cannot watch, such as a place, leaves it to the character's word.
+     *
+     * @param creditor who was promised
+     * @param subjectRef subject of the commitment, or null
+     * @param quests canonical IDs of the quests of the pinned packs
+     * @return the condition
+     */
+    public static Kept kept(UUID creditor, String subjectRef, Collection<String> quests) {
+        String quest = questId(subjectRef);
+        return KnowledgeRefs.actor(creditor).equals(subjectRef) ? Kept.RETURN
+                : quest != null && quests.contains(quest) ? Kept.QUEST : Kept.WORD;
+    }
+
+    /**
+     * The definition a commitment is about.
+     *
+     * @param subjectRef subject of the commitment, or null
+     * @return its canonical ID, which is a quest for a promise kept by {@link Kept#QUEST}, or null for any other subject
+     */
+    public static String questId(String subjectRef) {
+        return subjectRef != null && subjectRef.startsWith(DEFINITION) ? subjectRef.substring(DEFINITION.length()) : null;
+    }
+
+    /**
+     * Whether the character can owe that person one more promise: there is room for it, and none about the same subject is open.
+     *
+     * @param open open promises the player is party to
+     * @param player the player's actor
+     * @param person who would be promised
+     * @param subject subject of the new promise, or null for the character's word
+     */
+    static boolean room(List<Open> open, UUID player, UUID person, String subject) {
+        var owed = open.stream().filter(promise -> promise.debtor().equals(player)).toList();
+        var toPerson = owed.stream().filter(promise -> promise.creditor().equals(person)).toList();
+        return owed.size() < MAX_OPEN && toPerson.size() < MAX_TO_ONE
+                && (subject == null || toPerson.stream().noneMatch(promise -> subject.equals(promise.subjectRef())));
+    }
+
+    /**
+     * Longest time a promise made now may set, or 0 when the world clock leaves none.
+     *
+     * @param now world time in seconds
+     */
+    static long longestTime(long now) {
+        long left = Math.min(MAX_DUE, WorldClock.END_SECONDS - now);
+        return left < MIN_DUE ? 0 : left;
     }
 
     /**

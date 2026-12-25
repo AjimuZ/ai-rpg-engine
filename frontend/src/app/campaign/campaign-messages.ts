@@ -12,8 +12,9 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelClock, PanelCondition, PanelDiscovery, PanelPromise,
-  PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard,
+  PanelQuest, PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard,
 } from './campaign-protocol';
+import { Phrase, plain, within } from './phrase';
 
 /** Closed set of public error codes the backend can answer for campaign reads, commands and streams. */
 const ERRORS: Readonly<Record<string, () => string>> = {
@@ -141,6 +142,8 @@ export function commandTypeLabel(commandType: string): string {
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
     case 'REST': return $localize`:@@campaign.command.rest:Rest`;
+    case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
+    case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
     default: return commandType;
   }
 }
@@ -342,6 +345,24 @@ export function promiseMessage(promise: PanelPromise): string {
     case 'YOU_OWE': return $localize`:@@campaign.panels.youOwe:${kind}:kind: · you owe ${creditor}:creditor:`;
     case 'OWED_TO_YOU': return $localize`:@@campaign.panels.owedToYou:${kind}:kind: · ${debtor}:debtor: owes you`;
     default: return $localize`:@@campaign.panels.betweenOthers:${kind}:kind: · ${debtor}:debtor: owes ${creditor}:creditor:`;
+  }
+}
+
+/**
+ * Return what keeps a promise the player owes, or an empty phrase for every other entry. The quest keeps the language of its name and
+ * falls back to its identifier.
+ */
+export function promiseConditionMessage(promise: PanelPromise, quests: readonly PanelQuest[]): Phrase {
+  const creditor = promise.creditor ?? '?';
+  switch (promise.keptBy) {
+    case null: return [];
+    case 'word': return plain($localize`:@@campaign.panels.keptByWord:Kept when you tell ${creditor}:creditor: so in person`);
+    case 'return': return plain($localize`:@@campaign.panels.keptByReturn:Kept when you speak with ${creditor}:creditor: again after a journey`);
+    case 'quest': {
+      const id = promise.questId ?? '?';
+      const name = quests.find((quest) => quest.id === id)?.name ?? null;
+      return within((quest) => $localize`:@@campaign.panels.keptByQuest:Kept when you complete the quest: ${quest}:quest:`, [{ text: displayName(name, id), lang: name?.locale ?? null }]);
+    }
   }
 }
 

@@ -8809,6 +8809,24 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** The person always agrees to release the character. Somebody who becomes a companion after the promise keeps it with
       the first journey made together. "Promises" lists only the open ones.
     - **Next.** P22.5-C.2: the page's controls.
+  - P22.5-C.2, promises on the page, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The actions route lists what each person here can be promised and the open promises with them, by the admission
+      rules themselves. "What you can do here" turns the words of the composer into a promise: the review card asks what keeps it and by
+      when. From the same section the player says that a promise is kept, asks to be let off, or lets somebody off. "Promises and
+      agreements" says what keeps each promise the player owes. A lost reply repeats the same promise and never makes a second one.
+      29 new messages in both languages.
+    - Tests (new and changed, not executed): one more case in `PromisesInPlayTest` and one in `ActionsHttpTest`, changed ones in
+      `ExplorationOptionsTest` and `PlayPanelsTest`; on the page four screen cases more in `campaign-actions.spec.ts`, one case more in
+      `campaign-panels.spec.ts`, and changed ones in `campaign-messages.spec.ts` and `italian-variant.spec.ts`.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 810 sources, and it does not
+      read SQL; the static type check of the page sources and of the changed specs, which does not read templates, finds nothing new;
+      a script found every message of the page equal to its source in the Italian catalog; `python -B tools/repository_checks/checks.py
+      all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and the page itself, which was not opened in a browser, neither with a keyboard nor with a screen reader.
+      The Italian messages had no second reader.
+    - **Left open.** Ended promises are only in the journal. The times to choose from are fixed on the page. A name that is still a label
+      reads without an article in Italian ("Prometti a Guardiano"), as in P22.4-B.
+    - All parts of P22.5 are written. Its box waits for the tests. **Next.** P22.6.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module

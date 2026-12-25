@@ -522,8 +522,9 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
 - `knowledge`: `discoveries` (typed statements with `stance` KNOWS, BELIEVES, RUMORED, SUSPECTS, DOUBTS or COMMON,
   `acquisition`, `informant` (what the player calls whoever told it, or null), `learnedWorldTime`, `statement` and its language;
   never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
-  BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`), newest first, at most 100 each, with the full
-  `discoveriesTotal` and `promisesTotal`.
+  BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`, and since P22.5-C `keptBy` and `questId`), newest first, at most
+  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return` or `quest` for a promise the player
+  owes, with the quest in `questId`, and null for every other entry and while the pinned content cannot be loaded.
 - `journal`: `entries` (`sequence`, `type`, `stateRevision`, the `clock` reading and a `statement` worded by the
   deterministic event statements in the narrative language), newest first, and `nextBefore`, the cursor for the next
   older page or null at the oldest event. A cursor is a sequence number of an append-only log, so an old cursor keeps
@@ -728,9 +729,9 @@ no route sends a reply and the page shows none). Draft persistence and the settl
 
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
-`UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`. Trades, drafts and entering a
-fight are not listed. It uses the admission, `no-store` policy and error codes
-of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
+`UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
 
@@ -748,6 +749,12 @@ this order:
   question, in the form of a name below. Sending it as `SPEAK` with its `topicId` teaches the answer. Since P22.5-B a topic may ask for
   rumors ([ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)); it is listed while that person has heard one the player has not,
   and the answer has no mark for it;
+- `pledges` (`actorId`, `comingBack`, `quests`, `maxSeconds`; P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)):
+  the listed people who can be promised something now. The player's word is always enough; `comingBack` says whether a return can be
+  promised, `quests` names the listed quests whose completion can be, and `maxSeconds` is the longest time, 0 when it can have none;
+- `promises` (`commitmentId`, `actorId`, `owed`, `words`, `locale`, `keepable`): the open promises between the player and a listed
+  person, at most 64, in the order they were made. Each can end by agreement now (`RELEASE_PROMISE`). `owed` is false for one the
+  person owes, and `keepable` says whether the player can say that it is kept (`KEEP_PROMISE`);
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
@@ -772,14 +779,22 @@ everything again.
 route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
 during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
 
-- The rows are grouped as asking, talking, places, quests, abilities, items and time. Something the player has but cannot use now is named
-  with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered up to `maxSeconds`.
+- The rows are grouped as asking, talking, promising, open promises, places, quests, abilities, items and time. Something the player
+  has but cannot use now is named with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered
+  up to `maxSeconds`.
 - A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks
   whom a use or a gift is for, and how many units a gift moves. Only its confirm button sends the command, through the usual
   command route.
 - Asking (P22.5-A) sends the question the author wrote, which the review card shows in the language it is written in. The words in the
   composer stay. The answer appears in "What you know" with who told it and when, a rumor as not verified, and the question leaves the list once that
   person has nothing new.
+- Promising (P22.5-C) takes the words of the composer too, at most 500 characters. The review card asks what keeps the promise (only the
+  player's word, coming back, or one of the listed quests) and by when (no limit, or 1 or 4 hours, 1, 3, 7 or 30 days up to
+  `maxSeconds`), and says what follows. Words that are only said never promise anything. A lost reply is repeated like that of spoken
+  words, under the same conditions; other conditions make another promise.
+- An open promise with somebody here can be ended: the player says that it is kept, where only the player can know, asks to be let off,
+  or lets the person off. The card repeats the exact words. "Promises and agreements" lists every open one, also of people elsewhere,
+  with what keeps it.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.
 - The card is discarded when the playthrough reaches another revision, and a status line says so. A re-read that finds the same

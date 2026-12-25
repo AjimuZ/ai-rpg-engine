@@ -6,10 +6,10 @@
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
  * result: only costs, times and limits the server listed are stated.
  */
-import { ActionAmount, ActionItem, ActionListing, ActionUse } from './campaign-actions-protocol';
+import { ActionAmount, ActionItem, ActionListing, ActionPromise, ActionUse } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName } from './campaign-messages';
-import { PanelResource, PanelText } from './campaign-protocol';
-import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, rowKey, WAIT_CHOICES } from './exploration-actions';
+import { PanelResource, PanelText, PromiseCondition } from './campaign-protocol';
+import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
 import { Phrase, plain, within } from './phrase';
 
 /** One line of the list: a button when `choice` is present, otherwise something the player has but cannot do now. */
@@ -44,6 +44,8 @@ export function actionLabels() {
     onWhom: $localize`:@@campaign.actions.onWhom:On whom?`,
     toWhom: $localize`:@@campaign.actions.toWhom:To whom?`,
     you: $localize`:@@campaign.actions.you:You`,
+    keptBy: $localize`:@@campaign.actions.keptBy:What keeps it?`,
+    byWhen: $localize`:@@campaign.actions.byWhen:By when?`,
   };
 }
 
@@ -105,6 +107,18 @@ function waitLabel(seconds: number, locale: string): string {
   return $localize`:@@campaign.actions.waitFor:Wait ${duration}:duration:`;
 }
 
+/** Words somebody said, in quotation marks and in their own language. */
+function quoted(sentence: (words: string) => string, words: string, lang: string): Phrase { return within(sentence, [{ text: words, lang }]); }
+
+function promiseLabel(name: string): string { return $localize`:@@campaign.actions.promiseTo:Promise it to ${name}:name:`; }
+function keepLabel(name: string, open: ActionPromise): Phrase {
+  return quoted((words) => $localize`:@@campaign.actions.keep:Tell ${name}:name: it is kept: “${words}:words:”`, open.words, open.locale);
+}
+function releaseLabel(name: string, open: ActionPromise): Phrase {
+  return quoted((words) => open.owed ? $localize`:@@campaign.actions.askRelease:Ask ${name}:name: to let you off: “${words}:words:”`
+    : $localize`:@@campaign.actions.giveRelease:Let ${name}:name: off: “${words}:words:”`, open.words, open.locale);
+}
+
 function row(choice: ActionChoice, label: Phrase, detail: Phrase = [], blocked: string | null = null): ActionRow {
   return { key: rowKey(choice), label, detail: blocked === null ? detail : plain(blockedMessage(blocked)), choice: blocked === null ? choice : null };
 }
@@ -125,21 +139,34 @@ function consumesMessage(use: ActionUse & { readonly consumes: boolean }): strin
   return use.consumes ? $localize`:@@campaign.actions.consumes:Uses one up.` : '';
 }
 
+/** The rows of the open promises with people here: saying that one is kept, where only the player can, and ending it by agreement. */
+function promiseRows(listing: ActionListing): ActionRow[] {
+  return listing.promises.flatMap((open) => {
+    const name = personName(listing, open.actorId);
+    const release = row({ kind: 'release', commitmentId: open.commitmentId }, releaseLabel(name, open));
+    return open.keepable ? [row({ kind: 'keep', commitmentId: open.commitmentId }, keepLabel(name, open)), release] : [release];
+  });
+}
+
 /**
- * The groups of the list, in the order the page shows them: questions, talking, places, quests, abilities, items, time. A group without a row
- * is left out, so an empty result means nothing is possible here.
+ * The groups of the list, in the order the page shows them: questions, talking, promising, open promises, places, quests, abilities,
+ * items, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
- * @param draft the words in the composer; the talk rows carry them exactly as written and stay unusable while there are none
+ * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
+ *   are none
  */
 export function actionGroups(listing: ActionListing, draft: string, wording: ActionWording): ActionGroup[] {
-  const spoken = draft.trim() !== '';
+  const note = draft.trim() !== '' ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`;
   const groups: ActionGroup[] = [
     { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '',
       rows: listing.topics.map((topic) => row({ kind: 'ask', recipientActorId: topic.actorId, topicId: topic.topicId, text: topic.ask.text },
-        askLabel(listing.people.find((who) => who.actorId === topic.actorId)?.name ?? '', [{ text: topic.ask.text, lang: topic.ask.locale }]))) },
-    { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`,
-      note: spoken ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`,
+        askLabel(personName(listing, topic.actorId), [{ text: topic.ask.text, lang: topic.ask.locale }]))) },
+    { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`, note,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
+    { id: 'promise', title: $localize`:@@campaign.actions.promiseTitle:Make a promise`, note,
+      rows: listing.pledges.map((pledge) => row({ kind: 'promise', recipientActorId: pledge.actorId, text: draft, kept: 'word', questId: null, seconds: null },
+        plain(promiseLabel(personName(listing, pledge.actorId))))) },
+    { id: 'promises', title: $localize`:@@campaign.actions.promisesTitle:Promises with someone here`, note: '', rows: promiseRows(listing) },
     { id: 'travel', title: $localize`:@@campaign.actions.travelTitle:Go somewhere`, note: '',
       rows: listing.destinations.map((place) => row({ kind: 'travel', destinationId: place.destinationId },
         goLabel(named(place.name, place.destinationId)), plain(takesMessage(place.travelSeconds, wording.locale)))) },
@@ -158,6 +185,9 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
   return groups.filter((group) => group.rows.length > 0);
 }
 
+/** What the player calls a listed person. */
+function personName(listing: ActionListing, actorId: string): string { return listing.people.find((who) => who.actorId === actorId)?.name ?? ''; }
+
 function sayLabel(name: string): string { return $localize`:@@campaign.actions.sayTo:Say it to ${name}:name:`; }
 
 function askLabel(name: string, question: Phrase): Phrase { return within((ask) => $localize`:@@campaign.actions.ask:Ask ${name}:name:: “${ask}:question:”`, question); }
@@ -167,8 +197,20 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
   switch (choice.kind) {
     case 'say':
     case 'ask': {
-      const name = listing.people.find((who) => who.actorId === choice.recipientActorId)?.name ?? '';
+      const name = personName(listing, choice.recipientActorId);
       return plain($localize`:@@campaign.actions.words:You say to ${name}:name::`);
+    }
+    case 'promise': {
+      const name = personName(listing, choice.recipientActorId);
+      return plain($localize`:@@campaign.actions.promising:You promise ${name}:name::`);
+    }
+    case 'keep':
+    case 'release': {
+      const open = listing.promises.find((known) => known.commitmentId === choice.commitmentId);
+      const name = open === undefined ? '' : personName(listing, open.actorId);
+      return plain(choice.kind === 'keep' ? $localize`:@@campaign.actions.keeping:You tell ${name}:name: that this promise is kept:`
+        : open?.owed ? $localize`:@@campaign.actions.askingRelease:You ask ${name}:name: to let you off this promise:`
+          : $localize`:@@campaign.actions.givingRelease:You let ${name}:name: off this promise:`);
     }
     case 'travel': return goLabel(nameOf(listing.destinations.find((place) => place.destinationId === choice.destinationId), choice.destinationId));
     case 'quest': return questLabel(nameOf(listing.quests.find((quest) => quest.questId === choice.questId), choice.questId), choice.step);
@@ -210,6 +252,12 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
   if (choice.kind === 'travel') {
     const place = listing.destinations.find((known) => known.destinationId === choice.destinationId);
     if (place !== undefined) facts.push(plain(takesMessage(place.travelSeconds, wording.locale)));
+  } else if (choice.kind === 'promise') {
+    facts.push(...promiseFacts(personName(listing, choice.recipientActorId), choice.kept, choice.seconds, wording.locale));
+  } else if (choice.kind === 'keep') {
+    facts.push(plain($localize`:@@campaign.actions.keepFact:The game takes your word for it.`));
+  } else if (choice.kind === 'release') {
+    facts.push(plain($localize`:@@campaign.actions.releaseFact:The promise ends without being kept or broken.`));
   } else if (choice.kind === 'ability') {
     facts.push(costsMessage(listing.abilities.find((known) => known.abilityId === choice.abilityId)?.costs ?? [], wording));
   } else if (choice.kind === 'use') {
@@ -231,12 +279,59 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
   return facts.filter((fact) => fact.length > 0);
 }
 
+/** What ends a promise under these terms, one sentence each. */
+function promiseFacts(name: string, kept: PromiseCondition, seconds: number | null, locale: string): Phrase[] {
+  const facts = [plain(kept === 'word' ? $localize`:@@campaign.actions.keptByWord:It is kept when you tell ${name}:name: so in person.`
+    : kept === 'return' ? $localize`:@@campaign.actions.keptByReturn:It is kept when you have travelled and speak with ${name}:name: again.`
+      : $localize`:@@campaign.actions.keptByQuest:It is kept when you complete the quest, and broken if the quest fails.`)];
+  if (seconds !== null) {
+    const duration = durationMessage(seconds, locale);
+    facts.push(plain($localize`:@@campaign.actions.promiseLate:If it is not kept within ${duration}:duration:, it is broken.`));
+  }
+  return facts;
+}
+
+/** What keeps a promise: the condition with the quest it names, if any. */
+export interface PromiseTerm { readonly kept: PromiseCondition; readonly questId: string | null }
+/** One condition the review card offers for a promise. */
+export interface PromiseConditionOption { readonly term: PromiseTerm; readonly label: Phrase; readonly chosen: boolean }
+/** One time the review card offers for a promise; `seconds` is null for none. The label is plain, because a native option holds only text. */
+export interface PromiseTimeOption { readonly seconds: number | null; readonly label: string; readonly chosen: boolean }
+
+/** The conditions a promise can have here, the player's word first; empty for any other choice. */
+export function promiseConditions(listing: ActionListing, choice: ActionChoice): PromiseConditionOption[] {
+  const pledge = pledgeOf(listing, choice);
+  if (pledge === undefined || choice.kind !== 'promise') return [];
+  const name = personName(listing, pledge.actorId);
+  const option = (kept: PromiseCondition, questId: string | null, label: Phrase) =>
+    ({ term: { kept, questId }, label, chosen: choice.kept === kept && choice.questId === questId });
+  return [option('word', null, plain($localize`:@@campaign.actions.conditionWord:Only my word`)),
+    ...(pledge.comingBack ? [option('return', null, plain($localize`:@@campaign.actions.conditionReturn:Coming back to ${name}:name:`))] : []),
+    ...pledge.quests.map((id) => option('quest', id, within((quest) => $localize`:@@campaign.actions.conditionQuest:Completing the quest: ${quest}:quest:`,
+      nameOf(listing.quests.find((quest) => quest.questId === id), id))))];
+}
+
+/** The times a promise can set here, none first; empty for any other choice. */
+export function promiseTimes(listing: ActionListing, choice: ActionChoice, locale: string): PromiseTimeOption[] {
+  const pledge = pledgeOf(listing, choice);
+  if (pledge === undefined || choice.kind !== 'promise') return [];
+  return [{ seconds: null, label: $localize`:@@campaign.actions.noDue:No time limit`, chosen: choice.seconds === null },
+    ...PROMISE_TIMES.filter((seconds) => seconds <= pledge.maxSeconds).map((seconds) => {
+      const duration = durationMessage(seconds, locale);
+      return { seconds, label: $localize`:@@campaign.actions.dueWithin:Within ${duration}:duration:`, chosen: choice.seconds === seconds };
+    })];
+}
+
 /** What the player still has to choose or change before the choice can be sent, or null for a choice that is no longer offered. */
 export function missingMessage(refusal: ActionRefusal, limit: number, locale: string): string | null {
   switch (refusal) {
     case 'NOT_LISTED': return null;
     case 'NEEDS_TARGET': return $localize`:@@campaign.actions.needsTarget:Choose who first.`;
     case 'NEEDS_QUANTITY': return quantityMessage(limit, locale);
+    case 'PROMISE_TOO_LONG': {
+      const count = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(MAX_PROMISE_TEXT);
+      return $localize`:@@campaign.actions.promiseTooLong:A promise can have at most ${count}:count: characters. Shorten your draft, then choose again.`;
+    }
     default: return $localize`:@@campaign.actions.badWords:These words cannot be sent. Edit your draft, then choose again.`;
   }
 }

@@ -17,12 +17,12 @@ import org.rpgengine.rules.WorldClock;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Read side of the exploration commands: moving, waiting, resting, speaking, using an ability or an item, wearing and giving
- * items, and taking up or setting aside a quest. It says what the player of one campaign could do now, and whether one such
- * command would be admitted. Like {@link EncounterOffers} it asks the command's own gates — the eligibility of
- * {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed destination or
- * person is one that a submission on the same committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT} and
- * {@code ENGAGE} are not listed here.
+ * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, using an
+ * ability or an item, wearing and giving items, and taking up or setting aside a quest. It says what the player of one campaign
+ * could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks the command's own gates —
+ * the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed
+ * destination or person is one that a submission on the same committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT}
+ * and {@code ENGAGE} are not listed here.
  *
  * <p>A destination, person, rest or quest the gates refuse is never named: a blocked route, a secret location, a concealed
  * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
@@ -42,6 +42,10 @@ public final class ExplorationOptions {
     public static final int MAX_RESTS = 64;
     /** Most topics listed; a longer list holds the first ones by person and then in the author's order. */
     public static final int MAX_TOPICS = 64;
+    /** Most open promises listed; a longer list holds the ones made first. */
+    public static final int MAX_PROMISES = 64;
+    /** Words of the probe that asks the gate about a promise; they are never said. */
+    private static final String PROBE = "?";
 
     /** Static read helper with no state. */
     private ExplorationOptions() { }
@@ -71,6 +75,33 @@ public final class ExplorationOptions {
      * @param locale language of the question, which is the pack's own where a translation is missing
      */
     public record Topic(UUID actorId, String topicId, String ask, String locale) { }
+
+    /**
+     * That a listed person can be promised something now (P22.5-C). A promise on the character's word is always among it.
+     *
+     * @param actorId the person
+     * @param comingBack whether coming back to them can be promised
+     * @param quests listed quests whose completion can be promised, by ID
+     * @param maxSeconds longest time the promise may set, or 0 when it can have none
+     */
+    public record Pledge(UUID actorId, boolean comingBack, List<String> quests, long maxSeconds) {
+        /** Freeze the quests. */
+        public Pledge {
+            quests = List.copyOf(quests);
+        }
+    }
+
+    /**
+     * An open promise between the player and a listed person, which the two can end by agreement now (P22.5-C).
+     *
+     * @param commitmentId the promise
+     * @param actorId the other person
+     * @param owed whether the player owes it; otherwise the person does
+     * @param words the exact words
+     * @param locale their language
+     * @param keepable whether the player can say now that it is kept
+     */
+    public record OpenPromise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
 
     /**
      * An amount of one resource: what an ability charges, or what a rest restores.
@@ -187,19 +218,25 @@ public final class ExplorationOptions {
      * @param destinations locations one move reaches, by ID
      * @param people co-present actors the player perceives, by identity; empty when they cannot be decided safely
      * @param topics what those people can be asked about, in their order and the author's, at most {@link #MAX_TOPICS}
+     * @param pledges what those people can be promised, in their order; somebody who can be promised nothing now is absent
+     * @param promises open promises with those people, in the order they were made, at most {@link #MAX_PROMISES}
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
      * @param rests rests that can be taken here, by ID, at most {@link #MAX_RESTS}
-     * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end
+     * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end; the wait rule's limit, shortened to what
+     *        is left of the bounded clock
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
-            List<Topic> topics, List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
+            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Ability> abilities, List<Item> items,
+            List<Quest> quests, List<Rest> rests, long maxWaitSeconds) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
             people = List.copyOf(people);
             topics = List.copyOf(topics);
+            pledges = List.copyOf(pledges);
+            promises = List.copyOf(promises);
             abilities = List.copyOf(abilities);
             items = List.copyOf(items);
             quests = List.copyOf(quests);
@@ -257,12 +294,15 @@ public final class ExplorationOptions {
                 (result, index) -> new String[] {result.getString(1), result.getString(2)}, campaign, player);
         String location = row[1];
         var people = people(jdbc, campaign, player, content);
+        var quests = quests(jdbc, campaign, player, content, catalog);
+        var open = Promises.open(jdbc, campaign, player);
+        long now = now(jdbc, campaign);
         return new Reading(new Options(new Person(player, row[0]), location,
                 destinations(jdbc, campaign, player, content, catalog, location), people,
-                topics(jdbc, campaign, player, catalog, people),
-                abilities(jdbc, campaign, player, content, catalog), items(jdbc, campaign, player, content, catalog, people),
-                quests(jdbc, campaign, player, content, catalog), rests(jdbc, campaign, player, content, catalog),
-                longestWait(jdbc, campaign)), null);
+                topics(jdbc, campaign, player, catalog, people), pledges(jdbc, campaign, player, content, people, quests, open, now),
+                promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
+                items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
+                Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now))), null);
     }
 
     /**
@@ -366,6 +406,33 @@ public final class ExplorationOptions {
                     var ask = entry.topic().ask().get(locale);
                     return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
                 }).toList();
+    }
+
+    /**
+     * What the listed people can be promised. {@link Promises#room} is the gate's own condition, read once for all of them; the gate
+     * itself answers for coming back, which also depends on whether the person travels along. A listed quest is one the player knows and
+     * has not ended, which is what the gate asks of a promise about it.
+     */
+    private static List<Pledge> pledges(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            List<Person> people, List<Quest> quests, List<Promises.Open> open, long now) {
+        var comingBack = new TypedCommand.Promise(TypedCommand.Promise.Kept.RETURN, null, null);
+        return people.stream().map(Person::actorId).filter(person -> Promises.room(open, player, person, null))
+                .map(person -> new Pledge(person, gate(jdbc, campaign, player, content,
+                        new TypedCommand.Speak(person, PROBE, null, comingBack)).isEmpty(),
+                        quests.stream().map(Quest::questId).filter(quest -> Promises.room(open, player, person, Promises.subject(
+                                new TypedCommand.Promise(TypedCommand.Promise.Kept.QUEST, quest, null), person))).toList(),
+                        Promises.longestTime(now))).toList();
+    }
+
+    /** Open promises with the listed people that the gate lets them end; one whose time is over is left out until it is settled. */
+    private static List<OpenPromise> promises(JdbcTemplate jdbc, UUID campaign, UUID player,
+            CommandRuleCatalogs.Content content, List<Person> people, List<Promises.Open> open) {
+        var here = people.stream().map(Person::actorId).toList();
+        return open.stream().filter(promise -> here.contains(promise.other(player))).limit(MAX_PROMISES)
+                .filter(promise -> gate(jdbc, campaign, player, content, new TypedCommand.ReleasePromise(promise.id())).isEmpty())
+                .map(promise -> new OpenPromise(promise.id(), promise.other(player), promise.debtor().equals(player),
+                        promise.terms(), promise.locale(), gate(jdbc, campaign, player, content,
+                                new TypedCommand.KeepPromise(promise.id())).isEmpty())).toList();
     }
 
     /**
@@ -491,10 +558,9 @@ public final class ExplorationOptions {
         return listed;
     }
 
-    /** The wait rule's limit, shortened to what is left of the bounded world clock. */
-    private static long longestWait(JdbcTemplate jdbc, UUID campaign) {
-        long now = Objects.requireNonNull(jdbc.queryForObject("select world_time_seconds from campaign where id = ?",
-                Long.class, campaign));
-        return Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now));
+    /** The campaign's world time, on which the longest wait and the longest time of a promise depend. */
+    private static long now(JdbcTemplate jdbc, UUID campaign) {
+        return Objects.requireNonNull(jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class,
+                campaign));
     }
 }

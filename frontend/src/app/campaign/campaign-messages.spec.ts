@@ -40,6 +40,7 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     // Quest commands (P10.3) have plain labels of their own.
     expect(['ACCEPT_QUEST', 'SUSPEND_QUEST', 'RESUME_QUEST'].map(commandTypeLabel))
       .toEqual(['Accept a quest', 'Set a quest aside', 'Resume a quest']);
+    expect(['KEEP_PROMISE', 'RELEASE_PROMISE'].map(commandTypeLabel)).toEqual(['Keep a promise', 'End a promise by agreement']);
     expect(commandTypeLabel('CUSTOM_THING')).toBe('CUSTOM_THING');
     expect(fallbackNotice('it')).toContain('Italian');
     expect(fallbackNotice('en')).toContain('English');

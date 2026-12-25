@@ -1819,7 +1819,8 @@ are provisional. No route or page changed.
   not.
 - Since P22.5-C `SPEAK` can carry a promise, and `KEEP_PROMISE` and `RELEASE_PROMISE` end one
   ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
-  `LocalActionResolver` settles what the player owes after every exploration command. The route does not list them yet.
+  `LocalActionResolver` settles what the player owes after every exploration command. Since P22.5-C.2 `ExplorationOptions` lists what
+  each person here can be promised and the open promises with them, and `PlayPanels` says what keeps each one.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).

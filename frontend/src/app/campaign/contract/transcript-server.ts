@@ -91,8 +91,8 @@ export class TranscriptServer {
       const shown = JSON.parse(state!.body) as { scope: Record<string, unknown> };
       return Promise.resolve(new Response(JSON.stringify({ scope: { ...SCOPE, contentRevisionId: shown.scope['contentRevisionId'],
         stateRevision: shown.scope['stateRevision'] }, locale: 'it', available: true, reason: null, interpretation: 'disabled',
-      self: { actorId: '00000000-0000-4000-8000-0000000000e1', name: 'Mara' }, destinations: [], people: [], topics: [], abilities: [], items: [], quests: [],
-      rests: [], wait: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      self: { actorId: '00000000-0000-4000-8000-0000000000e1', name: 'Mara' }, destinations: [], people: [], topics: [], pledges: [], promises: [],
+      abilities: [], items: [], quests: [], rests: [], wait: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
     if (!answer) {
       this.unrecorded.push(`${method} ${path}`);

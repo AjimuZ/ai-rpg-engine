@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.commands.ExplorationOptions.Pledge;
 import org.rpgengine.commands.TypedCommand.Promise;
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.exports.CampaignExports;
@@ -17,9 +18,12 @@ import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.panels.PlayPanels;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Real PostgreSQL proof that a promise exists only when the player makes one, and that it ends when its condition happens, when its
@@ -31,6 +35,7 @@ class PromisesInPlayTest extends NarrationCampaign {
     private static final Promise WORD = new Promise(Kept.WORD, null, null);
     private static final Promise RETURN = new Promise(Kept.RETURN, null, null);
     @Autowired private CommandExecutionService service;
+    @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private PlayPanels panels;
     @Autowired private CampaignExports exports;
     @Autowired private CampaignRestores restores;
@@ -177,6 +182,33 @@ class PromisesInPlayTest extends NarrationCampaign {
         assertEquals(4, promises().size());
     }
 
+    /** The page is offered exactly the promises the rules admit, and says of each open one what keeps it and whether it can be ended here. */
+    @Test
+    void thePageIsOfferedWhatTheRulesAdmit() {
+        assertEquals(List.of(new Pledge(world.warden(), true, List.of("survey", "watch"), Promises.MAX_DUE)), options().pledges());
+        execute(promising(world.warden(), "I will come back.", RETURN));
+        assertEquals(List.of(new Pledge(world.warden(), false, List.of("survey", "watch"), Promises.MAX_DUE)), options().pledges());
+        execute(promising(world.warden(), "I will find the waystone.", new Promise(Kept.QUEST, "survey", null)));
+        assertEquals(List.of("watch"), options().pledges().getFirst().quests());
+        execute(promising(world.warden(), "I will feed the dog.", WORD));
+        // Three open promises are enough, so nothing more is offered.
+        assertEquals(List.of(), options().pledges());
+        assertEquals(List.of("I will come back. true false", "I will find the waystone. true false", "I will feed the dog. true true"),
+                here());
+        assertEquals(List.of("I will come back. return null", "I will feed the dog. word null",
+                "I will find the waystone. quest survey"), kept());
+
+        // Who is somewhere else can neither be promised anything nor hear that a promise is kept.
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(List.of(hermit), options().pledges().stream().map(Pledge::actorId).toList());
+        assertEquals(List.of(), here());
+
+        // The player can let somebody off, but not say that they have kept their word.
+        promise(hermit, world.player(), "I will mend the bridge.");
+        assertEquals(List.of("I will mend the bridge. false false"), here());
+        assertTrue(kept().contains("I will mend the bridge. null null"));
+    }
+
     /** A copy of the playthrough has new people, and a promise to come back to one of them is still kept there. */
     @Test
     void aRestoredCopyKeepsTheCondition() {
@@ -189,6 +221,26 @@ class PromisesInPlayTest extends NarrationCampaign {
                         row.getString(3)), copy));
         assertEquals("actor:" + kept.getFirst(), kept.get(1));
         assertEquals(Kept.RETURN, Promises.open(jdbc, copy, UUID.fromString(kept.get(2))).getFirst().kept(Map.of()));
+    }
+
+    /** What the player could do now, read as the page reads it. */
+    private ExplorationOptions.Options options() {
+        var content = catalogs.pinned(world.owner(), world.adventure(), world.campaign());
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(), content))).options();
+    }
+
+    /** Open promises with the people here: the words, whether the player owes them, and whether the player can say that they are kept. */
+    private List<String> here() {
+        return options().promises().stream().map(open -> open.words() + " " + open.owed() + " " + open.keepable()).toList();
+    }
+
+    /** What the page says keeps each open promise, by its words. */
+    private List<String> kept() {
+        return panels.read(world.owner(), world.adventure(), world.campaign(), null, 20).knowledge().promises().stream()
+                .map(promise -> promise.terms() + " " + promise.keptBy() + " " + promise.questId()).sorted().toList();
     }
 
     private static TypedCommand promising(UUID person, String words, Promise promise) {

@@ -1,6 +1,6 @@
 # ADR 0079: A promise ends by what the engine sees
 
-- Status: Accepted (25 December 2026), implemented in P22.5-C.1
+- Status: Accepted (25 December 2026), implemented in P22.5-C.1 and, on the page, in P22.5-C.2
 - Builds on the commitments of the knowledge ledger (P09.1), on the bond causes of
   [ADR 0050](0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) and on speech with an effect
   ([ADR 0077](0077-a-question-teaches-facts-the-author-wrote.md)).
@@ -49,7 +49,7 @@ A fight settles nothing. The next exploration command does, like the quests. The
 
 ## Consequences
 
-- "Promises" lists the open ones. How one ended is in the journal and in what the narrator remembers.
+- "Promises and agreements" lists the open ones, with what keeps those the player owes. How one ended is in the journal and in what the narrator remembers.
 - Bringing somebody an item is not a condition yet. It can be promised on the character's word.
 - Nobody promises the character anything in play until the people of the world act on their own (P22.11).
 - Somebody who becomes a companion after the promise was made keeps it with the first journey made together.

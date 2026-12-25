@@ -618,6 +618,9 @@ export const OUTCOME_KINDS = ['success', 'failure', 'alternative'] as const;
 export const STANCES = ['KNOWS', 'BELIEVES', 'RUMORED', 'SUSPECTS', 'DOUBTS', 'COMMON'] as const;
 export const PROMISE_KINDS = ['PROMISE', 'OBLIGATION', 'AGREEMENT'] as const;
 export const PROMISE_DIRECTIONS = ['YOU_OWE', 'OWED_TO_YOU', 'BETWEEN_OTHERS'] as const;
+/** What keeps a promise of the player: their word, coming back to the person after a journey, or completing one quest. */
+export const PROMISE_CONDITIONS = ['word', 'return', 'quest'] as const;
+export type PromiseCondition = (typeof PROMISE_CONDITIONS)[number];
 
 /** Public pack text with its actual language and whether the source language replaced a missing overlay. */
 export interface PanelText { readonly text: string; readonly locale: 'en' | 'it'; readonly fallback: boolean }
@@ -681,6 +684,10 @@ export interface PanelPromise {
   readonly termsLocale: 'en' | 'it';
   readonly dueWorldTime: number | null;
   readonly overdue: boolean;
+  /** Null for everything but a promise the player owes, because the game ends nothing else by itself. */
+  readonly keptBy: PromiseCondition | null;
+  /** The quest of a promise kept by completing one, else null. */
+  readonly questId: string | null;
 }
 /** One worded public event; the statement is in the campaign's narrative language. */
 export interface JournalEntry { readonly sequence: number; readonly type: string; readonly stateRevision: number; readonly clock: PanelClock; readonly statement: string }
@@ -789,9 +796,13 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
     const row = record(entry, 'promises');
     const due = row['dueWorldTime'];
     if (due !== null && due !== undefined && !(typeof due === 'number' && Number.isSafeInteger(due) && due >= 0)) invalid('dueWorldTime');
+    const keptBy = row['keptBy'] === null ? null : choice(row, 'keptBy', PROMISE_CONDITIONS);
+    const questId = optionalToken(row, 'questId', 256);
+    if ((keptBy === 'quest') !== (questId !== null)) invalid('keptBy');
     return { commitmentId: uuid(row, 'commitmentId'), kind: choice(row, 'kind', PROMISE_KINDS), direction: choice(row, 'direction', PROMISE_DIRECTIONS),
       debtor: optionalToken(row, 'debtor', 200), creditor: optionalToken(row, 'creditor', 200), terms: statement(row, 'terms'),
-      termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), dueWorldTime: (due as number | null | undefined) ?? null, overdue: flag(row, 'overdue') };
+      termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), dueWorldTime: (due as number | null | undefined) ?? null, overdue: flag(row, 'overdue'),
+      keptBy, questId };
   });
   const discoveriesTotal = count(knowledge, 'discoveriesTotal');
   const promisesTotal = count(knowledge, 'promisesTotal');

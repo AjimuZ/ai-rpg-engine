@@ -2193,7 +2193,7 @@
     </unit>
     <unit id="campaign.error.admissionDenied">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:16</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:21</note>
       </notes>
       <segment>
         <source>This browser session was not admitted. Reload the page to try again.</source>
@@ -2202,7 +2202,7 @@
     </unit>
     <unit id="campaign.error.ownerUnconfigured">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:17</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:22</note>
       </notes>
       <segment>
         <source>The local owner is not configured, so this playthrough cannot be read.</source>
@@ -2211,8 +2211,8 @@
     </unit>
     <unit id="campaign.error.inputMalformed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:18</note>
-        <note category="location">src/app/campaign/campaign-messages.ts:22</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:23</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:27</note>
       </notes>
       <segment>
         <source>The request was not understood. Nothing was changed.</source>
@@ -2221,7 +2221,7 @@
     </unit>
     <unit id="campaign.error.bodyTooLarge">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:19</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:24</note>
       </notes>
       <segment>
         <source>The request was too large. Nothing was changed.</source>
@@ -2230,8 +2230,8 @@
     </unit>
     <unit id="campaign.error.scopeUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:20</note>
-        <note category="location">src/app/campaign/campaign-messages.ts:21</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:25</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:26</note>
       </notes>
       <segment>
         <source>This playthrough is unavailable.</source>
@@ -2240,7 +2240,7 @@
     </unit>
     <unit id="campaign.error.requestConflict">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:23</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:28</note>
       </notes>
       <segment>
         <source>This request identity was already used for a different action. Nothing was changed.</source>
@@ -2249,7 +2249,7 @@
     </unit>
     <unit id="campaign.error.staleRevision">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:24</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:29</note>
       </notes>
       <segment>
         <source>The world has changed since this action was prepared. Refresh the current context before trying again.</source>
@@ -2258,7 +2258,7 @@
     </unit>
     <unit id="campaign.error.busy">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:25</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:30</note>
       </notes>
       <segment>
         <source>The playthrough is busy with another action. Wait a moment and check its status before retrying.</source>
@@ -2267,7 +2267,7 @@
     </unit>
     <unit id="campaign.error.admissionLimit">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:26</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:31</note>
       </notes>
       <segment>
         <source>Too many actions are waiting. Wait for one to finish before sending another.</source>
@@ -2276,7 +2276,7 @@
     </unit>
     <unit id="campaign.error.invalid">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:27</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:32</note>
       </notes>
       <segment>
         <source>This action is not valid. Nothing was changed.</source>
@@ -2285,7 +2285,7 @@
     </unit>
     <unit id="campaign.error.modeIllegal">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:28</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:33</note>
       </notes>
       <segment>
         <source>This action is not available in the current situation.</source>
@@ -2294,7 +2294,7 @@
     </unit>
     <unit id="campaign.error.decisionUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:29</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:34</note>
       </notes>
       <segment>
         <source>There is no matching decision to answer right now.</source>
@@ -2303,7 +2303,7 @@
     </unit>
     <unit id="campaign.error.actorUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:30</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:35</note>
       </notes>
       <segment>
         <source>The acting character is unavailable.</source>
@@ -2312,7 +2312,7 @@
     </unit>
     <unit id="campaign.error.destinationUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:31</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:36</note>
       </notes>
       <segment>
         <source>That destination cannot be reached from here.</source>
@@ -2321,7 +2321,7 @@
     </unit>
     <unit id="campaign.error.abilityUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:32</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:37</note>
       </notes>
       <segment>
         <source>That ability is unavailable.</source>
@@ -2330,7 +2330,7 @@
     </unit>
     <unit id="campaign.error.prerequisiteUnmet">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:33</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:38</note>
       </notes>
       <segment>
         <source>A requirement for this action is not met.</source>
@@ -2339,7 +2339,7 @@
     </unit>
     <unit id="campaign.error.targetIllegal">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:34</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:39</note>
       </notes>
       <segment>
         <source>That target is not allowed for this action.</source>
@@ -2348,7 +2348,7 @@
     </unit>
     <unit id="campaign.error.resourceInsufficient">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:35</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:40</note>
       </notes>
       <segment>
         <source>There are not enough resources for this action.</source>
@@ -2357,8 +2357,8 @@
     </unit>
     <unit id="campaign.error.contentUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:36</note>
-        <note category="location">src/app/campaign/campaign-messages.ts:40</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:41</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:64</note>
       </notes>
       <segment>
         <source>The adventure content needed for this action is unavailable.</source>
@@ -2367,7 +2367,7 @@
     </unit>
     <unit id="campaign.error.effectUnsupported">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:37</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:42</note>
       </notes>
       <segment>
         <source>This kind of effect is not supported yet. Nothing was changed.</source>
@@ -2376,8 +2376,8 @@
     </unit>
     <unit id="campaign.error.storageUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:38</note>
-        <note category="location">src/app/campaign/campaign-messages.ts:39</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:62</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:63</note>
       </notes>
       <segment>
         <source>Storage is unavailable right now. Check the action status before retrying.</source>
@@ -2386,7 +2386,7 @@
     </unit>
     <unit id="campaign.error.streamCapacity">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:41</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:65</note>
       </notes>
       <segment>
         <source>Too many live updates are open. Close another tab and try again.</source>
@@ -2395,7 +2395,7 @@
     </unit>
     <unit id="campaign.error.generic">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:52</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:76</note>
       </notes>
       <segment>
         <source>Something went wrong. Nothing was lost; check the playthrough status and try again.</source>
@@ -2404,7 +2404,7 @@
     </unit>
     <unit id="campaign.status.accepted">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:58</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:82</note>
       </notes>
       <segment>
         <source>Received</source>
@@ -2413,7 +2413,7 @@
     </unit>
     <unit id="campaign.status.planning">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:59</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:83</note>
       </notes>
       <segment>
         <source>Being prepared</source>
@@ -2422,7 +2422,7 @@
     </unit>
     <unit id="campaign.status.clarification">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:60</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:84</note>
       </notes>
       <segment>
         <source>Waiting for your clarification</source>
@@ -2431,7 +2431,7 @@
     </unit>
     <unit id="campaign.status.validating">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:61</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:85</note>
       </notes>
       <segment>
         <source>Being checked</source>
@@ -2440,7 +2440,7 @@
     </unit>
     <unit id="campaign.status.rejected">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:62</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:86</note>
       </notes>
       <segment>
         <source>Not allowed; nothing changed</source>
@@ -2449,7 +2449,7 @@
     </unit>
     <unit id="campaign.status.committing">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:63</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:87</note>
       </notes>
       <segment>
         <source>Being saved</source>
@@ -2458,7 +2458,7 @@
     </unit>
     <unit id="campaign.status.committed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:64</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:88</note>
       </notes>
       <segment>
         <source>Saved</source>
@@ -2467,7 +2467,7 @@
     </unit>
     <unit id="campaign.status.narrating">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:65</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:89</note>
       </notes>
       <segment>
         <source>Saved; narration in progress</source>
@@ -2476,7 +2476,7 @@
     </unit>
     <unit id="campaign.status.delivered">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:66</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:90</note>
       </notes>
       <segment>
         <source>Saved and narrated</source>
@@ -2485,7 +2485,7 @@
     </unit>
     <unit id="campaign.status.narrationPending">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:67</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:91</note>
       </notes>
       <segment>
         <source>Saved; narration is pending</source>
@@ -2494,7 +2494,7 @@
     </unit>
     <unit id="campaign.status.cancelled">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:68</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:92</note>
       </notes>
       <segment>
         <source>Cancelled before saving; nothing changed</source>
@@ -2503,7 +2503,7 @@
     </unit>
     <unit id="campaign.status.failed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:69</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:93</note>
       </notes>
       <segment>
         <source>Failed before saving; nothing changed</source>
@@ -2512,7 +2512,7 @@
     </unit>
     <unit id="campaign.narration.unavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:76</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:100</note>
       </notes>
       <segment>
         <source>Narration is not available yet. The saved result below is complete.</source>
@@ -2521,7 +2521,7 @@
     </unit>
     <unit id="campaign.narration.cancelled">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:77</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:101</note>
       </notes>
       <segment>
         <source>Narration was stopped. The saved result below is complete.</source>
@@ -2530,7 +2530,7 @@
     </unit>
     <unit id="campaign.narration.failed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:78</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:102</note>
       </notes>
       <segment>
         <source>Narration could not be produced. The saved result below is complete.</source>
@@ -2539,7 +2539,7 @@
     </unit>
     <unit id="campaign.narration.retired">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:79</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:103</note>
       </notes>
       <segment>
         <source>Narration was discarded because the language or settings changed. The saved result below is complete.</source>
@@ -2548,7 +2548,7 @@
     </unit>
     <unit id="campaign.narration.interrupted">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:80</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:104</note>
       </notes>
       <segment>
         <source>Narration was interrupted. The saved result below is complete.</source>
@@ -2557,7 +2557,7 @@
     </unit>
     <unit id="campaign.reset.expired">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:87</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:111</note>
       </notes>
       <segment>
         <source>Some live updates were missed while this page was closed. Operation status was checked again.</source>
@@ -2566,7 +2566,7 @@
     </unit>
     <unit id="campaign.reset.generation">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:88</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:112</note>
       </notes>
       <segment>
         <source>The playthrough was restored from a backup. Operation status was checked again.</source>
@@ -2575,7 +2575,7 @@
     </unit>
     <unit id="campaign.reset.unknown">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:89</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:113</note>
       </notes>
       <segment>
         <source>The saved update position was not recognised. Operation status was checked again.</source>
@@ -2584,7 +2584,7 @@
     </unit>
     <unit id="campaign.fallback.italian">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:96</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:120</note>
       </notes>
       <segment>
         <source>This text is shown in the adventure&apos;s original Italian because no reviewed translation exists for your language.</source>
@@ -2593,7 +2593,7 @@
     </unit>
     <unit id="campaign.fallback.english">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:97</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:121</note>
       </notes>
       <segment>
         <source>This text is shown in the adventure&apos;s original English because no reviewed translation exists for your language.</source>
@@ -2602,7 +2602,7 @@
     </unit>
     <unit id="campaign.language.italian">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:102</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:126</note>
       </notes>
       <segment>
         <source>Italian</source>
@@ -2611,7 +2611,7 @@
     </unit>
     <unit id="campaign.language.english">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:102</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:126</note>
       </notes>
       <segment>
         <source>English</source>
@@ -2620,7 +2620,7 @@
     </unit>
     <unit id="campaign.command.move">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:108</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:132</note>
       </notes>
       <segment>
         <source>Move</source>
@@ -2629,7 +2629,7 @@
     </unit>
     <unit id="campaign.command.wait">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:109</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:133</note>
       </notes>
       <segment>
         <source>Wait</source>
@@ -2638,7 +2638,7 @@
     </unit>
     <unit id="campaign.command.speak">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:110</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:134</note>
       </notes>
       <segment>
         <source>Speak</source>
@@ -2647,7 +2647,7 @@
     </unit>
     <unit id="campaign.command.useAbility">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:111</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:135</note>
       </notes>
       <segment>
         <source>Use an ability</source>
@@ -2656,7 +2656,7 @@
     </unit>
     <unit id="campaign.command.useItem">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:118</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:136</note>
       </notes>
       <segment>
         <source>Use an item</source>
@@ -2665,7 +2665,7 @@
     </unit>
     <unit id="campaign.command.equipItem">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:119</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:137</note>
       </notes>
       <segment>
         <source>Equip an item</source>
@@ -2674,7 +2674,7 @@
     </unit>
     <unit id="campaign.command.rest">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:143</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:144</note>
       </notes>
       <segment>
         <source>Rest</source>
@@ -2683,7 +2683,7 @@
     </unit>
     <unit id="campaign.command.unequipItem">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:120</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:138</note>
       </notes>
       <segment>
         <source>Take off an item</source>
@@ -2692,7 +2692,7 @@
     </unit>
     <unit id="campaign.command.transferItem">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:121</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:139</note>
       </notes>
       <segment>
         <source>Give an item</source>
@@ -2701,7 +2701,7 @@
     </unit>
     <unit id="campaign.command.tradeItems">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:122</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:140</note>
       </notes>
       <segment>
         <source>Trade items</source>
@@ -2710,7 +2710,7 @@
     </unit>
     <unit id="campaign.command.acceptQuest">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:123</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:141</note>
       </notes>
       <segment>
         <source>Accept a quest</source>
@@ -2719,7 +2719,7 @@
     </unit>
     <unit id="campaign.command.suspendQuest">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:124</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:142</note>
       </notes>
       <segment>
         <source>Set a quest aside</source>
@@ -2728,16 +2728,34 @@
     </unit>
     <unit id="campaign.command.resumeQuest">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:125</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:143</note>
       </notes>
       <segment>
         <source>Resume a quest</source>
       <target>Riprendi una missione</target>
       </segment>
     </unit>
+    <unit id="campaign.command.keepPromise">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:145</note>
+      </notes>
+      <segment>
+        <source>Keep a promise</source>
+      <target>Promessa mantenuta</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.releasePromise">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:146</note>
+      </notes>
+      <segment>
+        <source>End a promise by agreement</source>
+      <target>Promessa sciolta di comune accordo</target>
+      </segment>
+    </unit>
     <unit id="campaign.receipt.succeeded">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:121</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:156</note>
       </notes>
       <segment>
         <source>succeeded</source>
@@ -2746,7 +2764,7 @@
     </unit>
     <unit id="campaign.receipt.failed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:121</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:156</note>
       </notes>
       <segment>
         <source>failed</source>
@@ -2755,7 +2773,7 @@
     </unit>
     <unit id="campaign.receipt.check">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:122</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:157</note>
       </notes>
       <segment>
         <source>Check <ph id="0" equiv="path" disp="path" /> (<ph id="1" equiv="kind" disp="kind" />): <ph id="2" equiv="outcome" disp="outcome" /></source>
@@ -2764,7 +2782,7 @@
     </unit>
     <unit id="campaign.receipt.total">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:125</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:160</note>
       </notes>
       <segment>
         <source>Calculation <ph id="0" equiv="path" disp="path" /> (<ph id="1" equiv="kind" disp="kind" />): <ph id="2" equiv="total" disp="total" /></source>
@@ -2773,7 +2791,7 @@
     </unit>
     <unit id="campaign.receipt.revision">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:143</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:178</note>
       </notes>
       <segment>
         <source>Saved as world revision <ph id="0" equiv="revision" disp="revision" />.</source>
@@ -2782,7 +2800,7 @@
     </unit>
     <unit id="campaign.receipt.moved">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:146</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:181</note>
       </notes>
       <segment>
         <source>Moved to <ph id="0" equiv="destination" disp="destination" />.</source>
@@ -2791,7 +2809,7 @@
     </unit>
     <unit id="campaign.receipt.elapsed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:150</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:185</note>
       </notes>
       <segment>
         <source>World time passed: <ph id="0" equiv="seconds" disp="seconds" /> s.</source>
@@ -2800,7 +2818,7 @@
     </unit>
     <unit id="campaign.receipt.turnAdvanced">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:153</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:188</note>
       </notes>
       <segment>
         <source>The game turn advanced.</source>
@@ -2809,7 +2827,7 @@
     </unit>
     <unit id="campaign.receipt.turnHeld">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:153</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:188</note>
       </notes>
       <segment>
         <source>The game turn did not advance.</source>
@@ -2818,7 +2836,7 @@
     </unit>
     <unit id="campaign.receipt.resource">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:159</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:194</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="resource" disp="key" />: <ph id="1" equiv="before" disp="before" /> → <ph id="2" equiv="after" disp="after" /></source>
@@ -2827,7 +2845,7 @@
     </unit>
     <unit id="campaign.receipt.draw">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:166</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:201</note>
       </notes>
       <segment>
         <source>Draw <ph id="0" equiv="ordinal" disp="ordinal" />: <ph id="1" equiv="value" disp="value" /> on a <ph id="2" equiv="sides" disp="sides" />-sided die</source>
@@ -2971,7 +2989,7 @@
     </unit>
     <unit id="campaign.error.itemUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:39</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:43</note>
       </notes>
       <segment>
         <source>That item is not available for this action. Nothing was changed.</source>
@@ -2980,7 +2998,7 @@
     </unit>
     <unit id="campaign.error.equipmentIllegal">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:40</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:44</note>
       </notes>
       <segment>
         <source>That item cannot be worn or taken off right now. Nothing was changed.</source>
@@ -2989,7 +3007,7 @@
     </unit>
     <unit id="campaign.error.quantityIllegal">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:41</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:45</note>
       </notes>
       <segment>
         <source>That is more than the available quantity. Nothing was changed.</source>
@@ -2998,7 +3016,7 @@
     </unit>
     <unit id="campaign.error.tradeRefused">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:42</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:46</note>
       </notes>
       <segment>
         <source>The other party does not accept this exchange. Nothing was changed.</source>
@@ -3007,7 +3025,7 @@
     </unit>
     <unit id="campaign.error.questUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:43</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:47</note>
       </notes>
       <segment>
         <source>That quest is not available for this action. Nothing was changed.</source>
@@ -3016,7 +3034,7 @@
     </unit>
     <unit id="campaign.error.timeIllegal">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:44</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:48</note>
       </notes>
       <segment>
         <source>That much time cannot pass at once. Nothing was changed.</source>
@@ -3025,7 +3043,7 @@
     </unit>
     <unit id="campaign.error.restUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:45</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:49</note>
       </notes>
       <segment>
         <source>You cannot rest like that here. Nothing was changed.</source>
@@ -3034,7 +3052,7 @@
     </unit>
     <unit id="campaign.error.encounterUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:49</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:50</note>
       </notes>
       <segment>
         <source>That encounter cannot begin here and now. Nothing was changed.</source>
@@ -3043,7 +3061,7 @@
     </unit>
     <unit id="campaign.error.turnUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:50</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:51</note>
       </notes>
       <segment>
         <source>It is not your turn to act. Nothing was changed.</source>
@@ -3052,7 +3070,7 @@
     </unit>
     <unit id="campaign.error.actionPointsInsufficient">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:51</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:52</note>
       </notes>
       <segment>
         <source>You do not have enough action points left. Nothing was changed.</source>
@@ -3061,7 +3079,7 @@
     </unit>
     <unit id="campaign.error.zoneUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:52</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:53</note>
       </notes>
       <segment>
         <source>You cannot move to that zone from here. Nothing was changed.</source>
@@ -3070,7 +3088,7 @@
     </unit>
     <unit id="campaign.error.speechLimitReached">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:53</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:54</note>
       </notes>
       <segment>
         <source>You have already spoken during this turn. Nothing was changed.</source>
@@ -3079,7 +3097,7 @@
     </unit>
     <unit id="campaign.error.interactionUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:54</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:55</note>
       </notes>
       <segment>
         <source>That action is not possible here and now. Nothing was changed.</source>
@@ -3088,7 +3106,7 @@
     </unit>
     <unit id="campaign.error.attackUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:55</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:56</note>
       </notes>
       <segment>
         <source>You cannot make that attack: the weapon is not ready or has no ammunition left. Nothing was changed.</source>
@@ -3097,7 +3115,7 @@
     </unit>
     <unit id="campaign.error.guardUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:56</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:57</note>
       </notes>
       <segment>
         <source>You have already taken a guarded stance during this turn. Nothing was changed.</source>
@@ -3106,7 +3124,7 @@
     </unit>
     <unit id="campaign.error.reactionUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:57</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:58</note>
       </notes>
       <segment>
         <source>You do not have that reaction. Nothing was changed.</source>
@@ -3115,7 +3133,7 @@
     </unit>
     <unit id="campaign.error.actionPrevented">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:58</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:59</note>
       </notes>
       <segment>
         <source>An effect on you prevents that right now. Nothing was changed.</source>
@@ -3124,7 +3142,7 @@
     </unit>
     <unit id="campaign.error.offerUnavailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:59</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:60</note>
       </notes>
       <segment>
         <source>That offer is no longer on the table. Nothing was changed.</source>
@@ -3133,7 +3151,7 @@
     </unit>
     <unit id="campaign.error.dependenciesMissing">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:39</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:61</note>
       </notes>
       <segment>
         <source>This playthrough is paused because adventure content it depends on is missing or damaged. Nothing was changed.</source>
@@ -3141,7 +3159,7 @@
     </unit>
     <unit id="campaign.resume.decisionStart">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:176</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:209</note>
       </notes>
       <segment>
         <source>Decide how to begin, as described in the starting situation.</source>
@@ -3149,7 +3167,7 @@
     </unit>
     <unit id="campaign.resume.decisionFree">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:177</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:210</note>
       </notes>
       <segment>
         <source>Say or do what you want next.</source>
@@ -3157,7 +3175,7 @@
     </unit>
     <unit id="campaign.resume.decisionOther">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:178</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:211</note>
       </notes>
       <segment>
         <source>A decision is waiting for you.</source>
@@ -3165,7 +3183,7 @@
     </unit>
     <unit id="campaign.resume.narrationResumes">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:185</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:218</note>
       </notes>
       <segment>
         <source>Saved; its narration resumes by itself.</source>
@@ -3173,7 +3191,7 @@
     </unit>
     <unit id="campaign.resume.issueRuleset">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:194</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:227</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="pack" disp="pack"/> <ph id="1" equiv="version" disp="version"/> was made for rules that this engine version does not provide.</source>
@@ -3181,7 +3199,7 @@
     </unit>
     <unit id="campaign.resume.issueCorrupt">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:195</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:228</note>
       </notes>
       <segment>
         <source>The stored files of <ph id="0" equiv="pack" disp="pack"/> <ph id="1" equiv="version" disp="version"/> are damaged.</source>
@@ -3189,7 +3207,7 @@
     </unit>
     <unit id="campaign.resume.issueMissing">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:196</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:229</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="pack" disp="pack"/> <ph id="1" equiv="version" disp="version"/> is not installed in this adventure.</source>
@@ -3197,7 +3215,7 @@
     </unit>
     <unit id="campaign.resume.issueInvalid">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:197</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:230</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="pack" disp="pack"/> <ph id="1" equiv="version" disp="version"/> cannot be loaded by this engine version.</source>
@@ -3205,7 +3223,7 @@
     </unit>
     <unit id="campaign.resume.issueRevision">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:198</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:231</note>
       </notes>
       <segment>
         <source>The adventure content of this playthrough is missing.</source>
@@ -3213,7 +3231,7 @@
     </unit>
     <unit id="campaign.resume.noLocation">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:204</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:237</note>
       </notes>
       <segment>
         <source>Unknown</source>
@@ -3221,7 +3239,7 @@
     </unit>
     <unit id="campaign.resume.nobody">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:211</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:244</note>
       </notes>
       <segment>
         <source>Nobody you have seen here.</source>
@@ -3229,7 +3247,7 @@
     </unit>
     <unit id="campaign.resume.resource">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:222</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:255</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="resource" disp="key"/> <ph id="1" equiv="current" disp="current"/> of <ph id="2" equiv="maximum" disp="maximum"/></source>
@@ -3317,7 +3335,7 @@
     </unit>
     <unit id="campaign.panels.clock">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:254</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:269</note>
       </notes>
       <segment>
         <source>Day <ph id="0" equiv="day" disp="day" />, <ph id="1" equiv="time" disp="time" /></source>
@@ -3326,7 +3344,7 @@
     </unit>
     <unit id="campaign.panels.questAvailable">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:260</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:275</note>
       </notes>
       <segment>
         <source>Available</source>
@@ -3335,7 +3353,7 @@
     </unit>
     <unit id="campaign.panels.questActive">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:261</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:276</note>
       </notes>
       <segment>
         <source>In progress</source>
@@ -3344,7 +3362,7 @@
     </unit>
     <unit id="campaign.panels.questSuspended">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:262</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:277</note>
       </notes>
       <segment>
         <source>Set aside</source>
@@ -3353,7 +3371,7 @@
     </unit>
     <unit id="campaign.panels.questCompleted">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:263</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:278</note>
       </notes>
       <segment>
         <source>Completed</source>
@@ -3362,7 +3380,7 @@
     </unit>
     <unit id="campaign.panels.questFailed">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:264</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:279</note>
       </notes>
       <segment>
         <source>Failed</source>
@@ -3371,7 +3389,7 @@
     </unit>
     <unit id="campaign.panels.outcomeSuccess">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:271</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:286</note>
       </notes>
       <segment>
         <source>Success</source>
@@ -3380,7 +3398,7 @@
     </unit>
     <unit id="campaign.panels.outcomeFailure">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:272</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:287</note>
       </notes>
       <segment>
         <source>Failure</source>
@@ -3389,7 +3407,7 @@
     </unit>
     <unit id="campaign.panels.outcomeAlternative">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:273</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:288</note>
       </notes>
       <segment>
         <source>Alternative ending</source>
@@ -3398,7 +3416,7 @@
     </unit>
     <unit id="campaign.panels.objectiveDone">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:279</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:294</note>
       </notes>
       <segment>
         <source>Done</source>
@@ -3407,7 +3425,7 @@
     </unit>
     <unit id="campaign.panels.objectiveOptional">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:280</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:295</note>
       </notes>
       <segment>
         <source>Optional</source>
@@ -3416,7 +3434,7 @@
     </unit>
     <unit id="campaign.panels.objectiveOpen">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:280</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:295</note>
       </notes>
       <segment>
         <source>Open</source>
@@ -3425,7 +3443,7 @@
     </unit>
     <unit id="campaign.panels.attributeChanged">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:289</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:304</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="effective" disp="effective" /> (base <ph id="1" equiv="base" disp="base" />)</source>
@@ -3434,7 +3452,7 @@
     </unit>
     <unit id="campaign.panels.condition">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:298</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:313</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="name" disp="name" /> ×<ph id="1" equiv="stacks" disp="stacks" />, <ph id="2" equiv="rounds" disp="rounds" /> rounds left</source>
@@ -3443,7 +3461,7 @@
     </unit>
     <unit id="campaign.panels.stanceKnows">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:304</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:319</note>
       </notes>
       <segment>
         <source>You know this</source>
@@ -3452,7 +3470,7 @@
     </unit>
     <unit id="campaign.panels.stanceBelieves">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:305</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:320</note>
       </notes>
       <segment>
         <source>You believe this</source>
@@ -3461,7 +3479,7 @@
     </unit>
     <unit id="campaign.panels.stanceRumored">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:306</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:321</note>
       </notes>
       <segment>
         <source>A rumor you heard</source>
@@ -3470,7 +3488,7 @@
     </unit>
     <unit id="campaign.panels.stanceSuspects">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:307</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:322</note>
       </notes>
       <segment>
         <source>You suspect this</source>
@@ -3479,7 +3497,7 @@
     </unit>
     <unit id="campaign.panels.stanceDoubts">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:308</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:323</note>
       </notes>
       <segment>
         <source>You doubt this</source>
@@ -3488,7 +3506,7 @@
     </unit>
     <unit id="campaign.panels.stanceCommon">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:309</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:324</note>
       </notes>
       <segment>
         <source>Common knowledge</source>
@@ -3497,7 +3515,7 @@
     </unit>
     <unit id="campaign.panels.kindPromise">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:317</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:342</note>
       </notes>
       <segment>
         <source>Promise</source>
@@ -3506,7 +3524,7 @@
     </unit>
     <unit id="campaign.panels.kindObligation">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:318</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:343</note>
       </notes>
       <segment>
         <source>Obligation</source>
@@ -3515,7 +3533,7 @@
     </unit>
     <unit id="campaign.panels.kindAgreement">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:318</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:343</note>
       </notes>
       <segment>
         <source>Agreement</source>
@@ -3524,7 +3542,7 @@
     </unit>
     <unit id="campaign.panels.youOwe">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:320</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:345</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="kind" disp="kind" /> · you owe <ph id="1" equiv="creditor" disp="creditor" /></source>
@@ -3533,7 +3551,7 @@
     </unit>
     <unit id="campaign.panels.owedToYou">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:321</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:346</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="kind" disp="kind" /> · <ph id="1" equiv="debtor" disp="debtor" /> owes you</source>
@@ -3542,7 +3560,7 @@
     </unit>
     <unit id="campaign.panels.betweenOthers">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:322</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:347</note>
       </notes>
       <segment>
         <source><ph id="0" equiv="kind" disp="kind" /> · <ph id="1" equiv="debtor" disp="debtor" /> owes <ph id="2" equiv="creditor" disp="creditor" /></source>
@@ -3551,7 +3569,7 @@
     </unit>
     <unit id="campaign.panels.overdue">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:330</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:373</note>
       </notes>
       <segment>
         <source>Overdue since <ph id="0" equiv="due" disp="clock" /></source>
@@ -3560,16 +3578,43 @@
     </unit>
     <unit id="campaign.panels.due">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:330</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:373</note>
       </notes>
       <segment>
         <source>Due <ph id="0" equiv="due" disp="clock" /></source>
       <target>Scadenza: <ph id="0" equiv="due" disp="clock" /></target>
       </segment>
     </unit>
+    <unit id="campaign.panels.keptByWord">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:359</note>
+      </notes>
+      <segment>
+        <source>Kept when you tell <ph id="0" equiv="creditor" disp="creditor"/> so in person</source>
+      <target>È mantenuta quando lo dici di persona a <ph id="0" equiv="creditor" disp="creditor"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.keptByReturn">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:360</note>
+      </notes>
+      <segment>
+        <source>Kept when you speak with <ph id="0" equiv="creditor" disp="creditor"/> again after a journey</source>
+      <target>È mantenuta quando, dopo un viaggio, parli di nuovo con <ph id="0" equiv="creditor" disp="creditor"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.keptByQuest">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:364</note>
+      </notes>
+      <segment>
+        <source>Kept when you complete the quest: <ph id="0" equiv="quest" disp="quest"/></source>
+      <target>È mantenuta quando completi la missione: <ph id="0" equiv="quest" disp="quest"/></target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.heardFrom">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:330</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:334</note>
       </notes>
       <segment>
         <source>Heard from <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" />. Not verified.</source>
@@ -3578,7 +3623,7 @@
     </unit>
     <unit id="campaign.panels.toldBy">
       <notes>
-        <note category="location">src/app/campaign/campaign-messages.ts:331</note>
+        <note category="location">src/app/campaign/campaign-messages.ts:335</note>
       </notes>
       <segment>
         <source>Told by <ph id="0" equiv="informant" disp="informant" />, <ph id="1" equiv="clock" disp="clock" /></source>
@@ -3614,7 +3659,7 @@
     </unit>
     <unit id="campaign.panels.placeLabel">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:36</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:44</note>
       </notes>
       <segment>
         <source>Location</source>
@@ -3722,7 +3767,7 @@
     </unit>
     <unit id="campaign.panels.worn">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:95</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:104</note>
       </notes>
       <segment>
         <source>Worn</source>
@@ -3749,7 +3794,7 @@
     </unit>
     <unit id="campaign.panels.credits">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:158</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:203</note>
       </notes>
       <segment>
         <source>Artwork credits</source>
@@ -3758,7 +3803,7 @@
     </unit>
     <unit id="campaign.panels.noCredits">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:159</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:204</note>
       </notes>
       <segment>
         <source>No artwork is credited here. Items without artwork show a built-in icon.</source>
@@ -3767,7 +3812,7 @@
     </unit>
     <unit id="campaign.panels.gallery">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:183</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:187</note>
       </notes>
       <segment>
         <source>Scenes, maps, portraits and interface art</source>
@@ -3776,7 +3821,7 @@
     </unit>
     <unit id="campaign.panels.galleryScene">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:233</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:244</note>
       </notes>
       <segment>
         <source>Scenes</source>
@@ -3785,7 +3830,7 @@
     </unit>
     <unit id="campaign.panels.galleryMap">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:234</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:245</note>
       </notes>
       <segment>
         <source>Maps</source>
@@ -3794,7 +3839,7 @@
     </unit>
     <unit id="campaign.panels.galleryPortrait">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:235</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:246</note>
       </notes>
       <segment>
         <source>Portraits</source>
@@ -3803,7 +3848,7 @@
     </unit>
     <unit id="campaign.panels.galleryUi">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:236</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:247</note>
       </notes>
       <segment>
         <source>Interface art</source>
@@ -3902,7 +3947,7 @@
     </unit>
     <unit id="campaign.panels.rewards">
       <notes>
-        <note category="location">src/app/campaign/campaign-panels.ts:197</note>
+        <note category="location">src/app/campaign/campaign-panels.ts:237</note>
       </notes>
       <segment>
         <source>Reward</source>
@@ -6443,7 +6488,7 @@
     </unit>
     <unit id="campaign.reply.unsaid">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:252</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:353</note>
       </notes>
       <segment>
         <source>These words were not said. They are still here, and you can send them again.</source>
@@ -6569,7 +6614,7 @@
     </unit>
     <unit id="campaign.actions.undecided">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:259</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:360</note>
       </notes>
       <segment>
         <source>Your words have arrived, but the engine has not finished with them. Confirm again in a moment to see whether they were said. They are never said twice.</source>
@@ -6630,9 +6675,27 @@
       <target>Tu</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.keptBy">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:47</note>
+      </notes>
+      <segment>
+        <source>What keeps it?</source>
+      <target>Come si mantiene?</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.byWhen">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:48</note>
+      </notes>
+      <segment>
+        <source>By when?</source>
+      <target>Entro quando?</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.noTime">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:64</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:66</note>
       </notes>
       <segment>
         <source>Takes no time.</source>
@@ -6641,7 +6704,7 @@
     </unit>
     <unit id="campaign.actions.takes">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:66</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:68</note>
       </notes>
       <segment>
         <source>Takes <ph id="0" equiv="duration" disp="duration"/>.</source>
@@ -6650,7 +6713,7 @@
     </unit>
     <unit id="campaign.actions.costs">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:83</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:85</note>
       </notes>
       <segment>
         <source>Costs <ph id="0" equiv="cost" disp="cost"/>.</source>
@@ -6659,7 +6722,7 @@
     </unit>
     <unit id="campaign.actions.blocked">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:89</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:91</note>
       </notes>
       <segment>
         <source>Not possible right now.</source>
@@ -6668,7 +6731,7 @@
     </unit>
     <unit id="campaign.actions.use">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:92</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:94</note>
       </notes>
       <segment>
         <source>Use <ph id="0" equiv="name" disp="name"/></source>
@@ -6677,7 +6740,7 @@
     </unit>
     <unit id="campaign.actions.goTo">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:93</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:95</note>
       </notes>
       <segment>
         <source>Go to <ph id="0" equiv="place" disp="place"/></source>
@@ -6686,7 +6749,7 @@
     </unit>
     <unit id="campaign.actions.rest">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:94</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:96</note>
       </notes>
       <segment>
         <source>Rest: <ph id="0" equiv="rest" disp="rest"/></source>
@@ -6695,7 +6758,7 @@
     </unit>
     <unit id="campaign.actions.give">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:95</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:97</note>
       </notes>
       <segment>
         <source>Give <ph id="0" equiv="item" disp="item"/></source>
@@ -6704,7 +6767,7 @@
     </unit>
     <unit id="campaign.actions.putOn">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:97</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:99</note>
       </notes>
       <segment>
         <source>Equip <ph id="0" equiv="item" disp="item"/></source>
@@ -6713,16 +6776,52 @@
     </unit>
     <unit id="campaign.actions.takeOff">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:97</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:99</note>
       </notes>
       <segment>
         <source>Take off <ph id="0" equiv="item" disp="item"/></source>
       <target>Togli <ph id="0" equiv="item" disp="item"/></target>
       </segment>
     </unit>
+    <unit id="campaign.actions.promiseTo">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:113</note>
+      </notes>
+      <segment>
+        <source>Promise it to <ph id="0" equiv="name" disp="name"/></source>
+      <target>Prometti a <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.keep">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:115</note>
+      </notes>
+      <segment>
+        <source>Tell <ph id="0" equiv="name" disp="name"/> it is kept: “<ph id="1" equiv="words" disp="words"/>”</source>
+      <target>Di’ a <ph id="0" equiv="name" disp="name"/> che è mantenuta: “<ph id="1" equiv="words" disp="words"/>”</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.askRelease">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:118</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/> to let you off: “<ph id="1" equiv="words" disp="words"/>”</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/> di scioglierti dalla promessa: “<ph id="1" equiv="words" disp="words"/>”</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.giveRelease">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:119</note>
+      </notes>
+      <segment>
+        <source>Let <ph id="0" equiv="name" disp="name"/> off: “<ph id="1" equiv="words" disp="words"/>”</source>
+      <target>Sciogli <ph id="0" equiv="name" disp="name"/> dalla promessa: “<ph id="1" equiv="words" disp="words"/>”</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.questAccept">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:100</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:102</note>
       </notes>
       <segment>
         <source>Accept: <ph id="0" equiv="quest" disp="quest"/></source>
@@ -6731,7 +6830,7 @@
     </unit>
     <unit id="campaign.actions.questSuspend">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:101</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:103</note>
       </notes>
       <segment>
         <source>Set aside: <ph id="0" equiv="quest" disp="quest"/></source>
@@ -6740,7 +6839,7 @@
     </unit>
     <unit id="campaign.actions.questResume">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:101</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:103</note>
       </notes>
       <segment>
         <source>Resume: <ph id="0" equiv="quest" disp="quest"/></source>
@@ -6749,7 +6848,7 @@
     </unit>
     <unit id="campaign.actions.waitFor">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:105</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:107</note>
       </notes>
       <segment>
         <source>Wait <ph id="0" equiv="duration" disp="duration"/></source>
@@ -6758,7 +6857,7 @@
     </unit>
     <unit id="campaign.actions.consumes">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:125</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:139</note>
       </notes>
       <segment>
         <source>Uses one up.</source>
@@ -6767,16 +6866,34 @@
     </unit>
     <unit id="campaign.actions.sayTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:137</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:164</note>
       </notes>
       <segment>
         <source>Talk to someone here</source>
       <target>Parla con qualcuno qui</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.promiseTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:166</note>
+      </notes>
+      <segment>
+        <source>Make a promise</source>
+      <target>Fai una promessa</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.promisesTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:169</note>
+      </notes>
+      <segment>
+        <source>Promises with someone here</source>
+      <target>Promesse con chi è qui</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.sayNeedsDraft">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:138</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:159</note>
       </notes>
       <segment>
         <source>Write your words in the box above first, then choose who hears them.</source>
@@ -6785,7 +6902,7 @@
     </unit>
     <unit id="campaign.actions.travelTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:140</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:170</note>
       </notes>
       <segment>
         <source>Go somewhere</source>
@@ -6794,7 +6911,7 @@
     </unit>
     <unit id="campaign.actions.questTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:143</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:173</note>
       </notes>
       <segment>
         <source>Quests</source>
@@ -6803,7 +6920,7 @@
     </unit>
     <unit id="campaign.actions.abilityTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:146</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:176</note>
       </notes>
       <segment>
         <source>Abilities</source>
@@ -6812,7 +6929,7 @@
     </unit>
     <unit id="campaign.actions.itemTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:149</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:179</note>
       </notes>
       <segment>
         <source>Your items</source>
@@ -6821,7 +6938,7 @@
     </unit>
     <unit id="campaign.actions.timeTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:150</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:180</note>
       </notes>
       <segment>
         <source>Let time pass</source>
@@ -6830,7 +6947,7 @@
     </unit>
     <unit id="campaign.actions.askTitle">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:139</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:161</note>
       </notes>
       <segment>
         <source>Ask about something</source>
@@ -6839,7 +6956,7 @@
     </unit>
     <unit id="campaign.actions.ask">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:164</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:193</note>
       </notes>
       <segment>
         <source>Ask <ph id="0" equiv="name" disp="name"/>: “<ph id="1" equiv="question" disp="ask"/>”</source>
@@ -6848,7 +6965,7 @@
     </unit>
     <unit id="campaign.actions.sayTo">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:158</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:191</note>
       </notes>
       <segment>
         <source>Say it to <ph id="0" equiv="name" disp="name"/></source>
@@ -6857,16 +6974,52 @@
     </unit>
     <unit id="campaign.actions.words">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:165</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:201</note>
       </notes>
       <segment>
         <source>You say to <ph id="0" equiv="name" disp="name"/>:</source>
       <target>Dici a <ph id="0" equiv="name" disp="name"/>:</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.promising">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:205</note>
+      </notes>
+      <segment>
+        <source>You promise <ph id="0" equiv="name" disp="name"/>:</source>
+      <target>Prometti a <ph id="0" equiv="name" disp="name"/>:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.keeping">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:211</note>
+      </notes>
+      <segment>
+        <source>You tell <ph id="0" equiv="name" disp="name"/> that this promise is kept:</source>
+      <target>Dici a <ph id="0" equiv="name" disp="name"/> che questa promessa è mantenuta:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.askingRelease">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:212</note>
+      </notes>
+      <segment>
+        <source>You ask <ph id="0" equiv="name" disp="name"/> to let you off this promise:</source>
+      <target>Chiedi a <ph id="0" equiv="name" disp="name"/> di scioglierti da questa promessa:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.givingRelease">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:213</note>
+      </notes>
+      <segment>
+        <source>You let <ph id="0" equiv="name" disp="name"/> off this promise:</source>
+      <target>Sciogli <ph id="0" equiv="name" disp="name"/> da questa promessa:</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.giveTo">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:177</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:225</note>
       </notes>
       <segment>
         <source>Give <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/> to <ph id="2" equiv="name" disp="name"/></source>
@@ -6875,7 +7028,7 @@
     </unit>
     <unit id="campaign.actions.yourself">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:194</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:242</note>
       </notes>
       <segment>
         <source>yourself</source>
@@ -6884,16 +7037,34 @@
     </unit>
     <unit id="campaign.actions.useOn">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:198</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:246</note>
       </notes>
       <segment>
         <source>Use <ph id="0" equiv="name" disp="name"/> on <ph id="1" equiv="targets" disp="targets"/></source>
       <target>Usa <ph id="0" equiv="name" disp="name"/> su <ph id="1" equiv="targets" disp="targets"/></target>
       </segment>
     </unit>
+    <unit id="campaign.actions.keepFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:258</note>
+      </notes>
+      <segment>
+        <source>The game takes your word for it.</source>
+      <target>Il gioco si fida della tua parola.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.releaseFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:260</note>
+      </notes>
+      <segment>
+        <source>The promise ends without being kept or broken.</source>
+      <target>La promessa finisce senza essere mantenuta né infranta.</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.restores">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:217</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:271</note>
       </notes>
       <segment>
         <source>Restores up to <ph id="0" equiv="amounts" disp="amounts"/>.</source>
@@ -6902,25 +7073,115 @@
     </unit>
     <unit id="campaign.actions.interruption">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:221</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:275</note>
       </notes>
       <segment>
         <source>Chance of being interrupted: <ph id="0" equiv="chance" disp="chance"/>. An interruption halves the rest.</source>
       <target>Probabilità di interruzione: <ph id="0" equiv="chance" disp="chance"/>. Un’interruzione dimezza il riposo.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.keptByWord">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:284</note>
+      </notes>
+      <segment>
+        <source>It is kept when you tell <ph id="0" equiv="name" disp="name"/> so in person.</source>
+      <target>È mantenuta quando lo dici di persona a <ph id="0" equiv="name" disp="name"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.keptByReturn">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:285</note>
+      </notes>
+      <segment>
+        <source>It is kept when you have travelled and speak with <ph id="0" equiv="name" disp="name"/> again.</source>
+      <target>È mantenuta quando, dopo un viaggio, parli di nuovo con <ph id="0" equiv="name" disp="name"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.keptByQuest">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:286</note>
+      </notes>
+      <segment>
+        <source>It is kept when you complete the quest, and broken if the quest fails.</source>
+      <target>È mantenuta quando completi la missione, infranta se la missione fallisce.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.promiseLate">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:289</note>
+      </notes>
+      <segment>
+        <source>If it is not kept within <ph id="0" equiv="duration" disp="duration"/>, it is broken.</source>
+      <target>Se non è mantenuta entro <ph id="0" equiv="duration" disp="duration"/>, è infranta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.conditionWord">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:308</note>
+      </notes>
+      <segment>
+        <source>Only my word</source>
+      <target>Solo la mia parola</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.conditionReturn">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:309</note>
+      </notes>
+      <segment>
+        <source>Coming back to <ph id="0" equiv="name" disp="name"/></source>
+      <target>Tornare da <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.conditionQuest">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:310</note>
+      </notes>
+      <segment>
+        <source>Completing the quest: <ph id="0" equiv="quest" disp="quest"/></source>
+      <target>Completare la missione: <ph id="0" equiv="quest" disp="quest"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.noDue">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:318</note>
+      </notes>
+      <segment>
+        <source>No time limit</source>
+      <target>Nessun limite di tempo</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.dueWithin">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:321</note>
+      </notes>
+      <segment>
+        <source>Within <ph id="0" equiv="duration" disp="duration"/></source>
+      <target>Entro <ph id="0" equiv="duration" disp="duration"/></target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.needsTarget">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:232</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:329</note>
       </notes>
       <segment>
         <source>Choose who first.</source>
       <target>Prima scegli chi.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.promiseTooLong">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:333</note>
+      </notes>
+      <segment>
+        <source>A promise can have at most <ph id="0" equiv="count" disp="count"/> characters. Shorten your draft, then choose again.</source>
+      <target>Una promessa può avere al massimo <ph id="0" equiv="count" disp="count"/> caratteri. Accorcia la bozza, poi scegli di nuovo.</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.badWords">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:234</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:335</note>
       </notes>
       <segment>
         <source>These words cannot be sent. Edit your draft, then choose again.</source>
@@ -6929,7 +7190,7 @@
     </unit>
     <unit id="campaign.actions.quantity">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:241</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:342</note>
       </notes>
       <segment>
         <source>How many, from 1 to <ph id="0" equiv="count" disp="count"/></source>
@@ -6938,7 +7199,7 @@
     </unit>
     <unit id="campaign.actions.targetLimit">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:247</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:348</note>
       </notes>
       <segment>
         <source>You can choose up to <ph id="0" equiv="count" disp="count"/>.</source>
@@ -6947,7 +7208,7 @@
     </unit>
     <unit id="campaign.actions.lost">
       <notes>
-        <note category="location">src/app/campaign/exploration-messages.ts:258</note>
+        <note category="location">src/app/campaign/exploration-messages.ts:359</note>
       </notes>
       <segment>
         <source>The reply was lost, so the action may or may not have arrived. Confirm it again: the same request is repeated and nothing is counted twice.</source>

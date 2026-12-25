@@ -49,7 +49,7 @@ running.
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
-| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made and end by command (P22.5-C.1). Open: the controls of the page for them, so "Promises" stays empty there |
+| Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
 | The past is a list of events | Open: no page per person or place, and lines show technical IDs (P22.9) |

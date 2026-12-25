@@ -178,7 +178,7 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
     knowledge: { discoveriesTotal: 1, discoveries: [{ claimId: OP1, stance: 'RUMORED', acquisition: 'TOLD', informant: 'Warden', statement: 'The warden hides a key.',
       statementLocale: 'en', learnedRevision: 1, learnedWorldTime: 60 }],
       promisesTotal: 1, promises: [{ commitmentId: OP2, kind: 'PROMISE', direction: 'YOU_OWE', debtor: 'Mara', creditor: 'Warden',
-        terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1 }] },
+        terms: 'Guard the gate.', termsLocale: 'en', dueWorldTime: 100_000, overdue: false, madeRevision: 1, keptBy: 'quest', questId: 'survey' }] },
     journal: { entries: [{ sequence: 4, type: 'ACTOR_MOVED', stateRevision: 2, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 },
       statement: 'Mara moved from grove to trailhead.' },
     { sequence: 3, type: 'TIME_PASSED', stateRevision: 1, clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 },
@@ -193,11 +193,15 @@ export const NEIGHBOUR = '00000000-0000-4000-8000-0000000000d2';
 export const POTIONS = '00000000-0000-4000-8000-0000000000f1';
 export const CLOAK = '00000000-0000-4000-8000-0000000000f2';
 export const LAMP = '00000000-0000-4000-8000-0000000000f3';
+/** Open promises of {@link actionListing}: one of the player on their word, one to come back, and one of the second person. */
+export const VOW = '00000000-0000-4000-8000-0000000000c1';
+export const RETURN_VOW = '00000000-0000-4000-8000-0000000000c2';
+export const THEIR_VOW = '00000000-0000-4000-8000-0000000000c3';
 
 /**
  * Body of `GET …/actions` (P08.8) as the backend writes it, at the revision of {@link state}: two people with a question each, two places, abilities of
  * each target policy (one from a dependency pack without a public name, one unaffordable), items to use, wear and give, one quest
- * for each step and a rest. `overrides` replaces top-level members.
+ * for each step, a rest, and the promises that can be made to each person and ended with them. `overrides` replaces top-level members.
  */
 export function actionListing(overrides: Record<string, unknown> = {}, stateRevision = 2) {
   const text = (value: string) => ({ text: value, locale: 'en', fallback: false });
@@ -207,6 +211,10 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     people: [{ actorId: SPEAKER, name: 'Trail keeper' }, { actorId: NEIGHBOUR, name: 'Ines' }],
     topics: [{ actorId: NEIGHBOUR, topicId: 'other-way', ask: text('Is there another way?') },
       { actorId: SPEAKER, topicId: 'stones', ask: { text: 'Chi ha spostato le pietre?', locale: 'it', fallback: true } }],
+    pledges: [{ actorId: SPEAKER, comingBack: false, quests: [], maxSeconds: 7_200 }, { actorId: NEIGHBOUR, comingBack: true, quests: ['survey', 'gate'], maxSeconds: 2_592_000 }],
+    promises: [{ commitmentId: VOW, actorId: SPEAKER, owed: true, words: 'Darò da mangiare al cane.', locale: 'it', keepable: true },
+      { commitmentId: RETURN_VOW, actorId: SPEAKER, owed: true, words: 'I will come back.', locale: 'en', keepable: false },
+      { commitmentId: THEIR_VOW, actorId: NEIGHBOUR, owed: false, words: 'I will mend the bridge.', locale: 'en', keepable: false }],
     abilities: [
       { abilityId: 'steady', name: text('Catch Breath'), targetPolicy: 'self', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 2 }], blocked: null },
       { abilityId: 'far:pack#mend', name: null, targetPolicy: 'multiple', maxTargets: 2, costs: [], blocked: null },

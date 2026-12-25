@@ -17,16 +17,19 @@ import { durationMessage } from './exploration-messages';
 import { plain, within } from './phrase';
 import {
   actionListing, ADVENTURE, CAMPAIGN, CampaignServer, CLOAK, encounterBody, frame, json, LAMP, MemoryStore, narratedOperation, NEIGHBOUR, OP1, OP2, operation,
-  OTHER_CAMPAIGN, PLAYER, POTIONS, receipt, resumeCard, SPEAKER, state, syncProvider,
+  OTHER_CAMPAIGN, PLAYER, POTIONS, receipt, resumeCard, RETURN_VOW, SPEAKER, state, syncProvider, THEIR_VOW, VOW,
 } from './fixtures';
 
 const parsed = (overrides: Record<string, unknown> = {}): ActionListing => parseActionListing(actionListing(overrides), ADVENTURE, CAMPAIGN);
 /** The listing's rows of one list, with the first row changed. */
-const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destinations' | 'people' | 'topics', change: Record<string, unknown>) => {
+const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destinations' | 'people' | 'topics' | 'pledges' | 'promises', change: Record<string, unknown>) => {
   const [first, ...others] = actionListing()[list] as Record<string, unknown>[];
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
-const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], abilities: [], items: [], quests: [], rests: [], wait: null };
+const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], abilities: [], items: [], quests: [],
+  rests: [], wait: null };
+/** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
+const alone = { people: [], topics: [], pledges: [], promises: [] };
 
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
@@ -50,6 +53,11 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a question without words', changed('topics', { ask: null })],
     ['a question that says what it teaches', changed('topics', { statement: 'The stones were moved.' })],
     ['a question for somebody who is not listed', changed('topics', { actorId: OP1 })],
+    ['a pledge to somebody who is not listed', changed('pledges', { actorId: OP1 })],
+    ['a pledge about a quest that is not listed', changed('pledges', { quests: ['shadow'] })],
+    ['a pledge that says what the person thinks', changed('pledges', { trust: 5 })],
+    ['a promise with somebody who is not listed', changed('promises', { actorId: OP1 })],
+    ['a promise without words', changed('promises', { words: ' ' })],
     ['an unknown target policy', changed('abilities', { targetPolicy: 'everyone' })],
     ['a refusal that is not a command code', changed('abilities', { blocked: 'The raider is watching' })],
     ['a stack of nothing', changed('items', { quantity: 0 })],
@@ -72,6 +80,15 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     [{ kind: 'say', recipientActorId: SPEAKER, text: ' Good evening. ' }, 'SPEAK', { recipientActorId: SPEAKER, text: ' Good evening. ' }],
     [{ kind: 'ask', recipientActorId: NEIGHBOUR, topicId: 'other-way', text: 'Is there another way?' }, 'SPEAK',
       { recipientActorId: NEIGHBOUR, text: 'Is there another way?', topicId: 'other-way' }],
+    [{ kind: 'promise', recipientActorId: SPEAKER, text: ' I will. ', kept: 'word', questId: null, seconds: null }, 'SPEAK',
+      { recipientActorId: SPEAKER, text: ' I will. ', promise: { kept: 'word' } }],
+    [{ kind: 'promise', recipientActorId: NEIGHBOUR, text: 'I will come back.', kept: 'return', questId: null, seconds: 86_400 }, 'SPEAK',
+      { recipientActorId: NEIGHBOUR, text: 'I will come back.', promise: { kept: 'return', dueInSeconds: 86_400 } }],
+    [{ kind: 'promise', recipientActorId: NEIGHBOUR, text: 'I will light it.', kept: 'quest', questId: 'gate', seconds: null }, 'SPEAK',
+      { recipientActorId: NEIGHBOUR, text: 'I will light it.', promise: { kept: 'quest', questId: 'gate' } }],
+    [{ kind: 'keep', commitmentId: VOW }, 'KEEP_PROMISE', { commitmentId: VOW }],
+    [{ kind: 'release', commitmentId: RETURN_VOW }, 'RELEASE_PROMISE', { commitmentId: RETURN_VOW }],
+    [{ kind: 'release', commitmentId: THEIR_VOW }, 'RELEASE_PROMISE', { commitmentId: THEIR_VOW }],
     [{ kind: 'travel', destinationId: 'far:pack#dock' }, 'MOVE', { destinationId: 'far:pack#dock' }],
     [{ kind: 'quest', questId: 'gate', step: 'accept' }, 'ACCEPT_QUEST', { questId: 'gate' }],
     [{ kind: 'quest', questId: 'survey', step: 'suspend' }, 'SUSPEND_QUEST', { questId: 'survey' }],
@@ -100,6 +117,14 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     ['words no text can hold', { kind: 'say', recipientActorId: SPEAKER, text: '\ud800' }, 'TEXT_INVALID'],
     ['a question of somebody else', { kind: 'ask', recipientActorId: SPEAKER, topicId: 'other-way', text: 'Is there another way?' }, 'NOT_LISTED'],
     ['a question in other words', { kind: 'ask', recipientActorId: NEIGHBOUR, topicId: 'other-way', text: 'Where is the gold?' }, 'NOT_LISTED'],
+    ['a promise to come back to somebody who travels along', { kind: 'promise', recipientActorId: SPEAKER, text: 'Soon', kept: 'return', questId: null, seconds: null }, 'NOT_LISTED'],
+    ['a promise about a quest that is not offered', { kind: 'promise', recipientActorId: NEIGHBOUR, text: 'I will', kept: 'quest', questId: 'oil', seconds: null }, 'NOT_LISTED'],
+    ['a promise about no quest', { kind: 'promise', recipientActorId: NEIGHBOUR, text: 'I will', kept: 'quest', questId: null, seconds: null }, 'NOT_LISTED'],
+    ['a promise with a longer time than allowed', { kind: 'promise', recipientActorId: SPEAKER, text: 'I will', kept: 'word', questId: null, seconds: 7_201 }, 'NOT_LISTED'],
+    ['a silent promise', { kind: 'promise', recipientActorId: SPEAKER, text: ' ', kept: 'word', questId: null, seconds: null }, 'EMPTY_TEXT'],
+    ['too many words for a promise', { kind: 'promise', recipientActorId: SPEAKER, text: 'a'.repeat(501), kept: 'word', questId: null, seconds: null }, 'PROMISE_TOO_LONG'],
+    ['saying that they came back', { kind: 'keep', commitmentId: RETURN_VOW }, 'NOT_LISTED'],
+    ['ending a promise that is not listed', { kind: 'release', commitmentId: OP1 }, 'NOT_LISTED'],
     ['another step than the quest allows', { kind: 'quest', questId: 'gate', step: 'suspend' }, 'NOT_LISTED'],
     ['a blocked ability', { kind: 'ability', abilityId: 'surge', targetActorIds: [SPEAKER] }, 'NOT_LISTED'],
     ['a target for a use on oneself', { kind: 'ability', abilityId: 'steady', targetActorIds: [PLAYER] }, 'NOT_LISTED'],
@@ -144,7 +169,10 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     const keys = [requestKey({ kind: 'say', recipientActorId: SPEAKER, text: 'Hello' }), requestKey({ kind: 'ask', recipientActorId: SPEAKER, topicId: 'stones', text: 'Hello' }),
       requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 1 }), requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: SPEAKER, quantity: 2 }),
       requestKey({ kind: 'give', itemId: POTIONS, recipientActorId: NEIGHBOUR, quantity: 1 }), requestKey({ kind: 'use', itemId: POTIONS, targetActorIds: [SPEAKER] }),
-      requestKey({ kind: 'wear', itemId: POTIONS, on: true }), requestKey({ kind: 'wear', itemId: POTIONS, on: false })];
+      requestKey({ kind: 'wear', itemId: POTIONS, on: true }), requestKey({ kind: 'wear', itemId: POTIONS, on: false }),
+      ...([['word', null, null], ['word', null, 3_600], ['return', null, null], ['quest', 'gate', null], ['quest', 'survey', null]] as const).map(([kept, questId, seconds]) =>
+        requestKey({ kind: 'promise', recipientActorId: SPEAKER, text: 'Hello', kept, questId, seconds })),
+      requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW })];
     expect(new Set(keys).size).toBe(keys.length);
   });
 
@@ -255,7 +283,8 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
 
   it('groups what the server lists, with costs, times and reasons, and sends nothing by itself', /** The list is read once per revision. */ async () => {
     await open();
-    expect([...root.querySelectorAll('[data-action-group]')].map((group) => group.getAttribute('data-action-group'))).toEqual(['ask', 'talk', 'travel', 'quests', 'abilities', 'items', 'time']);
+    expect([...root.querySelectorAll('[data-action-group]')].map((group) => group.getAttribute('data-action-group'))).toEqual(['ask', 'talk', 'promise', 'promises', 'travel', 'quests', 'abilities',
+      'items', 'time']);
     const text = (key: string) => action(key)!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
     expect(text('travel:grove')).toBe('Go to Quiet Grove · Takes 1 hour, 30 minutes.');
     expect(text('travel:far:pack#dock')).toBe('Go to far:pack#dock · Takes no time.');
@@ -271,6 +300,11 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     expect(find(`[data-blocked="wear:${LAMP}"]`)!.closest('li')!.textContent).toContain('Not possible right now.');
     // Without words there is nothing to say yet.
     expect(action(`say:${SPEAKER}`)!.disabled).toBe(true);
+    expect(action(`promise:${SPEAKER}`)!.disabled).toBe(true);
+    // Only a promise on the player's word can be said to be kept; every open one can end by agreement.
+    expect([...root.querySelectorAll('[data-action-group="promises"] button')].map((button) => button.textContent!.trim())).toEqual([
+      'Tell Trail keeper it is kept: “Darò da mangiare al cane.”', 'Ask Trail keeper to let you off: “Darò da mangiare al cane.”',
+      'Ask Trail keeper to let you off: “I will come back.”', 'Let Ines off: “I will mend the bridge.”']);
     expect(listed()).toBe(1);
     expect(server.commands).toEqual([]);
   });
@@ -317,6 +351,93 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     confirm().click();
     await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
     expect(server.commands[0].body).toMatchObject({ commandType: 'SPEAK', payload: { recipientActorId: SPEAKER, text: 'Chi ha spostato le pietre?', topicId: 'stones' } });
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Something else entirely.');
+  });
+
+  it('makes a promise of the draft, with what keeps it and by when', /** The player binds the character; the words alone never do. */ async () => {
+    await open();
+    await write('I will light the gate.');
+    await until(() => !action(`promise:${NEIGHBOUR}`)!.disabled);
+    await review(`promise:${NEIGHBOUR}`);
+    const conditions = () => [...root.querySelectorAll<HTMLInputElement>('[data-promise-conditions] input')];
+    const due = () => find<HTMLSelectElement>('[data-promise-due]')!;
+    const facts = () => [...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent);
+    expect([find('[data-action-sentence]')!.textContent, find('[data-action-words]')!.textContent]).toEqual(['You promise Ines:', 'I will light the gate.']);
+    expect(conditions().map((box) => box.closest('label')!.textContent!.trim())).toEqual(['Only my word', 'Coming back to Ines', 'Completing the quest: Find the Waystone',
+      'Completing the quest: Light the Gate']);
+    expect(conditions().map((box) => box.checked)).toEqual([true, false, false, false]);
+    expect([...due().options].map((option) => option.text)).toEqual(['No time limit', 'Within 1 hour', 'Within 4 hours', 'Within 1 day', 'Within 3 days', 'Within 7 days',
+      'Within 30 days']);
+    expect(facts()).toEqual(['It is kept when you tell Ines so in person.']);
+    conditions()[3].click();
+    due().selectedIndex = 3;
+    due().dispatchEvent(new Event('change'));
+    await until(() => facts().length === 2);
+    expect(facts()).toEqual(['It is kept when you complete the quest, and broken if the quest fails.', 'If it is not kept within 1 day, it is broken.']);
+    expect([conditions()[3].checked, due().selectedIndex, unavailable()]).toEqual([true, 3, false]);
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'SPEAK',
+      payload: { recipientActorId: NEIGHBOUR, text: 'I will light the gate.', promise: { kept: 'quest', questId: 'gate', dueInSeconds: 86_400 } } });
+    await until(() => find<HTMLTextAreaElement>('#campaign-input')!.value === '');
+  });
+
+  it('asks only what is open for the person who is promised something', /** One condition is no question, and the times end at the limit. */ async () => {
+    await open();
+    await write('a'.repeat(501));
+    await until(() => !action(`promise:${SPEAKER}`)!.disabled);
+    await review(`promise:${SPEAKER}`);
+    expect(find('[data-promise-conditions]')).toBeNull();
+    expect([...find<HTMLSelectElement>('[data-promise-due]')!.options].map((option) => option.text)).toEqual(['No time limit', 'Within 1 hour']);
+    expect(unavailable()).toBe(true);
+    expect(find('[data-action-missing]')!.textContent).toBe('A promise can have at most 500 characters. Shorten your draft, then choose again.');
+  });
+
+  it('repeats a lost promise with the same identity, and promises nothing twice', /** Its words are kept like words that are only said. */ async () => {
+    await open();
+    await write('I will feed the dog.');
+    await until(() => !action(`promise:${SPEAKER}`)!.disabled);
+    await review(`promise:${SPEAKER}`);
+    server.commandReply = lost;
+    confirm().click();
+    await until(() => (find('[data-action-problem]')?.textContent ?? '').includes('The reply was lost'));
+    expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('I will feed the dog.');
+    await moveOn(3);
+    server.commandReply = committed;
+    await until(() => !action(`promise:${SPEAKER}`)!.disabled);
+    await review(`promise:${SPEAKER}`);
+    confirm().click();
+    await until(() => server.commands.length === 2);
+    expect(server.commands[1].body).toEqual(server.commands[0].body);
+    // The same words under other terms are another promise.
+    await write('I will feed the dog.');
+    await until(() => !action(`promise:${SPEAKER}`)!.disabled);
+    await review(`promise:${SPEAKER}`);
+    const due = find<HTMLSelectElement>('[data-promise-due]')!;
+    due.selectedIndex = 1;
+    due.dispatchEvent(new Event('change'));
+    await until(() => find('[data-action-review]')!.textContent!.includes('within 1 hour'));
+    confirm().click();
+    await until(() => server.commands.length === 3);
+    expect(server.commands[2].body['requestId']).not.toBe(server.commands[0].body['requestId']);
+    expect(server.commands[2].body).toMatchObject({ expectedRevision: 3, payload: { promise: { kept: 'word', dueInSeconds: 3_600 } } });
+  });
+
+  it('ends a promise from the card that repeats its words', /** The words keep their language; the draft is not touched. */ async () => {
+    await open();
+    await write('Something else entirely.');
+    await review(`keep:${VOW}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You tell Trail keeper that this promise is kept:');
+    expect([find('[data-action-words]')!.textContent, find('[data-action-words]')!.getAttribute('lang')]).toEqual(['Darò da mangiare al cane.', 'it']);
+    expect(find('[data-action-fact]')!.textContent).toBe('The game takes your word for it.');
+    await review(`release:${THEIR_VOW}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You let Ines off this promise:');
+    await review(`release:${RETURN_VOW}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You ask Trail keeper to let you off this promise:');
+    expect(find('[data-action-fact]')!.textContent).toBe('The promise ends without being kept or broken.');
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'RELEASE_PROMISE', payload: { commitmentId: RETURN_VOW } });
     expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Something else entirely.');
   });
 
@@ -371,7 +492,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
   });
 
   it('chooses the only possible target when nobody else is here', /** The player still confirms it. */ async () => {
-    server.actionsBody = () => actionListing({ people: [], topics: [] });
+    server.actionsBody = () => actionListing(alone);
     await open();
     expect(action(`say:${SPEAKER}`)).toBeNull();
     await review(`use:${POTIONS}`);
@@ -857,7 +978,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await refresh();
     await until(() => find('[data-actions-failed]') !== null);
     expect(find('[data-action]')).toBeNull();
-    server.actionsBody = () => actionListing({ destinations: [], people: [], topics: [], abilities: [], items: [], quests: [], rests: [], wait: null });
+    server.actionsBody = () => actionListing({ ...alone, destinations: [], abilities: [], items: [], quests: [], rests: [], wait: null });
     await refresh();
     await until(() => find('[data-actions-nothing]') !== null);
     expect(find('[data-actions-failed]')).toBeNull();

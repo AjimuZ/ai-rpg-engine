@@ -25,10 +25,12 @@ import org.rpgengine.commands.ExplorationOptions.Cost;
 import org.rpgengine.commands.ExplorationOptions.Destination;
 import org.rpgengine.commands.ExplorationOptions.Item;
 import org.rpgengine.commands.ExplorationOptions.Person;
+import org.rpgengine.commands.ExplorationOptions.Pledge;
 import org.rpgengine.commands.ExplorationOptions.Quest;
 import org.rpgengine.commands.ExplorationOptions.QuestStep;
 import org.rpgengine.commands.ExplorationOptions.Rest;
 import org.rpgengine.commands.OperationAdmissionFailure.Kind;
+import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.rules.WorldClock;
@@ -100,6 +102,8 @@ class ExplorationOptionsTest {
                 options.abilities());
         assertEquals(List.of(new Item(kit(), "kit", 1, false, null, null, true)), options.items());
         assertEquals(List.of(new Quest("survey", QuestStep.ACCEPT)), options.quests());
+        assertEquals(List.of(new Pledge(world.warden(), true, List.of("survey"), Promises.MAX_DUE)), options.pledges());
+        assertEquals(List.of(), options.promises());
         // The dependency's rest restores a resource of its own vocabulary, which the player does not have.
         assertEquals(List.of(new Rest("breath", 600, 0, List.of(new Cost("vigor", 2)))), options.rests());
         assertEquals(WorldClock.MAX_WAIT_SECONDS, options.maxWaitSeconds());
@@ -119,8 +123,13 @@ class ExplorationOptionsTest {
                 item.itemInstanceId(), options.people().getFirst().actorId(), item.quantity())));
         options.quests().forEach(quest -> legal.add(quest.step().command(quest.questId())));
         options.rests().forEach(rest -> legal.add(new TypedCommand.Rest(rest.restId())));
+        options.pledges().forEach(pledge -> {
+            legal.add(promising(pledge, Kept.WORD, null));
+            legal.add(promising(pledge, Kept.RETURN, null));
+            pledge.quests().forEach(quest -> legal.add(promising(pledge, Kept.QUEST, quest)));
+        });
         legal.add(new TypedCommand.Wait(options.maxWaitSeconds()));
-        assertEquals(9, legal.size());
+        assertEquals(12, legal.size());
         for (TypedCommand command : legal) {
             assertEquals(Optional.empty(), refusal(command), command.toString());
             var admitted = submit(command);
@@ -132,7 +141,8 @@ class ExplorationOptionsTest {
                 new TypedCommand.Speak(world.player(), "Hello"), new TypedCommand.UseAbility("ward", List.of()),
                 new TypedCommand.UseItem(kit(), List.of()), new TypedCommand.EquipItem(kit()),
                 new TypedCommand.TransferItem(kit(), world.lurker(), 1), new TypedCommand.SuspendQuest("survey"),
-                new TypedCommand.Rest("test:dep#dep-breath"),
+                new TypedCommand.Rest("test:dep#dep-breath"), new TypedCommand.ReleasePromise(UUID.randomUUID()),
+                promising(options.pledges().getFirst(), Kept.QUEST, "nothing"),
                 new TypedCommand.Wait(options.maxWaitSeconds() + 1)));
         options.abilities().stream().filter(ability -> ability.blocked() != null)
                 .forEach(ability -> refused.add(probe(ability)));
@@ -203,6 +213,12 @@ class ExplorationOptionsTest {
         assertEquals(Kind.MODE_ILLEGAL, unavailable(pinned()));
         assertEquals(Kind.MODE_ILLEGAL, assertThrows(OperationAdmissionFailure.class, () -> submit(wait)).kind());
         assertThrows(IllegalArgumentException.class, () -> refusal(new TypedCommand.EndActivation()));
+    }
+
+    /** The promise one pledge offers, with the longest time it allows. */
+    private static TypedCommand promising(Pledge pledge, Kept kept, String quest) {
+        return new TypedCommand.Speak(pledge.actorId(), "I give you my word.", null,
+                new TypedCommand.Promise(kept, quest, pledge.maxSeconds()));
     }
 
     /** The use that decides {@code blocked}: the player alone, or nobody for a self ability. */

@@ -18,6 +18,21 @@ export type QuestStep = (typeof QUEST_STEPS)[number];
 export interface ActionPerson { readonly actorId: string; readonly name: string }
 /** A question the pack lets the player ask a listed person, shown only while the answer is new. */
 export interface ActionTopic { readonly actorId: string; readonly topicId: string; readonly ask: PanelText }
+/**
+ * That a listed person can be promised something now: on the player's word always, to come back when `comingBack`, or to complete one of
+ * the listed `quests`. `maxSeconds` is the longest time the promise may set, 0 when it can have none.
+ */
+export interface ActionPledge { readonly actorId: string; readonly comingBack: boolean; readonly quests: readonly string[]; readonly maxSeconds: number }
+/** An open promise with a listed person that the two can end by agreement; `keepable` when the player can say that it is kept. */
+export interface ActionPromise {
+  readonly commitmentId: string;
+  readonly actorId: string;
+  /** Whether the player owes it; otherwise the person does. */
+  readonly owed: boolean;
+  readonly words: string;
+  readonly locale: 'en' | 'it';
+  readonly keepable: boolean;
+}
 export interface ActionDestination { readonly destinationId: string; readonly name: PanelText | null; readonly travelSeconds: number }
 /** An amount of one resource, which an ability charges or a rest restores. */
 export interface ActionAmount { readonly resourceKey: string; readonly amount: number }
@@ -61,6 +76,8 @@ export interface ActionListing {
   readonly destinations: readonly ActionDestination[];
   readonly people: readonly ActionPerson[];
   readonly topics: readonly ActionTopic[];
+  readonly pledges: readonly ActionPledge[];
+  readonly promises: readonly ActionPromise[];
   readonly abilities: readonly ActionAbility[];
   readonly items: readonly ActionItem[];
   readonly quests: readonly ActionQuest[];
@@ -70,8 +87,10 @@ export interface ActionListing {
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
-const MAX_ROWS = { destinations: 64, people: 64, topics: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64 } as const;
 const MAX_AMOUNTS = 64;
+/** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
+const MAX_TERMS = 4_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */
 const DEFINITION = /^[^\s\u0000-\u001f]{1,256}$/;
@@ -104,8 +123,8 @@ function rows<T>(value: unknown, maximum: number, field: string, read: (row: unk
   return Array.isArray(value) && value.length <= maximum ? value.map(read) : invalid(field);
 }
 
-function words(value: unknown, field: string): string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= 500 ? value : invalid(field);
+function words(value: unknown, field: string, maximum = 500): string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= maximum ? value : invalid(field);
 }
 
 /** A public name with its language, or null when the pack has none. */
@@ -148,11 +167,12 @@ function item(value: unknown): ActionItem {
  * Validate a listing against the route's scope.
  *
  * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
- *   listing that is available without an acting player, unavailable with something to do or with a question for somebody not listed
+ *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge or a promise
+ *   for somebody not listed or a pledge about a quest not listed
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
-  const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'abilities', 'items',
-    'quests', 'rests', 'wait'], 'listing');
+  const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
+    'abilities', 'items', 'quests', 'rests', 'wait'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -174,6 +194,17 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
       const row = exact(entry, ['actorId', 'topicId', 'ask'], 'topic');
       return { actorId: match(row['actorId'], UUID, 'actorId'), topicId: match(row['topicId'], DEFINITION, 'topicId'), ask: named(row['ask']) ?? invalid('ask') };
     }),
+    pledges: rows(source['pledges'], MAX_ROWS.pledges, 'pledges', (entry) => {
+      const row = exact(entry, ['actorId', 'comingBack', 'quests', 'maxSeconds'], 'pledge');
+      return { actorId: match(row['actorId'], UUID, 'actorId'), comingBack: flag(row['comingBack'], 'comingBack'),
+        quests: rows(row['quests'], MAX_ROWS.quests, 'quests', (quest) => match(quest, DEFINITION, 'questId')),
+        maxSeconds: integer(row['maxSeconds'], 0, Number.MAX_SAFE_INTEGER, 'maxSeconds') };
+    }),
+    promises: rows(source['promises'], MAX_ROWS.promises, 'promises', (entry) => {
+      const row = exact(entry, ['commitmentId', 'actorId', 'owed', 'words', 'locale', 'keepable'], 'promise');
+      return { commitmentId: match(row['commitmentId'], UUID, 'commitmentId'), actorId: match(row['actorId'], UUID, 'actorId'), owed: flag(row['owed'], 'owed'),
+        words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable') };
+    }),
     abilities: rows(source['abilities'], MAX_ROWS.abilities, 'abilities', (entry) => {
       const row = exact(entry, ['abilityId', 'name', 'targetPolicy', 'maxTargets', 'costs', 'blocked'], 'ability');
       return { ...aim(row), abilityId: match(row['abilityId'], DEFINITION, 'abilityId'), name: named(row['name']), costs: amounts(row['costs'], 'costs') };
@@ -191,7 +222,10 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
     maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
   };
   if (listing.available !== (listing.reason === null) || listing.available !== (listing.self !== null)) invalid('available');
-  if (listing.topics.some((topic) => !listing.people.some((who) => who.actorId === topic.actorId))) invalid('topics');
+  const stranger = (row: { readonly actorId: string }): boolean => !listing.people.some((who) => who.actorId === row.actorId);
+  if (listing.topics.some(stranger)) invalid('topics');
+  if (listing.pledges.some((pledge) => stranger(pledge) || pledge.quests.some((id) => !listing.quests.some((quest) => quest.questId === id)))) invalid('pledges');
+  if (listing.promises.some(stranger)) invalid('promises');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.maxWaitSeconds;
   if (!listing.available && offered > 0) invalid('available');

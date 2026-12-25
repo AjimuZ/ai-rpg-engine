@@ -1,9 +1,22 @@
 # Changelog
 
+## Unreleased — Make and keep promises from the page (P22.5-C.2), 25 December 2026
+
+- Write your words, choose "Promise it to…" and say what keeps the promise: only your word, coming back, or completing a quest, with or
+  without a time limit. Words you only say never bind you.
+- With the person in front of you, you can say that a promise is kept, ask to be let off, or let them off. The review shows the exact
+  words first.
+- "Promises and agreements" now says what keeps each promise you owe.
+- If the reply is lost, confirming again repeats the same promise and does not make a second one.
+- Checked: read; the static analysis of the 810 backend sources, which builds nothing and does not read SQL, reports no error; the
+  static type check of the page sources, which does not read templates, finds nothing new; the repository checks pass. Not checked:
+  the new tests were not executed, nothing was built and the page was not opened in a browser. The Italian texts had no independent
+  review.
+
 ## Unreleased — Promises are made, kept and broken (P22.5-C.1), 25 December 2026
 
 - The engine can now record a promise your character makes to somebody: to come back, to complete a quest, or simply on their word,
-  with or without a time limit. The page cannot send one yet; that is the next step.
+  with or without a time limit.
 - A promise to come back is kept when you speak with that person again after a journey, and one about a quest when you complete it. It
   is broken when the quest fails or the time is over.
 - You can tell somebody that a promise is kept, ask to be let off, or let them off, always face to face.

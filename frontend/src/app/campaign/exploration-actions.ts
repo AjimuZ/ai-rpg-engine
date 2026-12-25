@@ -6,7 +6,8 @@
  * and no command, so nothing leaves the page for it. The server decides legality and every effect again; this module only keeps the
  * page from sending what the list already rules out.
  */
-import { ActionListing, ActionPerson, ActionUse, QuestStep } from './campaign-actions-protocol';
+import { ActionListing, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
+import { PromiseCondition } from './campaign-protocol';
 import { ReplyRefusal, speakCommand } from './campaign-story-model';
 import { TacticalCommand } from './combat-actions';
 
@@ -15,6 +16,16 @@ export type ActionChoice =
   | { readonly kind: 'say'; readonly recipientActorId: string; readonly text: string }
   /** A question of the pack; `text` is the question as it was listed, which the player says. */
   | { readonly kind: 'ask'; readonly recipientActorId: string; readonly topicId: string; readonly text: string }
+  /**
+   * The player's own words as a promise. `questId` names the quest that keeps it and is null for the other conditions; `seconds` is the
+   * time it has to be kept in, or null for a promise without one.
+   */
+  | { readonly kind: 'promise'; readonly recipientActorId: string; readonly text: string; readonly kept: PromiseCondition; readonly questId: string | null;
+    readonly seconds: number | null }
+  /** Say that an open promise is kept. */
+  | { readonly kind: 'keep'; readonly commitmentId: string }
+  /** End an open promise by agreement, whoever owes it. */
+  | { readonly kind: 'release'; readonly commitmentId: string }
   | { readonly kind: 'travel'; readonly destinationId: string }
   | { readonly kind: 'quest'; readonly questId: string; readonly step: QuestStep }
   | { readonly kind: 'ability'; readonly abilityId: string; readonly targetActorIds: readonly string[] }
@@ -28,14 +39,19 @@ export type ActionChoice =
 
 /** Waiting times offered, in seconds; only those within the list's limit are shown. */
 export const WAIT_CHOICES = [600, 1_800, 3_600, 14_400, 28_800] as const;
+/** Times a promise can set, in seconds; only those within the pledge's limit are shown. */
+export const PROMISE_TIMES = [3_600, 14_400, 86_400, 259_200, 604_800, 2_592_000] as const;
+/** Longest wording of a promise and shortest time it can set (docs/07, "P22.5-C promises"). */
+export const MAX_PROMISE_TEXT = 500;
+const MIN_PROMISE_SECONDS = 60;
 /** Most units one gift can move (docs/07, typed `TRANSFER_ITEM`). */
 export const MAX_GIFT = 9_999;
 
 /**
  * Why a choice is not a command: it is not offered (`NOT_LISTED`), the player still has to choose who (`NEEDS_TARGET`) or how many
- * (`NEEDS_QUANTITY`), or the words cannot be sent.
+ * (`NEEDS_QUANTITY`), or the words cannot be sent or are too many for a promise.
  */
-export type ActionRefusal = 'NOT_LISTED' | 'NEEDS_TARGET' | 'NEEDS_QUANTITY' | ReplyRefusal;
+export type ActionRefusal = 'NOT_LISTED' | 'NEEDS_TARGET' | 'NEEDS_QUANTITY' | 'PROMISE_TOO_LONG' | ReplyRefusal;
 export type ActionResolution =
   | { readonly ok: true; readonly command: TacticalCommand }
   | { readonly ok: false; readonly refusal: ActionRefusal };
@@ -48,6 +64,9 @@ export function rowKey(choice: ActionChoice): string {
   switch (choice.kind) {
     case 'say': return `say:${choice.recipientActorId}`;
     case 'ask': return `ask:${choice.recipientActorId}:${choice.topicId}`;
+    case 'promise': return `promise:${choice.recipientActorId}`;
+    case 'keep': return `keep:${choice.commitmentId}`;
+    case 'release': return `release:${choice.commitmentId}`;
     case 'travel': return `travel:${choice.destinationId}`;
     case 'quest': return `quest:${choice.questId}`;
     case 'ability': return `ability:${choice.abilityId}`;
@@ -72,6 +91,7 @@ export function requestKey(choice: ActionChoice): string {
   switch (choice.kind) {
     case 'say': return speechKey(choice.recipientActorId, choice.text);
     case 'ask': return `${rowKey(choice)}:${choice.text}`;
+    case 'promise': return `${rowKey(choice)}:${choice.kept}:${choice.seconds ?? ''}:${choice.questId ?? ''}:${choice.text}`;
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
     case 'use': return `${rowKey(choice)}:${choice.targetActorIds.join(',')}`;
@@ -89,6 +109,11 @@ export function firstTargets(use: ActionUse, listing: ActionListing): readonly s
 /** The recipient a gift starts with: the only person here, or nobody when there is a choice to make. */
 export function firstRecipient(listing: ActionListing): string | null {
   return listing.people.length === 1 ? listing.people[0].actorId : null;
+}
+
+/** What the person of a choice can be promised, or undefined when the choice is no promise or they can be promised nothing now. */
+export function pledgeOf(listing: ActionListing, choice: ActionChoice): ActionPledge | undefined {
+  return choice.kind === 'promise' ? listing.pledges.find((pledge) => pledge.actorId === choice.recipientActorId) : undefined;
 }
 
 /** Who the choice can be aimed at, or null when it names nobody or its person is already part of the row. */
@@ -120,6 +145,14 @@ function misaimed(use: ActionUse, targets: readonly string[], listing: ActionLis
   return targets.length >= 1 && targets.length <= (use.targetPolicy === 'single' ? 1 : use.maxTargets) ? null : 'NEEDS_TARGET';
 }
 
+/** Whether the pledge allows this condition and this time. */
+function allows(pledge: ActionPledge, choice: ActionChoice & { readonly kind: 'promise' }): boolean {
+  const kept = choice.kept === 'quest' ? choice.questId !== null && pledge.quests.includes(choice.questId)
+    : choice.questId === null && (choice.kept === 'word' || pledge.comingBack);
+  const time = choice.seconds;
+  return kept && (time === null || (Number.isInteger(time) && time >= MIN_PROMISE_SECONDS && time <= pledge.maxSeconds));
+}
+
 function refused(refusal: ActionRefusal): ActionResolution { return { ok: false, refusal }; }
 
 function command(commandType: string, payload: Readonly<Record<string, unknown>>): ActionResolution {
@@ -130,7 +163,8 @@ function command(commandType: string, payload: Readonly<Record<string, unknown>>
  * Validate one choice against the list and build its command.
  *
  * Contract: a command is returned only for something the list offers now, with targets that fit its policy, 1 to all units of a
- * giveable stack, a wait within the limit, or words the server can store. Payloads hold exactly the members of the command type.
+ * giveable stack, a wait within the limit, a promise under a condition and a time the pledge allows, or words the server can store.
+ * Payloads hold exactly the members of the command type.
  */
 export function resolveAction(listing: ActionListing | null, choice: ActionChoice): ActionResolution {
   if (listing === null || !listing.available) return refused('NOT_LISTED');
@@ -142,6 +176,19 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
       const spoken = speakCommand(choice.recipientActorId, choice.text);
       return spoken.ok ? command('SPEAK', { ...spoken.command.payload, topicId: choice.topicId }) : spoken;
     }
+    case 'promise': {
+      const pledge = pledgeOf(listing, choice);
+      if (pledge === undefined || !allows(pledge, choice)) return refused('NOT_LISTED');
+      const spoken = speakCommand(choice.recipientActorId, choice.text);
+      if (!spoken.ok) return spoken;
+      if (choice.text.length > MAX_PROMISE_TEXT) return refused('PROMISE_TOO_LONG');
+      const promise = { kept: choice.kept, ...(choice.questId === null ? {} : { questId: choice.questId }), ...(choice.seconds === null ? {} : { dueInSeconds: choice.seconds }) };
+      return command('SPEAK', { ...spoken.command.payload, promise });
+    }
+    case 'keep': return listing.promises.some((open) => open.commitmentId === choice.commitmentId && open.keepable)
+      ? command('KEEP_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
+    case 'release': return listing.promises.some((open) => open.commitmentId === choice.commitmentId)
+      ? command('RELEASE_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
     case 'travel': return listing.destinations.some((place) => place.destinationId === choice.destinationId)
       ? command('MOVE', { destinationId: choice.destinationId }) : refused('NOT_LISTED');
     case 'quest': {

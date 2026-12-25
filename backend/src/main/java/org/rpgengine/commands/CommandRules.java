@@ -719,7 +719,7 @@ final class CommandRules {
          * says no more than an {@code ACCEPT_QUEST} refusal does. A companion travels along, so coming back to them means nothing.
          */
         void promise(UUID person, TypedCommand.Promise promise) {
-            if (promise.dueInSeconds() != null && promise.dueInSeconds() > WorldClock.END_SECONDS - now()) {
+            if (promise.dueInSeconds() != null && promise.dueInSeconds() > Promises.longestTime(now())) {
                 throw fail(OperationAdmissionFailure.Kind.TIME_ILLEGAL);
             }
             if (promise.kept() == Kept.QUEST) {
@@ -728,11 +728,7 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.QUEST_UNAVAILABLE);
                 }
             }
-            String subject = Promises.subject(promise, person);
-            var owed = Promises.open(jdbc, campaign, player).stream().filter(open -> open.debtor().equals(player)).toList();
-            var toPerson = owed.stream().filter(open -> open.creditor().equals(person)).toList();
-            if (owed.size() >= Promises.MAX_OPEN || toPerson.size() >= Promises.MAX_TO_ONE
-                    || subject != null && toPerson.stream().anyMatch(open -> subject.equals(open.subjectRef()))
+            if (!Promises.room(Promises.open(jdbc, campaign, player), player, person, Promises.subject(promise, person))
                     || promise.kept() == Kept.RETURN && travelsAlong(person)) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }

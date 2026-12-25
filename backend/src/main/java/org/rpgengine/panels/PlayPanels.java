@@ -15,6 +15,9 @@ import java.util.UUID;
 
 import org.rpgengine.characters.CharacterRuleViolation;
 import org.rpgengine.characters.CharacterService;
+import org.rpgengine.commands.Promises;
+import org.rpgengine.commands.TypedCommand;
+import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.narration.EventStatements;
@@ -225,8 +228,8 @@ public class PlayPanels {
                     definitionName(content, locale, item.definitionId()), item.slot(), item.hands()));
         }
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
-                inventory, equipment, quests(campaign, content, locale, revision), knowledge(campaign, player, revision),
-                journal);
+                inventory, equipment, quests(campaign, content, locale, revision),
+                knowledge(campaign, player, revision, content), journal);
     }
 
     /**
@@ -286,7 +289,7 @@ public class PlayPanels {
     }
 
     /** What the player knows and has promised, from the typed records only, newest first and capped. */
-    private Knowledge knowledge(UUID campaign, UUID player, long revision) {
+    private Knowledge knowledge(UUID campaign, UUID player, long revision, PanelContent content) {
         var audience = knowledge.forActorWithin(campaign, player);
         var people = new LinkedHashSet<UUID>();
         audience.beliefs().stream().map(KnowledgeView.HeldBelief::informantId).filter(Objects::nonNull).forEach(people::add);
@@ -316,9 +319,15 @@ public class PlayPanels {
         for (var commitment : audience.commitments()) {
             String direction = commitment.debtorId().equals(player) ? "YOU_OWE"
                     : commitment.creditorId().equals(player) ? "OWED_TO_YOU" : "BETWEEN_OTHERS";
+            // The engine settles only a promise the player owes, and only the pinned rules say whether its subject is a quest.
+            var kept = content == null || !direction.equals("YOU_OWE")
+                    || commitment.kind() != KnowledgeChange.CommitmentKind.PROMISE ? null : Promises.kept(commitment.creditorId(),
+                            commitment.subjectRef(), content.quests().quests().keySet());
             promises.add(new Promise(commitment.commitmentId(), commitment.kind().name(), direction,
                     names.get(commitment.debtorId()), names.get(commitment.creditorId()), commitment.terms(),
-                    commitment.termsLocale(), commitment.dueWorldTime(), commitment.overdue(), commitment.madeRevision()));
+                    commitment.termsLocale(), commitment.dueWorldTime(), commitment.overdue(), commitment.madeRevision(),
+                    kept == null ? null : kept.wire(), kept == TypedCommand.Promise.Kept.QUEST
+                            ? Promises.questId(commitment.subjectRef()) : null));
         }
         promises.sort(Comparator.comparingLong(Promise::madeRevision).reversed().thenComparing(Promise::commitmentId));
         return new Knowledge(found.size(), List.copyOf(found.subList(0, Math.min(found.size(), MAX_KNOWLEDGE))),
@@ -469,9 +478,16 @@ public class PlayPanels {
     public record Discovery(UUID claimId, String stance, String acquisition, String informant, String statement,
             String statementLocale, long learnedRevision, long learnedWorldTime) { }
 
-    /** An open promise, obligation or agreement the player is party to or that is common knowledge. */
+    /**
+     * An open promise, obligation or agreement the player is party to or that is common knowledge.
+     *
+     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return} or {@code quest}; null for every other
+     *        entry and while the pinned content is unavailable
+     * @param questId the quest that keeps it, or null
+     */
     public record Promise(UUID commitmentId, String kind, String direction, String debtor, String creditor,
-            String terms, String termsLocale, Long dueWorldTime, boolean overdue, long madeRevision) { }
+            String terms, String termsLocale, Long dueWorldTime, boolean overdue, long madeRevision, String keptBy,
+            String questId) { }
 
     /** Typed knowledge, newest first; the totals count entries beyond the listed cap too. */
     public record Knowledge(int discoveriesTotal, List<Discovery> discoveries, int promisesTotal, List<Promise> promises) {

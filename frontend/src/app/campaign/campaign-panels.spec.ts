@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
 import { CampaignProtocolError, parsePlayPanels } from './campaign-protocol';
-import { clockMessage, conditionMessage, informantMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
+import { clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
 import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, panelsBody, syncProvider } from './fixtures';
 
 /** Wait until the routed screen satisfies a predicate. */
@@ -56,6 +56,8 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     ['an oversized journal page', (body) => { body['journal']['entries'] = Array.from({ length: 101 }, () => body['journal']['entries'][0]); }],
     ['a blank statement', (body) => { body['journal']['entries'][0]['statement'] = ' '; }],
     ['more listed discoveries than the total', (body) => { body['knowledge']['discoveriesTotal'] = 0; }],
+    ['an unknown condition of a promise', (body) => { body['knowledge']['promises'][0]['keptBy'] = 'hope'; }],
+    ['a promise kept by an unnamed quest', (body) => { body['knowledge']['promises'][0]['questId'] = null; }],
     ['an unsupported text language', (body) => { body['quests'][0]['name']['locale'] = 'fr'; }],
     ['a non-object body', (body) => { for (const key of Object.keys(body)) delete body[key]; }],
   ])('refuses %s', /** One broken field rejects the whole body. */ (_name, change) => {
@@ -80,6 +82,17 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(promiseDueMessage(panels.promises[0], 'en')).toBe('Due Day 2, 03:46');
     expect(promiseDueMessage({ ...panels.promises[0], overdue: true }, 'en')).toBe('Overdue since Day 2, 03:46');
     expect(promiseDueMessage({ ...panels.promises[0], dueWorldTime: null }, 'en')).toBeNull();
+  });
+
+  it('says what keeps a promise the player owes', /** The quest keeps the language of its name; everything else ends some other way. */ () => {
+    const { promises, quests } = parsePlayPanels(panelsBody(), ADVENTURE, CAMPAIGN);
+    const text = (change: object, known = quests) => promiseConditionMessage({ ...promises[0], ...change }, known).map((run) => run.text).join('');
+    const name = quests.find((quest) => quest.id === 'survey')!.name!;
+    expect(promiseConditionMessage(promises[0], quests).at(-1)).toEqual({ text: name.text, lang: name.locale });
+    expect(text({}, [])).toBe('Kept when you complete the quest: survey');
+    expect(text({ keptBy: 'word', questId: null })).toBe('Kept when you tell Warden so in person');
+    expect(text({ keptBy: 'return', questId: null })).toBe('Kept when you speak with Warden again after a journey');
+    expect(text({ keptBy: null, questId: null })).toBe('');
   });
 });
 
@@ -126,6 +139,7 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     expect(root.querySelector('[data-stance="RUMORED"]')!.textContent).toContain('A rumor you heard');
     expect(root.querySelector('[data-stance="RUMORED"] [data-informant]')!.textContent).toBe('Heard from Warden, Day 1, 00:01. Not verified.');
     expect(root.querySelector('[data-direction="YOU_OWE"]')!.textContent).toContain('you owe Warden');
+    expect(root.querySelector('[data-direction="YOU_OWE"] [data-kept-by]')!.textContent).toContain('Kept when you complete the quest: ');
     expect([...root.querySelectorAll('[data-event]')].map((node) => node.getAttribute('data-event'))).toEqual(['4', '3']);
     expect(root.querySelector('[data-older]')).toBeNull();
     // Reading the panels only issued GETs.

@@ -20,12 +20,13 @@ import { ItemArt } from './item-art';
 import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
 import {
   attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, objectiveStateMessage, outcomeKindMessage,
-  informantMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
+  informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
 } from './campaign-messages';
+import { PhraseText } from './phrase';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
 @Component({
-  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-panels', imports: [ArtThumb, ItemArt, PhraseText, UiIcon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (panels(); as current) {
       <section class="play-panels" data-panels aria-labelledby="panels-title">
@@ -175,6 +176,7 @@ import {
                 <p><strong>{{ promiseText(promise) }}</strong></p>
                 <p [attr.lang]="promise.termsLocale">{{ promise.terms }}</p>
                 @if (due(promise); as when) { <p class="muted">{{ when }}</p> }
+                @if (promise.keptBy !== null) { <p class="muted" data-kept-by><app-phrase [runs]="keptBy(promise, current.quests)" /></p> }
               </li>
             }
           </ul>
@@ -256,6 +258,8 @@ export class CampaignPanels {
   objectiveText = objectiveStateMessage;
   stance = stanceMessage;
   promiseText = promiseMessage;
+  /** What keeps a promise the player owes. */
+  keptBy = promiseConditionMessage;
 
   /** Hash URL of the item definition's stable artwork, or null so the built-in icon is shown. */
   art(definitionId: string): string | null { return this.artwork()?.imageUrl('item', definitionId) ?? null; }

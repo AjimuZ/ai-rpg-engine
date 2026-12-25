@@ -359,11 +359,14 @@ class PlayPanelsTest {
         assertEquals("COMMON", everybodys.get("stance").asText());
         assertTrue(everybodys.get("informant").isNull());
         assertEquals(2, panels.at("/knowledge/promisesTotal").asInt());
-        assertEquals("OWED_TO_YOU", byField(panels.at("/knowledge/promises"), "terms", "Bring lamp oil.")
-                .get("direction").asText());
+        JsonNode oil = byField(panels.at("/knowledge/promises"), "terms", "Bring lamp oil.");
+        assertEquals("OWED_TO_YOU", oil.get("direction").asText());
+        assertTrue(oil.get("keptBy").isNull());
         JsonNode owed = byField(panels.at("/knowledge/promises"), "terms", "Guard the gate.");
         assertEquals("YOU_OWE", owed.get("direction").asText());
         assertEquals("Warden", owed.get("creditor").asText());
+        assertEquals("word", owed.get("keptBy").asText());
+        assertTrue(owed.get("questId").isNull());
         // A legacy free-text fact is not a panel source any more.
         jdbc.update("insert into campaign_known_fact (id, campaign_id, actor_id, fact_text, confidence, learned_revision, "
                 + "row_version) values (?, ?, ?, 'legacy text', 'KNOWN', 0, 0)", UUID.randomUUID(), campaign, player);
