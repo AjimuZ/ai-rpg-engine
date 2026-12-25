@@ -1082,6 +1082,11 @@ not supported.
 `ScriptedClaudeRuntime` (tests) speaks the protocol over a real Unix socket without a client. The
 cases need a system with Unix sockets, like the Codex transport's.
 
+Both runtimes' adapters run the same cases of `NarrationPortContract` (P20.4-A) through `CodexPortContractTest` and
+`ClaudePortContractTest`. An expectation about what the engine sees of a runtime belongs there; what only one protocol
+can do belongs in that adapter's own test. The coverage of QA-42 is listed in
+[docs/33 section 12.1](../docs/33-claude-runtime-integration.md#121-where-each-part-of-qa-42-is-tested).
+
 ## Record of the narration runtime (P20.3-B)
 
 `org.rpgengine.inference.selection` keeps which runtime the installation runs with. At startup, after

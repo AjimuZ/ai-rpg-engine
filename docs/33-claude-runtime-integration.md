@@ -309,6 +309,20 @@ Authorized campaign context goes only to Anthropic's service while `claude` is s
 | P20.3 | Adapter, selection, switching and diagnostics behind the neutral task port (`org.rpgengine.inference.NarrationTaskPort`, implemented for Codex in P08.1; a Claude adapter is a sibling package that must pass the same boundary test and neutral fixtures) | Contract tests |
 | P20.4 | Parity on shared fixtures, switching, limits, sentinels, owner-run live smoke, terms review recorded | QA-42 |
 
+### 12.1 Where each part of QA-42 is tested
+
+Written on 25 December 2026. None of these tests has run since it was written, so this table names coverage, not results.
+
+| Part of QA-42 | Test |
+| --- | --- |
+| Same outcome from the same tasks | `NarrationPortContract`: 15 cases that both adapters run unchanged, each against its own scripted runtime (`CodexPortContractTest`, `ClaudePortContractTest`). They compare whole results: status, code, answer, provenance and whether the session is new. Only two codes may differ, because the protocols break differently: the one of a lost answer and the one of a forbidden tool. |
+| Unknown settings, unsupported versions | `TaskPortSelectionTest` (names, billing words, contradictory settings), the contract (version, model and effort) and the launcher tests in `test_runtime_launcher.py` |
+| No failover | The contract counts the tasks that the runtime received after each failure, and a slot of the other runtime is refused. `ClaudeTaskAdapterTest` covers the holds after a limit, a refused sign-in and a billing signal |
+| Switch and restart | `RebootRecoveryTest.aStartWithTheOtherRuntimeKeepsTheWorldAndNarratesOnce` on PostgreSQL; `RuntimeSelectionRecorderTest` and `RuntimeSelectionPersistenceTest` for the record |
+| Credentials of the other kind | `test_claude_runtime.py` and, in the container, `test_claude_runtime_container.py` |
+| Secret sentinels | The contract puts key-shaped text in every scripted failure and looks for it in the result, the status, the details and the model list. It does not read the log. |
+| Real client, account and limits | Nothing automatic: the owner's opt-in live smoke (P20.4, open) |
+
 ## 13. References
 
 - [Claude Code: run programmatically](https://code.claude.com/docs/en/headless) — print mode, output formats, structured output, sessions, permissions, signals.

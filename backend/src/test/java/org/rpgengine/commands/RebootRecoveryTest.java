@@ -9,8 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -24,6 +26,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.rpgengine.EngineApplication;
 import org.rpgengine.adventure.FirstStartProvisioning;
 import org.rpgengine.campaign.CampaignCreationService;
@@ -78,6 +81,9 @@ import tools.jackson.databind.json.JsonMapper;
  * the narrator's first session after the reboot starts at the pending decision with the owed narration counted and
  * without the opening scene; and the action's lost response replays its receipt.
  *
+ * <p>QA-42: the same interruption followed by a start with the other narration runtime changes nothing of the world,
+ * records the change once, forgets the account backoff of the runtime that was left, and narrates once.
+ *
  * <p>Neither the narrator runtime nor the narration it writes is real here: both are scripted, so this proves what
  * the engine sends and stores, not what a live model does with it.
  */
@@ -130,7 +136,8 @@ class RebootRecoveryTest {
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
                 + "operation_journal, actor_resource, actor, presentation_campaign_settings, campaign, "
                 + "content_revision_report, content_revision_file, content_revision, adventure_workspace, "
-                + "identity_owner_profile");
+                + "identity_owner_profile, inference_runtime_selection, inference_runtime_change");
+        jdbc.update("delete from inference_scheduler_state");
     }
 
     /**
@@ -211,12 +218,7 @@ class RebootRecoveryTest {
         assertEquals(OperationStatus.COMMITTED, executed.operation().status());
         revision = executed.operation().committedRevision();
         UUID operation = executed.operation().operationId();
-        // The process stops while an attempt narrates: the job runs under a lease that then expires.
-        jdbc.update("update presentation_job set status = 'RUNNING', attempt_count = 1, fence = 1, lease_holder = "
-                + "gen_random_uuid(), lease_expires_at = clock_timestamp() - interval '1 second', row_version = "
-                + "row_version + 1 where operation_id = ?", operation);
-        jdbc.update("update operation_journal set status = 'NARRATING', operation_version = operation_version + 1, "
-                + "row_version = row_version + 1 where id = ?", operation);
+        interruptNarration(operation);
         var world = world();
         assertEquals(0, rows("narration_publication"));
 
@@ -247,23 +249,7 @@ class RebootRecoveryTest {
             assertTrue(renewed.instructions().endsWith("\n\nnarrate the committed action"));
             assertEquals(world, world(), "a renewal changes nothing of the world");
 
-            var calls = new AtomicInteger();
-            var jobs = new PresentationJobService(rebooted.getBean(EntityManager.class), jdbc,
-                    rebooted.getBean(PlatformTransactionManager.class), request -> {
-                        calls.incrementAndGet();
-                        return NarrationPort.Result.delivered(new NarrationPort.Publication(SupportedLocale.EN, 0, 0,
-                                "c".repeat(64), false, List.of(new NarrationPort.Passage(NarrationPort.PassageKind.NARRATION,
-                                        null, null, "The river keeps its slow count.", List.of("event.1"))), List.of(),
-                                null, null, null));
-                    }, rebooted.getBean(PresentationEventStore.class), rebooted.getBean(PresentationScopePort.class));
-            // The requeued attempt's backoff elapses.
-            jdbc.update("update presentation_job set due_at = clock_timestamp(), row_version = row_version + 1 where "
-                    + "operation_id = ?", operation);
-            assertEquals(1, jobs.drain(4));
-            assertEquals(0, jobs.drain(4));
-            assertEquals(1, calls.get(), "the owed narration is produced once");
-            assertEquals("DELIVERED", status(operation));
-            assertEquals(1, rows("narration_publication"));
+            narrateOnce(rebooted, operation);
             assertEquals(world, world(), "narration never re-runs the action");
 
             var engine = rebooted.getBean(CommandExecutionService.class);
@@ -282,17 +268,127 @@ class RebootRecoveryTest {
         }
     }
 
+    /**
+     * QA-42 across a switch: the engine runs with the first runtime, a narrator session is open, that runtime's account is
+     * out of usage, and a wait commits whose narration is cut off. The next start selects the second runtime. The world
+     * stays as it was; the session is retired and the narrator starts from the checkpoint; the backoff of the account
+     * that was left no longer holds tasks; the change is recorded once and a further start with the same runtime records
+     * nothing; the owed narration is published once; and the wait's lost response replays its receipt. Neither runtime
+     * can be reached here, so nothing depends on it.
+     */
+    @Test
+    void aStartWithTheOtherRuntimeKeepsTheWorldAndNarratesOnce(@TempDir Path directory) throws Exception {
+        String socket = directory.resolve("absent.sock").toAbsolutePath().toString();
+        String[] first = {"--engine.inference.codex.transport=unix", "--engine.inference.codex.socket-path=" + socket};
+        String[] second = {"--engine.inference.runtime=claude", "--engine.inference.claude.socket-path=" + socket};
+        var before = new ScriptedNarrator();
+        var wait = envelope(new TypedCommand.Wait(60));
+        CommandExecutionService.Execution executed;
+        try (var codex = reboot(first)) {
+            assertTrue(codex.getBean(NarrationTaskPort.class).statusOf("codex").isPresent());
+            run(scheduler(before, codex.getBean(SessionJournal.class), codex.getBean(SessionRehydration.class),
+                    codex.getBean(TaskLedger.class)), narrator(), "before the switch");
+            executed = codex.getBean(CommandExecutionService.class).execute(OWNER, adventure, campaign, wait);
+            assertEquals(OperationStatus.COMMITTED, executed.operation().status());
+            revision = executed.operation().committedRevision();
+            Instant now = Instant.now();
+            codex.getBean(TaskLedger.class).saveSuspension(new TaskLedger.Suspension(now.plusSeconds(3600),
+                    "account-usage-limit", 1), now);
+        }
+        UUID operation = executed.operation().operationId();
+        interruptNarration(operation);
+        UUID earlier = before.requests.getFirst().sessionId();
+        assertEquals("ACTIVE", session(earlier).get("status"));
+        assertEquals(List.of(1, 0), List.of(rows("inference_runtime_selection"), rows("inference_runtime_change")),
+                "the default runtime's first start is no change");
+        var world = world();
+
+        try (var switched = reboot(second)) {
+            var port = switched.getBean(NarrationTaskPort.class);
+            assertTrue(port.statusOf("claude").isPresent());
+            assertTrue(port.statusOf("codex").isEmpty(), "one runtime at a time");
+            assertEquals(world, world(), "a switch changes nothing of the world");
+            assertEquals("RETIRED", session(earlier).get("status"));
+            assertEquals("RESTART", session(earlier).get("retired_reason"));
+            assertEquals(TaskLedger.Suspension.NONE, ledger.suspension(), "the other account's limit holds nothing here");
+            assertEquals(List.of("codex to claude"), changes());
+
+            var after = new ScriptedNarrator();
+            run(scheduler(after, switched.getBean(SessionJournal.class), switched.getBean(SessionRehydration.class),
+                    switched.getBean(TaskLedger.class)), narrator(), "narrate the committed action");
+            TaskRequest renewed = after.requests.getFirst();
+            assertNotEquals(earlier, renewed.sessionId());
+            JsonNode resume = continuity(renewed.instructions()).path("resume");
+            assertEquals(revision, resume.path("stateRevision").asLong());
+            assertEquals("free-input", resume.path("pendingDecision").asString(), "the pending decision is resumed");
+            assertEquals(1, resume.path("narrationPending").asInt());
+
+            narrateOnce(switched, operation);
+            assertEquals(world, world());
+            var settled = everything();
+            var lost = switched.getBean(CommandExecutionService.class).execute(OWNER, adventure, campaign, wait);
+            assertTrue(lost.replayed());
+            assertEquals(executed.receipt(), lost.receipt());
+            assertEquals(settled, everything());
+        }
+        try (var again = reboot(second)) {
+            assertTrue(again.getBean(NarrationTaskPort.class).statusOf("claude").isPresent());
+            assertEquals(List.of("codex to claude"), changes(), "the same runtime again is no change");
+            assertEquals(world, world());
+        }
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
+
+    /** The process stops while an attempt narrates: the job runs under a lease that then expires. */
+    private void interruptNarration(UUID operation) {
+        jdbc.update("update presentation_job set status = 'RUNNING', attempt_count = 1, fence = 1, lease_holder = "
+                + "gen_random_uuid(), lease_expires_at = clock_timestamp() - interval '1 second', row_version = "
+                + "row_version + 1 where operation_id = ?", operation);
+        jdbc.update("update operation_journal set status = 'NARRATING', operation_version = operation_version + 1, "
+                + "row_version = row_version + 1 where id = ?", operation);
+    }
+
+    /** Run the requeued narration of {@code operation} in the given process; it must be produced and published once. */
+    private void narrateOnce(ConfigurableApplicationContext process, UUID operation) {
+        var calls = new AtomicInteger();
+        var jobs = new PresentationJobService(process.getBean(EntityManager.class), jdbc,
+                process.getBean(PlatformTransactionManager.class), request -> {
+                    calls.incrementAndGet();
+                    return NarrationPort.Result.delivered(new NarrationPort.Publication(SupportedLocale.EN, 0, 0,
+                            "c".repeat(64), false, List.of(new NarrationPort.Passage(NarrationPort.PassageKind.NARRATION,
+                                    null, null, "The river keeps its slow count.", List.of("event.1"))), List.of(),
+                            null, null, null));
+                }, process.getBean(PresentationEventStore.class), process.getBean(PresentationScopePort.class));
+        // The requeued attempt's backoff elapses.
+        jdbc.update("update presentation_job set due_at = clock_timestamp(), row_version = row_version + 1 where "
+                + "operation_id = ?", operation);
+        assertEquals(1, jobs.drain(4));
+        assertEquals(0, jobs.drain(4));
+        assertEquals(1, calls.get(), "the owed narration is produced once");
+        assertEquals("DELIVERED", status(operation));
+        assertEquals(1, rows("narration_publication"));
+    }
+
+    /** @return every recorded change of the narration runtime, oldest first */
+    private List<String> changes() {
+        return jdbc.queryForList("select coalesce(previous_runtime, 'none') || ' to ' || runtime from inference_runtime_change "
+                + "order by changed_at", String.class);
+    }
 
     /**
      * Start the engine again over the same database, as a packaged start would: provisioning is enabled for the same
      * owner and the memory pass runs, while the presentation and memory workers stay off as in the rest of the suite.
      * Command-line arguments outrank the test configuration file. No web server and no runtime account are used.
+     *
+     * @param settings further command-line arguments of this start
      */
-    private static ConfigurableApplicationContext reboot() {
-        return new SpringApplicationBuilder(EngineApplication.class).web(WebApplicationType.NONE).run(
-                "--engine.provisioning.enabled=true", "--engine.http.owner-id=" + OWNER,
-                "--engine.memory.reconciliation.enabled=true");
+    private static ConfigurableApplicationContext reboot(String... settings) {
+        var arguments = new ArrayList<>(List.of("--engine.provisioning.enabled=true", "--engine.http.owner-id=" + OWNER,
+                "--engine.memory.reconciliation.enabled=true"));
+        arguments.addAll(List.of(settings));
+        return new SpringApplicationBuilder(EngineApplication.class).web(WebApplicationType.NONE)
+                .run(arguments.toArray(String[]::new));
     }
 
     /**

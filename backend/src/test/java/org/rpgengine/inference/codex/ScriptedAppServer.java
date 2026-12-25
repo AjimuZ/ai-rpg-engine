@@ -25,7 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>The scenario of a turn is selected by a token in its instruction text:
  * {@code scenario-complete} (default), {@code scenario-early} (events precede the
  * acknowledgment), {@code scenario-noise} (foreign, late, unscoped and delta events interleave),
- * {@code scenario-hold} (runs until interrupted), {@code scenario-fail}, {@code scenario-tool}
+ * {@code scenario-hold} (runs until interrupted), {@code scenario-fail} (fails with {@link #failure}), {@code scenario-tool}
  * (a command item), {@code scenario-reroute}, {@code scenario-approval} (server request),
  * {@code scenario-eof} (connection ends mid-turn) and {@code scenario-silent} (the first
  * interrupt is acknowledged without a terminal event).
@@ -46,6 +46,9 @@ final class ScriptedAppServer {
     volatile String userAgent = "codex/0.164.0";
     volatile JsonNode account = JSON.readTree("{\"account\":{\"type\":\"chatgpt\"},\"requiresOpenaiAuth\":true}");
     volatile boolean unsafeThreadPolicy;
+    /** Error word and private diagnostic text of {@code scenario-fail}. */
+    volatile String failure = "usageLimitExceeded";
+    volatile String diagnostic = "private text";
 
     private static final class ThreadState {
         final String model;
@@ -245,7 +248,7 @@ final class ScriptedAppServer {
                 }
                 case "scenario-fail" -> {
                     ObjectNode error = turnParams(threadId, turn.id).put("willRetry", false);
-                    error.putObject("error").put("message", "private text").put("codexErrorInfo", "usageLimitExceeded");
+                    error.putObject("error").put("message", diagnostic).put("codexErrorInfo", failure);
                     notification("error", error);
                     turn.status = "failed";
                     notification("turn/completed", lifecycle(threadId, turn.id, "failed"));

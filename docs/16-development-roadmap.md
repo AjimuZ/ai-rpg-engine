@@ -8669,6 +8669,22 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       analysis, nothing was built, no test has run and no browser showed the section.
     - Remaining: parity (P20.4).
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
+  - 2026-12-25 P20.4-A (tests written, not run; the P20.4 task is not done): parity of the two adapters and a start with
+    the other runtime.
+    - Delivered: `NarrationPortContract`, 15 cases that `CodexPortContractTest` and `ClaudePortContractTest` run
+      unchanged against their own scripted runtimes: settings on every task, sessions, an approved alternative, the
+      journal, refusals, the bounded queue, cancellation, five provider failures with one code each, a time limit, a
+      lost answer, a forbidden tool, sign-in, version, stop and the first start after a restart. A third case of
+      `RebootRecoveryTest` starts with one runtime, cuts a narration off, starts with the other one and compares the
+      world, the session, the account pause, the recorded change and the narration.
+    - Decided: the code of a lost answer and the code of a forbidden tool stay different, because they name what broke in
+      each protocol. The contract compares their status and what follows them.
+    - Coverage of QA-42 by test: [docs/33 section
+      12.1](33-claude-runtime-integration.md#121-where-each-part-of-qa-42-is-tested).
+    - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run, so
+      parity is not proven.
+    - Remaining: run these tests, the owner's opt-in live smoke, and the terms review with its outcome.
 
 **Exit:** the owner can select Codex or Claude with one setting; exactly one runtime serves tasks; neither can write canonical state or use tools; unavailability never switches runtimes; and the documentation states which Claude sign-in modes are supported and why. **Checks:** QA-42, extended QA-28, QA-16 secret sentinels, and QA-33–35 unaffected by a switch. **Suggested commit:** `Add a selectable second narration runtime`.
 
