@@ -540,9 +540,8 @@ caller falls back.
 **Not proven.**
 
 - No live model output has been evaluated.
-- No caller exists: no activation, commit revalidation or player notice uses the contract. The fallback decision exists
-  since P12.4-A (section 15c) but is not called by a gameplay path either.
-- The beliefs are supplied by the caller and no knowledge-view reader fills them yet.
+- The caller described above is off by default (`ENGINE_COMBAT_AI_TACTICS_ENABLED` in `.env`), and none of its tests was
+  executed. How long a player waits was not measured.
 - A zone full of hidden occupants is left out of `move`, so its capacity leaks indirectly.
 - Paraphrased secrets are not detectable mechanically.
 
@@ -694,7 +693,8 @@ The caller attributes a shown reply to the speaker of its trusted context; the r
 
 **Not proven.**
 
-- No caller: no command or presentation job asks for a reply, and no reply is stored or shown in the combat chat.
+- The caller described above is off by default (`ENGINE_COMBAT_AI_REPLIES_ENABLED` in `.env`), and none of its tests was
+  executed.
 - Outcome narration of a combat operation is still the public narration job (P08.5) over its public events; it lists no
   combat participant as a speaker, so it cannot voice a reply. No test checks that every public combat event has a statement.
 - No live model output was evaluated.

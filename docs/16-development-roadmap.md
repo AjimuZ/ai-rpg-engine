@@ -4933,6 +4933,16 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Not checked.** Nothing was built and no browser was opened. One new case each in `campaign-messages.spec.ts` and
       `combat-panel.spec.ts`, and the additions to `italian-variant.spec.ts`, were not executed. The Italian text had one author
       pass and no independent review.
+  - P12.3-B.4 (25 December 2026; rendered with Compose 5.8.1, not started): the owner of a packaged installation can switch
+    runtime tactics on.
+    - **Delivered.** `compose.yaml` passes `ENGINE_COMBAT_AI_TACTICS_ENABLED` (default `false`). `.env.example` and
+      [docs/22 section 5](22-container-deployment-and-startup.md#5-launcher-contract) say what it sends, what it costs and how long
+      the player can wait. `application.properties` lists the finer limits, which have no variable.
+    - **Correction to older entries.** This box was ticked while no activation called the contract. P12.3-B connects it to play, and
+      no test of that connection has run. The box stays as it is.
+    - **Checked.** The rendering with the switch unset, emptied and set; `python -B tools/repository_checks/checks.py all` with
+      0 findings.
+    - **Not checked.** The extended case of `test_compose.py` was not executed, nothing was started, and no runtime chose anything.
 - [x] P12.4 Add deterministic tactic fallback, interruption messages, bounded knowledge-scoped combat replies and outcome narration; dialogue failure leaves committed state and tactical controls available.
   - P12.4-A, deterministic tactic fallback and interruption messages, 14 November 2026 (the P12.4 box stays unchecked: this
     story does not finish it).
@@ -5050,6 +5060,15 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Checked.** The front-end analysis of all Java sources and the type analysis of all frontend sources and specs report no error, and
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** A real build, the SQL against a database, every test, a browser and a screen reader. No runtime wrote a reply.
+  - P12.4-C.3 (25 December 2026; rendered with Compose 5.8.1, not started): the owner of a packaged installation can switch
+    combat replies on.
+    - **Delivered.** `compose.yaml` passes `ENGINE_COMBAT_AI_REPLIES_ENABLED` (default `false`), with the same documents as
+      P12.3-B.4.
+    - **Correction to older entries.** This box was ticked while no command asked for a reply and no page showed one. P12.4-C
+      connects them, and no test of that connection has run. The box stays as it is.
+    - **Checked.** The rendering with the switch unset, emptied and set; `python -B tools/repository_checks/checks.py all` with
+      0 findings.
+    - **Not checked.** The extended case of `test_compose.py` was not executed, nothing was started, and no runtime wrote a reply.
 - [x] P12.5 Verify mobile/keyboard play, chat/tactics switching, draft preservation, no out-of-turn/automatic submission and session renewal/reconnect inside a fight, including negotiated settlement retries.
   - P12.5-B, settlement control and kept combat draft, 14 November 2026 (the P12.5 box stays unchecked: this story does not
     finish it, and the `ENGAGE` half of P12.5-B is not done).

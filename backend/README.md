@@ -1700,8 +1700,10 @@ Tests, not executed: `CombatReplyServiceTest` (11, real PostgreSQL and a scripte
 `CharacterBeliefsTest`, `CombatReplyContractTest` and `CampaignRestoresTest`, and the extended `CombatAiSettingsTest`,
 `SchedulerBoundaryTest` and `EngineApplicationTest`.
 
-Limits: Compose and `.env` do not pass the settings yet, and no route or page shows a reply. No participant holds a belief until
-campaigns have NPC actors. The glossary is not passed.
+Compose passes the two switches as `ENGINE_COMBAT_AI_TACTICS_ENABLED` and `ENGINE_COMBAT_AI_REPLIES_ENABLED`; the other settings
+have no variable in `compose.yaml`.
+
+Limits: no participant holds a belief until campaigns have NPC actors. The glossary is not passed.
 
 ### Guide answers (P15.3-A)
 

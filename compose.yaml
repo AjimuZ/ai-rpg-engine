@@ -63,11 +63,14 @@ services:
       # Whether a player may ask for images (docs/23 section 4). Without an image backend the engine
       # reports images as unavailable, so this alone generates nothing; compose.images.yaml sets both.
       ENGINE_PRESENTATION_IMAGES_ENABLED: ${ENGINE_PRESENTATION_IMAGES_ENABLED:-false}
-      # Optional help from the narration runtime during play (docs/22 section 5). Both spend the owner's allowance
-      # and send it more than the story, so neither is on by default: preparing a fight that suits the player
-      # (ADR 0065), and what the "Help" section offers (ADR 0066: off, help without AI, or ai).
+      # Optional help from the narration runtime during play (docs/22 section 5). Each spends the owner's allowance
+      # and sends the provider more than the story, so none is on by default: preparing a fight that suits the player
+      # (ADR 0065), what the "Help" section offers (ADR 0066: off, help without AI, or ai), and in a fight the choices
+      # of the other participants and their answers (ADR 0069).
       ENGINE_ENCOUNTERS_ENABLED: ${ENGINE_ENCOUNTERS_ENABLED:-false}
       ENGINE_GUIDE_MODE: ${ENGINE_GUIDE_MODE:-help}
+      ENGINE_COMBAT_AI_TACTICS_ENABLED: ${ENGINE_COMBAT_AI_TACTICS_ENABLED:-false}
+      ENGINE_COMBAT_AI_REPLIES_ENABLED: ${ENGINE_COMBAT_AI_REPLIES_ENABLED:-false}
     secrets:
       - postgres_password
     # Only this service is reachable from the browser. Runtime inference egress

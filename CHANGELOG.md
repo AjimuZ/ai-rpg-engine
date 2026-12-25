@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Switches for AI in fights (P12.3-B.4, P12.4-C.3), 25 December 2026
+
+- Two more lines in `.env` control what AI does in a fight: `ENGINE_COMBAT_AI_TACTICS_ENABLED=true` lets it choose for the other
+  participants, and `ENGINE_COMBAT_AI_REPLIES_ENABLED=true` lets someone you speak to answer in words
+  ([details](docs/22-container-deployment-and-startup.md#5-launcher-contract)).
+- With tactics on you wait for the choices, about 30 seconds at most each time you act. You never wait for an answer in words.
+- Without these lines nothing changes. The rules decide every fight in both cases.
+- Checked: the settings were rendered with Compose; the repository checks pass. Not checked: the extended test was not executed,
+  and nothing was started.
+
 ## Unreleased — Switches for prepared fights and written help answers (P13.2-C.8, P15.3-B.5), 25 December 2026
 
 - Two lines in `.env` now control the optional help from AI in a packaged installation: `ENGINE_ENCOUNTERS_ENABLED=true` adds the

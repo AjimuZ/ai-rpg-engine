@@ -728,7 +728,8 @@ is tied to its encounter: another fight starts with an empty draft.
   preceded by a text label (Said, Attempt, Reply, Decision, Result), so roles do not depend on color. The log is a focusable,
   labelled, polite live region in the journal's language. A "Reply" is the rule-driven response of a recipient to a social action, and
   nothing is invented by the page.
-- **Generated replies (P12.4-C.2; types analysed, not built, not run).** With the owner's setting on, the line of an addressed
+- **Generated replies (P12.4-C.2; types analysed, not built, not run).** With the owner's setting on
+  (`ENGINE_COMBAT_AI_REPLIES_ENABLED` in `.env`), the line of an addressed
   participant stands right after the step it answers, with the label "Reacts" and the name the server gives. A note below the log says
   that such lines are written by AI, agree to nothing and change nothing. While a reply is being made the log says who is answering, and
   the page re-reads the fight every two seconds, at most 30 times. If the player acts first or no reply comes, that line goes away.
@@ -756,9 +757,7 @@ is tied to its encounter: another fight starts with an empty draft.
   cleared only once a newer revision arrives with no refusal and nothing in flight, or by the player's own "Clear words".
 
 Not implemented: speech input, a separate mobile dialogue/tactics switch (the section is a collapsible `details`), paging older
-conversation, narrator and per-command receipt lines as separate entries, and generated replies (P12.4; since P12.4-C.1 the backend
-can store the [reply of an addressed participant](21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b),
-off by default, but no route sends a reply and the page shows none). Draft persistence and the settlement of a verdict exist since P12.5-B, below.
+conversation, and narrator and per-command receipt lines as separate entries. Draft persistence and the settlement of a verdict exist since P12.5-B, below.
 
 ### P12.5-B settlement and the kept combat draft
 

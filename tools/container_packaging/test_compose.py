@@ -35,7 +35,12 @@ CLAUDE_SETTINGS = {
 # The launcher's hardware profile on one line, for the model advice (docs/34 section 5).
 PROFILE_SETTING = "ENGINE_INFERENCE_HARDWARE_PROFILE"
 # Optional help from the runtime during play, with the value of a plain start (docs/22 section 5).
-PLAY_SETTINGS = {"ENGINE_ENCOUNTERS_ENABLED": "false", "ENGINE_GUIDE_MODE": "help"}
+PLAY_SETTINGS = {
+    "ENGINE_ENCOUNTERS_ENABLED": "false",
+    "ENGINE_GUIDE_MODE": "help",
+    "ENGINE_COMBAT_AI_TACTICS_ENABLED": "false",
+    "ENGINE_COMBAT_AI_REPLIES_ENABLED": "false",
+}
 # What compose.images.yaml gives the engine when the GPU budget is IMAGE_BUDGET and .env sets nothing (ADR 0060).
 IMAGE_BUDGET = "10969"
 IMAGE_SETTINGS = {
@@ -371,8 +376,8 @@ class ComposeTest(unittest.TestCase):
         environment = self.config["services"]["engine"]["environment"]
         self.assertEqual(PLAY_SETTINGS, {name: environment[name] for name in PLAY_SETTINGS})
         self.assertFalse(set(PLAY_SETTINGS) & set(example_settings()), "the example must leave every switch commented")
-        for settings, expected in ((dict.fromkeys(PLAY_SETTINGS, ""), PLAY_SETTINGS),
-                                   ({"ENGINE_ENCOUNTERS_ENABLED": "true", "ENGINE_GUIDE_MODE": "ai"},) * 2):
+        chosen = {name: "ai" if name == "ENGINE_GUIDE_MODE" else "true" for name in PLAY_SETTINGS}
+        for settings, expected in ((dict.fromkeys(PLAY_SETTINGS, ""), PLAY_SETTINGS), (chosen, chosen)):
             with self.subTest(settings=settings):
                 changed = self.render(settings=settings)["services"]["engine"]["environment"]
                 self.assertEqual({**environment, **expected}, changed)

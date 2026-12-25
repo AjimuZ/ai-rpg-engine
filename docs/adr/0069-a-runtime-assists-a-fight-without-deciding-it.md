@@ -1,6 +1,6 @@
 # ADR 0069: A runtime assists a fight without deciding it
 
-- Status: Accepted. The place for a chosen tactic is implemented in P12.3-B.1, the runtime's choices in P12.3-B.2 and the replies in P12.4-C.1 (25 December 2026). The page and the packaged settings follow in later steps. Both parts are off by default. Changes no decision of ADRs 0029 or 0039.
+- Status: Accepted. The place for a chosen tactic is implemented in P12.3-B.1, the runtime's choices in P12.3-B.2, the replies in P12.4-C.1, the page in P12.3-B.3 and P12.4-C.2 and the packaged settings in P12.3-B.4 and P12.4-C.3 (25 December 2026); written, not built and not run. Both parts are off by default. Changes no decision of ADRs 0029 or 0039.
 - Date: 25 December 2026
 - Builds on: [ADR 0007](0007-audience-isolation.md) (audience-scoped knowledge), [ADR 0029](0029-initiative-rounds-activations-and-bounded-combat-dialogue.md) (activations and bounded speech), [ADR 0039](0039-a-character-voice-role-for-combat-replies.md) (replies in the speaker's own audience), [ADR 0042](0042-offered-encounters-reveal-only-what-entry-reveals.md) (what a fight reveals).
 
@@ -48,7 +48,7 @@ P12.3-A and P12.4 defined two contracts for a fight: the choice of a non-player 
 - A reply can be paid for and never shown, when the player acts quickly.
 - Campaign creation makes no NPC actors yet, so no participant holds a belief and replies rest on the fight and on the player's words.
 - The glossary is not passed to a reply. Its revision is still compared.
-- Until the later steps, a packaged installation cannot switch either part on, and no page shows a stored reply.
+- A packaged installation switches each part on with its own line of `.env` ([docs/22 section 5](../22-container-deployment-and-startup.md#5-launcher-contract)).
 
 ## Verification
 

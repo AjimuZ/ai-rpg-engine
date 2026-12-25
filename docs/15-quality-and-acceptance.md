@@ -2085,6 +2085,12 @@ nothing generated, and the committed state and the player's legal actions are un
 results and limits. No command calls the contract, no reply is shown in play, an acceptance implied in free words is not
 detectable mechanically, and no live model output was evaluated.
 
+P12.3-B and P12.4-C (25 December 2026) connect both contracts to play: a runtime can choose for the other participants, a fallback
+gives the player a notice, and an addressed participant can answer after the commit. Their tests were written and **not
+executed**: `AssistedTacticTest`, `TacticAdvisorTest`, `AssistedCombatCommandsTest`, `CombatReplyServiceTest`, `CharacterBeliefsTest`
+and `CombatGuardsTest` in the engine, and the added cases of the combat specs. QA-07, QA-09, QA-11 and QA-16 gain no evidence from
+them yet.
+
 P12.5-A (21 November 2026) records the P12 exit on a real browser path. Headless Chrome played a whole Lantern Ford fight
 against a fresh packaged installation with no runtime account signed in:
 - 1280 px with the keyboard, then 320 px with touch;

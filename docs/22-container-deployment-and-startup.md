@@ -247,12 +247,16 @@ Normal startup must:
 
 **Optional help from AI during play.** Compose passes these settings from `.env` to the engine. A plain start uses the
 defaults, which call no runtime. A change applies at the next `./start.sh`, and a value outside the list stops the engine's
-start. Each request goes to the backend of the named text slot and counts against its plan or key.
+start. Each request goes to the backend of the named text slot and counts against its plan or key; an invalid
+answer is asked for once more. Without a working runtime play goes on: an authored fight is prepared, the help shows its entries,
+the standard tactic plays and nobody answers in words.
 
 | Setting in `.env` | Default | Other values | What the other value adds and sends |
 | --- | --- | --- | --- |
 | `ENGINE_ENCOUNTERS_ENABLED` | `false` | `true` | A button that prepares a fight suited to the character ([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)). Sends the fights declared for the place, unseen opponents included, to the slot `standard` |
 | `ENGINE_GUIDE_MODE` | `help` | `off`, `ai` | `off` removes the "Help" section. `ai` adds written answers ([ADR 0066](adr/0066-the-guide-answers-from-built-in-topics-and-the-characters-knowledge.md)) and sends the question and what the character knows to the slot `standard` |
+| `ENGINE_COMBAT_AI_TACTICS_ENABLED` | `false` | `true` | The runtime chooses for the other participants of a fight, among legal candidates ([ADR 0069](adr/0069-a-runtime-assists-a-fight-without-deciding-it.md)). The player waits for it, about 30 seconds at most per command. Sends what each participant sees and believes to the slot `light`, one request per activation |
+| `ENGINE_COMBAT_AI_REPLIES_ENABLED` | `false` | `true` | A participant the player addressed can answer in words, after the command (same decision). Sends the player's words and the public outcome to the slot `standard`, one request per addressed step |
 
 The finer limits (slot, time, attempts, difficulty) exist only as engine properties; `application.properties` lists them. Rendered
 with Compose, never started.
