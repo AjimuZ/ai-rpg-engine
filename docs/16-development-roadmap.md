@@ -5356,6 +5356,16 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** Nothing was built. Four new cases of `EncounterCommandsTest` and one of `TypedCommandTest` were not executed.
       No route or page shows a prepared fight yet, so a player cannot name one from the interface.
+  - P13.2-C.6 (25 December 2026; analysed by a compiler front end, not built, not run): the player's client can ask for a
+    prepared fight and read it.
+    - **Delivered.** `EncounterPlanController`: `GET` and `POST /api/v1/campaigns/{id}/encounter/plan` with five states and existing
+      error codes ([docs/13](13-api-and-ui.md#p132-c6-preparing-a-fight)). A ready fight is shown as an authored offer, without
+      opening targets. The cause, the threat cost, the difficulty and the part of a runtime stay private (ADR 0042, ADR 0065).
+      `check_localization` also covers the controller, so its codes stay explained on the page.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built. The new `EncounterPlanHttpTest` (6) was not executed. No page uses the route yet, and
+      Compose has no variable that switches preparation on.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).

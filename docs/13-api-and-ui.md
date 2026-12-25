@@ -283,6 +283,7 @@ schema versions for persisted/imported data.
 | `POST /api/v1/campaigns/{id}/operations/{operationId}/narration/retry` | Narration-only retry of a committed operation whose narration is pending (P08.5) | Never re-runs the action, rolls a draw or changes the receipt; at most three retries |
 | `GET /api/v1/campaigns/{id}/stream` | Resumable authorized event stream | Transport delivery only |
 | `GET /api/v1/campaigns/{id}/encounter` | Public current combat projection (P12.1-A): initiative, action points, zones and passages, standings and conditions, the player's own values, defenses known from assessments, objectives, legal candidates with costs and targets, the verdict awaiting settlement | No advancement or write; no raw enemy secrets ([details](#p121-a-combat-projection)) |
+| `GET /api/v1/campaigns/{id}/encounter/plan`, `POST /api/v1/campaigns/{id}/encounter/plan` | Preparation of one fight (P13.2-C.6): read where it stands; ask for one | No advancement or campaign write, and no fight starts; an ask queues background work that may use the provider's allowance; off by default ([details](#p132-c6-preparing-a-fight)) |
 | `POST /api/v1/campaigns/{id}/ai-session/renew` | Renew every AI session of an idle campaign (P09.4) | Does not advance the world or change the transcript; 409 while anything of the campaign runs |
 | `GET /api/v1/campaigns/{id}/resume` | Short factual resume card (P09.5) | No advancement or write; shows missing pinned content and the mutation pause |
 | `GET /api/v1/runtime/status` | Selected narration runtime (Codex or Claude) with its version, billing, readiness, sign-in word, holds, estimated cost and last change. Implemented (P20.3-C); Settings shows it (P20.3-D) | Owner-only and read-only; sends nothing to the runtime; no credentials, account, model or raw RPC identifiers; the runtime is changed through the launcher ([details](#p203-c-narration-runtime-status)) |
@@ -794,6 +795,33 @@ no route sends a reply and the page shows none). Draft persistence and the settl
   payload through the same host path and identity rule as the other actions; every other choice, and the roll at any other phase,
   is refused locally with nothing sent. Two messages carry Italian targets (`combat.rollOption`, `combat.rollBinds`).
 - **Not done.** Offers are authored templates only, not budget-checked and not composed by the encounter contract of P13.2-A.
+
+### P13.2-C.6 preparing a fight
+
+Written on 25 December 2026, analysed by a compiler front end, not built, not run. Both routes take `?adventureId={uuid}` and use the
+admission and `no-store` policy of the other campaign routes ([ADR 0065](adr/0065-a-prepared-fight-is-a-stored-plan-the-player-chooses-to-enter.md)).
+What a preparation does is in [docs/12 section 3](12-encounters-and-progression.md#3-planning-pipeline).
+
+`GET /api/v1/campaigns/{campaignId}/encounter/plan` reads where the preparation of the present revision stands.
+`POST` on the same path asks for one; its body is empty or exactly `{}`, at most 1,024 bytes. An ask never waits for the work.
+It answers 202 while the preparation is queued or runs and 200 with any other state; a read always answers 200. Both return:
+
+- `scope` (`adventureId`, `campaignId`, `stateRevision`);
+- `capability`: `enabled`, or `disabled` by the owner's setting `engine.encounters.enabled`. An ask then only reads;
+- `state`: `none` (nobody asked at this revision), `preparing`, `ready`, `no-encounter` (no fight suits the player now) or `failed`;
+- `planId` and `offer`, both null unless the state is `ready`. `offer` has the members of an authored offer
+  ([above](#p132-b-starting-an-offered-fight)). Its `openingTargets` is always empty, because `ENGAGE` takes a plan or an
+  opening strike and not both.
+
+The player enters a ready fight with `ENGAGE` `{"encounterId": offer.templateId, "planId": planId}`
+([docs/07](07-turn-protocol.md#p111-encounter-entry)). Any commit, a wait included, ends the use of a preparation, and the state is
+`none` again. Asking again is safe: it finds the same preparation while one runs or has an answer. After a failure it makes a new
+one, at most three per revision; then the state stays `failed`.
+
+The reply never says why a preparation ended as it did, what the opponents cost, which difficulty applies or whether a runtime
+took part (ADR 0042). Errors use existing codes: 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed identity or body; 404
+`CAMPAIGN_SCOPE_UNAVAILABLE`; 413 `COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission. No page
+uses the routes yet.
 
 ### P08.8 exploration actions
 

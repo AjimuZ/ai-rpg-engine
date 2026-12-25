@@ -132,8 +132,11 @@ public class CombatPanels {
      * Project one admissible template as an offer: only the facts entry reveals (see the class comment). Opening targets are
      * the hostile participants in authored order, and none under the {@code forbidden} policy, matching what {@code ENGAGE}
      * accepts as an opening strike.
+     *
+     * @param template the fight as the player would enter it, authored or prepared
+     * @return what the player may know of it before entering
      */
-    private static Offer offer(EncounterTemplate template) {
+    public static Offer offer(EncounterTemplate template) {
         var participants = new ArrayList<OfferParticipant>();
         var targets = new ArrayList<String>();
         for (EncounterTemplate.Participant participant : template.participants()) {

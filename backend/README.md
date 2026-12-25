@@ -1818,6 +1818,9 @@ Tests of entry: `EncounterCommandsTest` (4 new cases) and `TypedCommandTest` (1 
   the plan and its fight only when ready. An expired lease or claim window counts as failed, so a page never waits for a
   worker that is gone.
 - `EncounterPlanWorker` is a single daemon thread. It runs only when preparation and the worker are enabled.
+- `EncounterPlanController` (P13.2-C.6) serves `GET` and `POST /api/v1/campaigns/{id}/encounter/plan`
+  ([API](../docs/13-api-and-ui.md#p132-c6-preparing-a-fight)). A ready fight goes through `CombatPanels.offer`, the projection of
+  authored offers, without opening targets. The reply holds nothing of why the preparation ended as it did.
 
 | Property | Default | Meaning |
 | --- | --- | --- |
@@ -1831,10 +1834,11 @@ Tests of entry: `EncounterCommandsTest` (4 new cases) and `TypedCommandTest` (1 
 | `engine.encounters.difficulty` | `standard` | `gentle`, `standard`, `hard` or `severe` |
 | `engine.encounters.worker.enabled` / `worker.poll-ms` | `true` / `1000` | Worker thread and its poll delay, 100..60,000 |
 
-Tests: `EncounterPlanningTest` (7), against PostgreSQL with a scripted runtime, and `EncounterPlanSettingsTest` (3).
-`SchedulerBoundaryTest` also covers the service. They were written and analysed, not run.
+Tests: `EncounterPlanningTest` (7), against PostgreSQL with a scripted runtime, `EncounterPlanHttpTest` (6), over the servlet
+stack without a runtime, and `EncounterPlanSettingsTest` (3). `SchedulerBoundaryTest` also covers the service. They were written
+and analysed, not run.
 
-Limits: no route or page asks for a preparation or shows one. Compose has no variable for these settings.
+Limits: no page asks for a preparation or shows one. Compose has no variable for these settings.
 
 ### Challenge rewards and loot ownership (P13.4-A)
 
