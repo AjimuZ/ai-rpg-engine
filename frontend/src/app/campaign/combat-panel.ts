@@ -263,7 +263,7 @@ import {
                 <p class="review-actions">
                   <button type="button" data-confirm [disabled]="sending()" (click)="confirm(shown.preview.choice)">{{ t.confirm }}</button>
                   <button type="button" data-cancel [disabled]="sending()" (click)="cancel()">{{ t.cancel }}</button></p>
-                @if (sending()) { <p role="status" data-sending>{{ t.sending }}</p> }
+                @if (sending()) { <p role="status" data-sending>{{ t.sending }}@if (shown.preview.endsTurn || shown.preview.rolls) {&ngsp;<span data-others-acting>{{ t.othersActing }}</span>}</p> }
               </section>
             }
           </div>

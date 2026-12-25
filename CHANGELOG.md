@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Clearer waiting at the end of a combat turn (P12.3-B.3), 25 December 2026
+
+- While you end your turn or roll initiative, the page now says that the other participants act next and that it can take up to a
+  minute ([details](docs/13-api-and-ui.md#p122-a-tactical-actions)).
+- If a runtime was asked to choose for an opponent or companion and its choice could not be used, the result of the action says that
+  the standard tactic was played. This help is off by default, and the packaged installation has no setting for it yet.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the sentences.
+
 ## Unreleased — Settings shows the narration runtime (P20.3-D), 25 December 2026
 
 - Settings → Runtime now says which runtime narrates, who bills for it and whether it works. If it cannot work, the page says why and what

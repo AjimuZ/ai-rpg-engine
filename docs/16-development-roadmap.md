@@ -4923,6 +4923,16 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - **Remaining.** Compose and `.env` do not pass the settings, so a packaged installation cannot enable them yet. The page does
       not show the notice. Campaign creation makes no NPC actors, so no participant brings beliefs. A cancellation takes effect at
       once, but the command's own request still answers only when the running wait ends.
+  - P12.3-B.3 (25 December 2026; types analysed, not built, not run): the page tells the player about combat assistance.
+    - **Delivered.** A receipt whose `combat.tactics.notice` is a known code gets one line that says why the standard tactic was
+      played. While the end of a turn or the initiative roll is being sent, the review says that the others act next and that it
+      can take up to a minute. Four messages in English and Italian. Rules in
+      [docs/13](13-api-and-ui.md#p122-a-tactical-actions).
+    - **Checked.** The type analysis of the frontend sources reports 0 findings, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built and no browser was opened. One new case each in `campaign-messages.spec.ts` and
+      `combat-panel.spec.ts`, and the additions to `italian-variant.spec.ts`, were not executed. The Italian text had one author
+      pass and no independent review.
 - [x] P12.4 Add deterministic tactic fallback, interruption messages, bounded knowledge-scoped combat replies and outcome narration; dialogue failure leaves committed state and tactical controls available.
   - P12.4-A, deterministic tactic fallback and interruption messages, 14 November 2026 (the P12.4 box stays unchecked: this
     story does not finish it).

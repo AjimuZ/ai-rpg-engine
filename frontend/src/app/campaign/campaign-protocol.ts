@@ -139,6 +139,10 @@ export interface ReceiptCalculation {
 /** One committed random draw: ordinal, number of sides and the drawn value. */
 export interface ReceiptDraw { readonly ordinal: number; readonly sides: number; readonly value: number }
 
+/** Public codes of a combat step in which a runtime's tactic choice could not be used and the standard tactic was played (P12.3-B). */
+export const TACTIC_NOTICES = ['tactic-fallback.invalid', 'tactic-fallback.unavailable', 'tactic-fallback.interrupted'] as const;
+export type TacticNotice = (typeof TACTIC_NOTICES)[number];
+
 /** Player-safe receipt projection; optional fields exist only for locally resolved actions. */
 export interface PublicReceipt {
   readonly stateRevision: number;
@@ -151,12 +155,23 @@ export interface PublicReceipt {
   readonly resources: readonly ReceiptResource[];
   readonly calculations: readonly ReceiptCalculation[];
   readonly randomDraws: readonly ReceiptDraw[];
+  /** Present only when a tactic choice of this step fell back; at most one per step, naming no participant. */
+  readonly tacticNotice?: TacticNotice;
+}
+
+/** Return the known notice code of a combat receipt; anything else, a newer code included, is no notice and never an error. */
+function tacticNotice(combat: unknown): TacticNotice | undefined {
+  const member = (value: unknown, key: string): unknown =>
+    typeof value === 'object' && value !== null && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  const code = member(member(combat, 'tactics'), 'notice');
+  return TACTIC_NOTICES.find((known) => known === code);
 }
 
 /** Validate a receipt projection; an unexpected shape rejects the whole receipt. */
 export function parseReceipt(value: unknown): PublicReceipt {
   const source = record(value, 'receipt');
   const optionalList = (field: string): unknown[] => field in source ? list(source, field, 64) : [];
+  const notice = tacticNotice(source['combat']);
   return {
     stateRevision: count(source, 'stateRevision'),
     firstEventSequence: count(source, 'firstEventSequence'),
@@ -185,6 +200,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
       const row = record(entry, 'randomDraws');
       return { ordinal: count(row, 'ordinal'), sides: count(row, 'sides'), value: count(row, 'value') };
     }),
+    ...(notice === undefined ? {} : { tacticNotice: notice }),
   };
 }
 

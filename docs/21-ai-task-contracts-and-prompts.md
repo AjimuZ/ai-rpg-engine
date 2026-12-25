@@ -548,8 +548,8 @@ caller falls back.
 
 ## 15c. Implemented: tactic fallback and interruption notice (P12.4-A)
 
-**Status (14 November 2026): implemented as a pure decision, tested against `ScriptedTaskPort` and the scheduler. No gameplay
-path calls it.**
+**Status (14 November 2026): implemented as a pure decision, tested against `ScriptedTaskPort` and the scheduler. `TacticAdvisor`
+calls it since P12.3-B.2 (25 December 2026).**
 
 `TacticFallback.decide(outcome, committed)` turns the terminal `ContractOutcome<TacticProposal>` of one tactic call and the
 acting participant's menu, read again from the committed state, into a `Decision`:
@@ -593,8 +593,8 @@ with `interrupted`. After an unavailable runtime task, a timeout or an interrupt
 back at once with the same notice and `assistance-stopped`; an invalid answer does not stop them. With assistance off, or with no
 runtime configured, there is no decision and no notice.
 
-**Not proven.** No live runtime and no measured timing: the tests of the calling side were written and not executed. No notice is
-shown in the frontend. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
+**Not proven.** No live runtime and no measured timing: the tests of the calling side were written and not executed. The page
+words the notice since P12.3-B.3, and no browser has shown it. The scheduler's tactic is the only fallback and is not ranked against a declared objective.
 
 ## 15d. Implemented: knowledge-scoped combat replies (P12.4-B)
 

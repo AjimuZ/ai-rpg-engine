@@ -1,6 +1,6 @@
 /** Localized error/receipt wording: closed code allowlists, generic fallback and locale-neutral mechanics. */
 import { describe, expect, it } from 'vitest';
-import { OPERATION_STATUSES, parseReceipt } from './campaign-protocol';
+import { OPERATION_STATUSES, parseReceipt, TACTIC_NOTICES } from './campaign-protocol';
 import { campaignErrorMessage, commandTypeLabel, fallbackNotice, narrationReasonMessage, operationStatusMessage, receiptLines, streamResetMessage } from './campaign-messages';
 import { receipt } from './fixtures';
 
@@ -56,5 +56,23 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     expect(digits(en)).toEqual(digits(it));
     expect(en.some((line) => line.includes('vigor'))).toBe(true);
     expect(en.some((line) => line.includes('succeeded'))).toBe(true);
+  });
+
+  it('tells once that the standard tactic was played, and nothing for a code it does not know', /** P12.3-B.3: the code never reaches the page. */ () => {
+    const plain = parseReceipt(receipt(2));
+    expect('tacticNotice' in plain).toBe(false);
+    const told = TACTIC_NOTICES.map((notice) => {
+      const value = parseReceipt({ ...receipt(2), combat: { tactics: { notice } } });
+      expect(value).toEqual({ ...plain, tacticNotice: notice });
+      const lines = receiptLines(value, 'en');
+      expect(lines).toHaveLength(receiptLines(plain, 'en').length + 1);
+      return lines.find((line) => line.includes('standard tactic'));
+    });
+    expect(new Set(told).size).toBe(TACTIC_NOTICES.length);
+    for (const line of told) expect(line).not.toContain('tactic-fallback');
+    for (const combat of [null, 'x', [], {}, { tactics: null }, { tactics: [] }, { tactics: { notice: 'tactic-fallback.newer' } },
+      { tactics: { notice: 7 } }, JSON.parse('{"tactics":{"__proto__":{"notice":"tactic-fallback.invalid"}}}')]) {
+      expect(parseReceipt({ ...receipt(2), combat }), JSON.stringify(combat)).toEqual(plain);
+    }
   });
 });

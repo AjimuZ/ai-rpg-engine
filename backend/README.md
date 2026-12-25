@@ -1631,8 +1631,7 @@ runs between the prepare transaction and the commit, on the thread of the comman
 Tests, not executed: `CombatAiSettingsTest` (4), `TacticAdvisorTest` (10), `CharacterBeliefsTest` (2), `CombatGuardsTest` (4) and
 `AssistedCombatCommandsTest` (6, real PostgreSQL and a scripted runtime). `SchedulerBoundaryTest` now names the advisor.
 
-Limits: Compose and `.env` do not pass the settings yet. A cancellation does not cut a running wait short. The page shows no
-notice.
+Limits: Compose and `.env` do not pass the settings yet. A cancellation does not cut a running wait short.
 
 ### Tactic fallback and interruption notice (P12.4-A)
 

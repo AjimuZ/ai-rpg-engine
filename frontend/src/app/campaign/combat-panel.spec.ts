@@ -12,6 +12,7 @@ import {
 import {
   coverMessage, disabledMessage, objectiveStatusMessage, phaseMessage, reactionPolicyMessage, sideMessage, standingMessage, verdictMessage,
 } from './combat-messages';
+import { CombatPanel } from './combat-panel';
 import { ADVENTURE, CAMPAIGN, CampaignServer, encounterBody, MemoryStore, resumeCard, syncProvider } from './fixtures';
 
 /** Wait until the routed screen satisfies a predicate. */
@@ -100,6 +101,29 @@ describe('Combat wording', /** Every enumeration the server can send has its own
     expect(generic).not.toContain('SOMETHING');
     for (const code of ['__proto__', 'constructor', '<script>']) expect(disabledMessage(code)).toBe(generic);
     expect(reactionPolicyMessage({ reactionId: 'parry', mode: 'healthAtMost', value: 50 }, '50')).toBe('Used when Health is at most 50 percent');
+  });
+});
+
+describe('Combat panel while an action is sent', /** The host's sending state, without a playthrough around it. */ () => {
+  afterEach(/** One fixture per case. */ () => TestBed.resetTestingModule());
+
+  it('says that the others act next only for a step that lets them', /** P12.3-B.3: the wait can be long, and the page does not know why. */ async () => {
+    const fixture = TestBed.createComponent(CombatPanel);
+    fixture.componentRef.setInput('view', parseCombatView(encounterBody(), ADVENTURE, CAMPAIGN));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const [choice, waits] of [['guard', false], ['end', true]] as const) {
+      fixture.componentRef.setInput('sending', false);
+      await fixture.whenStable();
+      (root.querySelector(`[data-choice="${choice}"]`) as HTMLButtonElement).click();
+      await fixture.whenStable();
+      expect(root.querySelector('[data-others-acting]')).toBeNull();
+      fixture.componentRef.setInput('sending', true);
+      await fixture.whenStable();
+      expect(root.querySelector('[data-sending]')?.textContent, choice).toBe(waits
+        ? 'Sending… The other participants act after this. It can take up to a minute.' : 'Sending…');
+      expect(root.querySelector('[data-others-acting]') !== null, choice).toBe(waits);
+    }
   });
 });
 

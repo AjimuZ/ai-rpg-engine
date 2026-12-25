@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1069);
+    expect(CATALOG.size).toBe(1073);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -726,6 +726,11 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     const digits = (lines: string[]) => lines.map((line) => line.replace(/\D/g, ''));
     expect(digits(italian)).toEqual(digits(english));
     expect(italian.join('\n')).not.toMatch(/Saved as|Moved to|World time|Draw \d/);
+    // A tactic that fell back is told in Italian, and its code is never shown (P12.3-B.3).
+    for (const [notice, id] of [['invalid', 'tacticInvalid'], ['unavailable', 'tacticUnavailable'], ['interrupted', 'tacticInterrupted']]) {
+      const told = modules.receiptLines({ ...receipt, tacticNotice: `tactic-fallback.${notice}` } as PublicReceipt, 'it');
+      expect(told.filter((line) => !italian.includes(line))).toEqual([message(`campaign.receipt.${id}`)]);
+    }
     expect(CAMPAIGN).not.toBe(FOREIGN_CAMPAIGN);
   });
 });

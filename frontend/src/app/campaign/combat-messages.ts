@@ -80,6 +80,7 @@ export function combatLabels() {
     draftKept: $localize`:@@combat.draftKept:Your unsent words stay on this device through a reload or reconnect and are never sent automatically.`,
     cancel: $localize`:@@combat.cancel:Do not send`,
     sending: $localize`:@@combat.sending:Sending…`,
+    othersActing: $localize`:@@combat.othersActing:The other participants act after this. It can take up to a minute.`,
     mapRegion: $localize`:@@combat.mapRegion:Zones and passages, scrollable`,
     chatTitle: $localize`:@@combat.chatTitle:Conversation`,
     chatHelp: $localize`:@@combat.chatHelp:Write to someone in the fight. Words alone change nothing and agree to nothing, and nothing is sent until you review and confirm it.`,

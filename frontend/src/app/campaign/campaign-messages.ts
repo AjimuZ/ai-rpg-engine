@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelClock, PanelCondition, PanelDiscovery, PanelPromise,
-  PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard,
+  PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard, TacticNotice,
 } from './campaign-protocol';
 
 /** Closed set of public error codes the backend can answer for campaign reads, commands and streams. */
@@ -158,6 +158,15 @@ function calculationLine(entry: ReceiptCalculation, format: (value: number) => s
   return $localize`:@@campaign.receipt.total:Calculation ${path}:path: (${kind}:kind:): ${total}:total:`;
 }
 
+/** Return the sentence for a step in which a tactic choice could not be used; it names neither the participant nor the choice. */
+function tacticNoticeMessage(notice: TacticNotice): string {
+  switch (notice) {
+    case 'tactic-fallback.invalid': return $localize`:@@campaign.receipt.tacticInvalid:The tactic chosen for an opponent or companion could not be used, so the standard tactic was played.`;
+    case 'tactic-fallback.unavailable': return $localize`:@@campaign.receipt.tacticUnavailable:Tactic assistance was unavailable, so the standard tactic was played.`;
+    case 'tactic-fallback.interrupted': return $localize`:@@campaign.receipt.tacticInterrupted:Tactic assistance was interrupted, so the standard tactic was played.`;
+  }
+}
+
 /**
  * Describe a public receipt as an ordered list of localized sentences.
  *
@@ -185,6 +194,7 @@ export function receiptLines(receipt: PublicReceipt, locale: string): string[] {
   if (receipt.turnAdvanced !== null) {
     lines.push(receipt.turnAdvanced ? $localize`:@@campaign.receipt.turnAdvanced:The game turn advanced.` : $localize`:@@campaign.receipt.turnHeld:The game turn did not advance.`);
   }
+  if (receipt.tacticNotice !== undefined) lines.push(tacticNoticeMessage(receipt.tacticNotice));
   for (const resource of receipt.resources) {
     const key = resource.resourceKey;
     const before = format(resource.before);

@@ -8794,5 +8794,41 @@
       <target>Chiave API; ogni attività viene addebitata</target>
       </segment>
     </unit>
+    <unit id="campaign.receipt.tacticInvalid">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:164</note>
+      </notes>
+      <segment>
+        <source>The tactic chosen for an opponent or companion could not be used, so the standard tactic was played.</source>
+      <target>La tattica scelta per un avversario o un compagno non era utilizzabile: è stata usata la tattica standard.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.tacticUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:165</note>
+      </notes>
+      <segment>
+        <source>Tactic assistance was unavailable, so the standard tactic was played.</source>
+      <target>L’assistenza tattica non era disponibile: è stata usata la tattica standard.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.tacticInterrupted">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:166</note>
+      </notes>
+      <segment>
+        <source>Tactic assistance was interrupted, so the standard tactic was played.</source>
+      <target>L’assistenza tattica è stata interrotta: è stata usata la tattica standard.</target>
+      </segment>
+    </unit>
+    <unit id="combat.othersActing">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:83</note>
+      </notes>
+      <segment>
+        <source>The other participants act after this. It can take up to a minute.</source>
+      <target>Dopo questa azione agiscono gli altri partecipanti. Può richiedere fino a un minuto.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

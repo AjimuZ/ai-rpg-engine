@@ -703,6 +703,12 @@ stored operation instead of playing it twice. After an answer the page tracks th
 the stream) and re-reads the projection. The server still decides legality and every effect; the page's check only avoids
 sending what the projection already shows to be illegal.
 
+**Notices of combat assistance (P12.3-B.3).** While the end of the turn or the initiative roll is being sent, the review also says
+that the other participants act next and that this can take up to a minute. The page says so for every such send, because it does
+not know whether a runtime chooses for them ([combat section 12](11-combat-system.md#12-legal-actions-and-ai-tactics)). When a
+choice could not be used, the receipt's `combat.tactics.notice` becomes one line of the operation: the standard tactic was played.
+The parser keeps only the three known codes, so another code shows nothing and is not an error.
+
 ### P12.2-B combat chat
 
 Below the combat panel, a "Conversation" section (`combat-chat.ts`, [combat chat](#71-combat-chat)) keeps the fight's talk beside
