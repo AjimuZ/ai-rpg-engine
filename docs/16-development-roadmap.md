@@ -7564,6 +7564,13 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings, and a type analysis of all 93 frontend source files
       against small hand-written definitions of the libraries, with no finding. It does not cover the templates.
     - **Not checked.** The build with its template checks, every test, an upload or a saved file in a browser, and a screen reader.
+  - P16.2-F, the records of importing and trading, 25 December 2026 (documents only).
+    - **Decision.** [ADR 0067](adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md) records the two steps, the one file
+      held in memory, the rehearsal before the first write and the single archive operation of P16.2-C to P16.2-E. Trade has its record
+      in [ADR 0088](adr/0088-a-merchant-sells-what-it-holds-at-pinned-prices.md), so the number 0068 stays unused.
+    - **Corrected.** docs/14 and docs/17 still said that no import or serving route exists, and the README said that the interface has no
+      import.
+    - **Checked.** Read against the code; `python -B tools/repository_checks/checks.py all` with 0 findings. No test was run.
 - [x] P16.3 Add migration/correction previews, dependency impact, backup, audit, and stale-memory invalidation.
   - P16.3-A (21 November 2026). Canon corrections of knowledge claims, as a backend service, with migration V36. No
     route, page, setting or command changed. Content-revision migration previews are not started.

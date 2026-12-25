@@ -219,7 +219,7 @@ allocations are not offered, because no read API projects the budgets of a creat
 An import has two steps, so the owner reads what would be installed before anything is written. `PackImports` holds one
 checked upload for the whole installation, in memory only. A new upload replaces it, a restart forgets it, and it
 expires after `engine.imports.preview-minutes` (15, 1 to 60). The [library page](#library-page-for-adventure-files-p162-e)
-uses these routes since P16.2-E.
+uses these routes since P16.2-E. The reasons are in [ADR 0067](adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md).
 
 | Route | Success | Refusals |
 | --- | --- | --- |

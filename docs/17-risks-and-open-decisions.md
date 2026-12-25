@@ -103,8 +103,11 @@ mutation and late insertion, including concurrent writers. Directory imports
 require owner-controlled, quiescent source trees: intermediate-directory races
 against another local process are not excluded by portable path APIs. Media
 signature/dimension checks do not prove codec validity, decoded memory bounds or
-rights. No serving/import endpoint exists; decoder/frame/duration limits and
-request concurrency budgets must precede those APIs. Original bytes live in
+rights. Since P17.1-A one route serves registered assets with their stored type
+and without decoding them. Since P16.2-D an import route exists, with one archive
+operation at a time ([ADR 0067](adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md));
+its memory need near the size limit is unmeasured. Decoder, frame and duration
+limits are still missing. Original bytes live in
 PostgreSQL, increasing database/backup size; moving them to managed folders later
 requires a coherent migration. See [ADR 0018](adr/0018-protected-pack-registration.md).
 Ruleset 1.0.0 and its descriptor digest remain provisional until P07. Reachability
@@ -231,7 +234,7 @@ Research-revision risks and defaults are tracked in the focused contracts:
 
 | Risk | Safe initial decision | Gate / evidence |
 | --- | --- | --- |
-| A packaged installation cannot reach any saved adventure: Compose forwards no owner setting and there is no owner creation or pack import | Saved reads answer 503 with a localized explanation; nothing is invented. The owner decides how the single owner and first adventure are provisioned, which also unblocks the live browser journey | P05.6-A eighth checkpoint (observed in Chrome), P05.6, QA-35 |
+| A packaged installation could not reach any saved adventure: no owner was created and no pack could be imported | **Resolved in code.** `FirstStartProvisioning` creates the owner and the sample adventure at the first start, and `compose.yaml` forwards `ENGINE_HTTP_OWNER_ID`. The library page imports packs since P16.2-E ([ADR 0067](adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md)); that part was not run | P05.6-A eighth checkpoint (observed in Chrome), P05.6, QA-35 |
 | Planning from stale or incomplete dependencies | Engine-recorded read/query sets, branch invalidation and a second fenced transactional check; baseline when precision fails | P03.6/P07.6, QA-36 |
 | Background work increases latency or consumes shared quota | One durable queue, default active1, interactive reservation, bounded cancellation/reconciliation and persisted usage; no pool/provider fallback. Implemented by P08.6 with deterministic evidence; live quota behavior is unmeasured | P01.7/P08.6, QA-37 |
 | Extra roles improve appearance of sophistication without quality gain | Planner/reviewer/director optional enablement; paired bilingual baseline comparison and actual waste/usage metrics. P15.6-A keeps the director and reviewer disabled, with no task kind, and the planner off by default, because no comparison was run | P14/P18.6, QA-39 |

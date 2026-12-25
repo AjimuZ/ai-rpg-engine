@@ -101,9 +101,12 @@ inflation, and admits only allowlisted media signatures and declared image sizes
 Directory sources must be owner-controlled and quiescent: static links/reparse
 points are rejected, but portable path-based traversal does not exclude a local
 process swapping intermediate directories during import. Use ZIP for hostile
-distribution. Media headers are not full decoder validation; no serving endpoint
-exists. Limit decoder allocation/frames/duration before introducing playback.
-Per-pack memory caps also need request concurrency limits before an import API.
+distribution. Media headers are not full decoder validation. Since P17.1-A one route
+serves registered assets with their stored media type, `nosniff` and a CSP that allows
+nothing; the engine does not decode them. Limits on decoder allocation, frames and
+duration are still missing. The import routes of P16.2-D let one archive operation run
+at a time, which bounds the memory of the per-pack caps
+([ADR 0067](adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md)).
 
 Registered bytes and reports are immutable database rows. V7 serializes sealing
 and file insertion under READ COMMITTED, checks stored sizes/hashes and rejects

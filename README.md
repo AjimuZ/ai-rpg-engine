@@ -34,7 +34,7 @@ entry.
 | --- | --- | --- |
 | Packaged start, stop, restart, saved playthroughs kept | Verified (Windows 11) | `./start.sh` start, stop, start; 18 playthroughs listed after restart (P14.3-A). A fresh export of the tree also passed `--check`, start, `--status` and `--stop` (P14.5-A); a real git clone, other hosts and the `verify.sh containers` profile were not run. |
 | Create a playthrough and fight in the browser (English, Italian) | Verified on the fantasy sample | Chrome journey 80/80: creation, initiative, strikes, moves, escape and defeat settled once, return to exploration, language switch inside a fight. Victory, surrender and agreement not shown in a browser. |
-| Cyberpunk adventure | Backend only | Backend slice tests pass in both languages; the pack is not installable from the packaged image and the interface has no import. |
+| Cyberpunk adventure | Backend only | Backend slice tests pass in both languages; the pack is a test fixture and not part of the packaged image. Since P16.2-E the library page can import a pack file; importing this one was not tried. |
 | Combat rules, dynamic encounters, negotiation, withdraw | Verified by backend tests | 904 backend tests passed in the P14.3-A subset; the whole plan was not run by that session. |
 | Save, resume, reboot recovery, backup restore | Verified at reduced scope | Two restore rehearsals and recovery classes pass. Not shown: a fight restored mid-round, a restore through `./start.sh`. |
 | Duplicate actions have no duplicate effect | Verified at reduced scope | Retries before and after a restore; not a retry across a restart of the packaged installation. |
@@ -44,7 +44,7 @@ entry.
 | Quick-reply suggestions | Not proven | Need live narration. |
 | Progression after a fight (QA-15) | **Open** | Since P13.6-C the code pays experience and levels when a fight settles or a quest ends, but it was not compiled or run. Since P13.6-D a command spends the points and since P13.6-E another takes what a defeated opponent carried, also not run. Since P13.6-F the panels route reports levels, choices and open lots, and since P13.6-G the playthrough page offers them, neither of them run. Since P13.6-H Lantern Ford declares growth and loot. |
 | Author-fixed characters and facts (QA-34) | **Open** | The combat-profile half is tested; no test covers fixed NPCs and facts. |
-| Change adventure files without editing engine source | **Written, not run** | The backend compiler and its tests import packs. Since P16.2-E the library page uploads, checks and imports a file, but neither the page nor its routes were run. |
+| Change adventure files without editing engine source | **Written, not run** | The backend compiler and its tests import packs. Since P16.2-E the library page uploads, checks and imports a file ([ADR 0067](docs/adr/0067-an-import-is-checked-in-memory-and-confirmed-by-its-digest.md)), but neither the page nor its routes were run. |
 | Advanced planning | Deferred, off by default | The playable baseline needs no planner. |
 | Other runtimes, local models, image generation, speech, editor | Planned, not implemented | See the roadmap. |
 
