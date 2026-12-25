@@ -1,6 +1,6 @@
 # ADR 0065: A prepared fight is a stored plan the player chooses to enter
 
-- Status: Accepted. The storage is implemented in P13.2-C.3 (25 December 2026). The preparation service, the entry by plan and the page follow in later steps of P13.2-C, and until then nothing makes a plan. Changes no decision of ADRs 0040 to 0043.
+- Status: Accepted. The storage is implemented in P13.2-C.3 and the preparation service in P13.2-C.4 (25 December 2026). The entry by plan and the page follow in later steps of P13.2-C. Preparation is off by default. Changes no decision of ADRs 0040 to 0043.
 - Date: 25 December 2026
 - Builds on: [ADR 0041](0041-template-bounded-encounter-compositions-and-an-authored-fallback.md) (proposals and the authored fallback), [ADR 0042](0042-offered-encounters-reveal-only-what-entry-reveals.md) (what entry reveals), [ADR 0043](0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md) (frozen once, admitted only when feasible).
 

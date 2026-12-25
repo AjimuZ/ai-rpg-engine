@@ -3,6 +3,7 @@ package org.rpgengine.commands;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,6 +13,8 @@ import java.util.regex.Pattern;
 
 import org.rpgengine.combat.EncounterDifficulty;
 import org.rpgengine.combat.EncounterOption;
+import org.rpgengine.combat.EncounterTemplate;
+import org.rpgengine.rules.CanonicalJson;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -106,6 +109,47 @@ public final class EncounterPlans {
                     || definitionHash != null && !HASH.matcher(definitionHash).matches()) {
                 throw new IllegalArgumentException("a plan hash is a lowercase SHA-256");
             }
+        }
+
+        /**
+         * The fight this plan describes, composed again from its template.
+         *
+         * @param authored the template of the pinned content the plan names
+         * @return the composed variant of a proposed fight, or the template itself for an authored one
+         * @throws IllegalArgumentException for another template or a composition the template does not allow
+         * @throws IllegalStateException for a plan without a fight
+         */
+        public EncounterTemplate fight(EncounterTemplate authored) {
+            if (outcome == Outcome.NONE) {
+                throw new IllegalStateException("this plan has no fight");
+            }
+            if (!authored.id().equals(template)) {
+                throw new IllegalArgumentException("the plan names another template");
+            }
+            return placements == null ? authored
+                    : new EncounterOption(authored, EncounterPlanningFacts.HOSTILE_LEVEL).compose(placements);
+        }
+
+        /** @return SHA-256 of every value of the plan in canonical form, the result digest its job records */
+        public String digest() {
+            var form = new LinkedHashMap<String, Object>();
+            form.put("id", id.toString());
+            form.put("campaign", campaign.toString());
+            form.put("generation", generation);
+            form.put("revision", revision);
+            form.put("job", job.toString());
+            form.put("snapshotHash", snapshotHash);
+            form.put("difficulty", difficulty.wire());
+            form.put("outcome", outcome.name());
+            form.put("cause", cause);
+            form.put("detail", detail);
+            form.put("encounter", encounter == null ? null : encounter.toString());
+            form.put("template", template);
+            form.put("placements", placements == null ? null : placements.stream()
+                    .map(placement -> List.of(placement.participantId(), placement.zone())).toList());
+            form.put("threatCost", threatCost);
+            form.put("definitionHash", definitionHash);
+            return CanonicalJson.sha256(CanonicalJson.write(form));
         }
     }
 

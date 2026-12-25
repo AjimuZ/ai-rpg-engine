@@ -1677,7 +1677,7 @@ read back.
 
 Test: `ThreatBudgetTest` (10).
 
-Limits: nothing calls the check, so no encounter is planned or refused by it. There are no
+Limits: only encounter preparation (P13.2-C.4) uses the check, and it is off by default. There are no
 catalog statistic bands per tier, control, area or burst caps, or reinforcement phases (objective reachability and hard counters
 followed in P13.3-A, below). No migration, route or command changed.
 
@@ -1701,8 +1701,7 @@ the decision is [ADR 0041](../docs/adr/0041-template-bounded-encounter-compositi
 Tests: `EncounterOptionTest` (2), `EncounterContractTest` (9, through the scripted runtime and the real `ContractRunner`), the
 encounter case of `ContractSchemaTest`, and the shared `combat/PlanningFixtures`.
 
-Limits: no planning path calls the contract or the decision, so no encounter is proposed, entered or stored this way. No
-migration, route or command changed.
+Limits: only encounter preparation (P13.2-C.4) calls the contract and the decision, and it is off by default.
 
 ### Frozen admission and feasibility of planned encounters (P13.3-A)
 
@@ -1725,7 +1724,7 @@ The decision is [ADR 0043](../docs/adr/0043-planned-encounters-are-frozen-once-a
 
 Tests: `EncounterFeasibilityTest` (6) and `EncounterAdmissionTest` (4).
 
-Limits: nothing calls the admission, so no planned encounter is entered or stored. `ENGAGE` and the offers of authored
+Limits: only encounter preparation (P13.2-C.4) calls the admission, and no command enters its result yet. `ENGAGE` and the offers of authored
 templates are not checked. Reinforcement phases do not exist in pack data, so no phase is validated. No migration, route or
 command changed.
 
@@ -1742,7 +1741,7 @@ needs the caller's `REPEATABLE READ` transaction and refuses to run outside one.
 
 Test: `EncounterPlanningFactsTest` (6), against PostgreSQL. It was written and analysed, not run.
 
-Limits: nothing in play calls the reader yet. The player is the only actor, and every opponent is costed at level 1.
+Limits: only encounter preparation (P13.2-C.4) calls the reader. The player is the only actor, and every opponent is costed at level 1.
 
 ### Stored encounter plans (P13.2-C.3)
 
@@ -1754,7 +1753,41 @@ it was made for. The record and the table check the same rules. The decision is
 
 Tests: `EncounterPlansTest` (4) and one case of `CampaignRestoresTest`, both written and analysed, not run.
 
-Limits: nothing writes or enters a plan yet.
+Limits: no command enters a plan yet.
+
+### Preparing a fight in the background (P13.2-C.4)
+
+`org.rpgengine.encounters` connects the pieces above to one campaign. It is off by default, and no other package depends on it.
+
+- `EncounterPlanning.request(owner, adventure, campaign)` asks for one preparation of the present campaign revision and never
+  waits. It returns the existing one while it runs or once it has an answer. After a failure it makes a new job, at most three
+  per revision. When the player can start no fight, it makes none.
+- `EncounterPlanning.processNext(holder)` claims one `ENCOUNTER_PLAN` job, reads the player and the offers, captures the
+  private planning snapshot, runs the `encounter` contract, reads everything again, decides, admits and stores the plan in the
+  transaction that completes the job. When the runtime is off, fails or answers badly, the plan holds an authored encounter or
+  none, and the job still completes. A job fails with `STALE_SOURCE` when the campaign moved on, `STALE_SNAPSHOT` when the
+  snapshot could not be captured (the only failure tried again) and `UNSUPPORTED_JOB` for an unknown contract version.
+- `EncounterPlanning.view(owner, adventure, campaign)` reports `NONE`, `PREPARING`, `READY`, `NO_ENCOUNTER` or `FAILED`, with
+  the plan and its fight only when ready. An expired lease or claim window counts as failed, so a page never waits for a
+  worker that is gone.
+- `EncounterPlanWorker` is a single daemon thread. It runs only when preparation and the worker are enabled.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `engine.encounters.enabled` | `false` | Whether a fight may be asked for and prepared |
+| `engine.encounters.slot` | `standard` | Logical inference slot of the proposal: `light`, `standard` or `deliberate` |
+| `engine.encounters.budget-seconds` | `60` | Contract budget including its repair, 1..180; plus 10 s must stay below the lease |
+| `engine.encounters.lease-seconds` | `120` | Preparation-job lease, 30..300 |
+| `engine.encounters.max-attempts` | `2` | Attempts per job, 1..5 |
+| `engine.encounters.time-to-live-seconds` | `600` | Claim window of a queued job, 60..86,400 |
+| `engine.encounters.priority` | `500` | Preparation-job priority, 0..1000; quest planning uses 100 |
+| `engine.encounters.difficulty` | `standard` | `gentle`, `standard`, `hard` or `severe` |
+| `engine.encounters.worker.enabled` / `worker.poll-ms` | `true` / `1000` | Worker thread and its poll delay, 100..60,000 |
+
+Tests: `EncounterPlanningTest` (7), against PostgreSQL with a scripted runtime, and `EncounterPlanSettingsTest` (3).
+`SchedulerBoundaryTest` also covers the service. They were written and analysed, not run.
+
+Limits: no route or page asks for a preparation, and no command enters a plan. Compose has no variable for these settings.
 
 ### Challenge rewards and loot ownership (P13.4-A)
 

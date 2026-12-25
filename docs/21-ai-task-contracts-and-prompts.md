@@ -726,7 +726,8 @@ notice is produced.
 
 **Not proven.**
 
-- No caller: nothing decides eligibility, assembles the context from a campaign, freezes a composed encounter or stores the
+- Caller: since P13.2-C.4 `EncounterPlanning` (off by default); no command enters its plan. The contract itself never decides
+  eligibility, assembles the context from a campaign, freezes a composed encounter or stores the
   decision. Authored templates entered with `ENGAGE` are still not budget-checked.
 - No live model output was evaluated.
 - Objective, motivation, visibility, retreat behavior, reward sources, reinforcement phases and campaign-scoped identities

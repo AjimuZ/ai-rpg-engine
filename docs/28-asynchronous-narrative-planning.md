@@ -437,6 +437,10 @@ of any other kind ends through `PreparationJobService.complete`, which writes it
 the job in one transaction. If the artifact fails, the job keeps its recorded result and the holder may try again while its
 lease lives. Read, not run: no test of this rule has been executed.
 
+Since P13.2-C.4 the second kind is `ENCOUNTER_PLAN`, the preparation of one fight
+([docs/12 section 3](12-encounters-and-progression.md#3-planning-pipeline)). Its proposal runs as interactive work of the fair
+queue, because a player is waiting for it, while its job keeps the lease, attempt and snapshot rules of this section.
+
 ### Operating profiles
 
 P01.7's [retained qualification](../tools/runtime_probe/CONCURRENCY.md) now
