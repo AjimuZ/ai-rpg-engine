@@ -35,9 +35,10 @@ final class KnownTales {
      * @param statement the words
      * @param locale their language
      * @param seconds world time the character learned it, or null for common knowledge
+     * @param revision commit in which they learned it, or in which it became common knowledge
      */
     record Tale(UUID id, String stance, String acquisition, UUID informant, String subject, String statement, String locale,
-            Long seconds) { }
+            Long seconds, long revision) { }
 
     /**
      * Read every statement the character knows.
@@ -55,7 +56,8 @@ final class KnownTales {
                 + "'COMMON' and c.superseded_revision is null and c.statement is not null and not exists(select 1 from knowledge_belief b "
                 + "where b.campaign_id = c.campaign_id and b.claim_id = c.id and b.holder_actor_id = ? and b.superseded_revision is null) "
                 + "order by learned desc, id", (row, index) -> new Tale(row.getObject(1, UUID.class), row.getString(2), row.getString(3),
-                        row.getObject(4, UUID.class), row.getString(5), row.getString(6), row.getString(7), (Long) row.getObject(8)),
+                        row.getObject(4, UUID.class), row.getString(5), row.getString(6), row.getString(7), (Long) row.getObject(8),
+                        row.getLong(9)),
                 campaign, player, campaign, player);
     }
 }

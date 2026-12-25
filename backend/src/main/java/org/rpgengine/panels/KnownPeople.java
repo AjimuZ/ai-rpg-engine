@@ -71,8 +71,10 @@ final class KnownPeople {
      * @param name what the character calls them
      * @param sighting null when the character neither saw them nor was told where they are
      * @param met null when nothing between the two is on record
+     * @param changed revision in which what the character knows of them last grew: when the two met, when somebody said where they are, a
+     *        stage of the bond, a promise made or ended, and a statement about them or by them; seeing them again is no such thing
      */
-    record Person(UUID id, String definition, String name, Tie tie, Sighting sighting, Meeting met) {
+    record Person(UUID id, String definition, String name, Tie tie, Sighting sighting, Meeting met, long changed) {
         /** @return whether the character knows what they look like */
         boolean seen() {
             return tie != Tie.HEARD;
@@ -92,8 +94,18 @@ final class KnownPeople {
     List<Person> all(UUID campaign, UUID player, String here, Set<String> disclosed, Set<String> revealed) {
         return jdbc.query("select a.id, a.definition_id, actor_name_for(?, a), s.location_id, s.observed_world_time, s.observed_revision, "
                 + "s.acquisition = 'OBSERVED', s.informant_actor_id, s.absence_world_time, m.event_sequence, m.episode_world_time, "
-                + "m.location_id from actor a left join actor_sighting s on s.campaign_id = a.campaign_id and s.observer_actor_id = ? and "
-                + "s.subject_actor_id = a.id left join lateral (select p.event_sequence, p.episode_world_time, p.location_id from "
+                + "m.location_id, greatest(m.episode_revision, case when s.acquisition = 'TOLD' or m.event_sequence is null then "
+                + "s.observed_revision end, (select max(e.state_revision) from campaign_event e where e.campaign_id = a.campaign_id and "
+                + "e.event_type = 'BOND_DEEPENED' and e.payload ->> 'counterpartyActorId' = a.id::text and e.payload ->> 'actorId' = "
+                + "cast(? as text)), (select max(greatest(v.made_revision, v.resolved_revision)) from actor_commitment v where "
+                + "v.campaign_id = a.campaign_id and (v.debtor_actor_id = a.id and v.creditor_actor_id = ? or v.debtor_actor_id = ? and "
+                + "v.creditor_actor_id = a.id)), (select max(b.learned_revision) from knowledge_belief b join knowledge_claim c on "
+                + "c.campaign_id = b.campaign_id and c.id = b.claim_id where b.campaign_id = a.campaign_id and b.holder_actor_id = ? and "
+                + "b.superseded_revision is null and (b.informant_actor_id = a.id or c.subject_ref = 'actor:' || a.id)), (select "
+                + "max(k.established_revision) from knowledge_claim k where k.campaign_id = a.campaign_id and k.disclosure = 'COMMON' and "
+                + "k.superseded_revision is null and k.subject_ref = 'actor:' || a.id), 0) from actor a left join actor_sighting s on "
+                + "s.campaign_id = a.campaign_id and s.observer_actor_id = ? and s.subject_actor_id = a.id left join lateral (select "
+                + "p.event_sequence, p.episode_world_time, p.location_id, p.episode_revision from "
                 + "actor_episode p where p.campaign_id = a.campaign_id and p.actor_id = a.id and p.noticed order by p.event_sequence "
                 + "limit 1) m on true where a.campaign_id = ? and a.kind = 'NPC' and (s.subject_actor_id is not null or m.event_sequence "
                 + "is not null or 'actor:' || a.id = any(cast(? as text[])) or exists(select 1 from knowledge_belief b join "
@@ -105,8 +117,8 @@ final class KnownPeople {
                     Long first = (Long) row.getObject(10);
                     var met = first == null ? null : new Meeting(first, row.getLong(11), row.getString(12));
                     return new Person(row.getObject(1, UUID.class), row.getString(2), row.getString(3), tie(sighting, met, here),
-                            sighting, met);
-                }, player, player, campaign, revealed.toArray(new String[0]), player).stream()
+                            sighting, met, row.getLong(13));
+                }, player, player, player, player, player, player, campaign, revealed.toArray(new String[0]), player).stream()
                 .filter(person -> person.seen() || person.definition() != null && disclosed.contains(person.definition())
                         || revealed.contains(KnowledgeRefs.actor(person.id()))).toList();
     }

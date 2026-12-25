@@ -118,7 +118,8 @@ The shops (P17.1-D.5) add 21 `shop.*` messages, `campaign.resume.lookForShops`, 
 `campaign.receipt.*`, which made 1336 units, under the same terms.
 Interpreted words (P08.8-E) add `campaign.error.interpretationUnknown`, which made 1337 units.
 The interpretation of a draft (P08.8-F) adds 20 `campaign.intent.*` messages, which made 1357 units. The people, statements, factions and
-recipes of the in-game book (P22.9-B) add 49 `campaign.book.*` messages, so the catalog now holds 1406 units, under the same terms.
+recipes of the in-game book (P22.9-B) add 49 `campaign.book.*` messages, which made 1406 units. Its marks and notes (P22.9-C) add 16
+`campaign.book.*` and two `campaign.error.*` messages, so the catalog now holds 1424 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

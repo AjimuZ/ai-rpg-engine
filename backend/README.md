@@ -1324,7 +1324,8 @@ in the journal lines came with P22.9, below.
 
 *Written, not built and not run.* The past and the known world as pages
 ([ADR 0087](../docs/adr/0087-the-book-is-read-from-what-play-has-stored.md),
-[ADR 0089](../docs/adr/0089-the-book-knows-people-as-the-character-last-knew-them.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
+[ADR 0089](../docs/adr/0089-the-book-knows-people-as-the-character-last-knew-them.md),
+[ADR 0090](../docs/adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md), [API](../docs/13-api-and-ui.md#p229-in-game-book)).
 
 - `Book` authorizes the scope and reads one section, or one page, in one read-only repeatable-read snapshot. For each section it first lists
   what the character knows, and only then searches, sorts, counts and cuts. Places come from the character's moves, `location_visit`, the
@@ -1338,12 +1339,15 @@ in the journal lines came with P22.9, below.
   cursor to go on from.
 - `EventWording` gives `EventStatements` a copy of the payload in which every identity with a public name is replaced by it. Without a name, or
   when the sentence would become too long, the identity stays.
-- `BookController` serves both routes. A page of something the character does not know is `BOOK_PAGE_UNAVAILABLE`, like that of something that
+- `BookMarks` keeps how far each page was read, bookmarks and notes in `book_page_mark`, outside the world. `Book` reads them in its snapshot
+  and calls an entry new when the revision in which the character last learned something of it is later than the reading.
+- `narration.SharedNotes` is the only other reader of that table and reads only shared notes, for the narrator.
+- `BookController` serves the two reads and the two writes. A page of something the character does not know is `BOOK_PAGE_UNAVAILABLE`, like that of something that
   does not exist.
 
 Tests, not executed: `BookTest` (real PostgreSQL: secret and revealed places, search, things, quests, fights, turns, parts, 5,000 events,
-factions, statements, scope, routes), `BookOfPeopleTest` (labels, a secret person, a death nobody told, promises), `KnownPeopleTest` and
-`EventWordingTest`. Limit: the time of a page was not measured.
+factions, statements, scope, routes), `BookOfPeopleTest` (labels, a secret person, a death nobody told, promises), `BookMarksTest` (what is new, bookmarks, notes, the narrator's
+context, the writes), `KnownPeopleTest` and `EventWordingTest`. Limit: the time of a page was not measured.
 
 ### Shops (P17.1-D.4)
 

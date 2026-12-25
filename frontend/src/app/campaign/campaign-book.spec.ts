@@ -29,16 +29,19 @@ function about(section: BookSection, revision = 2): Body {
 
 function index(section: BookSection, entries: unknown[], options: Body = {}): Body {
   const past = section === 'chronicle';
-  return { ...about(section, options['revision'] ?? 2), total: past ? null : options['total'] ?? entries.length, entries: past ? [] : entries, events: past ? entries : [], next: options['next'] ?? null };
+  return { ...about(section, options['revision'] ?? 2), total: past ? null : options['total'] ?? entries.length,
+    fresh: past ? null : options['fresh'] ?? entries.filter((entry) => (entry as Body)['fresh']).length, seen: options['seen'] ?? null, entries: past ? [] : entries, events: past ? entries : [], next: options['next'] ?? null };
 }
 
-const PLACES = [{ ...link('trailhead', 'Lantern Shelter'), state: 'here', clock: clock(2) }, { ...link('grove', 'Quiet Grove'), state: 'visited', clock: clock(1) },
-  { ...link('mill', null), state: 'heard', clock: null }];
+/** One line of an index, read before and without a bookmark. */
+const line = (ref: string, name: string | null, state: string, at: unknown = null, marks: Body = {}) => ({ ...link(ref, name), state, clock: at, fresh: false, pinned: false, ...marks });
+const PLACES = [line('trailhead', 'Lantern Shelter', 'here', clock(2)), line('grove', 'Quiet Grove', 'visited', clock(1)), line('mill', null, 'heard')];
+const BLANK = { pinned: false, note: null, shared: false, version: 0 };
 
 /** One page; only the part of its section is there. */
 function page(section: BookSection, entry: unknown, part: Body = {}): Body {
   return { ...about(section, part['revision'] ?? 2), entry, text: null, place: null, person: null, thing: null, recipe: null, quest: null, tale: null,
-    faction: null, meetings: [], turn: null, events: [], nextBefore: null,
+    faction: null, meetings: [], turn: null, events: [], nextBefore: null, seen: null, mark: section === 'chronicle' ? null : BLANK,
     ...Object.fromEntries(Object.entries(part).filter(([key]) => key !== 'revision')) };
 }
 
@@ -46,8 +49,8 @@ const GROVE = page('places', PLACES[1], { text: text('Still air and old trees.')
   ways: [{ place: link('trailhead', 'Lantern Shelter'), seconds: 600 }], people: [], tales: [] }, events: [event(3, 'Mara moved from Lantern Shelter to Quiet Grove.')] });
 const SHELTER = page('places', PLACES[0], { place: { first: clock(1), last: clock(2), visits: 2, ways: [{ place: link('grove', 'Quiet Grove'), seconds: 600 }], people: [], tales: [] } });
 /** Two people under what the character calls them, and what one said about the other. */
-const KEEPER = { ...link(NEIGHBOUR, 'Gate keeper'), state: 'here', clock: clock(2) };
-const DEBT = { ...link('0c8f1f8e-6a55-4d43-9d0c-1f4a2b7c9e10', 'The miller owes three sacks.'), state: 'rumored', clock: clock(2) };
+const KEEPER = line(NEIGHBOUR, 'Gate keeper', 'here', clock(2));
+const DEBT = line('0c8f1f8e-6a55-4d43-9d0c-1f4a2b7c9e10', 'The miller owes three sacks.', 'rumored', clock(2));
 const PERSON = page('people', KEEPER, { text: text('Wears a grey coat.'), person: { role: text('Trail keeper'),
   first: { sequence: 3, place: link('grove', 'Quiet Grove'), clock: clock(1) },
   last: { place: link('grove', 'Quiet Grove'), clock: clock(2), seen: false, informant: link('9f1c2f55-0c0e-4b57-8a52-3f0d8a6f7b21', 'Old recluse'), missed: clock(3) },
@@ -58,14 +61,14 @@ const PERSON = page('people', KEEPER, { text: text('Wears a grey coat.'), person
     { kind: 'AGREEMENT', owed: false, terms: text('The gate stays open.'), status: 'fulfilled', made: clock(1), due: null, ended: clock(2) }],
   facts: [], told: [DEBT] } });
 const TALE = page('tales', DEBT, { tale: { acquisition: 'told', informant: link(NEIGHBOUR, 'Gate keeper'), about: { section: 'places', ref: 'grove', name: text('Quiet Grove') } } });
-const RECIPE = page('recipes', { ...link('gust', 'Gust'), state: 'learned', clock: clock(1) }, { recipe: { version: 2, actionPoints: 1, focus: 6, cooldownRounds: 3 } });
-const WARDENS = page('factions', { ...link('wardens', 'Wardens'), state: 'friendly', clock: clock(2) }, { text: text('Keepers of the trail.'),
+const RECIPE = page('recipes', line('gust', 'Gust', 'learned', clock(1)), { recipe: { version: 2, actionPoints: 1, focus: 6, cooldownRounds: 3 } });
+const WARDENS = page('factions', line('wardens', 'Wardens', 'friendly', clock(2)), { text: text('Keepers of the trail.'),
   faction: { changes: [{ quest: link('survey', 'Find the Waystone'), effect: 'better', clock: clock(2) }] } });
-const COIN = page('things', { ...link('coin', 'Coin'), state: 'carried', clock: clock(1) }, { thing: { held: 10, appearance: text('A worn copper disc.'), rarity: 'common', rarityName: text('Common') } });
-const WOLF = page('adversaries', { ref: 'ambush/wolf-1', name: null, state: 'escaped', clock: clock(2) }, { meetings: [
+const COIN = page('things', line('coin', 'Coin', 'carried', clock(1)), { thing: { held: 10, appearance: text('A worn copper disc.'), rarity: 'common', rarityName: text('Common') } });
+const WOLF = page('adversaries', line('ambush/wolf-1', null, 'escaped', clock(2)), { meetings: [
   { sequence: 9, fight: link('ambush', 'Ambush at the Mill'), place: link('mill', 'Old Mill'), clock: clock(2), round: 3, outcome: 'VICTORY', fate: 'escaped',
     known: { health: 14, guard: 2, resistance: 1, armor: 0 } }] });
-const turn = (sequence: number, previous: number | null, next: number | null, passages: unknown[] = []) => page('chronicle', { ...link(String(sequence), 'Quiet Grove'), state: 'told', clock: clock(sequence) },
+const turn = (sequence: number, previous: number | null, next: number | null, passages: unknown[] = []) => page('chronicle', line(String(sequence), 'Quiet Grove', 'told', clock(sequence)),
   { turn: { place: link('grove', 'Quiet Grove'), previous, next, complete: true, passages }, events: [event(sequence, `Event ${sequence}.`)] });
 
 const copy = (body: Body, change: (body: Body) => void): Body => { const next = JSON.parse(JSON.stringify(body)) as Body; change(next); return next; };
@@ -96,6 +99,8 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     ['no count', (body) => { body['total'] = null; }],
     ['a cursor before the beginning', (body) => { body['next'] = 0; }],
     ['an unsupported language', (body) => { body['locale'] = 'fr'; }],
+    ['more new entries listed than counted', (body) => { body['entries'][0]['fresh'] = true; }],
+    ['a reading of a section that has pages', (body) => { body['seen'] = 1; }],
   ])('refuses an index with %s', /** Nothing the server did not promise reaches the screen. */ (_name, change) => {
     expect(() => parseBookIndex(copy(index('places', PLACES), change), ADVENTURE, CAMPAIGN, 'places')).toThrow(CampaignProtocolError);
   });
@@ -106,6 +111,9 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     ['facts of another section', (body) => { body['thing'] = COIN['thing']; }],
     ['fights outside the adversaries', (body) => { body['meetings'] = WOLF['meetings']; }],
     ['a time that does not exist', (body) => { body['place']['first']['hour'] = 24; }],
+    ['no place for a bookmark', (body) => { body['mark'] = null; }],
+    ['a shared note without words', (body) => { body['mark'] = { ...BLANK, shared: true }; }],
+    ['a shared note that is too long', (body) => { body['mark'] = { ...BLANK, note: 'x'.repeat(201), shared: true }; }],
     ['a way with a hidden mark', (body) => { body['place']['ways'][0]['knowledge'] = 'secret'; }],
   ])('refuses a page with %s', /** The page must be exactly the one that was asked for. */ (_name, change) => {
     expect(() => parseBookPage(copy(GROVE, change), ADVENTURE, CAMPAIGN, 'places', 'grove')).toThrow(CampaignProtocolError);
@@ -372,12 +380,116 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     expect(root.querySelector('[data-book-page]')).toBeNull();
   });
 
+  it('marks what is new, says that a page was read, and takes the mark away', /** The line changes only once the server has it. */ async () => {
+    replies['places'] = index('places', [PLACES[0], { ...PLACES[1], fresh: true }]);
+    replies['places/page&ref=grove'] = { ...GROVE, entry: { ...PLACES[1], fresh: true }, seen: 1, events: [{ ...event(9, 'It rains.'), stateRevision: 2 }, event(3, 'Mara moved.')] };
+    await start();
+    expect(words('[data-book-news]')).toBe('New: 1 Mark all as read');
+    expect(words('[data-book-entry="grove"]')).toBe('Quiet Grove · You have been here · Last arrival: Day 1, 00:00 · New');
+    click('[data-book-ref="grove"]');
+    await settle(() => heading() === 'Quiet Grove' && server.bookWrites.length === 1);
+    expect(server.bookWrites).toEqual([{ address: 'places/opened', csrf: 'token', body: { ref: 'grove', revision: 2 } }]);
+    // Only what happened after the last reading is marked on the page.
+    expect(root.querySelector('[data-event="9"] [data-fresh]')).not.toBeNull();
+    expect(root.querySelector('[data-event="3"] [data-fresh]')).toBeNull();
+    click('[data-book-back]');
+    await settle(() => root.querySelector('[data-book-index="places"]') !== null && root.querySelector('[data-fresh]') === null);
+    expect(root.querySelector('[data-book-news]')).toBeNull();
+    // A page read completely before is not reported again.
+    replies['places/page&ref=trailhead'] = { ...SHELTER, seen: 2 };
+    click('[data-book-ref="trailhead"]');
+    await settle(() => heading() === 'Lantern Shelter');
+    expect(server.bookWrites.length).toBe(1);
+  });
+
+  it('leaves the mark when the server did not hear of it, and marks a section as read on request', /** A lost mark is no error. */ async () => {
+    replies['places'] = index('places', PLACES.map((entry) => ({ ...entry, fresh: true })));
+    server.bookReply = () => { throw new TypeError('network'); };
+    await start();
+    click('[data-book-ref="grove"]');
+    await settle(() => heading() === 'Quiet Grove' && server.bookWrites.length === 1);
+    click('[data-book-back]');
+    await settle(() => root.querySelector('[data-book-index="places"]') !== null);
+    expect(root.querySelector('[data-book-error]')).toBeNull();
+    expect(root.querySelectorAll('[data-book-entry] [data-fresh]').length).toBe(3);
+    server.bookReply = () => new Response('{"seen":2}', { headers: { 'Content-Type': 'application/json' } });
+    click('[data-book-read-all]');
+    await settle(() => root.querySelector('[data-fresh]') === null);
+    expect(server.bookWrites.at(-1)).toMatchObject({ address: 'places/opened', body: { ref: null, revision: 2 } });
+    expect(document.activeElement).toBe(root.querySelector('[data-book-title]'));
+  });
+
+  it('reads the chronicle as a whole', /** A search shows only a part of it. */ async () => {
+    replies['chronicle'] = index('chronicle', [{ ...event(5, 'Event 5.'), stateRevision: 2 }, event(4, 'Event 4.')], { seen: 1 });
+    await start();
+    click('[data-book-section="chronicle"]');
+    await settle(() => server.bookWrites.length === 1);
+    expect(server.bookWrites[0]).toMatchObject({ address: 'chronicle/opened', body: { ref: null, revision: 2 } });
+    expect([...root.querySelectorAll('[data-event]')].map((row) => row.querySelector('[data-fresh]') !== null)).toEqual([true, false]);
+  });
+
+  it('keeps a bookmark and a note, and shares the note only when told to', /** The player reads what sharing means beside the choice. */ async () => {
+    await start();
+    click('[data-book-ref="grove"]');
+    await settle(() => root.querySelector('[data-book-mark]') !== null);
+    const marks = () => server.bookWrites.filter((write) => write.address === 'places/mark').map((write) => write.body);
+    const note = root.querySelector('#book-note') as HTMLTextAreaElement;
+    const type = (value: string) => { note.value = value; note.dispatchEvent(new Event('input')); fixture.detectChanges(); };
+    expect(root.querySelector('[data-book-note-save]')!.getAttribute('aria-disabled')).toBe('true');
+    type(' Look under the stone. ');
+    click('[data-book-pin]');
+    await settle(() => root.querySelector('[data-book-pin]')!.getAttribute('aria-pressed') === 'true');
+    expect(note.value, 'a bookmark leaves unsaved words alone').toBe(' Look under the stone. ');
+    click('[data-book-note-save]');
+    await settle(() => root.querySelector('[data-book-saved]') !== null);
+    expect(marks()).toEqual([{ ref: 'grove', pinned: true, note: null, shared: false, version: 0 }, { ref: 'grove', pinned: true, note: 'Look under the stone.', shared: false, version: 1 }]);
+    expect(words('#book-share-help')).toContain('as your opinion, never as a fact, and it is sent to the configured AI service');
+    (root.querySelector('[data-book-share]') as HTMLInputElement).click();
+    type('x'.repeat(201));
+    expect(words('[data-book-share-long]')).toBe('Too long to share: 201 characters, at most 200.');
+    click('[data-book-note-save]');
+    expect(marks().length).toBe(2);
+    type('Too quiet.');
+    click('[data-book-note-save]');
+    await settle(() => marks().length === 3 && root.querySelector('[data-book-saved]') !== null);
+    expect(marks()[2]).toEqual({ ref: 'grove', pinned: true, note: 'Too quiet.', shared: true, version: 2 });
+    click('[data-book-back]');
+    await settle(() => root.querySelector('[data-book-entry="grove"] [data-pinned]') !== null);
+  });
+
+  it('keeps words that could not be saved, and never lets an old page overwrite a newer note', /** The stored note is shown beside them. */ async () => {
+    await start();
+    click('[data-book-ref="grove"]');
+    await settle(() => root.querySelector('[data-book-mark]') !== null);
+    const field = () => root.querySelector('#book-note') as HTMLTextAreaElement;
+    field().value = 'Mine.';
+    field().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('[data-book-link="trailhead"]');
+    await settle(() => heading() === 'Lantern Shelter');
+    expect(field().value, 'another page has its own words').toBe('');
+    click('[data-book-back]');
+    await settle(() => heading() === 'Quiet Grove');
+    expect(field().value).toBe('Mine.');
+    server.bookReply = () => new Response('{"code":"BOOK_MARK_CHANGED"}', { status: 409, headers: { 'Content-Type': 'application/json' } });
+    replies['places/page&ref=grove'] = { ...GROVE, mark: { ...BLANK, note: 'Theirs.', version: 4 } };
+    click('[data-book-note-save]');
+    await settle(() => root.querySelector('[data-book-note-stored]') !== null);
+    expect(words('[data-book-mark-error]')).toContain('This page was changed in another window');
+    expect(words('[data-book-note-stored]')).toBe('Saved now: Theirs.');
+    expect(field().value).toBe('Mine.');
+    server.bookReply = () => { throw new TypeError('network'); };
+    click('[data-book-note-save]');
+    await settle(() => words('[data-book-mark-error]') === 'This could not be saved. Saving again is safe.');
+    expect(server.bookWrites.at(-1)!.body).toMatchObject({ note: 'Mine.', version: 4 });
+  });
+
   it('says when names are missing or in the source language', /** The disclosure is the one of the panels. */ async () => {
     replies['places'] = index('places', [{ ...PLACES[1], name: text('Boschetto', 'it', true) }]);
     await start();
     expect(root.querySelector('[data-book-ref="grove"]')!.getAttribute('lang')).toBe('it');
     expect(words('[data-fallback]')).toContain('original Italian');
-    replies['things'] = { ...index('things', [{ ...link('coin', null), state: 'past', clock: null }]), contentAvailable: false };
+    replies['things'] = { ...index('things', [line('coin', null, 'past')]), contentAvailable: false };
     click('[data-book-section="things"]');
     await settle(() => root.querySelector('[data-book-missing]') !== null);
     expect(words('[data-book-entry]')).toBe('coin · You do not have it now');

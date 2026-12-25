@@ -67,6 +67,8 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   CAMPAIGN_READ_STORAGE_UNAVAILABLE: () => $localize`:@@campaign.error.storageUnavailable:Storage is unavailable right now. Check the action status before retrying.`,
   CAMPAIGN_READ_CONTENT_UNAVAILABLE: () => $localize`:@@campaign.error.contentUnavailable:The adventure content needed for this action is unavailable.`,
   BOOK_PAGE_UNAVAILABLE: () => $localize`:@@campaign.error.bookPage:Your character knows of nothing like that, so the book has no such page.`,
+  BOOK_MARK_CHANGED: () => $localize`:@@campaign.error.bookMark:This page was changed in another window, and your change was not saved. Look at what is saved now, then save again.`,
+  BOOK_NOTES_FULL: () => $localize`:@@campaign.error.bookNotes:Five notes are already shared with the narrator. Stop sharing one of them first. Nothing was saved.`,
   STREAM_CAPACITY_EXCEEDED: () => $localize`:@@campaign.error.streamCapacity:Too many live updates are open. Close another tab and try again.`,
 };
 

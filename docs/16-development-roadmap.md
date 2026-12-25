@@ -9670,7 +9670,22 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, the queries against a database, and the page in a browser. The leak tests for a secret person exist now and
       were not executed. The page time on a 500-turn campaign was not measured.
     - **Left open.** Personas, goals, clocks and members of factions are not told anywhere. A person has no picture on their page.
-    - **Next.** P22.9-C: unread marks, pins and private notes.
+    - **Next.** P22.9-C, below.
+  - P22.9-C, marks for what is new, bookmarks and notes, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The table `book_page_mark` (V49), two writes and their place on the page
+      ([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md), [docs/13](13-api-and-ui.md#p229-in-game-book)).
+      A line is new until its page is read, and again when the character learns more of it; a page marks the events since the last reading; a
+      section can be marked as read. A page has a bookmark, which puts its line first, and a note. The narrator is told at most five short
+      notes the player chose to share, as opinions; the other notes stay in the database.
+    - **Different from the design.** A return to a place and another talk are not news for the line, because they would mark it all the time.
+      A turn of the chronicle has no bookmark or note.
+    - Tests (new and changed, not executed): `BookMarksTest`, `BookTest`; `campaign-book.spec.ts` with five cases for the marks.
+    - Verification (25 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 133 files, and it does not read templates; every page message has its catalog entry (1424 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, migration V49 against a database, what a model does with an opinion, and the page in a browser.
+    - **Left open.** One list of the bookmarks of all sections, marks in the export of a campaign, and the time of a page on a long campaign.
+    - **Next.** The exit of P22.9 needs the tests to run and a measurement on 500 turns.
 - [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
   playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,

@@ -11802,5 +11802,167 @@
       <target>Che cosa ha cambiato la loro opinione di te</target>
       </segment>
     </unit>
+    <unit id="campaign.book.yours">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:17</note>
+      </notes>
+      <segment>
+        <source>Your bookmark and note</source>
+      <target>Il tuo segnalibro e la tua nota</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.pin">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:18</note>
+      </notes>
+      <segment>
+        <source>Bookmark this page</source>
+      <target>Metti un segnalibro a questa pagina</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.note">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:20</note>
+      </notes>
+      <segment>
+        <source>Your note</source>
+      <target>La tua nota</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.noteHelp">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:22</note>
+      </notes>
+      <segment>
+        <source>A note changes nothing in the story, and only you read it unless you share it.</source>
+      <target>Una nota non cambia nulla nella storia e resta solo tua, a meno che tu non la condivida.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.share">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:24</note>
+      </notes>
+      <segment>
+        <source>Tell it to the narrator</source>
+      <target>Riferiscila al narratore</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.shareHelp">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:25</note>
+      </notes>
+      <segment>
+        <source>The narrator then gets it as your opinion, never as a fact, and it is sent to the configured AI service. Five short notes can be shared.</source>
+      <target>Il narratore la riceve come tua opinione, mai come un fatto, e viene inviata al servizio di IA configurato. Si possono condividere cinque note brevi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.saveNote">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:27</note>
+      </notes>
+      <segment>
+        <source>Save the note</source>
+      <target>Salva la nota</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.saving">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:30</note>
+      </notes>
+      <segment>
+        <source>Saving…</source>
+      <target>Salvataggio in corso…</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.noteStored">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:32</note>
+      </notes>
+      <segment>
+        <source>Saved now:</source>
+      <target>Ora è salvato:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.saved">
+      <notes>
+        <note category="location">src/app/campaign/book-note.ts:33</note>
+      </notes>
+      <segment>
+        <source>Saved.</source>
+      <target>Salvato.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.fresh">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:62</note>
+      </notes>
+      <segment>
+        <source>New</source>
+      <target>Novità</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.pinned">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:95</note>
+      </notes>
+      <segment>
+        <source>Bookmarked</source>
+      <target>Con segnalibro</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.readAll">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:303</note>
+      </notes>
+      <segment>
+        <source>Mark all as read</source>
+      <target>Segna tutto come letto</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.notSaved">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:514</note>
+      </notes>
+      <segment>
+        <source>This could not be saved. Saving again is safe.</source>
+      <target>Non è stato possibile salvare. Puoi salvare di nuovo senza rischi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.freshTotal">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:207</note>
+      </notes>
+      <segment>
+        <source>New: <ph id="0" equiv="count" disp="count"/></source>
+      <target>Novità: <ph id="0" equiv="count" disp="count"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.shareLong">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:212</note>
+      </notes>
+      <segment>
+        <source>Too long to share: <ph id="0" equiv="length" disp="length"/> characters, at most <ph id="1" equiv="limit" disp="MAX_SHARED_NOTE"/>.</source>
+      <target>Troppo lunga da condividere: <ph id="0" equiv="length" disp="length"/> caratteri, al massimo <ph id="1" equiv="limit" disp="MAX_SHARED_NOTE"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.bookMark">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:70</note>
+      </notes>
+      <segment>
+        <source>This page was changed in another window, and your change was not saved. Look at what is saved now, then save again.</source>
+      <target>Questa pagina è stata cambiata in un’altra finestra e la tua modifica non è stata salvata. Guarda che cosa è salvato ora, poi salva di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.bookNotes">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:71</note>
+      </notes>
+      <segment>
+        <source>Five notes are already shared with the narrator. Stop sharing one of them first. Nothing was saved.</source>
+      <target>Cinque note sono già condivise con il narratore. Prima smetti di condividerne una. Nulla è stato salvato.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

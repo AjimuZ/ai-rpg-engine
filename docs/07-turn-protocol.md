@@ -1248,6 +1248,9 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
 - **The moments just before** (P22.6-C). Up to three facts identified as `recent.*` hold what was told in the latest ten commits by
   somebody other than the narrator, because a person's own answer is not in the narrator's conversation. What repeats a statement the
   owner has corrected since is left out. Like the memories, they are extra: when their search fails, the narration goes on without them.
+- **Notes the player shares** (P22.9-C, [ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md); written, not
+  built, not run). Up to five facts identified as `note.*`, each an opinion of the player about a page of the in-game book. The
+  instruction forbids to state, confirm or deny them, and nobody in the scene knows of them. A note that is not shared is never read.
 - **Whoever is spoken to answers** (P22.6-C, [ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md); written, not built, not
   run). Before all this `CharacterReplyAssembler` checks whether the operation is a line to one person and nothing else, and whether it is
   still the latest one. That person then answers it in their own session through the `character-reply` contract

@@ -34,7 +34,7 @@ import { PackMusic, parseMusicListing } from '../music/music-pack';
 import { CommandEnvelope } from './combat-actions';
 import { CueState } from './presentation-cues';
 import { ActionListing, parseActionListing } from './campaign-actions-protocol';
-import { BookIndex, BookPage, BookSection, parseBookIndex, parseBookPage } from './campaign-book-protocol';
+import { BookIndex, BookMark, BookPage, BookSection, parseBookIndex, parseBookMark, parseBookPage } from './campaign-book-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
 
 /** Adventure and campaign identity; display names never address a record. */
@@ -158,6 +158,26 @@ export class CampaignTransport {
     const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}/page?adventureId=${scope.adventureId}&ref=${encodeURIComponent(ref)}${older}`,
       signal);
     return parseBookPage(body, scope.adventureId, scope.campaignId, section, ref);
+  }
+
+  /**
+   * Record that the player has read a page of the book as it was at `revision`, or a whole section when `ref` is null (P22.9-C). It is the
+   * player's own mark: the playthrough does not change, and repeating it is safe. A 403 renews the session once.
+   *
+   * @throws CampaignProtocolError as {@link askGuide}
+   */
+  async bookOpened(scope: CampaignScope, section: BookSection, ref: string | null, revision: number, signal: AbortSignal): Promise<void> {
+    await this.ask(`/api/v1/campaigns/${scope.campaignId}/book/${section}/opened?adventureId=${scope.adventureId}`, { ref, revision }, signal);
+  }
+
+  /**
+   * Replace the bookmark and the note of a page (P22.9-C), called only from the player's buttons. `mark.version` is the one that was read;
+   * another one on the server is refused with `BOOK_MARK_CHANGED`. Repeating an equal call after a lost reply is safe.
+   *
+   * @throws CampaignProtocolError as {@link askGuide}
+   */
+  async markBookPage(scope: CampaignScope, section: BookSection, ref: string, mark: BookMark, signal: AbortSignal): Promise<BookMark> {
+    return parseBookMark(await this.ask(`/api/v1/campaigns/${scope.campaignId}/book/${section}/mark?adventureId=${scope.adventureId}`, { ref, ...mark }, signal));
   }
 
   /**

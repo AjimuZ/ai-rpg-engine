@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — What is new, bookmarks and notes in the book (P22.9, third part), 25 December 2026
+
+- Lines of the book say "New" until you have read their page, and again when your character learns more of it. A page marks what happened since
+  you last read it. "Mark all as read" does it for a whole section.
+- Every page of a place, person, thing, recipe, quest, rumor, faction or adversary can have a bookmark, which puts it first in its list, and a
+  note of up to 2,000 characters. Neither changes anything in the story.
+- A note is private. If you choose "Tell it to the narrator", the narrator gets it as your opinion, never as a fact, and it is sent to the
+  configured AI service. Five notes of up to 200 characters can be shared.
+- In a playthrough you already have, everything in the book is new at first.
+- Needs database migration V49, which runs at the next start. A database backup holds your notes in clear.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests and the migration were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — People, rumors and factions in the book (P22.9, second part), 25 December 2026
 
 - The book has four new sections: people, facts and rumors, factions, and the abilities you made.

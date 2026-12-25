@@ -245,6 +245,11 @@ its only record, and V48 (P22.7-B) allows one for each stage between two people 
 records it ([ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md)). Only
 content that enables the `relationships` module writes here.
 
+Since P22.9-C (V49) `book_page_mark`, keyed by `(campaign_id, section, ref)`, holds what the player keeps beside the in-game book:
+`opened_revision`, `pinned`, `note`, `shared` and `mark_version`. An empty `ref` stands for the whole section and has neither bookmark nor note. It
+is not part of the world: no revision, event or rule depends on it
+([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md)).
+
 ### Stream, cancellation and presentation jobs (P07.5)
 
 V11 adds, without backfilling history:

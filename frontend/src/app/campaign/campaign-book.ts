@@ -1,10 +1,11 @@
 /**
  * The in-game book on the playthrough screen (P22.9, docs/13 "P22.9 in-game book"): an index of the places, people, things, recipes,
  * quests, statements, factions and adversaries the player's character knows and of what happened, with a search, and a page for each with
- * its facts, its events and links to the pages it speaks of.
+ * its facts, its events, links to the pages it speaks of, and the player's own bookmark and note.
  *
- * The server decides what is known and what is said; this component lists it, and never counts, guesses or marks that something is
- * missing. Reading writes nothing and sends nothing to a model. The screen changes only when a reply has arrived: until then, and after
+ * The server decides what is known, what is said and what is new; this component lists it, and never counts, guesses or marks that
+ * something is missing. Reading changes nothing in the playthrough and sends nothing to a model. After a page or the chronicle is shown,
+ * the server is told how far the player has read; when that fails, a line only stays marked as new. The screen changes only when a reply has arrived: until then, and after
  * a failed read, what was open stays open beside a sentence that says so. Only the newest request may answer. When the playthrough moves
  * on, what is open is read again; an index read before that is read again when the player returns to it.
  */
@@ -12,12 +13,15 @@ import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked,
 } from '@angular/core';
 import { BondFacts, bondTexts } from './bond-facts';
+import { BookNote } from './book-note';
 import {
-  changeMessage, entryClockMessage, fateMessage, firstArrivalMessage, firstMeetingMessage, heldMessage, insightMessage, lastArrivalMessage, lifeMessage,
+  changeMessage, entryClockMessage, fateMessage, firstArrivalMessage, firstMeetingMessage, freshMessage, heldMessage, insightMessage, lastArrivalMessage, lifeMessage,
   missedMessage, recipeMessage, roundsMessage, sectionMessage, sightingMessage, sourceMessage, stateMessage, totalMessage, turnLabel, visitsMessage,
   vowDueMessage, vowMessage, vowStatusMessage,
 } from './campaign-book-messages';
-import { BOOK_SECTIONS, BookEntry, BookEvent, BookIndex, BookLink, BookPage, BookRecipeFacts, BookSection, BookVow } from './campaign-book-protocol';
+import {
+  BOOK_SECTIONS, BookEntry, BookEvent, BookIndex, BookLink, BookMark, BookPage, BookRecipeFacts, BookSection, BookVow,
+} from './campaign-book-protocol';
 import { campaignErrorMessage, clockMessage, displayName, fallbackNotice } from './campaign-messages';
 import { CampaignProtocolError, PanelClock, PanelText } from './campaign-protocol';
 import { CampaignScope, CampaignTransport } from './campaign-session';
@@ -27,6 +31,14 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** An open page: its section and the reference of its entry, or the sequence of an event for a turn. */
 interface Spot { readonly section: BookSection; readonly ref: string }
+
+/** One text for a page, to compare pages and to keep the words written on them. */
+function spotKey(section: BookSection, ref: string): string { return `${section} ${ref}`; }
+
+/** Whether something happened after what the player had read; without a reading nothing is told apart. */
+function later(events: readonly BookEvent[], seen: number | null): boolean {
+  return seen === null || events.some((event) => event.stateRevision > seen);
+}
 
 /** Every text of a page that can be in the source language instead of the player's. */
 function pageTexts(page: BookPage): readonly (PanelText | null)[] {
@@ -47,6 +59,7 @@ function pageTexts(page: BookPage): readonly (PanelText | null)[] {
         <li [attr.data-event]="event.sequence"><span class="muted">{{ clock(event.clock) }}</span> ·
           @if (placed() && event.place; as place) { <span class="muted"><span data-event-place [attr.lang]="place.name?.locale ?? null">{{ name(place.name, place.ref) }}</span> · </span> }
           <span [attr.lang]="locale()">{{ event.statement }}</span>
+          @if (seen() !== null && event.stateRevision > seen()!) { · <strong data-fresh i18n="@@campaign.book.fresh">New</strong> }
           @if (turns()) { <button type="button" [attr.data-book-ref]="event.sequence" [attr.aria-label]="label(event.clock)" (click)="opened.emit(event.sequence)" i18n="@@campaign.book.turn">Whole turn</button> }
         </li>
       }
@@ -61,6 +74,8 @@ export class BookEvents {
   readonly placed = input(true);
   /** Whether a whole turn can be opened from here. */
   readonly turns = input(true);
+  /** The revision the player has read up to; later events are marked as new. Null marks none. */
+  readonly seen = input<number | null>(null);
   /** The sequence of the event whose turn the player wants to read. */
   readonly opened = output<number>();
   private readonly pageLocale = inject(LOCALE_ID);
@@ -77,7 +92,7 @@ export class BookEvents {
   template: `
     <ul class="book-entries">
       @for (entry of entries(); track entry.ref) {
-        <li [attr.data-state]="entry.state"><button type="button" [attr.data-book-link]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="opened.emit(entry.ref)">{{ name(entry.name, entry.ref) }}</button> · <span>{{ stateText(entry.state, section()) }}</span></li>
+        <li [attr.data-state]="entry.state"><button type="button" [attr.data-book-link]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="opened.emit(entry.ref)">{{ name(entry.name, entry.ref) }}</button> · <span>{{ stateText(entry.state, section()) }}</span>@if (entry.fresh) { · <strong data-fresh i18n="@@campaign.book.fresh">New</strong> }@if (entry.pinned) { · <span data-pinned i18n="@@campaign.book.pinned">Bookmarked</span> }</li>
       }
     </ul>
   `,
@@ -93,7 +108,7 @@ export class BookLinks {
 
 /** Show the index of a section, or one page over it. */
 @Component({
-  selector: 'app-campaign-book', imports: [BondFacts, BookEvents, BookLinks, QuestFacts], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-campaign-book', imports: [BondFacts, BookEvents, BookLinks, BookNote, QuestFacts], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="campaign-book" data-book [attr.aria-busy]="loading()">
       <nav aria-label="Sections of the book" i18n-aria-label="@@campaign.book.sections">
@@ -259,7 +274,7 @@ export class BookLinks {
 
           @if (leaf.events.length > 0 || leaf.nextBefore !== null) {
             <h5 i18n="@@campaign.book.events">What happened</h5>
-            <app-book-events [events]="leaf.events" [locale]="leaf.locale" [placed]="leaf.section !== 'places' && leaf.section !== 'chronicle'" [turns]="leaf.section !== 'chronicle'" (opened)="openTurn($event)" />
+            <app-book-events [events]="leaf.events" [locale]="leaf.locale" [placed]="leaf.section !== 'places' && leaf.section !== 'chronicle'" [turns]="leaf.section !== 'chronicle'" [seen]="leaf.seen" (opened)="openTurn($event)" />
           }
           @if (leaf.turn?.complete === false) { <p class="muted" data-book-incomplete i18n="@@campaign.book.incomplete">This turn has more events than the book shows.</p> }
           @if (leaf.nextBefore !== null) {
@@ -272,6 +287,9 @@ export class BookLinks {
             </p>
           }
           @if (fallback(); as notice) { <p class="notice" role="note" data-fallback>{{ notice }}</p> }
+          @if (leaf.mark; as mark) {
+            <app-book-note [spot]="spot(leaf)" [mark]="mark" [drafts]="drafts" [saving]="keeping()?.saving === true" [saved]="kept(leaf)" [failure]="refusal(leaf)" (wanted)="keep($event)" />
+          }
         </article>
       } @else if (index(); as list) {
         <section aria-labelledby="book-title" [attr.data-book-index]="list.section">
@@ -281,17 +299,22 @@ export class BookLinks {
             <input #words id="book-words" type="search" maxlength="100" autocomplete="off" [value]="query()" />
             <button type="submit" i18n="@@campaign.book.search">Search</button>
           </form>
+          @if (list.fresh) {
+            <p data-book-news>{{ freshText(list.fresh) }} <button type="button" data-book-read-all [attr.aria-disabled]="loading()" (click)="readAll()" i18n="@@campaign.book.readAll">Mark all as read</button></p>
+          }
           @if (list.entries.length > 0) {
             <ul class="book-entries">
               @for (entry of list.entries; track entry.ref) {
                 <li [attr.data-book-entry]="entry.ref" [attr.data-state]="entry.state">
                   <button type="button" [attr.data-book-ref]="entry.ref" [attr.lang]="entry.name?.locale ?? null" (click)="open(list.section, entry.ref)">{{ entryName(list.section, entry) }}</button> · <span>{{ stateText(entry.state, list.section) }}</span>
                   @if (entry.clock; as clock) { <span class="muted"> · {{ entryClock(list.section, clock) }}</span> }
+                  @if (entry.fresh) { · <strong data-fresh i18n="@@campaign.book.fresh">New</strong> }
+                  @if (entry.pinned) { · <span data-pinned i18n="@@campaign.book.pinned">Bookmarked</span> }
                 </li>
               }
             </ul>
           }
-          @if (list.events.length > 0) { <app-book-events [events]="list.events" [locale]="list.locale" (opened)="openTurn($event)" /> }
+          @if (list.events.length > 0) { <app-book-events [events]="list.events" [locale]="list.locale" [seen]="list.seen" (opened)="openTurn($event)" /> }
           @if (list.entries.length === 0 && list.events.length === 0) {
             @if (list.next !== null) { <p class="muted" data-book-empty i18n="@@campaign.book.nothingYet">Nothing found in the events searched so far.</p> }
             @else if (query() !== '') { <p class="muted" data-book-empty i18n="@@campaign.book.nothingFound">Nothing in this section contains these words.</p> }
@@ -338,6 +361,12 @@ export class CampaignBook {
     const locale = fallbackLocale(page === null ? this.index()?.entries.map((entry) => entry.name) ?? [] : pageTexts(page));
     return locale === null ? '' : fallbackNotice(locale);
   });
+  /** The page whose bookmark or note was changed last, and what came of it: on its way, stored, or not stored and why. */
+  readonly keeping = signal<{ readonly spot: string; readonly saving: boolean; readonly failure: string } | null>(null);
+  /** Notes that were written and not saved, by page; they live as long as the book is open. */
+  readonly drafts = new Map<string, string>();
+  /** Ends what is sent about pages when the book closes or shows another playthrough; leaving a page does not. */
+  private sending = new AbortController();
   /** The pages between the index and the open one, which is the last. */
   private trail: readonly Spot[] = [];
   private reading: AbortController | undefined;
@@ -357,7 +386,7 @@ export class CampaignBook {
 
   /** Open the first section when the playthrough is known, and read again what is open whenever it has moved on. */
   constructor() {
-    inject(DestroyRef).onDestroy(/** Nothing outlives the book. */ () => this.reading?.abort());
+    inject(DestroyRef).onDestroy(/** Nothing outlives the book. */ () => { this.reading?.abort(); this.sending.abort(); });
     effect(/** Only the scope and the revision start a read here. */ () => {
       const scope = this.scope();
       const revision = this.revision();
@@ -367,6 +396,10 @@ export class CampaignBook {
           this.scopeKey = key;
           this.reading?.abort();
           this.reading = undefined;
+          this.sending.abort();
+          this.sending = new AbortController();
+          this.keeping.set(null);
+          this.drafts.clear();
           this.trail = [];
           this.index.set(null);
           this.page.set(null);
@@ -427,7 +460,7 @@ export class CampaignBook {
       if (signal.aborted) return;
       // Entries are ordered as a whole, so a part of a later state does not continue the shown list; events are, so it does.
       if (section !== 'chronicle' && part.stateRevision !== shown.stateRevision) return this.list(section, this.query(), signal);
-      this.index.set({ ...part, stateRevision: shown.stateRevision, entries: [...shown.entries, ...part.entries], events: [...shown.events, ...part.events] });
+      this.index.set({ ...part, stateRevision: shown.stateRevision, seen: shown.seen, entries: [...shown.entries, ...part.entries], events: [...shown.events, ...part.events] });
       const first = part.entries[0]?.ref ?? part.events[0]?.sequence;
       if (first !== undefined) this.focus(String(first));
     });
@@ -441,10 +474,58 @@ export class CampaignBook {
     void this.run(async (signal) => {
       const part = await this.transport.bookPage(this.scope(), shown.section, shown.entry.ref, before, signal);
       if (signal.aborted) return;
-      this.page.set({ ...part, stateRevision: shown.stateRevision, events: [...shown.events, ...part.events] });
+      this.page.set({ ...part, stateRevision: shown.stateRevision, seen: shown.seen, events: [...shown.events, ...part.events] });
       if (part.events.length > 0) this.focus(String(part.events[0].sequence));
     });
   }
+
+  /** Mark everything the shown section had as read; what the character learns afterwards is new again. */
+  readAll(): void {
+    const shown = this.index();
+    if (this.loading() || shown === null || !shown.fresh) return;
+    void this.run(async (signal) => {
+      await this.transport.bookOpened(this.scope(), shown.section, null, shown.stateRevision, signal);
+      if (signal.aborted) return;
+      this.index.update((list) => list && { ...list, fresh: 0, entries: list.entries.map((entry) => ({ ...entry, fresh: false })) });
+      // The button is gone now, so the focus returns to the heading.
+      this.focus(null);
+    });
+  }
+
+  /** Store the bookmark and the note the player wants for the open page; one change at a time. */
+  async keep(wanted: BookMark): Promise<void> {
+    const page = this.page();
+    if (page === null || this.keeping()?.saving) return;
+    const { section, entry: { ref } } = page;
+    const spot = spotKey(section, ref);
+    const signal = this.sending.signal;
+    this.keeping.set({ spot, saving: true, failure: '' });
+    try {
+      const mark = await this.transport.markBookPage(this.scope(), section, ref, wanted, signal);
+      if (signal.aborted) return;
+      if ((mark.note ?? '') === (this.drafts.get(spot) ?? '').trim()) this.drafts.delete(spot);
+      this.page.update((shown) => shown && this.spot(shown) === spot ? { ...shown, mark, entry: { ...shown.entry, pinned: mark.pinned } } : shown);
+      this.entry(section, ref, (entry) => ({ ...entry, pinned: mark.pinned }));
+      this.keeping.set({ spot, saving: false, failure: '' });
+    } catch (error) {
+      if (signal.aborted) return;
+      const code = error instanceof CampaignProtocolError && error.kind === 'api' ? error.code : undefined;
+      this.keeping.set({ spot, saving: false, failure: code === undefined
+        ? $localize`:@@campaign.book.notSaved:This could not be saved. Saving again is safe.` : campaignErrorMessage(code) });
+      // The newer mark is shown beside the words that were not stored.
+      const open = this.page();
+      if (code === 'BOOK_MARK_CHANGED' && open !== null && this.spot(open) === spot) this.refresh();
+    }
+  }
+
+  /** The page in one text. */
+  spot(page: BookPage): string { return spotKey(page.section, page.entry.ref); }
+
+  /** Whether the last change of this page was stored. */
+  kept(page: BookPage): boolean { const last = this.keeping(); return last !== null && last.spot === this.spot(page) && !last.saving && last.failure === ''; }
+
+  /** Why the last change of this page was not stored, or empty. */
+  refusal(page: BookPage): string { const last = this.keeping(); return last?.spot === this.spot(page) ? last.failure : ''; }
 
   /** Ask again for what failed. */
   retry(): void { if (this.work) void this.run(this.work); }
@@ -466,6 +547,7 @@ export class CampaignBook {
   vowStatusText(vow: BookVow): string { return vowStatusMessage(vow, this.locale); }
   vowDueText(due: PanelClock): string { return vowDueMessage(due, this.locale); }
   recipeText(recipe: BookRecipeFacts): string { return recipeMessage(recipe, this.locale); }
+  freshText(fresh: number): string { return freshMessage(fresh, this.locale); }
 
   /** The name of an entry, or its identity: of an opponent only the part that tells it from the others of its fight. */
   entryName(section: BookSection, entry: BookLink): string {
@@ -493,8 +575,40 @@ export class CampaignBook {
     void this.run(async (signal) => {
       if (spot === undefined) return this.list(this.section(), this.query(), signal);
       const page = await this.transport.bookPage(this.scope(), spot.section, spot.ref, null, signal);
-      if (!signal.aborted) this.page.set(page);
+      if (!signal.aborted) this.show(page);
     });
+  }
+
+  /** Put a page on the screen and note that it was read, unless the player had read all of it before. */
+  private show(page: BookPage): void {
+    this.page.set(page);
+    if (page.section !== 'chronicle' && (page.entry.fresh || later(page.events, page.seen))) {
+      void this.read(page.section, page.entry.ref, page.stateRevision);
+    }
+  }
+
+  /**
+   * Tell the server how far the player has read a page, or the chronicle when `ref` is null, and take the mark of something new from its
+   * line. Nobody waits for it, and a failure is not reported: the line then stays marked.
+   */
+  private async read(section: BookSection, ref: string | null, revision: number): Promise<void> {
+    const signal = this.sending.signal;
+    try {
+      await this.transport.bookOpened(this.scope(), section, ref, revision, signal);
+    } catch { return; }
+    if (signal.aborted || ref === null) return;
+    const list = this.index();
+    // An index read later can know something newer than the page did.
+    if (list === null || list.section !== section || list.stateRevision > revision) return;
+    if (list.entries.some((entry) => entry.ref === ref && entry.fresh)) {
+      this.index.set({ ...list, fresh: Math.max(0, (list.fresh ?? 0) - 1) });
+      this.entry(section, ref, (entry) => ({ ...entry, fresh: false }));
+    }
+  }
+
+  /** Change one line of the index that is kept under the open page. */
+  private entry(section: BookSection, ref: string, change: (entry: BookEntry) => BookEntry): void {
+    this.index.update((list) => list && list.section === section ? { ...list, entries: list.entries.map((entry) => entry.ref === ref ? change(entry) : entry) } : list);
   }
 
   /** Read the first part of an index and show it in place of any page. */
@@ -504,16 +618,22 @@ export class CampaignBook {
     this.index.set(index);
     this.query.set(query);
     this.close();
+    // Only the newest events, unsearched, are the chronicle as a whole.
+    if (section === 'chronicle' && query === '' && index.events.length > 0 && later(index.events, index.seen)) {
+      void this.read(section, null, index.stateRevision);
+    }
   }
 
   /** Read the last page of a trail and show it once it is there. */
   private visit(trail: readonly Spot[]): void {
     const spot = trail[trail.length - 1];
+    // What became of a change is told once, where it was made.
+    if (this.keeping()?.saving === false) this.keeping.set(null);
     void this.run(async (signal) => {
       const page = await this.transport.bookPage(this.scope(), spot.section, spot.ref, null, signal);
       if (signal.aborted) return;
       this.trail = trail;
-      this.page.set(page);
+      this.show(page);
       this.focus(null);
     });
   }

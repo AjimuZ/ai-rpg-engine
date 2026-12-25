@@ -83,7 +83,7 @@ class GrowthPanelsTest {
     /** Remove disposable rows, preserving production constraints. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate actor_episode, actor_life_change, "
+        jdbc.execute("truncate book_page_mark, actor_episode, actor_life_change, "
                 + "encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, "

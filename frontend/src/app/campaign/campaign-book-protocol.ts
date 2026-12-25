@@ -1,6 +1,6 @@
 /**
  * Wire contract of the in-game book (P22.9, docs/13 "P22.9 in-game book"): strict parsing of the index of a section
- * (`GET /api/v1/campaigns/{id}/book/{section}`) and of one page (`…/{section}/page`). A reply with another scope or section, an
+ * (`GET /api/v1/campaigns/{id}/book/{section}`), of one page (`…/{section}/page`) and of what the player keeps on it. A reply with another scope or section, an
  * unknown value, a missing or extra field, or a part that belongs to another section is refused whole, so nothing the server did not
  * promise reaches the screen.
  */
@@ -40,7 +40,16 @@ export type BookSource = (typeof BOOK_SOURCES)[number];
 /** A thing with its reference; a name is null when the pack has no public one, and the page then shows the reference. */
 export interface BookLink { readonly ref: string; readonly name: PanelText | null }
 /** One line of an index; `ref` names its page inside the section. */
-export interface BookEntry extends BookLink { readonly state: BookState; readonly clock: PanelClock | null }
+export interface BookEntry extends BookLink {
+  readonly state: BookState;
+  readonly clock: PanelClock | null;
+  /** Whether the character learned of it, or more of it, since the player last read its page. */
+  readonly fresh: boolean;
+  /** Whether the player put a bookmark on its page. */
+  readonly pinned: boolean;
+}
+/** What the player keeps on a page. `version` counts the changes and goes back with the next one, so an old page overwrites nothing. */
+export interface BookMark { readonly pinned: boolean; readonly note: string | null; readonly shared: boolean; readonly version: number }
 /** One event of the past; `sequence` names its turn in the chronicle. */
 export interface BookEvent {
   readonly sequence: number;
@@ -63,6 +72,10 @@ interface BookReply {
 export interface BookIndex extends BookReply {
   /** Entries found, or null for the chronicle, whose events nobody counts. */
   readonly total: number | null;
+  /** How many entries of the whole section are new, or null for the chronicle. */
+  readonly fresh: number | null;
+  /** Revision up to which the player has read the chronicle, or null when they never opened it and in every other section. */
+  readonly seen: number | null;
   readonly entries: readonly BookEntry[];
   readonly events: readonly BookEvent[];
   /** Cursor of the next part, or null after the last; the chronicle can have one after a part in which nothing was found. */
@@ -157,8 +170,15 @@ export interface BookPage extends BookReply {
   /** The newest first; in a turn the oldest first. */
   readonly events: readonly BookEvent[];
   readonly nextBefore: number | null;
+  /** Revision up to which the player had read this page before, or null when they never opened it, and for a turn. */
+  readonly seen: number | null;
+  /** Null exactly for a turn. */
+  readonly mark: BookMark | null;
 }
 
+/** Longest note, and longest note the narrator is told. */
+export const MAX_NOTE = 2_000;
+export const MAX_SHARED_NOTE = 200;
 /** Limits of the server: entries and events of one part, events of a turn, ways out of a place, and passages of one narration. */
 const MAX_PART = 100;
 const MAX_TURN = 600;
@@ -214,8 +234,9 @@ function link(value: unknown): BookLink {
 
 function entry(section: BookSection): (value: unknown) => BookEntry {
   return (value) => {
-    const row = exact(value, ['ref', 'name', 'state', 'clock'], 'entry');
-    return { ref: reference(row['ref']), name: panelText(row, 'name'), state: choice<BookState>(row['state'], STATES[section], 'state'), clock: nullable(row['clock'], clock) };
+    const row = exact(value, ['ref', 'name', 'state', 'clock', 'fresh', 'pinned'], 'entry');
+    return { ref: reference(row['ref']), name: panelText(row, 'name'), state: choice<BookState>(row['state'], STATES[section], 'state'), clock: nullable(row['clock'], clock),
+      fresh: flag(row['fresh'], 'fresh'), pinned: flag(row['pinned'], 'pinned') };
   };
 }
 
@@ -223,6 +244,21 @@ function event(value: unknown): BookEvent {
   const row = exact(value, ['sequence', 'type', 'stateRevision', 'clock', 'place', 'statement'], 'event');
   return { sequence: sequence(row['sequence']), type: words(row['type'], 'type', 128), stateRevision: count(row['stateRevision'], 'stateRevision'),
     clock: clock(row['clock']), place: nullable(row['place'], link), statement: words(row['statement'], 'statement', 2_000) };
+}
+
+/** A revision the player has read, or null. */
+function seen(value: unknown): number | null { return nullable(value, /** The first state is revision 0. */ (read) => count(read, 'seen')); }
+
+/**
+ * Validate what the player keeps on a page.
+ *
+ * @throws CampaignProtocolError `invalid` for a missing or extra field, an empty or overlong note, or a shared page without a short one
+ */
+export function parseBookMark(value: unknown): BookMark {
+  const row = exact(value, ['pinned', 'note', 'shared', 'version'], 'mark');
+  const mark = { pinned: flag(row['pinned'], 'pinned'), note: nullable(row['note'], /** The player's own words. */ (note) => words(note, 'note', MAX_NOTE)),
+    shared: flag(row['shared'], 'shared'), version: count(row['version'], 'version') };
+  return mark.shared && (mark.note === null || mark.note.length > MAX_SHARED_NOTE) ? invalid('shared') : mark;
 }
 
 /** Check what both replies share and that the answer is about what was asked for. */
@@ -241,13 +277,16 @@ function reply(source: Record<string, unknown>, adventureId: string, campaignId:
  *   chronicle or events elsewhere, or more entries than their total
  */
 export function parseBookIndex(value: unknown, adventureId: string, campaignId: string, section: BookSection): BookIndex {
-  const source = exact(value, ['scope', 'locale', 'contentAvailable', 'section', 'total', 'entries', 'events', 'next'], 'index');
+  const source = exact(value, ['scope', 'locale', 'contentAvailable', 'section', 'total', 'fresh', 'seen', 'entries', 'events', 'next'], 'index');
   const about = reply(source, adventureId, campaignId, section);
   const past = section === 'chronicle';
   const total = nullable(source['total'], /** Only the chronicle is uncounted. */ (found) => count(found, 'total'));
+  const fresh = nullable(source['fresh'], /** Counted with the entries. */ (news) => count(news, 'fresh'));
+  const read = seen(source['seen']);
   const entries = rows(source['entries'], past ? 0 : MAX_PART, 'entries', entry(section));
   if ((total === null) !== past || (total !== null && entries.length > total)) invalid('total');
-  return { ...about, total, entries, events: rows(source['events'], past ? MAX_PART : 0, 'events', event), next: nullable(source['next'], sequence) };
+  if ((fresh === null) !== past || (fresh !== null && entries.filter((one) => one.fresh).length > fresh) || (read !== null && !past)) invalid('fresh');
+  return { ...about, total, fresh, seen: read, entries, events: rows(source['events'], past ? MAX_PART : 0, 'events', event), next: nullable(source['next'], sequence) };
 }
 
 /**
@@ -258,7 +297,7 @@ export function parseBookIndex(value: unknown, adventureId: string, campaignId: 
  */
 export function parseBookPage(value: unknown, adventureId: string, campaignId: string, section: BookSection, ref: string): BookPage {
   const source = exact(value, ['scope', 'locale', 'contentAvailable', 'section', 'entry', 'text', 'place', 'person', 'thing',
-    'recipe', 'quest', 'tale', 'faction', 'meetings', 'turn', 'events', 'nextBefore'], 'page');
+    'recipe', 'quest', 'tale', 'faction', 'meetings', 'turn', 'events', 'nextBefore', 'seen', 'mark'], 'page');
   const page: BookPage = {
     ...reply(source, adventureId, campaignId, section),
     entry: entry(section)(source['entry']), text: panelText(source, 'text'),
@@ -267,8 +306,10 @@ export function parseBookPage(value: unknown, adventureId: string, campaignId: s
     faction: nullable(source['faction'], factionFacts),
     meetings: rows(source['meetings'], section === 'adversaries' ? MAX_PART : 0, 'meetings', meeting), turn: nullable(source['turn'], turn),
     events: rows(source['events'], section === 'chronicle' ? MAX_TURN : MAX_PART, 'events', event), nextBefore: nullable(source['nextBefore'], sequence),
+    seen: seen(source['seen']), mark: nullable(source['mark'], parseBookMark),
   };
   if (page.entry.ref !== ref) invalid('ref');
+  if ((page.mark === null) !== (section === 'chronicle') || (section === 'chronicle' && page.seen !== null)) invalid('mark');
   // The adversaries have no part of their own but their fights, which were read above.
   const parts = { places: page.place, people: page.person, things: page.thing, recipes: page.recipe, quests: page.quest, tales: page.tale,
     factions: page.faction, chronicle: page.turn };

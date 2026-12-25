@@ -58,6 +58,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             A fact whose id starts with recent. is what was said in the moments just before: go on from it and never tell it again. \
             A fact whose id ends with .voice says how that person speaks: let their words sound like that and never \
             repeat its sample lines word for word. \
+            A fact whose id starts with note. is an opinion of the player: at most let it decide what the telling dwells on. Never state it \
+            as true, never confirm or deny it, and nobody in the scene knows of it. \
             A person may stand under a description, such as "Ferry keeper", because the player's character does not know \
             the name: never make one up. An event that says a name is learned means that person gives it in this scene. \
             An event that says somebody tells something is their answer: let them say it in this scene in their own way, \

@@ -153,6 +153,9 @@ summary { cursor: pointer; color: var(--focus); padding: .4rem 0; }
 .book-entries li, .campaign-book .journal-list li { margin: .4rem 0; overflow-wrap: anywhere; }
 .campaign-book .journal-list button { margin-inline-start: .5rem; }
 .campaign-book li button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.campaign-book textarea { width: 100%; }
+.campaign-book [aria-pressed="true"] { border-color: var(--accent); font-weight: 650; }
+.campaign-book .passage { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Settings → Models: each slot is a bordered group; busy buttons stay focusable and say so with aria-disabled. */
 .model-slot { border: 1px solid var(--line); border-radius: .4rem; padding: 1rem; margin: 1rem 0; }

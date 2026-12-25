@@ -3,7 +3,9 @@
  * of a page. Every sentence is a `$localize` message with a stable `campaign.book.*` ID; words the panels or the fight already have for
  * the same thing are theirs. Nothing here says more than the server listed, so a missing fact has no sentence.
  */
-import { BookChange, BookFate, BookInsight, BookLife, BookRecipeFacts, BookSection, BookSource, BookState, BookVow, BookVowStatus } from './campaign-book-protocol';
+import {
+  BookChange, BookFate, BookInsight, BookLife, BookRecipeFacts, BookSection, BookSource, BookState, BookVow, BookVowStatus, MAX_SHARED_NOTE,
+} from './campaign-book-protocol';
 import { clockMessage, promiseKindMessage, questStatusMessage, stanceMessage } from './campaign-messages';
 import { PanelClock } from './campaign-protocol';
 
@@ -197,6 +199,17 @@ export function changeMessage(effect: BookChange['effect']): string {
 export function totalMessage(total: number, locale: string): string {
   const count = number(total, locale);
   return $localize`:@@campaign.book.total:Entries: ${count}:total:`;
+}
+
+/** Return how many entries of a section are new. */
+export function freshMessage(fresh: number, locale: string): string {
+  const count = number(fresh, locale);
+  return $localize`:@@campaign.book.freshTotal:New: ${count}:count:`;
+}
+
+/** Return why a note cannot be told to the narrator as it is. */
+export function shareTooLongMessage(length: number): string {
+  return $localize`:@@campaign.book.shareLong:Too long to share: ${length}:length: characters, at most ${MAX_SHARED_NOTE}:limit:.`;
 }
 
 /** Return the accessible name of the button that opens a whole turn; it starts with the visible text, so speech control finds it. */

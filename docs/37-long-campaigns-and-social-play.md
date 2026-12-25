@@ -52,7 +52,7 @@ running.
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C). Open: consent (P22.7) |
 | Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8). Open: the part of the day (P22.10), moments and choices (P22.11) |
-| The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, and lines with names. Open: unread marks and notes (P22.9) |
+| The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, lines with names, marks for what is new, bookmarks and notes (P22.9). Open: the time of a page on a long campaign |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
 | The stage shows only the last passage | Open: up to seven earlier passages of the same reply are visible only in the chronicle (P22.15) |
@@ -172,7 +172,9 @@ travel.
 
 **Every section of the table is written, not executed
 ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
-[ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)).** Unread marks, pins and private notes are still to come.
+[ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)), and so are marks for what is new, bookmarks and notes
+([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md)).** Not there: one list of all bookmarks, and marks in an
+export.
 
 P22.9 is one read-only projection beside the panels. No model writes it, and opening it changes nothing in the world. Two sources
 build the same idea from stored rows alone [O2], with an allowlist of fields a player may see

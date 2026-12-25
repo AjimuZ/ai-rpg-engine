@@ -70,7 +70,7 @@ class BookTest {
               "links":[{"to":"grove","accessible":true}]}}]}""";
     private static final List<String> TABLES = List.of("campaign", "campaign_event", "operation_journal", "canonical_outbox", "actor",
             "actor_resource", "item_instance", "quest_state", "quest_objective", "location_visit", "knowledge_claim", "knowledge_belief",
-            "encounter", "encounter_participant", "narration_publication", "campaign_stream_message");
+            "encounter", "encounter_participant", "narration_publication", "campaign_stream_message", "book_page_mark");
     @Autowired private Book book;
     @Autowired private BookController controller;
     @Autowired private CommandExecutionService executions;
@@ -108,7 +108,7 @@ class BookTest {
     /** Remove disposable rows. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
+        jdbc.execute("truncate book_page_mark, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, "
                 + "equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, "
                 + "memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, "
                 + "canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "

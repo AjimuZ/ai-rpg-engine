@@ -50,6 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       statements it holds or everybody knows, and where it last saw somebody;</li>
  *   <li>what was told in the moments just before by somebody other than the narrator ({@link LatelySaid}, P22.6-C), because a person's
  *       own answer is not in the narrator's conversation;</li>
+ *   <li>the notes in the in-game book that the player shares, as the player's opinion ({@link SharedNotes}, P22.9-C); a note that is not
+ *       shared is never read;</li>
  *   <li>the campaign's presentation settings (locale, locale and glossary revisions), its pinned
  *       content hash and recovery generation.</li>
  * </ul>
@@ -77,7 +79,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v12";
+    static final String POLICY = "rpgengine.narration.public-policy.v13";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final String POLICY_HASH = sha256(POLICY);
@@ -90,6 +92,7 @@ public class NarrationContextAssembler {
     private final SceneReader scenes;
     private final RecallReader memories;
     private final LatelySaid lately;
+    private final SharedNotes notes;
     private final String narratorTemplate = new NarrationContract().templateHash();
     private final TransactionTemplate reader;
 
@@ -104,6 +107,7 @@ public class NarrationContextAssembler {
         scenes = new SceneReader(jdbc);
         memories = new RecallReader(jdbc);
         lately = new LatelySaid(jdbc);
+        notes = new SharedNotes(jdbc);
         reader = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         reader.setReadOnly(true);
         reader.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -178,6 +182,7 @@ public class NarrationContextAssembler {
             var scene = scenes.read(moment, pinned, referenced);
             background.addAll(SceneCard.facts(scene));
             background.addAll(ifFound(() -> memories.read(moment, operation.said(), referenced, scene, pinned)));
+            background.addAll(ifFound(() -> notes.read(moment, pinned)));
             for (SceneCard.Person person : scene.people()) {
                 if (speakers.size() < NarrationContext.MAX_SPEAKERS
                         && speakers.stream().noneMatch(s -> s.actorId().equals(person.actorId()))) {

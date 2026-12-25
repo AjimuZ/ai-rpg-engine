@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -36,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The in-game book of one campaign (P22.9, ADR 0087, ADR 0089): an index and one page for each place, person, thing, recipe, quest,
+ * The in-game book of one campaign (P22.9, ADR 0087, ADR 0089, ADR 0090): an index and one page for each place, person, thing, recipe, quest,
  * statement, faction and adversary the player's character knows, and the chronicle of what happened.
  *
  * <p><b>It fills itself.</b> Every page is read from rows that play has stored: visits and moves, people seen and what was between them and
@@ -50,6 +51,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Consistency.</b> Like {@link PlayPanels}, everything is read in one read-only repeatable-read snapshot after the owner, adventure
  * and campaign scope is authorized, texts come only from public pack text, and nothing is written, drawn or advanced.
+ *
+ * <p><b>What is new.</b> Every entry carries the revision in which what the character knows of it last grew; each reader below says what
+ * counts. It is new while the player has not opened its page, or marked its section as read, since then ({@link BookMarks}). Coming back to
+ * a place, meeting somebody again and using a thing add events to a page and do not make it new.
  *
  * <p><b>Bounds.</b> An index and the events of a page come in parts of at most {@value #MAX_PART} with a cursor; the past is examined at
  * most {@value Chronicle#MAX_SCAN} events at a time.
@@ -169,13 +174,15 @@ public class Book {
             if (section == Section.CHRONICLE) {
                 var part = chronicle.read(head.teller(), cursor, limit, Chronicle.Only.ALL,
                         line -> search.finds(List.of(line.statement(), title(head, head.journey().at(line.sequence())))));
-                return new Index(head.scope(), head.locale().tag(), head.content() != null, section.wire(), null, List.of(),
-                        events(head, part.lines()), part.nextBefore());
+                return new Index(head.scope(), head.locale().tag(), head.content() != null, section.wire(), null, null,
+                        head.kept().seen(section, ""), List.of(), events(head, part.lines()), part.nextBefore());
             }
-            var known = known(head, section).stream().filter(entry -> search.finds(entry.words())).toList();
+            var all = known(head, section);
+            var known = all.stream().filter(entry -> search.finds(entry.words())).toList();
             int from = (int) Math.min(cursor == null ? 0 : cursor, known.size());
             int to = Math.min(from + limit, known.size());
             return new Index(head.scope(), head.locale().tag(), head.content() != null, section.wire(), known.size(),
+                    (int) all.stream().filter(entry -> entry.entry().fresh()).count(), null,
                     known.subList(from, to).stream().map(Known::entry).toList(), List.of(), to < known.size() ? (long) to : null);
         });
     }
@@ -219,6 +226,25 @@ public class Book {
         });
     }
 
+    /**
+     * Say which revision a reader of a page has before them.
+     *
+     * @param owner locally admitted owner
+     * @param adventure adventure that must own the campaign
+     * @param campaign campaign identity
+     * @param section which part of the book
+     * @param ref {@link Entry#ref} of an entry, or null for the whole section; the chronicle has no entries
+     * @return the current revision, or empty when the character does not know of such a thing
+     * @throws PlayPanels.ScopeUnavailable for a missing, foreign or mismatched scope
+     * @throws IllegalStateException inside an ambient transaction
+     * @throws org.springframework.dao.DataAccessException for storage failures
+     */
+    OptionalLong revision(UUID owner, UUID adventure, UUID campaign, Section section, String ref) {
+        Objects.requireNonNull(section, "section");
+        return within(owner, adventure, campaign, head -> ref == null || known(head, section).stream()
+                .anyMatch(entry -> entry.entry().ref().equals(ref)) ? OptionalLong.of(head.revision()) : OptionalLong.empty());
+    }
+
     /** Authorize the scope and read in one snapshot; the pinned pack is loaded before it, as {@link PlayPanels} does. */
     private <T> T within(UUID owner, UUID adventure, UUID campaign, Function<Head, T> read) {
         Objects.requireNonNull(owner, "owner");
@@ -242,11 +268,11 @@ public class Book {
                     + "and cc.adventure_id = c.adventure_id left join actor a on a.campaign_id = c.id and a.id = cc.actor_id where c.id = ? "
                     + "and c.adventure_id = ? and w.owner_id = ?", (row, index) -> new Head(new PlayPanels.Scope(adventure, campaign,
                             row.getObject(1, UUID.class), row.getLong(2)), SupportedLocale.fromTag(row.getString(3)), content,
-                            row.getObject(4, UUID.class), row.getString(5), row.getString(6), null), campaign, adventure, owner);
+                            row.getObject(4, UUID.class), row.getString(5), row.getString(6), null, null), campaign, adventure, owner);
             if (heads.isEmpty()) {
                 throw new PlayPanels.ScopeUnavailable();
             }
-            return read.apply(heads.getFirst().travelled(journey(heads.getFirst())));
+            return read.apply(heads.getFirst().with(journey(heads.getFirst()), BookMarks.read(jdbc, campaign)));
         }));
     }
 
@@ -256,7 +282,7 @@ public class Book {
         }
     }
 
-    /** What the character knows of a section, in the order it is listed; a campaign without a player's character has no entries. */
+    /** What the character knows of a section, bookmarks first and then in the order of the section; without a character nothing. */
     private List<Known> known(Head head, Section section) {
         if (head.player() == null) {
             return List.of();
@@ -273,8 +299,8 @@ public class Book {
             case CHRONICLE -> throw new IllegalStateException("the chronicle has no entries");
         };
         var alphabet = Collator.getInstance(Locale.forLanguageTag(head.locale().tag()));
-        return entries.stream().sorted(Comparator.comparingInt(Known::rank).thenComparing(Known::title, alphabet)
-                .thenComparing(entry -> entry.entry().ref())).toList();
+        return entries.stream().sorted(Comparator.comparing((Known entry) -> !entry.entry().pinned()).thenComparingInt(Known::rank)
+                .thenComparing(Known::title, alphabet).thenComparing(entry -> entry.entry().ref())).toList();
     }
 
     // Places.
@@ -282,7 +308,8 @@ public class Book {
     /**
      * The places the character knows: those they have been to, those an open way leads to from there, those they were told exist, and
      * those somebody told them something about. A place the pack keeps secret is known only once the character has been there or its
-     * existence was revealed to them; a rumor about it, or a secret way to it, is not enough.
+     * existence was revealed to them; a rumor about it, or a secret way to it, is not enough. What they know grows with the first arrival
+     * and with every statement about it.
      */
     private List<Known> places(Head head) {
         var journey = head.journey();
@@ -305,11 +332,14 @@ public class Book {
                 + "and c.superseded_revision is null and c.subject_ref like 'location:%' union select s.location_id from actor_sighting s "
                 + "where s.campaign_id = ? and s.observer_actor_id = ?", String.class, head.campaign(), head.player(), head.campaign(),
                 head.player()).stream().filter(told).forEach(place -> known.putIfAbsent(place, PlaceState.HEARD));
+        var news = new HashMap<String, Long>();
+        learned.all(head.campaign(), head.player()).forEach(tale -> news.merge(tale.subject(), tale.revision(), Math::max));
         return known.entrySet().stream().map(place -> {
             var name = head.text(place.getKey(), "/name");
             var visit = journey.visit(place.getKey());
-            return new Known(place.getValue().ordinal(), new Entry(place.getKey(), name, place.getValue().wire(),
-                    visit == null ? null : PlayPanels.Clock.at(visit.last())),
+            return new Known(place.getValue().ordinal(), head.entry(Section.PLACES, place.getKey(), name, place.getValue().wire(),
+                    visit == null ? null : PlayPanels.Clock.at(visit.last()), Math.max(journey.since(place.getKey()),
+                            news.getOrDefault(KnowledgeRefs.location(place.getKey()), 0L))),
                     words(place.getKey(), name, head.text(place.getKey(), "/description")), null);
         }).toList();
     }
@@ -356,10 +386,10 @@ public class Book {
         if (head.player() == null) {
             return new Journey(null, List.of(), List.of());
         }
-        var moves = jdbc.query("select sequence, world_time_seconds, payload ->> 'from', payload ->> 'to' from campaign_event where "
-                + "campaign_id = ? and event_type = 'ACTOR_MOVED' and visibility = 'PUBLIC' and state_revision <= ? and payload ->> "
-                + "'actorId' = ? order by sequence", (row, index) -> new Move(row.getLong(1), row.getLong(2), row.getString(3),
-                        row.getString(4)), head.campaign(), head.revision(), head.player().toString());
+        var moves = jdbc.query("select sequence, world_time_seconds, payload ->> 'from', payload ->> 'to', state_revision from "
+                + "campaign_event where campaign_id = ? and event_type = 'ACTOR_MOVED' and visibility = 'PUBLIC' and state_revision <= ? "
+                + "and payload ->> 'actorId' = ? order by sequence", (row, index) -> new Move(row.getLong(1), row.getLong(2), row.getString(3),
+                        row.getString(4), row.getLong(5)), head.campaign(), head.revision(), head.player().toString());
         String start = moves.isEmpty() ? head.here() : moves.getFirst().from();
         var recorded = jdbc.queryForList("select location_id from location_visit where campaign_id = ? and actor_id = ? and "
                 + "first_revision <= ? order by first_revision, location_id", String.class, head.campaign(), head.player(),
@@ -385,7 +415,7 @@ public class Book {
     }
 
     /** One arrival. */
-    private record Move(long sequence, long seconds, String from, String to) { }
+    private record Move(long sequence, long seconds, String from, String to, long revision) { }
 
     /** When somebody first and last came to a place, and how often. */
     private record Visit(long first, long last, int times) { }
@@ -413,6 +443,12 @@ public class Book {
             var arrivals = moves.stream().filter(move -> move.to().equals(place)).toList();
             return !begun && arrivals.isEmpty() ? null : new Visit(begun ? 0 : arrivals.getFirst().seconds(),
                     arrivals.isEmpty() ? 0 : arrivals.getLast().seconds(), arrivals.size() + (begun ? 1 : 0));
+        }
+
+        /** @return the revision of the first arrival in a place, or 0 for one the character began in or never came to */
+        long since(String place) {
+            return place.equals(start) ? 0 : moves.stream().filter(move -> move.to().equals(place)).mapToLong(Move::revision).findFirst()
+                    .orElse(0);
         }
 
         /** @return for each stay the first event in the place and the first one after it */
@@ -453,8 +489,9 @@ public class Book {
     }
 
     private static Entry entry(Head head, KnownPeople.Person person) {
-        return new Entry(person.id().toString(), head.said(person.name(), head.locale().tag()), person.tie().name().toLowerCase(Locale.ROOT),
-                person.sighting() == null ? null : PlayPanels.Clock.at(person.sighting().seconds()));
+        return head.entry(Section.PEOPLE, person.id().toString(), head.said(person.name(), head.locale().tag()),
+                person.tie().name().toLowerCase(Locale.ROOT), person.sighting() == null ? null
+                        : PlayPanels.Clock.at(person.sighting().seconds()), person.changed());
     }
 
     /**
@@ -501,23 +538,29 @@ public class Book {
 
     // Things.
 
-    /** The kinds of item the character holds, and those a public event shows they gave, received, used, wore, traded or were refused. */
+    /**
+     * The kinds of item the character holds, and those a public event shows they gave, received, used, wore, traded or were refused. What
+     * they know grows whenever some are made for them or change hands.
+     */
     private List<Known> things(Head head) {
         var held = held(head);
         var seen = new LinkedHashMap<String, Long>();
-        jdbc.query("select i.item, min(e.world_time_seconds) from campaign_event e cross join lateral (select e.payload ->> 'definitionId' "
-                + "as item union all select line ->> 'definitionId' from jsonb_array_elements(coalesce(e.payload -> 'offered', "
+        var moved = new HashMap<String, Long>();
+        jdbc.query("select i.item, min(e.world_time_seconds), coalesce(max(e.state_revision) filter (where e.event_type in "
+                + "('ITEM_CREATED', 'ITEM_TRANSFERRED', 'ITEM_TRADED')), 0) from campaign_event e cross join lateral (select e.payload ->> "
+                + "'definitionId' as item union all select line ->> 'definitionId' from jsonb_array_elements(coalesce(e.payload -> 'offered', "
                 + "'[]'::jsonb) || coalesce(e.payload -> 'requested', '[]'::jsonb)) line) i where e.campaign_id = ? and e.visibility = "
                 + "'PUBLIC' and e.state_revision <= ? and e.event_type = any(cast(? as text[])) and " + MINE + " and i.item is not null "
                 + "group by i.item order by i.item", row -> {
                     seen.put(row.getString(1), row.getLong(2));
+                    moved.put(row.getString(1), row.getLong(3));
                 }, head.campaign(), head.revision(), ITEM_EVENTS, head.player().toString());
         held.keySet().forEach(item -> seen.putIfAbsent(item, null));
         return seen.entrySet().stream().map(item -> {
             boolean carried = held.containsKey(item.getKey());
             var name = head.text(item.getKey(), "/name");
-            return new Known(carried ? 0 : 1, new Entry(item.getKey(), name, carried ? "carried" : "past",
-                    item.getValue() == null ? null : PlayPanels.Clock.at(item.getValue())),
+            return new Known(carried ? 0 : 1, head.entry(Section.THINGS, item.getKey(), name, carried ? "carried" : "past",
+                    item.getValue() == null ? null : PlayPanels.Clock.at(item.getValue()), moved.getOrDefault(item.getKey(), 0L)),
                     words(item.getKey(), name, head.text(item.getKey(), "/description"), head.text(item.getKey(), "/appearance/summary")),
                     null);
         }).toList();
@@ -548,13 +591,13 @@ public class Book {
 
     // Recipes.
 
-    /** The abilities the player made, each in its latest version, under the name the player gave it. */
+    /** The abilities the player made, each in its latest version, under the name the player gave it; a new version is news. */
     private List<Known> recipes(Head head) {
-        return jdbc.query("select distinct on (recipe_id) recipe_id, label, learned_world_time from learned_recipe where campaign_id = ? "
-                + "and actor_id = ? order by recipe_id, version desc", (row, index) -> {
+        return jdbc.query("select distinct on (recipe_id) recipe_id, label, learned_world_time, learned_revision from learned_recipe "
+                + "where campaign_id = ? and actor_id = ? order by recipe_id, version desc", (row, index) -> {
                     var name = head.said(row.getString(2), head.locale().tag());
-                    return new Known(0, new Entry(row.getString(1), name, "learned", PlayPanels.Clock.at(row.getLong(3))),
-                            words(row.getString(1), name), null);
+                    return new Known(0, head.entry(Section.RECIPES, row.getString(1), name, "learned", PlayPanels.Clock.at(row.getLong(3)),
+                            row.getLong(4)), words(row.getString(1), name), null);
                 }, head.campaign(), head.player());
     }
 
@@ -570,10 +613,19 @@ public class Book {
 
     // Quests.
 
-    /** The quests the panels list, by the same rule: discovered ones, and a hidden one only after it has ended. */
+    /**
+     * The quests the panels list, by the same rule: discovered ones, and a hidden one only after it has ended. A quest is news when its
+     * status changes and when something it asks for is done.
+     */
     private List<Known> quests(Head head) {
         var order = List.of(QuestStatus.ACTIVE.wire(), QuestStatus.AVAILABLE.wire(), QuestStatus.SUSPENDED.wire(),
                 QuestStatus.COMPLETED.wire(), QuestStatus.FAILED.wire());
+        var moved = new HashMap<String, Long>();
+        jdbc.query("select s.quest_id, greatest(s.updated_revision, max(o.satisfied_revision)) from quest_state s left join quest_objective o "
+                + "on o.campaign_id = s.campaign_id and o.quest_id = s.quest_id where s.campaign_id = ? group by s.campaign_id, s.quest_id",
+                row -> {
+                    moved.put(row.getString(1), row.getLong(2));
+                }, head.campaign());
         return panels.quests(head.campaign(), head.content(), head.locale(), head.revision()).stream().map(quest -> {
             var texts = new ArrayList<PlayPanels.Text>();
             texts.add(quest.summary());
@@ -581,8 +633,8 @@ public class Book {
             if (quest.outcome() != null) {
                 texts.add(quest.outcome().description());
             }
-            return new Known(order.indexOf(quest.status()), new Entry(quest.id(), quest.name(), quest.status(), null),
-                    words(quest.id(), quest.name(), texts.toArray(PlayPanels.Text[]::new)), quest);
+            return new Known(order.indexOf(quest.status()), head.entry(Section.QUESTS, quest.id(), quest.name(), quest.status(), null,
+                    moved.getOrDefault(quest.id(), 0L)), words(quest.id(), quest.name(), texts.toArray(PlayPanels.Text[]::new)), quest);
         }).toList();
     }
 
@@ -595,7 +647,7 @@ public class Book {
 
     // Facts and rumors.
 
-    /** What the character has learned in words, the last first; a statement is listed and found by what it says. */
+    /** What the character has learned in words, the last first; a statement is listed and found by what it says, and news when learned. */
     private List<Known> tales(Head head) {
         var known = new ArrayList<Known>();
         for (var tale : learned.all(head.campaign(), head.player())) {
@@ -606,8 +658,8 @@ public class Book {
     }
 
     private static Entry entry(Head head, KnownTales.Tale tale) {
-        return new Entry(tale.id().toString(), head.said(tale.statement(), tale.locale()), tale.stance().toLowerCase(Locale.ROOT),
-                tale.seconds() == null ? null : PlayPanels.Clock.at(tale.seconds()));
+        return head.entry(Section.TALES, tale.id().toString(), head.said(tale.statement(), tale.locale()),
+                tale.stance().toLowerCase(Locale.ROOT), tale.seconds() == null ? null : PlayPanels.Clock.at(tale.seconds()), tale.revision());
     }
 
     /** What the character has learned about something, the last first and at most {@value #MAX_PART}. */
@@ -650,7 +702,8 @@ public class Book {
 
     /**
      * The factions whose view of the character has changed: an ended quest the player can read moved it. A faction the pack keeps secret
-     * is known only once its existence was revealed. How they stand is told in words, because the number is the author's instrument.
+     * is known only once its existence was revealed. How they stand is told in words, because the number is the author's instrument. Every
+     * such quest is news.
      */
     private List<Known> factions(Head head) {
         if (head.content() == null) {
@@ -660,13 +713,13 @@ public class Book {
         var standings = Reputation.of(head.content().quests(), shifts.stream().collect(Collectors.toMap(shift -> shift.quest().id(),
                 shift -> shift.quest().outcome().id(), (one, same) -> one)));
         var revealed = revealed(head);
-        var latest = new LinkedHashMap<String, Long>();
-        shifts.forEach(shift -> latest.merge(shift.faction(), shift.seconds(), Math::max));
+        var latest = new LinkedHashMap<String, Shift>();
+        shifts.forEach(shift -> latest.putIfAbsent(shift.faction(), shift));
         return latest.entrySet().stream().filter(faction -> head.content().disclosed().contains(faction.getKey())
                 || revealed.contains("definition:" + faction.getKey())).map(faction -> {
                     var name = head.text(faction.getKey(), "/name");
-                    return new Known(0, new Entry(faction.getKey(), name, standing(standings.toward(faction.getKey())),
-                            PlayPanels.Clock.at(faction.getValue())), words(faction.getKey(), name,
+                    return new Known(0, head.entry(Section.FACTIONS, faction.getKey(), name, standing(standings.toward(faction.getKey())),
+                            PlayPanels.Clock.at(faction.getValue().seconds()), faction.getValue().revision()), words(faction.getKey(), name,
                                     head.text(faction.getKey(), "/description")), null);
                 }).toList();
     }
@@ -677,25 +730,25 @@ public class Book {
     }
 
     /** One quest that changed how a faction sees the character, and when it ended. */
-    private record Shift(String faction, int delta, PlayPanels.Quest quest, long seconds) { }
+    private record Shift(String faction, int delta, PlayPanels.Quest quest, long seconds, long revision) { }
 
     /** Every change by a quest the player can read, the latest first. */
     private List<Shift> shifts(Head head) {
-        var ended = new HashMap<String, Long>();
-        jdbc.query("select s.quest_id, e.world_time_seconds from quest_state s join campaign_event e on e.campaign_id = s.campaign_id and "
-                + "e.sequence = s.event_sequence where s.campaign_id = ? and s.outcome_id is not null", row -> {
-                    ended.put(row.getString(1), row.getLong(2));
+        var ended = new HashMap<String, long[]>();
+        jdbc.query("select s.quest_id, e.world_time_seconds, e.state_revision from quest_state s join campaign_event e on e.campaign_id "
+                + "= s.campaign_id and e.sequence = s.event_sequence where s.campaign_id = ? and s.outcome_id is not null", row -> {
+                    ended.put(row.getString(1), new long[] {row.getLong(2), row.getLong(3)});
                 }, head.campaign());
         var shifts = new ArrayList<Shift>();
         for (var quest : panels.quests(head.campaign(), head.content(), head.locale(), head.revision())) {
             var outcome = quest.outcome() == null ? null : head.content().quests().quests().get(quest.id())
                     .outcome(quest.outcome().id()).orElse(null);
             if (outcome != null) {
-                outcome.reputation().forEach(change -> shifts.add(new Shift(change.faction(), change.delta(), quest,
-                        ended.getOrDefault(quest.id(), 0L))));
+                long[] end = ended.getOrDefault(quest.id(), new long[2]);
+                outcome.reputation().forEach(change -> shifts.add(new Shift(change.faction(), change.delta(), quest, end[0], end[1])));
             }
         }
-        shifts.sort(Comparator.comparingLong(Shift::seconds).reversed().thenComparing(shift -> shift.quest().id()));
+        shifts.sort(Comparator.comparingLong(Shift::revision).reversed().thenComparing(shift -> shift.quest().id()));
         return shifts;
     }
 
@@ -709,18 +762,22 @@ public class Book {
 
     // Adversaries.
 
-    /** The hostile participants of the fights the character was in; entering a fight shows them all. */
+    /**
+     * The hostile participants of the fights the character was in; entering a fight shows them all. The beginning and the end of a fight
+     * are news, and so is what an assessment finds out.
+     */
     private List<Known> adversaries(Head head) {
-        var meetings = new LinkedHashMap<String, List<Meeting>>();
-        meetings(head).forEach(met -> meetings.computeIfAbsent(met.adversary(), ref -> new ArrayList<>()).add(met.meeting()));
+        var meetings = new LinkedHashMap<String, List<Met>>();
+        meetings(head).forEach(met -> meetings.computeIfAbsent(met.adversary(), ref -> new ArrayList<>()).add(met));
         return meetings.entrySet().stream().map(met -> {
             int split = met.getKey().lastIndexOf('/');
             String fight = met.getKey().substring(0, split);
             String field = "/participants/" + met.getKey().substring(split + 1);
             var name = head.text(fight, field + "/name");
-            var last = met.getValue().getLast();
+            var last = met.getValue().getLast().meeting();
             String state = last.outcome() == null ? "fighting" : last.fate();
-            return new Known(last.outcome() == null ? 0 : 1, new Entry(met.getKey(), name, state, last.clock()),
+            return new Known(last.outcome() == null ? 0 : 1, head.entry(Section.ADVERSARIES, met.getKey(), name, state, last.clock(),
+                    met.getValue().stream().mapToLong(Met::revision).max().orElse(0)),
                     words(met.getKey(), name, head.text(fight, field + "/description"), last.fight().name()), null);
         }).toList();
     }
@@ -734,29 +791,33 @@ public class Book {
                 + entry.ref().substring(split + 1) + "/description"), new Chronicle.Part(List.of(), null)).with(new Fights(met));
     }
 
-    /** One opponent in one fight. */
-    private record Met(String adversary, Meeting meeting) { }
+    /** One opponent in one fight, with the revision in which the character last learned something of it. */
+    private record Met(String adversary, Meeting meeting, long revision) { }
 
     /** Every opponent of every fight, the oldest fight first. */
     private List<Met> meetings(Head head) {
         var outcomes = new HashMap<String, String>();
         var known = new HashMap<List<String>, Insight>();
-        jdbc.query("select event_type, payload::text from campaign_event where campaign_id = ? and visibility = 'PUBLIC' and "
+        // By fight for its end, and by fight and opponent for what was found out.
+        var news = new HashMap<List<String>, Long>();
+        jdbc.query("select event_type, payload::text, state_revision from campaign_event where campaign_id = ? and visibility = 'PUBLIC' and "
                 + "state_revision <= ? and event_type in ('ENCOUNTER_SETTLED', 'ASSESSMENT_RESOLVED') order by sequence", row -> {
                     JsonNode event = JSON.readTree(row.getString(2));
                     String encounter = event.path("encounterId").asString("");
                     if (row.getString(1).equals("ENCOUNTER_SETTLED")) {
                         outcomes.put(encounter, event.path("outcome").asString(null));
+                        news.put(List.of(encounter), row.getLong(3));
                     } else if (event.path("revealed").isObject()) {
                         var revealed = event.path("revealed");
                         // The newest one stands, as in the combat panel; Health left at that moment is no lasting knowledge.
                         known.put(List.of(encounter, event.path("targetId").asString("")), new Insight(revealed.path("healthMax").asInt(0),
                                 revealed.path("guard").asInt(0), revealed.path("resistance").asInt(0), revealed.path("armor").asInt(0)));
+                        news.put(List.of(encounter, event.path("targetId").asString("")), row.getLong(3));
                     }
                 }, head.campaign(), head.revision());
         return jdbc.query("select p.participant_id, p.status, e.id::text, e.template_id, e.location_id, e.round, e.event_sequence, "
-                + "s.world_time_seconds from encounter e join encounter_participant p on p.campaign_id = e.campaign_id and p.encounter_id = "
-                + "e.id join campaign_event s on s.campaign_id = e.campaign_id and s.sequence = e.event_sequence where e.campaign_id = ? and "
+                + "s.world_time_seconds, s.state_revision from encounter e join encounter_participant p on p.campaign_id = e.campaign_id and "
+                + "p.encounter_id = e.id join campaign_event s on s.campaign_id = e.campaign_id and s.sequence = e.event_sequence where e.campaign_id = ? and "
                 + "p.side = 'HOSTILE' and p.actor_id is null order by e.event_sequence, p.ordinal", (row, index) -> {
                     String encounter = row.getString(3);
                     String fight = row.getString(4);
@@ -767,7 +828,8 @@ public class Book {
                                 case "SURRENDERED" -> "surrendered";
                                 case "ESCAPED" -> "escaped";
                                 default -> "standing";
-                            }, known.get(List.of(encounter, row.getString(1)))));
+                            }, known.get(List.of(encounter, row.getString(1)))), Math.max(row.getLong(9), Math.max(
+                                    news.getOrDefault(List.of(encounter), 0L), news.getOrDefault(List.of(encounter, row.getString(1)), 0L))));
                 }, head.campaign());
     }
 
@@ -809,7 +871,8 @@ public class Book {
         var place = head.link(head.journey().at(ends[1]));
         var clock = jdbc.queryForObject("select world_time_seconds from campaign_event where campaign_id = ? and sequence = ?",
                 (row, index) -> PlayPanels.Clock.at(row.getLong(1)), head.campaign(), ends[1]);
-        return Optional.of(page(head, Section.CHRONICLE, new Entry(ref, place == null ? null : place.name(), "told", clock), null,
+        return Optional.of(page(head, Section.CHRONICLE, new Entry(ref, place == null ? null : place.name(), "told", clock, false,
+                false), null,
                 new Chronicle.Part(lines, null)).with(new Turn(place, previous, next, older == null, List.copyOf(passages))));
     }
 
@@ -826,7 +889,9 @@ public class Book {
 
     private static Page page(Head head, Section section, Entry entry, PlayPanels.Text text, Chronicle.Part part) {
         return new Page(head.scope(), head.locale().tag(), head.content() != null, section.wire(), entry, text, null, null, null, null, null,
-                null, null, List.of(), null, events(head, part.lines()), part.nextBefore());
+                null, null, List.of(), null, events(head, part.lines()), part.nextBefore(), section == Section.CHRONICLE ? null
+                        : head.kept().seen(section, entry.ref()), section == Section.CHRONICLE ? null
+                                : head.kept().leaf(section, entry.ref()).mark());
     }
 
     /** What a place is called, for a search; an empty text for none. */
@@ -872,9 +937,20 @@ public class Book {
 
     /** The authorized campaign as the snapshot sees it; the player's character is null in a campaign without one. */
     private record Head(PlayPanels.Scope scope, SupportedLocale locale, PanelContent content, UUID player, String hero, String here,
-            Journey journey) {
-        Head travelled(Journey journey) {
-            return new Head(scope, locale, content, player, hero, here, journey);
+            Journey journey, BookMarks.Kept kept) {
+        /** This campaign with where the character has been and what the player keeps. */
+        Head with(Journey journey, BookMarks.Kept kept) {
+            return new Head(scope, locale, content, player, hero, here, journey, kept);
+        }
+
+        /**
+         * One line of an index, as the player left it.
+         *
+         * @param changed revision in which what the character knows of it last grew, or 0 for the beginning of the campaign
+         */
+        Entry entry(Section section, String ref, PlayPanels.Text name, String state, PlayPanels.Clock clock, long changed) {
+            Long seen = kept.seen(section, ref);
+            return new Entry(ref, name, state, clock, seen == null || changed > seen, kept.leaf(section, ref).mark().pinned());
         }
 
         UUID campaign() {
@@ -926,8 +1002,11 @@ public class Book {
      *        chronicle: {@code told}
      * @param clock last arrival at a place, last time the character knew where a person was, first public event of a thing, when a recipe
      *        or a statement was learned, last change of a faction's view, last fight with an adversary, or null
+     * @param fresh whether the character has learned of it, or something new of it, since the player last read its page or marked its
+     *        section as read; false for a turn of the chronicle
+     * @param pinned whether the player put a bookmark on its page
      */
-    public record Entry(String ref, PlayPanels.Text name, String state, PlayPanels.Clock clock) { }
+    public record Entry(String ref, PlayPanels.Text name, String state, PlayPanels.Clock clock, boolean fresh, boolean pinned) { }
 
     /**
      * One event of the past.
@@ -945,12 +1024,15 @@ public class Book {
      * @param contentAvailable false when the pinned content could not be loaded: nothing has a name then, and quests are missing
      * @param section which index
      * @param total entries found, or null for the chronicle, whose events are counted by nobody
+     * @param fresh how many entries of the whole section are new, whatever was searched for; null for the chronicle
+     * @param seen revision up to which the player has read the chronicle, so that a later event is new; null when they never opened it, and
+     *        for every other section
      * @param entries entries of any section but the chronicle
      * @param events events of the chronicle, the newest first
      * @param next cursor of the next part, or null after the last; the chronicle can have one after a part with nothing found in it
      */
-    public record Index(PlayPanels.Scope scope, String locale, boolean contentAvailable, String section, Integer total,
-            List<Entry> entries, List<Event> events, Long next) { }
+    public record Index(PlayPanels.Scope scope, String locale, boolean contentAvailable, String section, Integer total, Integer fresh,
+            Long seen, List<Entry> entries, List<Event> events, Long next) { }
 
     /** A way between the place of the page and another one. */
     public record Way(Link place, long seconds) { }
@@ -1076,16 +1158,20 @@ public class Book {
      * @param meetings the last fights with an adversary, the newest first
      * @param events what happened with it, the newest first; in a turn the oldest first
      * @param nextBefore cursor of older events, or null
+     * @param seen revision up to which the player has read this page before, so that a later event on it is new; null when they never
+     *        opened it, and for a turn
+     * @param mark the player's bookmark and note, or null for a turn, which has none
      */
     public record Page(PlayPanels.Scope scope, String locale, boolean contentAvailable, String section, Entry entry, PlayPanels.Text text,
             PlaceFacts place, PersonFacts person, ThingFacts thing, RecipeFacts recipe, PlayPanels.Quest quest, TaleFacts tale,
-            FactionFacts faction, List<Meeting> meetings, Turn turn, List<Event> events, Long nextBefore) {
+            FactionFacts faction, List<Meeting> meetings, Turn turn, List<Event> events, Long nextBefore, Long seen, BookMarks.Mark mark) {
         /** This page with the part of its section, which is one of the types above. */
         private Page with(Object facts) {
             return new Page(scope, locale, contentAvailable, section, entry, text, only(facts, PlaceFacts.class),
                     only(facts, PersonFacts.class), only(facts, ThingFacts.class), only(facts, RecipeFacts.class),
                     only(facts, PlayPanels.Quest.class), only(facts, TaleFacts.class), only(facts, FactionFacts.class),
-                    facts instanceof Fights fights ? fights.meetings() : List.of(), only(facts, Turn.class), events, nextBefore);
+                    facts instanceof Fights fights ? fights.meetings() : List.of(), only(facts, Turn.class), events, nextBefore,
+                    seen, mark);
         }
 
         private static <T> T only(Object facts, Class<T> part) {

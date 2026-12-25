@@ -353,8 +353,12 @@ V48 scope (P22.7-B) adds no table and no column: a unique index on `campaign_eve
 their bond twice, and the check of `actor_episode` knows two more kinds. Both belong to the schema part of the dump, so a restore needs no
 new step. The offline checks in `test_backup.py` passed after the update; no live V48 dump/restore rehearsal has been run.
 
+V49 scope (P22.9-C) adds the table `book_page_mark`: how far the player has read each page of the in-game book, their bookmarks and
+their notes. A note is the player's own text, so an archive holds it in clear like the rest of the campaign. The table is dumped whole, and
+a restore needs no retirement step. `test_backup.py` has not been run on it, and no live V49 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V48 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V49 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

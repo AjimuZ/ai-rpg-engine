@@ -341,6 +341,11 @@ export class CampaignServer {
    * not know. A thrown TypeError models a lost reply, a pending promise a slow one.
    */
   bookBody: ((address: string) => unknown) | null = null;
+  /** What was written about pages of the book (P22.9-C): the address after `/book/` without its scope, the CSRF header and the decoded body, in order. */
+  readonly bookWrites: { readonly address: string; readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
+  /** Reply to such a write; the default stores a mark as it was asked for. Throwing a TypeError models a lost reply. */
+  bookReply: (address: string, body: Record<string, any>) => Response | Promise<Response> = (address, body) => json(address.endsWith('/opened') ? { seen: body['revision'] }
+    : { pinned: body['pinned'], note: body['note'], shared: body['shared'], version: body['version'] + 1 });
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -389,6 +394,12 @@ export class CampaignServer {
       return Promise.resolve(this.actionsBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.actionsBody()));
     }
     if (url.includes('/book/')) {
+      if (init?.method === 'POST') {
+        const address = url.slice(url.indexOf('/book/') + 6, url.indexOf('?'));
+        const body = JSON.parse(String(init.body));
+        this.bookWrites.push({ address, csrf: (init.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body });
+        return Promise.resolve().then(() => this.bookReply(address, body));
+      }
       return Promise.resolve().then(async () => {
         const body = await this.bookBody?.(url.slice(url.indexOf('/book/') + 6)) ?? null;
         return body === null ? json({ code: 'BOOK_PAGE_UNAVAILABLE' }, 404) : json(body);

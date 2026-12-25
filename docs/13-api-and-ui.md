@@ -294,6 +294,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
+| `POST /api/v1/campaigns/{id}/book/{section}/opened`, `POST /api/v1/campaigns/{id}/book/{section}/mark` | How far the player has read, a bookmark and a note (P22.9-C; written, not built, not run) | The player's own marks: no revision, event or world time changes; only a note the player shares reaches the narrator ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/interpretations`, `GET …/{requestId}`, `POST …/{requestId}/cancel` | Typed words read as one proposed action, a question or a reason (P08.8-E; written, not built, not run) | Submits and stores nothing; the player confirms a proposal through the command route ([details](#p088-interpretation-of-typed-words)) |
 | `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
@@ -658,23 +659,36 @@ definitions by identifier.
 
 ### P22.9 in-game book
 
-*Written, not built and not run. Unread marks and private notes are still missing.*
+*Written, not built and not run.*
 
 Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
-[ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)). Both use the admission and
+[ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)), and two writes keep what is the player's own
+([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md)). The reads use the admission and
 the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
 and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `people`, `things`, `recipes`, `quests`, `tales`,
 `factions`, `adversaries` or `chronicle`.
 
 - `GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` answers 200 with
-  `scope`, `locale`, `contentAvailable`, `section`, `total`, `entries`, `events` and `next`. An entry is `{ref, name, state, clock}`. `q` (at
+  `scope`, `locale`, `contentAvailable`, `section`, `total`, `fresh`, `seen`, `entries`, `events` and `next`. An entry is
+  `{ref, name, state, clock, fresh, pinned}`; bookmarked entries come first. `fresh` counts the new entries of the whole section and is null in the
+  chronicle, where `seen` is the revision the player has read up to, or null. `q` (at
   most 100 characters) keeps the entries whose texts hold every word, whatever their case and accents. `total` counts what was found and is
   null in the chronicle, whose lines are in `events`, newest first. `next` is the cursor of the next part or null; in the chronicle it can be
   there after a part in which nothing was found, because one request examines at most 1,000 stored events.
 - `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
   with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `person`, `thing`, `recipe`, `quest`,
-  `tale`, `faction`, `meetings` and `turn` as the section asks, `events` and `nextBefore`. For the chronicle `ref` is the `sequence` of any event of the turn. A page the
+  `tale`, `faction`, `meetings` and `turn` as the section asks, `events`, `nextBefore`, `seen` (as it was before this reading) and
+  `mark` (`{pinned, note, shared, version}`; null for a turn). For the chronicle `ref` is the `sequence` of any event of the turn. A page the
   character has none of is 404 `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
+- `POST /api/v1/campaigns/{campaignId}/book/{section}/opened?adventureId={uuid}` with `{"ref": "…" or null, "revision": n}` records that the
+  player has read a page, or with null the whole section, as it was at that revision, and answers 200 `{"seen": n}`. The stored revision never
+  goes back. The chronicle takes only null. A revision that is not reached yet is 400.
+- `POST /api/v1/campaigns/{campaignId}/book/{section}/mark?adventureId={uuid}` with `{"ref", "pinned", "note", "shared", "version"}` replaces the
+  bookmark and the note of a page and answers 200 with the mark. `note` is null or up to 2,000 characters; a shared one has at most 200. Asking
+  again for what is stored changes nothing. 409 `BOOK_MARK_CHANGED` refuses a change based on an older `version`, 409 `BOOK_NOTES_FULL` a
+  sixth shared note, 413 `COMMAND_BODY_TOO_LARGE` a body that is too large. The chronicle has no marks.
+
+Both writes need the CSRF proof, use the codes of the reads, and change neither the revision nor the time of the campaign.
 
 | Section | `state` of an entry | What only its page has |
 | --- | --- | --- |
@@ -697,7 +711,9 @@ P10.5 journal and the player export since this task, says what places, items, qu
 name.
 
 The playthrough view has a closed section, "Book". Opening it reads the places. A page is shown over the index, links lead to other pages, and
-Back returns the same way with the focus on the entry it was opened from. What is open stays until the next reply is there, also when a read
+Back returns the same way with the focus on the entry it was opened from. New lines and events say "New"; showing a page or the chronicle
+reports the reading, and "Mark all as read" does it for a section. Under each page are the bookmark button, the note and the choice to tell it
+to the narrator, with a sentence that it is sent to the configured service. Words that were not saved stay while the book is open. What is open stays until the next reply is there, also when a read
 fails, and is read again when the playthrough moves to a newer revision.
 
 ### P17.1-D.4 shops
