@@ -6,6 +6,8 @@
 
 **Extended by [ADR 0021](0021-inference-backends-and-model-selection.md):** the runtime chosen here is the default backend of the three text slots, and each slot may be assigned another backend, including free local models and API keys. Decisions 3, 4, 7 and the terms gate still govern the agent runtimes.
 
+**Completed by [ADR 0064](0064-the-second-narration-runtime-runs-one-client-per-task.md):** how the Claude runtime runs, and a change to decision 7: its estimated cost is added up since the engine's start and not recorded per task.
+
 ## Context
 
 ADR 0002 made Codex app-server the only narration runtime of the first release, and ADR 0013 fixed how that runtime is isolated. On 25 October 2026 the owner asked to be able to run the engine with Claude as well, using one runtime or the other, with Codex staying the default for now.

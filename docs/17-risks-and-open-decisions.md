@@ -256,8 +256,8 @@ The repository-license decision was resolved on 22 October 2026: project softwar
 | Publication naming checks | AI RPG Engine selected by the owner and recorded with its derived identifiers in [ADR 0010](adr/0010-name-scope-format-licensing.md); repository `AjimuZ/ai-rpg-engine` exists (private). No trademark search has been done | P19.1, before public release | Trademark/name review and owner publication decision |
 | Exact dependency patches | Resolved by [ADR 0009](adr/0009-toolchain-baseline.md) for the frontend (Angular 22.2.3, TypeScript 6.0.3, Node.js 24.22.1 LTS, npm 11.19.1); the backend, build, and database (Spring Boot 4.1.2 on Java 21, Maven 3.10.0 through Maven Wrapper 3.3.4, Flyway 12.4.0, PostgreSQL 18.6 image by digest); and the host, image, Compose, and shell baseline (Temurin 21 JDK/JRE and Node.js 24.22.1 images by digest, Docker Engine 29.0+, Compose 5.0+, Buildx, GNU Bash 4.4+). The narration runtime image and executable are pinned too: release 0.164.0 by checksum on a digest-pinned Debian 13 base (P01.1) | Resolved; refresh under the ADR 0009 policy | Official compatibility and reproducible dependency matrix |
 | Codex release baseline | App-server 0.164.0 is pinned. P01.1 verified discovery without an account over stdio and over the packaged Unix socket, which uses WebSocket framing. P01.2 verifies seven scripted turns across two threads, reconnect/resume, explicit upstream settings/schema, terminal states and interruption. The separate owner-signed-in neutral output/resume check also passed. P01.3 verifies the isolation profile with fixtures; its live re-check hit the account usage limit. P01.4 verifies lifecycle/EOF/timeout/stderr/early-event behavior with synthetic and real-runtime checks. Relay loss leaves turns active until reconciled; init is required for prompt service stop. P01.5 retains neutral projected exchanges and the [compatibility matrix](../tools/runtime_probe/COMPATIBILITY.md); this remains developer proof, not production readiness | P01.6, P02, P08 and live isolation recheck | Actual container/client/account contract and isolation tests |
-| Narration runtime selection | `codex` by default; `claude` selectable, one at a time, no automatic failover ([ADR 0020](adr/0020-selectable-narration-runtime.md)) | P20 | Parity fixtures, startup guards, and a recorded terms review for the chosen sign-in mode |
-| Claude sign-in and billing mode | The owner's own subscription sign-in through Anthropic's flow; an owner API key as the explicit alternative; not called supported until the terms review is recorded | P20.1, P20.4 | Review of Anthropic's Consumer or Commercial terms, plus an opt-in live neutral smoke |
+| Narration runtime selection | `codex` by default; `claude` selectable, one at a time, no automatic failover ([ADR 0020](adr/0020-selectable-narration-runtime.md)) | P20 | Parity fixtures and startup guards are written and not run (P20.2 to P20.4-A); the terms review for the chosen sign-in mode is not recorded |
+| Claude sign-in and billing mode | The owner's own subscription sign-in through Anthropic's flow; an owner API key as the explicit alternative; not called supported until the terms review is recorded | P20.1, P20.4 | Review of Anthropic's Consumer or Commercial terms ([inputs](#terms-review-inputs-for-the-second-narration-runtime)), plus an opt-in live neutral smoke |
 | Default local models for the reference host | Text: Gemma 4 12B-it QAT Q4_0 resident for all three text slots. Image: Anima Aesthetic v1.1 by the owner's decision, the model for non-commercial use only ([ADR 0062](adr/0062-anima-aesthetic-is-the-recommended-local-image-default.md)), with RealVisXL V5.0 for photorealistic pictures, NoobAI-XL 1.1, WAI-illustrious-SDXL v17.0, Pony Diffusion V6 XL and SDXL base 1.0 as alternatives. Codex remains the default narration runtime ([ADR 0021](adr/0021-inference-backends-and-model-selection.md)) | P21.1–P21.6 | Reference-host measurements, bilingual narration evaluation, license review |
 | Memory upgrade for local models | The host has one 16 GB module and three free slots; no purchase is assumed | Owner | Measured memory pressure in P21; a second matching module would restore dual-channel operation |
 | Model catalog maintenance | Pinned, hash-verified entries reviewed with each release; owner-added entries are unverified by definition | P21.1 | Catalog schema and review checklist |
@@ -271,6 +271,44 @@ The repository-license decision was resolved on 22 October 2026: project softwar
 | Backup retention path/settings | Owner data directory, rolling snapshots, independent daily backups | P16 | Disk usage and successful restore |
 | Semantic retrieval | Deferred | Only after measured recall failures | Structured/full-text benchmark and new dependency decision |
 | Visual authoring editor | Deferred beyond v1 | Separate initiative | File-contract stability and author feedback |
+
+### Terms-review inputs for the second narration runtime
+
+These are inputs for the owner's review (P20.1-D), not its outcome. Nobody has decided yet whether either sign-in mode is
+permitted for this use. The statements come from Anthropic's
+[legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance), read on 25 December 2026. The page can
+change; the terms it links to decide, not this summary.
+
+| The page says | What the engine does |
+| --- | --- |
+| Commercial Terms cover Team, Enterprise and API users; Consumer Terms cover Free, Pro, Max and Ultra | Both modes exist, so the terms to read depend on the mode and the account |
+| Running Claude Code inside a product requires agreeing to the Commercial Terms | The engine starts the client in a container on the owner's computer |
+| The binary must not be modified, and no built-in authentication method may be removed, disabled or restricted | The image installs the published, pinned binary. The start guard refuses credentials of the mode that was not chosen, and key mode has no sign-in command |
+| Each end user signs in with their own key or plan and is billed directly; nobody may pay for, resell or intermediate usage for them | The owner uses their own account; the project has no server and no account of its own |
+| Developers of products should use API keys. They may not offer Claude.ai login in their own application, or route requests through plan credentials on behalf of their users | The subscription is one of two modes. `./start.sh --login` runs the client's own sign-in in its container |
+| Developers may not collect, store or intermediate Claude.ai credentials or session tokens; sign-in must complete through Anthropic's own flow | The client keeps the sign-in in a volume that only its container mounts. No other part reads it |
+| Customers may provision and manage their own API keys | The launcher asks for the key and writes it to a private file that is not encrypted |
+| A user may sign in to the unmodified binary with their own subscription, also where a platform hosts it | Subscription mode is meant to be this case |
+| Plan limits assume ordinary individual use, and plan sign-in is designed for ordinary use of Claude Code | The engine sends one task at a time, but it writes them, and a long session can send many |
+| A product may say in plain text that it runs Claude Code, without the names or logos in its own name | The documents and the interface use plain text only |
+| Restrictions can be enforced without notice | The launcher's notice links the terms and says that the owner must check them. It does not mention this |
+
+Questions that only the owner can answer, if needed with Anthropic:
+
+1. Does an engine that starts the client for its own owner route requests "on behalf of" a user, or is the owner simply using
+   their own client?
+2. Is narration that a program requests an ordinary use of the plan?
+3. Does refusing the other kind of credential restrict a built-in sign-in method, or is it only a check against accidental
+   billing?
+4. Does publishing the engine for other people change any of these answers?
+
+| Mode | Outcome | Date |
+| --- | --- | --- |
+| Subscription | Not recorded | — |
+| API key | Not recorded | — |
+
+Until an outcome is recorded for a mode, the engine calls the runtime experimental. If a mode is refused, it is documented as
+disabled and the other one stays.
 
 ## 3. Scope-change procedure
 

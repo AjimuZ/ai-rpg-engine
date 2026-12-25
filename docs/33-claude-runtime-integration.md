@@ -2,7 +2,7 @@
 
 ## 1. Status and scope
 
-**Design specification, partly qualified on fixtures.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime. The runtime image (section 4.1), the engine's adapter (section 4.2) and the Compose service (section 4.3) are written, but nothing has been built or run, the launcher cannot select them yet, and the client has passed no compatibility gate with a live account. P20.1-A pinned the client (2.1.323) and P20.1-B proved its isolation profile on fixtures. P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 as a runtime-probe script, and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. Package P20 still has to package, adapt and verify the runtime. Until then the engine must not call `claude` supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
+**Written, partly qualified on fixtures, never started.** [ADR 0020](adr/0020-selectable-narration-runtime.md) makes Claude a selectable alternative to Codex for the engine's narration runtime, and [ADR 0064](adr/0064-the-second-narration-runtime-runs-one-client-per-task.md) decides how it runs. On fixtures, P20.1-A pinned the client (2.1.323), P20.1-B proved its isolation profile, and P20.1-C (22 November 2026) fixed the launch profile and supervisor protocol in section 4 and recorded the capability matrix (section 3.1), the readiness approach (section 8), the limit and error signals (section 9) and the retention and purge behavior (section 6). Each row of those sections names its fixture test or is marked unproven. The runtime image (section 4.1), the engine's adapter (section 4.2), the Compose service (section 4.3), the launcher's choice (section 4.4) and the status in Settings (section 6) are written, but nothing of them has been built or run, and the client has passed no compatibility gate with a live account. Until the owner records the terms review and a live check, the engine calls `claude` experimental and not supported, and Codex remains the default and the only runtime in the MVP. [ADR 0021](adr/0021-inference-backends-and-model-selection.md) adds a direct Messages API backend for owner keys, which is the route Anthropic recommends for products; this document covers only the Claude Code client.
 
 This document covers only what differs from Codex. Everything else is shared and defined elsewhere:
 
@@ -42,7 +42,7 @@ Facts marked *official* were read on 25 October 2026 from the pages linked in se
 | Session continuity | Thread start and resume | `--session-id` to create and `--resume` to continue an engine UUID, `--no-session-persistence` for stateless tasks (section 6) |
 | Structured output | Output schema per turn | `--json-schema` and `structured_output`, through the client's own `StructuredOutput` tool, validated again by the engine |
 | No-tool profile | Managed configuration, requirements and catalog (ADR 0013) | `--tools ""`, no MCP, no skills, plus `system/init` and event checks |
-| Model catalog | Paginated list | No catalog call found; an owner-approved allowlist checked by a neutral readiness task (section 8) |
+| Model catalog | Paginated list | No catalog call found; the runtime offers the pairs that the fixtures found ready for the pinned client (section 8) |
 | Effort levels | Per catalog entry | `low`, `medium`, `high`, `xhigh`, `max`; sent for some models and silently dropped for others (section 8) |
 | Interruption | `turn/interrupt` | SIGINT, then bounded escalation on the owned process only (unproven) |
 | Usage-limit signal | Error with reset text or time | `rate_limit_event` with `resetsAt`, only when signed in to a subscription, plus the `rate_limit` error (section 9) |
@@ -73,7 +73,7 @@ Every row describes client 2.1.323 run through the fixed profile of section 4 ag
 
 ## 4. Fixed launch profile and supervisor protocol
 
-P20.1-C fixed the profile for client 2.1.323 as [`docker/claude-runtime/supervisor/supervise.sh`](../docker/claude-runtime/supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. P20.2-A moved it from the runtime probe into the build context of the runtime image, so the probe checks the file that is shipped. Section 4.1 describes the image around it, and P20.3 makes the backend's adapter its only caller. The caller sends only task data. It never sends flags, paths or environment.
+P20.1-C fixed the profile for client 2.1.323 as [`docker/claude-runtime/supervisor/supervise.sh`](../docker/claude-runtime/supervisor/supervise.sh), a POSIX `sh` script that is the only way a task reaches the client. P20.2-A moved it from the runtime probe into the build context of the runtime image, so the probe checks the file that is shipped. Section 4.1 describes the image around it, whose server is its only caller. The caller sends only task data. It never sends flags, paths or environment.
 
 **Protocol.** One supervisor process per operation:
 
@@ -206,13 +206,13 @@ The three text slots start unassigned (section 4.3). Assign them in Settings →
 | Mode | Credentials | Billing | Status |
 | --- | --- | --- | --- |
 | `subscription` | The owner signs in to the unmodified client in the runtime container through Anthropic's flow. The client's own store in a runtime-only volume holds them. | The owner's plan. Limits assume ordinary individual use. | Working default, gated by the terms review |
-| `api-key` | An owner-provided Console key as a runtime-only secret file. | Metered per token. Estimated cost is recorded per task and a `--max-budget-usd` cap may be set. | Explicit opt-in alternative |
+| `api-key` | An owner-provided Console key as a runtime-only secret file. | Metered per token. Settings shows the client's own estimate since the engine started. Nothing is stored per task, and the profile sets no spending cap. | Explicit opt-in alternative |
 
 Rules that hold in both modes:
 
 - The engine, launcher and backend never read, copy, log, display, transmit or provision credentials, and they do not provision long-lived tokens. The sign-in command of the launcher only runs Anthropic's flow in a one-off runtime container.
 - **Startup guard.** The runtime refuses to start when credentials of the other kind are present. In subscription mode this covers `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, cloud-provider variables and Anthropic profiles. In API-key mode it covers a stored subscription login. It also refuses to start when the home directory holds settings, instructions, hooks, skills, agents, plugins or MCP files. Only the credential file and engine-managed session state may exist. The guard is the engine's own check and does not modify or restrict the client's built-in authentication methods. The P20.1-C probe supervisor already applies the credential part to each task. In API-key mode it refuses a stored login, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`. In subscription mode it refuses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and a present key file (exit 66, fixture `check_refusals`). Its `env -i` drops cloud-provider variables and profiles. The home-directory check, and the refusal at runtime start as well as per task, are in the runtime's server since P20.2-B (section 4.1).
-- **Terms review.** Before Claude is called supported, the owner reviews the [Consumer](https://www.anthropic.com/legal/consumer-terms) or [Commercial](https://www.anthropic.com/legal/commercial-terms) terms for the chosen mode and records the outcome in [the risk register](17-risks-and-open-decisions.md). The documentation does not decide whether a use is permitted.
+- **Terms review.** Before Claude is called supported, the owner reviews the [Consumer](https://www.anthropic.com/legal/consumer-terms) or [Commercial](https://www.anthropic.com/legal/commercial-terms) terms for the chosen mode and records the outcome in [the risk register](17-risks-and-open-decisions.md#terms-review-inputs-for-the-second-narration-runtime), which lists what to consider. The documentation does not decide whether a use is permitted.
 - **First selection.** The owner acknowledges the billing mode, plan limits, data handling and terms link before the first Claude task (section 4.4, step 1).
 - **Naming.** Documentation and the interface may state in plain text that the engine runs Claude Code. They must not use Anthropic names or logos in the product name or suggest endorsement ([publication](18-github-publication.md)).
 
@@ -232,11 +232,11 @@ The adapter checks that `structured_output` exists, then runs the engine's struc
 
 ## 8. Models, effort and cost
 
-Logical profiles resolve against an owner-approved allowlist of model identifiers kept in private settings. The two layers below decide which identifiers and efforts are used. An unsupported pair fails the task clearly and never falls back to a model the owner has not listed in that slot's `alternatives` ([P08.4 resolution](06-codex-integration.md#p084-profile-resolution); the allowlist setting is `engine.inference.allowlist.claude`, in `model@effort` entries). Reported cost (`total_cost_usd`) is a client-side estimate: in subscription mode it is a usage indicator and not a bill. It is recorded for diagnostics and never used to infer remaining quota.
+Logical profiles resolve against the pairs that the runtime image lists as qualified, narrowed by the owner's allowlist when there is one. The two layers below decide which identifiers and efforts are used. An unsupported pair fails the task clearly and never falls back to a model the owner has not listed in that slot's `alternatives` ([P08.4 resolution](06-codex-integration.md#p084-profile-resolution); the allowlist setting is `engine.inference.allowlist.claude`, in `model@effort` entries). Reported cost (`total_cost_usd`) is a client-side estimate: in subscription mode it is a usage indicator and not a bill. With a key, the engine adds it up since its start and shows the sum in Settings; it stores none, and never infers remaining quota from it.
 
 **Readiness approach (P20.1-C).** The client has no model catalog, and its output does not say which effort it applied. It drops an effort it does not support for a model without any warning, so a successful task does not prove the effort was used. Readiness therefore has two layers:
 
-1. **Per pinned version, on fixtures.** A `model@effort` pair may enter an allowlist only if the fixture readiness check has given it the verdict `ready` for the pinned client: the neutral task completed, `system/init` and every request named exactly that model, and every request carried `output_config.effort` with that value. `effort-dropped` pairs are refused. For 2.1.323 (fixture `check_readiness`, `readiness-pairs.txt`) the verdicts are: `claude-sonnet-5-5@high`, `claude-opus-5-5@max`, `claude-haiku-5-5@low` and `claude-fable-5-2@xhigh` are `ready`; `claude-sonnet-4-5@medium` and `claude-opus-4-1@low` are `effort-dropped`; `claude-unlisted-fixture@high` is `model-not-found`. A new client version needs the check again.
+1. **Per pinned version, on fixtures.** A `model@effort` pair may enter the image's list only if the fixture readiness check has given it the verdict `ready` for the pinned client: the neutral task completed, `system/init` and every request named exactly that model, and every request carried `output_config.effort` with that value. `effort-dropped` pairs are refused. For 2.1.323 (fixture `check_readiness`, `readiness-pairs.txt`) the verdicts are: `claude-sonnet-5-5@high`, `claude-opus-5-5@max`, `claude-haiku-5-5@low` and `claude-fable-5-2@xhigh` are `ready`; `claude-sonnet-4-5@medium` and `claude-opus-4-1@low` are `effort-dropped`; `claude-unlisted-fixture@high` is `model-not-found`. A new client version needs the check again.
 2. **Per account, live.** Only a task can show whether the account may use a model, and every task spends the owner's quota. The adapter therefore sends no test task of its own at startup. The first real task with a pair is the check: `model_not_found` ends it `model-unavailable`, with no fallback, and the pair is not offered again until the engine restarts. Until then a listed pair is qualified for the client and unproven for the account. This cannot prove the effort, which only layer 1 shows. The behavior on a real account is P20.4 work and is unproven.
 
 Other effort levels of the same models, and models not in `readiness-pairs.txt`, are unproven.
@@ -302,12 +302,12 @@ Authorized campaign context goes only to Anthropic's service while `claude` is s
 
 ## 12. Delivery and verification
 
-| Item | Content | Evidence |
-| --- | --- | --- |
-| P20.1 | Pin and qualify the unmodified client without a live account | Fixtures, isolation evidence, capability matrix, limit and error signals |
-| P20.2 | Package the optional runtime service, startup guards and launcher sign-in | Extended QA-28 |
-| P20.3 | Adapter, selection, switching and diagnostics behind the neutral task port (`org.rpgengine.inference.NarrationTaskPort`, implemented for Codex in P08.1; a Claude adapter is a sibling package that must pass the same boundary test and neutral fixtures) | Contract tests |
-| P20.4 | Parity on shared fixtures, switching, limits, sentinels, owner-run live smoke, terms review recorded | QA-42 |
+| Item | Content | Evidence | State on 25 December 2026 |
+| --- | --- | --- | --- |
+| P20.1 | Pin and qualify the unmodified client without a live account | Fixtures, isolation evidence, capability matrix, limit and error signals | Fixtures passed on 22 November; the terms inputs are recorded, the outcome is the owner's |
+| P20.2 | Package the optional runtime service, startup guards and launcher sign-in | Extended QA-28 | Written, not built, not run |
+| P20.3 | Adapter, selection, switching and diagnostics behind the neutral task port (`org.rpgengine.inference.NarrationTaskPort`, implemented for Codex in P08.1; the Claude adapter is a sibling package that must pass the same boundary test and neutral fixtures) | Contract tests | Written, not run |
+| P20.4 | Parity on shared fixtures, switching, limits, sentinels, owner-run live smoke, terms review recorded | QA-42 | Tests written, not run; smoke and review open |
 
 ### 12.1 Where each part of QA-42 is tested
 

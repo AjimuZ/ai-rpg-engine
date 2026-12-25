@@ -19,7 +19,7 @@ Requirements stated by the project owner are binding for this design. Technical 
 | [04 — Architecture](04-architecture.md) | Stack, modules, dependencies, deployment, and trust boundaries |
 | [05 — Domain and persistence](05-domain-model.md) | Entities, identity, constraints, versioning, and storage |
 | [06 — Codex integration](06-codex-integration.md) | Process lifecycle, protocol contract, routing, security, and compatibility |
-| [33 — Claude runtime integration](33-claude-runtime-integration.md) | Selectable alternative to Codex: capability comparison, candidate launch profile, authentication and terms gates, limits, isolation evidence |
+| [33 — Claude runtime integration](33-claude-runtime-integration.md) | Selectable alternative to Codex: capability comparison, fixed launch profile, runtime service, engine adapter and launcher choice, authentication and terms gates, limits, isolation evidence |
 | [34 — Inference backends and model selection](34-inference-backends-and-model-selection.md) | Free local models, API-key and custom backends, owner-assigned slots, hardware advisor, shared GPU admission, reference-host defaults |
 | [35 — Speech input and hands-free play](35-speech-input-and-hands-free-play.md) | Optional unimplemented EN/IT STT, explicit microphone controls, voice-only review/confirmation, exploration/combat commands, echo/privacy/resource gates and text fallback; backend unselected |
 | [07 — Turn protocol](07-turn-protocol.md) | Commands, transactions, retries, interruptions, and narration consistency |

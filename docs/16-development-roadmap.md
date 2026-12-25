@@ -8536,6 +8536,17 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       network; `--exclude-dynamic-system-prompt-sections`, `--safe-mode` and `--restricted`; effort levels and models
       outside `readiness-pairs.txt`; whether the auto-memory switch changes the init event; the home-directory part
       of the startup guard; and calls to `DeferredToolPlaceholder`. The live readiness layer is P20.3 and P20.4 work.
+  - 2026-12-25 P20.1-D (inputs written; the P20.1 task stays open until the owner has reviewed them): what the terms
+    review has to consider.
+    - Delivered: [docs/17](17-risks-and-open-decisions.md#terms-review-inputs-for-the-second-narration-runtime) puts each
+      public statement about sign-in, billing and embedding beside what the engine does, lists four questions for the
+      owner and has an empty outcome for each sign-in mode. [ADR
+      0064](adr/0064-the-second-narration-runtime-runs-one-client-per-task.md) records how the runtime runs and replaces
+      the cost record per task of ADR 0020 with a sum since the engine's start. Documents that still called the adapter,
+      the launcher choice or the service planned now say that they are written and not run.
+    - Checked: the public page was read on that day, and `python -B tools/repository_checks/checks.py all` reported 0
+      findings. Not checked: the linked terms themselves, which the owner has to read.
+    - Remaining: the owner's review and its recorded outcome.
 - [ ] P20.2 Package the optional `claude` runtime service following ADR 0013 and ADR 0008: pinned image, read-only root, dropped capabilities, private account volume and IPC, no database route, no credentials in images or `.env`, startup guards, a Compose service started only when selected, `NARRATION_RUNTIME` handling, and `start.sh --runtime`, `--login`, `--check` and `--status` for the selected runtime. Extend QA-28 evidence and keep Codex behavior unchanged.
   - 2026-12-25 P20.2-A (code written, not run; the P20.2 task is not done): the supervisor moves to the runtime's build
     context.
