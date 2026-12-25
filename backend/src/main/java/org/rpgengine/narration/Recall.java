@@ -484,8 +484,8 @@ final class Recall {
                 + SceneCard.shorten(promise.terms().value(), SceneCard.MAX_TERMS) + "\". " + end;
     }
 
-    /** How the player holds a statement; only what is known is told as known. */
-    private static String held(Stance stance, String player, boolean it) {
+    /** How somebody holds a statement; only what is known is told as known. */
+    static String held(Stance stance, String player, boolean it) {
         if (stance == null) {
             return it ? "Risaputo" : "Common knowledge";
         }

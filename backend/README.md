@@ -1999,7 +1999,13 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   [ADR 0074](../docs/adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)):
   `RecallReader` searches what the player's character already has by the player's words and the
   people involved, and `Recall`, which is pure, chooses and words them within 800 estimated tokens.
-- `GroundedNarration` is the engine's `NarrationPort`. It runs the contract on the `standard`
+- Since P22.6-C ([ADR 0082](../docs/adr/0082-whoever-is-spoken-to-answers-for-themselves.md)) a line said to one person is answered by
+  that person. `CharacterReplyAssembler` decides whether an operation is such a line and builds that person's own context;
+  `PersonalMemoryReader` reads what they remember and may tell and what the player has not learned, `PersonalMemory`, which is pure,
+  chooses and words the memories, and `LatelySaid` tells both the person and the narrator what the other said just before.
+  `CommittedOperation` is what both assemblers read of an operation. `SceneTexts.hidden` is the only reader of personas, boundaries and
+  authored facts, and `Withheld`, also pure, compares the first two and the answer's guard with what the player has not learned.
+- `GroundedNarration` is the engine's `NarrationPort`. It runs the contract, the person's or the narrator's, on the `standard`
   slot (90-second budget including the single repair) and returns a validated
   `NarrationPort.Publication`, or `REJECTED`, `UNAVAILABLE` or `FAILED`.
 - `PresentationJobService` stores the publication in its settling transaction only while the
@@ -2015,7 +2021,9 @@ Tests: `GroundedNarrationTest` (real PostgreSQL, real job service, assembler, ru
 and contract; only the runtime is the deterministic `NarratorTaskPort`), `SceneCardTest` and
 `NarrationSceneTest` (P22.2, not executed yet), `RecallTest` and `NarrationRecallTest` (P22.3, not
 executed yet; the second plays 500 turns in each language and logs the time of each search), `NamesLearnedInPlayTest`
-(P22.4-B, not executed yet; every surface that prints a name, before and after a talk), the retry case in
+(P22.4-B, not executed yet; every surface that prints a name, before and after a talk), `CharacterReplyInPlayTest`,
+`CharacterReplyAssemblerTest`, `WithheldTest`, `SceneTextsTest`, `PersonalMemoryTest`, `LatelySaidTest` and `RelationshipRulesTest`
+(P22.6-C, not executed yet), the retry case in
 `CampaignCommandHttpTest`, the adapted `PresentationJobTest`, and the V13 step of
 `CanonicalMigrationUpgradeTest`.
 

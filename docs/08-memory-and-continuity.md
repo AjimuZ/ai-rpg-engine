@@ -111,7 +111,9 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
 - **What people remember (P22.6-B, [ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)).** An `actor_episode` says
   that a person was part of a public event, saw it, or was told how their promise ended. It is no belief and holds no words: the event
   has them. Without one the person does not remember. Somebody the player did not notice then is remembered as such and never named to
-  the player or the narrator as present. A person's episodes are for tasks that play that person (P22.6-C).
+  the player or the narrator as present. A person's episodes are for tasks that play that person: since P22.6-C
+  `narration.PersonalMemoryReader` gives up to ten of them to the person who answers a line, and says when there are others
+  ([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md)).
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.
@@ -417,7 +419,9 @@ the uncovered tail is requested (`force`); the bounded worker produces it later 
 renewal. The basis is `SUMMARY` when a summary item was selected, `CHECKPOINT` when a valid
 checkpoint backs a block without one, and `STATE` otherwise (the deterministic fallback of step
 4). A character audience gets no player decision or narration count. The summarizer role never
-gets a block: its tasks are self-contained and must not see an earlier summary.
+gets a block: its tasks are self-contained and must not see an earlier summary. Neither does the
+`character-voice` role (P22.6-C): the block would hold everything the character knows, also what the
+player's character has not learned.
 
 Rehydration is supplementary. Every contract task already carries its own audience-filtered
 canonical context, so a failed assembly (`context-too-large`, `context-unavailable`,

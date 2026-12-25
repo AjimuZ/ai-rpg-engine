@@ -8882,6 +8882,37 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** Who came and went during a long wait is not recorded. Nobody tells others what they saw, except sightings and
       rumors. V46 is applied without V40–V42, like V43 to V45.
     - **Next.** P22.6-C: a person answers in their own voice.
+  - P22.6-C, whoever is spoken to answers, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An operation that is only a line to one person, with the name, fact, rumor or promise it brought about, is answered
+      by that person in their own audience and not told by the narrator
+      ([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md),
+      [docs/21 section 15g](21-ai-task-contracts-and-prompts.md#15g-implemented-whoever-is-spoken-to-answers-p226-c)). The new
+      `character-reply` contract gives them their whole card, up to ten of their own memories, what was just said and two or three stances
+      computed from the bond, the last deed and their boundaries. What the player's character has not learned is not given and is
+      guarded. An answer with another stance, a word the person avoids or a text of the persona is refused. The policy label of the
+      narrator is now version 11.
+    - **Found while writing.** A renewed session of the role would have received a summary with everything the person knows, secrets
+      included, so this role now gets none. With the answer in another conversation, the narrator would not have known what had just
+      been said, because memories leave out the latest ten commits, so the `recent.*` facts tell it.
+    - **Differs from the design.** A line that also changes something else, a quest for example, is told by the narrator. The stance is
+      checked and not stored. A person with a hidden memory can tell it, although the player had not noticed them.
+    - **Repaired after an independent review.** Three ways in which a secret could have passed: the card was compared with the secrets
+      only after its names had become labels, a secret kept its final full stop and so was not found inside a longer sentence, and facts
+      of the pack that nobody had told yet, or only in the other language, were not compared at all. Also, a person forgot their first
+      meeting after 500 later memories, and the narrator could still be told a line that the owner had corrected; a failed search for
+      the latest lines no longer stops the narration.
+    - Tests (new and changed, not executed): `CharacterReplyContractTest`, `CharacterReplyAssemblerTest`, `WithheldTest`,
+      `SceneTextsTest`, `PersonalMemoryTest`, `LatelySaidTest`, `RelationshipRulesTest` and `CharacterReplyInPlayTest`; new cases in
+      `ContractSchemaTest` and
+      `MemoryContinuityTest`; `GroundedNarrationTest` and `NarrationRecallTest` follow the new constructor and template.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 834 sources, and it does not
+      read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test. No answer of a live model was read, so neither the wording of the instruction nor the cost of an answer
+      is measured. The Italian facts had no second reader.
+    - **Left open.** An answer that implies a secret or a promise in other words is not found by a check. Names in a card are replaced only
+      when written whole. A person of a dependency pack has no voice of their own. The samples declare no bonds yet, so their people
+      start neutral (P22.7).
+    - All parts of P22.6 are written. Its box waits for the tests. **Next.** P22.7.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
   with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a

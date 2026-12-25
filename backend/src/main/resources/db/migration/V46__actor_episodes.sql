@@ -13,7 +13,7 @@ create table actor_episode (
     kind               text    not null check (kind in ('TALK', 'LESSON', 'GIFT', 'TRADE', 'DEED', 'PROMISE_MADE', 'PROMISE_KEPT',
                            'PROMISE_BROKEN', 'PROMISE_RELEASED', 'TAKEN', 'FREED', 'WENT_AWAY', 'CAME_BACK', 'DIED', 'FIGHT',
                            'JOINED', 'LEFT')),
-    -- Whether the player's character saw this person there. Somebody hidden remembers too, and nothing shown to the player may say so.
+    -- Whether the player's character saw this person there. Somebody hidden remembers too: only their own answer may tell it (P22.6-C).
     noticed            boolean not null,
     -- Never crowded out by later memories.
     pinned             boolean not null,

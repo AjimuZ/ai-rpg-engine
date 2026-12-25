@@ -568,11 +568,14 @@ class MemoryContinuityTest {
         assertEquals(campaignBefore, campaignRow(), "renewal never changes the campaign");
         assertEquals(eventsBefore, count("campaign_event"), "renewal writes no event");
         assertEquals(0, count("narration_publication"), "renewal writes no transcript entry");
-        // Summary tasks are self-contained: a renewed summarizer line never receives a block.
-        var summarizerScope = new SessionScope(adventure, campaign, narrator().campaignGeneration(), AiRole.SUMMARIZER,
-                Audience.PUBLIC, HASH, POLICY);
-        assertEquals(new org.rpgengine.inference.session.Rehydrator.Unavailable(SessionRehydration.SELF_CONTAINED),
-                rehydration.prepare(summarizerScope, "turn-ceiling", true));
+        // Summary tasks are self-contained: a renewed summarizer line never receives a block. Neither does a character's own voice,
+        // because the block would tell what the character knows and the player's character does not (P22.6-C).
+        for (var scope : List.of(new SessionScope(adventure, campaign, narrator().campaignGeneration(), AiRole.SUMMARIZER,
+                Audience.PUBLIC, HASH, POLICY), new SessionScope(adventure, campaign, narrator().campaignGeneration(),
+                AiRole.CHARACTER_VOICE, Audience.character("actor:" + warden), HASH, POLICY))) {
+            assertEquals(new org.rpgengine.inference.session.Rehydrator.Unavailable(SessionRehydration.SELF_CONTAINED),
+                    rehydration.prepare(scope, "turn-ceiling", true));
+        }
     }
 
     /**

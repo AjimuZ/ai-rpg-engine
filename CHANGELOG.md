@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Whoever you speak to answers for themselves (P22.6-C), 25 December 2026
+
+- When you say something to one person and nothing else happens, that person answers, instead of the narrator speaking for them. They
+  answer from who they are, what they remember of you and what is open between the two of you.
+- How they meet you follows from the game: the bond, and whether you lately gave them something or kept or broke a promise. A person with
+  boundaries can refuse.
+- A person who holds a secret is not told to keep it: the secret is not in what they are given, and an answer that repeats it is refused.
+- An answer never uses the words that its speaker avoids, and never recites who they are inside.
+- The narrator knows what a person has just answered, and a person knows what they said a moment ago in a scene of the narrator.
+- If the answer cannot be used after one repair, you read the plain receipt and can ask again, as with the narrator. Trades, gifts,
+  journeys and lines that also end a quest are still told by the narrator.
+- Adventure authors: `persona` and `boundaries` are now used. Do not write a secret of the plot in `persona`: while the player has not
+  been told a fact, a card that repeats it word for word is not used, and the narrator answers for that person.
+- Checked: read, after an independent review; the static analysis of the 834 backend sources, which builds nothing and does not read
+  SQL, reports no error; the repository checks pass. Not checked: the new tests were not executed, nothing was built, and no answer of a
+  live model was read.
+
 ## Unreleased — People remember what they were part of or saw (P22.6-B), 25 December 2026
 
 - The game now records who was there when something happened: whom you spoke to, gave something to, traded with or made a promise to,

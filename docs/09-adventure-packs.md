@@ -340,7 +340,11 @@ adds four optional NPC fields. They need no module. A wrong shape or a text that
 
 An overlay translates `/voice/manner`, `/voice/avoid` and `/voice/lines/<id>/text`. A translated sample line of more than 140
 characters is not told, and other translated texts are cut at the limits above. `persona` and `boundaries` are not translated and
-are never sent to the narrator; so far they are only validated. Write in the `description` what anybody sees. Example:
+are never sent to the narrator. Since P22.6-C the person reads them when the player speaks to them and they answer for themselves
+([ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md)); such an answer never uses a word of `avoid`. Write in the
+`description` what anybody sees, and in `persona` what the person is like. Do not write a secret of the plot there: write it as a
+fact, and as a boundary that the person does not speak of it. A card that repeats a fact word for word is not used until somebody has
+told the player that fact; until then the narrator answers for the person. Example:
 
 ```json
 "voice": {"manner": "Short, plain sentences.", "avoid": "hurry, luck", "address": "tu",

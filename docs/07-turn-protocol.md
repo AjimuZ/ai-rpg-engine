@@ -1103,7 +1103,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v10`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v11`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1127,6 +1127,16 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   memories, not the narration. Since P22.6-B a scene names up to three other people who are present
   now and whom the player's character noticed there then ([ADR 0081](adr/0081-people-remember-what-they-were-part-of-or-saw.md)),
   and the instruction lets only them, whoever was spoken to and the parties of a promise know it.
+- **The moments just before** (P22.6-C). Up to three facts identified as `recent.*` hold what was told in the latest ten commits by
+  somebody other than the narrator, because a person's own answer is not in the narrator's conversation. What repeats a statement the
+  owner has corrected since is left out. Like the memories, they are extra: when their search fails, the narration goes on without them.
+- **Whoever is spoken to answers** (P22.6-C, [ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md); written, not built, not
+  run). Before all this `CharacterReplyAssembler` checks whether the operation is a line to one person and nothing else, and whether it is
+  still the latest one. That person then answers it in their own session through the `character-reply` contract
+  ([docs/21 section 15g](21-ai-task-contracts-and-prompts.md#15g-implemented-whoever-is-spoken-to-answers-p226-c)), with the same budget,
+  the same single repair and the same receipt when it fails. The publication has the same shape: what can be seen of the person as
+  prose, then their words under the name the player knows. A context that cannot be read leaves the line to the narrator. Somebody who
+  has died or gone away before the answer arrives says nothing, and the receipt is shown.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
   told, since P22.5-B a rumor somebody passed on, since P22.5-C a promise made or ended and since P22.6-A what became of somebody before

@@ -49,8 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       commitments), the campaign's {@code PUBLIC} events stated by {@link EventStatements} and
  *       the published narration;</li>
  *   <li>{@link Audience.Kind#CHARACTER}: the same knowledge view for the subject actor
- *       ({@code actor:<uuid>}), without event history or narration, because no NPC-side record of
- *       what a character witnessed exists yet;</li>
+ *       ({@code actor:<uuid>}), without event history or narration. What a character witnessed is recorded since
+ *       P22.6-B, and only the character's own reply reads it (P22.6-C);</li>
  *   <li>{@link Audience.Kind#PRIVILEGED}: the {@link KnowledgeView#privilegedWithin} record with
  *       truth and real locations, public history, and the private assumptions of usable quest
  *       plans, labelled {@link Standing#ASSUMPTION} with their freshness.</li>

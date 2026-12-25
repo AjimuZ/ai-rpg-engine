@@ -1,5 +1,7 @@
 package org.rpgengine.world;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -154,5 +156,72 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     /** @return the causes of one trigger, in authored order */
     public List<Cause> causesOf(Trigger trigger) {
         return causes.stream().filter(cause -> cause.on() == trigger).toList();
+    }
+
+    /**
+     * Read the validated rules of one NPC definition. Dimension identifiers are local to the NPC and stay unqualified; the compiler
+     * has already checked bounds, references, uniqueness and the companion threshold, and that the pack enables the module.
+     *
+     * @param declared the definition's {@code relationship} value
+     * @return the rules
+     */
+    public static RelationshipRules of(Map<?, ?> declared) {
+        var dimensions = new HashMap<String, Dimension>();
+        for (Map<?, ?> dimension : objects(declared.get("dimensions"))) {
+            dimensions.put((String) dimension.get("id"), new Dimension(number(dimension.get("min")), number(dimension.get("max")),
+                    number(dimension.get("initial"))));
+        }
+        var causes = new ArrayList<Cause>();
+        for (Map<?, ?> cause : objects(declared.get("causes"))) {
+            causes.add(new Cause(Trigger.of((String) cause.get("on")), (String) cause.get("dimension"), number(cause.get("delta"))));
+        }
+        Companion companion = declared.get("companion") instanceof Map<?, ?> threshold
+                ? new Companion((String) threshold.get("dimension"), number(threshold.get("atLeast"))) : null;
+        return new RelationshipRules(dimensions, causes, companion);
+    }
+
+    /**
+     * Which way a bond leans from where it began (P22.6-C, ADR 0082). The dimension that has used the largest part of its room
+     * decides, and only when that is at least a third; of two equal ones, the worse. A dimension that kept promises and gifts lower,
+     * or broken promises raise, measures something bad, so it counts the other way round.
+     *
+     * @param values current values by dimension; a missing one has its initial value
+     * @return 1 for better than at the start, -1 for worse, 0 for about the same
+     */
+    public int leaning(Map<String, Integer> values) {
+        double strongest = 0;
+        for (var entry : dimensions.entrySet()) {
+            Dimension dimension = entry.getValue();
+            int moved = values.getOrDefault(entry.getKey(), dimension.initial()) - dimension.initial();
+            if (moved != 0) {
+                int room = moved > 0 ? dimension.max() - dimension.initial() : dimension.initial() - dimension.min();
+                double part = (double) moved / room * (harmful(entry.getKey()) ? -1 : 1);
+                if (Math.abs(part) > Math.abs(strongest) || Math.abs(part) == Math.abs(strongest) && part < 0) {
+                    strongest = part;
+                }
+            }
+        }
+        // Three times the part against one, with room for the rounding of an exact third.
+        return Math.abs(strongest) * 3 < 1 - 1e-9 ? 0 : strongest > 0 ? 1 : -1;
+    }
+
+    /** @return whether what is good for the other person lowers the dimension */
+    private boolean harmful(String dimension) {
+        return causes.stream().filter(cause -> cause.dimension().equals(dimension))
+                .mapToInt(cause -> cause.on() == Trigger.PROMISE_BROKEN ? -cause.delta() : cause.delta()).sum() < 0;
+    }
+
+    /** @return the maps of a validated list, or none when it is absent */
+    private static List<Map<?, ?>> objects(Object value) {
+        var maps = new ArrayList<Map<?, ?>>();
+        if (value instanceof List<?> list) {
+            list.forEach(entry -> maps.add((Map<?, ?>) entry));
+        }
+        return maps;
+    }
+
+    /** @return a validated integer, zero when it is absent */
+    private static int number(Object value) {
+        return value == null ? 0 : ((Number) value).intValue();
     }
 }

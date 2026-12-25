@@ -119,7 +119,7 @@ final class RecallReader {
         var met = met(moment, people);
         // Scenes that hold a corrected statement: the ones that established or taught it, then the ones that repeat it.
         var corrected = corrected(moment);
-        var scenes = scenes(moment, terms, met, corrected);
+        var scenes = scenes(moment, terms, met, corrected, 0, moment.revision() - Recall.FRESH);
         var worth = Worth.over(scenes.values());
 
         var ready = new HashMap<String, Memory>();
@@ -151,6 +151,47 @@ final class RecallReader {
                     : ready.get(next.kind() + ":" + next.key()));
         }
         return Recall.facts(moment.locale(), moment.playerName(), memories, ordered.size() > memories.size(), worth);
+    }
+
+    /**
+     * What some words call back among all earlier scenes.
+     *
+     * @param terms the telling words, stemmed
+     * @param scenes every earlier operation with something to quote and the words it shares, the latest commits included
+     * @param worth what the words are worth
+     * @param corrected operations that established, taught or repeat a statement the owner has since corrected
+     */
+    record Cue(String[] terms, Map<UUID, Found> scenes, Worth worth, Set<UUID> corrected) {
+    }
+
+    /**
+     * Look some words up in every earlier scene, for the memory of one person (P22.6-C).
+     *
+     * @param moment the commit being answered
+     * @param words what the player said in it
+     * @return what they call back
+     */
+    Cue cue(Moment moment, String words) {
+        String line = SceneCard.line(words);
+        String[] terms = line == null ? new String[0]
+                : terms(Recall.topic(SceneCard.shorten(line, MAX_CUE), moment.locale()));
+        var corrected = corrected(moment);
+        var scenes = scenes(moment, terms, Map.of(), corrected, 0, moment.revision() - 1);
+        return new Cue(terms, scenes, Worth.over(scenes.values()), corrected);
+    }
+
+    /**
+     * Find the operations that nobody may go on from, because the owner has corrected what they said.
+     *
+     * @param moment any commit of the campaign
+     * @param from first commit whose words are read
+     * @param until last commit whose words are read
+     * @return operations that established or taught a corrected statement, and those between the two commits that repeat it
+     */
+    Set<UUID> corrected(Moment moment, long from, long until) {
+        var corrected = corrected(moment);
+        scenes(moment, new String[0], Map.of(), corrected, from, until);
+        return corrected;
     }
 
     /**
@@ -186,12 +227,12 @@ final class RecallReader {
     }
 
     /**
-     * Every earlier scene with something to quote, outside the latest {@value Recall#FRESH} commits, with the terms it has and
+     * Every scene with something to quote between two commits, with the terms it has and
      * the people it was with. The player's words carry no language, so they are read in the campaign's. A scene that repeats the
      * old wording of a corrected statement is added to {@code corrected}.
      */
-    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected) {
-        long until = moment.revision() - Recall.FRESH;
+    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected,
+            long from, long until) {
         var scenes = new LinkedHashMap<UUID, Found>();
         var clue = new HashSet<>(List.of(terms));
         var reworded = reworded(moment);
@@ -200,10 +241,10 @@ final class RecallReader {
         String[] searched = words.toArray(new String[0]);
         jdbc.query("select n.operation_id, n.committed_revision, " + shared("jsonb_to_tsvector(" + config("n.passage_locale")
                         + ", jsonb_path_query_array(n.passages, '$[*].text'), '[\"string\"]')")
-                + " from narration_publication n where n.campaign_id = ? and n.committed_revision <= ? union all "
+                + " from narration_publication n where n.campaign_id = ? and n.committed_revision between ? and ? union all "
                 + "select e.operation_id, e.state_revision, " + shared("to_tsvector(" + config("?") + ", e.payload ->> 'text')")
-                + " from campaign_event e where e.campaign_id = ? and e.state_revision <= ? and e.visibility = 'PUBLIC' and "
-                + "e.event_type = 'SPEECH_DELIVERED'",
+                + " from campaign_event e where e.campaign_id = ? and e.state_revision between ? and ? and e.visibility = 'PUBLIC' "
+                + "and e.event_type = 'SPEECH_DELIVERED'",
                 row -> {
                     UUID operation = row.getObject(1, UUID.class);
                     long revision = row.getLong(2);
@@ -217,7 +258,7 @@ final class RecallReader {
                     if (reworded.stream().anyMatch(statement -> statement.repeated(revision, text))) {
                         corrected.add(operation);
                     }
-                }, searched, moment.campaign(), until, moment.locale().tag(), searched, moment.campaign(), until);
+                }, searched, moment.campaign(), from, until, moment.locale().tag(), searched, moment.campaign(), from, until);
         return scenes;
     }
 
@@ -441,18 +482,18 @@ final class RecallReader {
     }
 
     /** @return SQL for the terms (one text array parameter, after those of the document) that a search document has */
-    private static String shared(String document) {
+    static String shared(String document) {
         return "array(select w.term from unnest(tsvector_to_array(" + document + ")) w(term) where w.term = "
                 + "any(cast(? as text[])))";
     }
 
     /** @return SQL choosing the stemming of a language expression */
-    private static String config(String language) {
+    static String config(String language) {
         return "case " + language + " when 'it' then 'italian'::regconfig else 'english'::regconfig end";
     }
 
     /** Read a text array without duplicates. */
-    private static String[] strings(Array array) throws SQLException {
+    static String[] strings(Array array) throws SQLException {
         return Arrays.stream((String[]) array.getArray()).distinct().toArray(String[]::new);
     }
 

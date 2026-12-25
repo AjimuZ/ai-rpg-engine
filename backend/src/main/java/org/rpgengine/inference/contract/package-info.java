@@ -20,6 +20,8 @@
  * The guide contract (P15.3-A, {@link org.rpgengine.inference.contract.GuideContract}) answers one player
  * question as an authored persona in its own {@code guide:<persona>} audience, with text and the identities
  * of offered actions only and no field that could change state.
+ * The character-reply contract (P22.6-C, {@link org.rpgengine.inference.contract.CharacterReplyContract}) lets one person answer
+ * the words said to them, from their own card, memories and knowledge, in a stance the engine offers.
  *
  * <p>{@link org.rpgengine.inference.contract.ContractRunner} submits one contract task through
  * the fair {@link org.rpgengine.inference.scheduling.InferenceScheduler} (P08.6), which dispatches

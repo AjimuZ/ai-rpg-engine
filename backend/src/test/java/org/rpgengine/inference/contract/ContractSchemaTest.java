@@ -150,6 +150,47 @@ class ContractSchemaTest {
     }
 
     @Test
+    void characterReplySchemaMatchesTheValidatorFieldSets() {
+        JsonNode root = schema(new CharacterReplyContract());
+        assertClosedObject(root, ContractEnvelope.RESPONSE_FIELDS);
+        JsonNode body = root.path("properties").path("body");
+        assertClosedObject(body, CharacterReplyContract.BODY_FIELDS);
+        JsonNode suggestions = body.path("properties").path("suggestions");
+        assertClosedObject(suggestions.path("items"), CharacterReplyContract.SUGGESTION_FIELDS);
+        assertThat(choices(root.path("properties").path("taskKind"))).containsExactly(TaskKind.CHARACTER_REPLY.wire());
+        assertThat(choices(root.path("properties").path("status")))
+                .containsExactlyInAnyOrderElementsOf(CharacterReplyContract.STATUSES);
+        var stances = new ArrayList<String>();
+        for (CharacterStance stance : CharacterStance.values()) {
+            stances.add(stance.wire());
+        }
+        stances.add(null);
+        assertThat(choices(body.path("properties").path("stance"))).containsExactlyInAnyOrderElementsOf(stances);
+        var reasons = new ArrayList<String>(CharacterReplyContract.REASONS);
+        reasons.add(null);
+        assertThat(choices(body.path("properties").path("reasonCode"))).containsExactlyInAnyOrderElementsOf(reasons);
+        assertThat(choices(suggestions.path("items").path("properties").path("kind")))
+                .containsExactlyInAnyOrderElementsOf(CharacterReplyContract.SUGGESTION_KINDS);
+        assertThat(body.path("properties").path("speech").path("maxLength").asInt()).isEqualTo(CharacterReplyContract.MAX_SPEECH);
+        assertThat(body.path("properties").path("reaction").path("maxLength").asInt())
+                .isEqualTo(CharacterReplyContract.MAX_REACTION);
+        assertThat(body.path("properties").path("references").path("maxItems").asInt())
+                .isEqualTo(CharacterReplyContract.MAX_REFERENCES);
+        assertThat(suggestions.path("maxItems").asInt()).isEqualTo(CharacterReplyContract.MAX_SUGGESTIONS);
+        assertThat(suggestions.path("items").path("properties").path("label").path("maxLength").asInt())
+                .isEqualTo(CharacterReplyContract.MAX_LABEL);
+        assertThat(suggestions.path("items").path("properties").path("draftText").path("maxLength").asInt())
+                .isEqualTo(CharacterReplyContract.MAX_DRAFT);
+    }
+
+    /** The values an enumeration admits, null included. */
+    private static List<String> choices(JsonNode property) {
+        var values = new ArrayList<String>();
+        property.path("enum").forEach(value -> values.add(value.isNull() ? null : value.asString()));
+        return values;
+    }
+
+    @Test
     void guideSchemaMatchesTheValidatorFieldSets() {
         JsonNode root = schema(new GuideContract());
         assertClosedObject(root, ContractEnvelope.RESPONSE_FIELDS);
@@ -214,7 +255,7 @@ class ContractSchemaTest {
         for (String text : List.of(ContractEnvelope.SHARED_INSTRUCTION, IntentContract.TASK_INSTRUCTION,
                 NarrationContract.TASK_INSTRUCTION, QuestPlanContract.PLAN_INSTRUCTION,
                 QuestPlanContract.REFINE_INSTRUCTION, TacticContract.TASK_INSTRUCTION, CombatReplyContract.TASK_INSTRUCTION,
-                GuideContract.TASK_INSTRUCTION, EncounterContract.TASK_INSTRUCTION)) {
+                CharacterReplyContract.TASK_INSTRUCTION, GuideContract.TASK_INSTRUCTION, EncounterContract.TASK_INSTRUCTION)) {
             assertThat(Pattern.compile("[^\\x20-\\x7E\\n]").matcher(text).find()).isFalse();
         }
     }

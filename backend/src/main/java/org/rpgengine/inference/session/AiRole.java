@@ -17,8 +17,8 @@ import java.util.Set;
  * <p>{@link #INTERPRETER} and {@link #NARRATOR} have implemented contracts since P08.2,
  * {@link #QUEST_PLANNER} since P08.7, {@link #SUMMARIZER} since P09.3, {@link #TACTICIAN} since
  * P12.3 (the {@code tactic} contract, in the acting character's audience) and {@link #CHARACTER_VOICE}
- * since P12.4-B (the {@code combat-reply} contract, in the replying character's audience) and {@link #ENCOUNTER_PROPOSER}
- * since P13.2-A (the {@code encounter} contract, privileged) and {@link #GUIDE} since P15.3-A (the {@code guide} contract, in
+ * since P12.4-B (the {@code combat-reply} contract, in the replying character's audience, joined by {@code character-reply} in
+ * P22.6-C) and {@link #ENCOUNTER_PROPOSER} since P13.2-A (the {@code encounter} contract, privileged) and {@link #GUIDE} since P15.3-A (the {@code guide} contract, in
  * the persona's own {@code guide:<persona>} audience). The other roles fix their audience rules now so that later contracts
  * inherit the separation instead of inventing it.
  */

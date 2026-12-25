@@ -108,8 +108,14 @@ final class SceneReader {
         return present;
     }
 
-    /** Open promises between the player and somebody present: overdue ones first, then the newest. */
-    private List<Promise> promises(Moment moment, List<Person> present) {
+    /**
+     * Read the open promises between the player and somebody present: overdue ones first, then the newest.
+     *
+     * @param moment what is narrated
+     * @param present the people whose promises count
+     * @return at most {@value SceneCard#MAX_PROMISES} promises
+     */
+    List<Promise> promises(Moment moment, List<Person> present) {
         if (present.isEmpty()) {
             return List.of();
         }

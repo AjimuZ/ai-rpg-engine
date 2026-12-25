@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.rpgengine.corrections.CanonCorrections;
 import org.rpgengine.inference.contract.NarrationContext;
+import org.rpgengine.inference.contract.NarrationContract;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnowledgeChange.Acquisition;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentDisclosure;
@@ -283,7 +284,7 @@ class NarrationRecallTest extends NarrationCampaign {
                 + "campaign_id = ?", request.campaignId());
         return NarrationPort.Result.delivered(new NarrationPort.Publication(language,
                 ((Number) bound.get("locale_revision")).longValue(), ((Number) bound.get("glossary_revision")).longValue(),
-                "c".repeat(64), false, List.of(passage), List.of(), null, null, null));
+                new NarrationContract().templateHash(), false, List.of(passage), List.of(), null, null, null));
     }
 
     /** Record a promise to the player and that it was broken. */

@@ -1,19 +1,25 @@
 package org.rpgengine.narration;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.PackLocalization;
 import org.rpgengine.content.PackRegistry;
+import org.rpgengine.inference.contract.CharacterReplyContext.Persona;
+import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.world.RelationshipRules;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,9 +32,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Public texts and quest rules of a sealed content revision, for the scene card (P22.2). A revision never changes, so the cache
  * needs no invalidation; it keeps at most {@value #CACHE_ENTRIES} revisions and drops the least recently used.
  *
- * <p>Only fields the pack compiler lists as player text are held, so an NPC's goals, persona and boundaries and the authored
- * facts of a definition cannot be read here at all. A revision that cannot be loaded yields {@link Optional#empty()}: the card then states what the
- * campaign itself stores and names no place, role, quest or condition.
+ * <p>{@link Content} holds only fields the pack compiler lists as player text, so an NPC's goals, persona and boundaries and the
+ * authored facts of a definition cannot be read from it at all. Since P22.6-C {@link #hidden} gives the persona, the boundaries and the
+ * bond of the people apart from it, for the answer of that one person and for nobody else, and the authored facts, which are only
+ * compared with that answer and never given to anybody. A revision that cannot be loaded yields {@link Optional#empty()}: the card then
+ * states what the campaign itself stores and names no place, role, quest or condition.
  */
 @Service
 class SceneTexts {
@@ -38,11 +46,11 @@ class SceneTexts {
 
     private final PackRegistry packs;
     private final TransactionTemplate reads;
-    private final Map<UUID, Content> cache = new LinkedHashMap<>(CACHE_ENTRIES, 0.75f, true) {
+    private final Map<UUID, Loaded> cache = new LinkedHashMap<>(CACHE_ENTRIES, 0.75f, true) {
         private static final long serialVersionUID = 1L;
 
         @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, Content> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<UUID, Loaded> eldest) {
             return size() > CACHE_ENTRIES;
         }
     };
@@ -70,21 +78,39 @@ class SceneTexts {
      * @throws IllegalStateException inside an ambient transaction
      */
     Optional<Content> load(UUID adventure, UUID revision) {
+        return loaded(adventure, revision).map(Loaded::content);
+    }
+
+    /**
+     * Load what no text for the player or the narrator may hold: who the people of a campaign's pinned revision are inside, and its facts.
+     *
+     * @param adventure adventure owning the revision
+     * @param revision the campaign's pinned content revision
+     * @return both, or empty when {@link #load} is
+     * @throws IllegalStateException inside an ambient transaction
+     */
+    Optional<Hidden> hidden(UUID adventure, UUID revision) {
+        return loaded(adventure, revision).map(Loaded::hidden);
+    }
+
+    /** Both parts of a revision, from the cache or the registry. */
+    private Optional<Loaded> loaded(UUID adventure, UUID revision) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("scene texts must not extend a caller transaction");
         }
         synchronized (cache) {
-            Content cached = cache.get(revision);
+            Loaded cached = cache.get(revision);
             if (cached != null) {
                 return Optional.of(cached);
             }
         }
-        Content loaded;
+        Loaded loaded;
         try {
             loaded = reads.execute(status -> {
                 try {
                     CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
-                    return new Content(QuestRules.from(snapshot), snapshot.root().localization(), spoken(snapshot.root()));
+                    return new Loaded(new Content(QuestRules.from(snapshot), snapshot.root().localization(),
+                            spoken(snapshot.root())), new Hidden(minds(snapshot.root()), facts(snapshot)));
                 } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
                     // Unsealed or changed bytes or an unavailable ruleset.
                     status.setRollbackOnly();
@@ -117,6 +143,85 @@ class SceneTexts {
             }
         }
         return Map.copyOf(voices);
+    }
+
+    /** Who every NPC of a pack is inside; one without a card has empty lists, because anybody can answer. */
+    private static Map<String, Mind> minds(CompiledPack pack) {
+        var minds = new HashMap<String, Mind>();
+        for (var definition : pack.definitions()) {
+            if (definition.kind().equals("npc")) {
+                var data = definition.data();
+                minds.put(definition.id(), new Mind(data.get("persona") instanceof Map<?, ?> persona
+                        ? new Persona(lines(persona.get("traits")), lines(persona.get("values")), lines(persona.get("fears")),
+                                lines(persona.get("never"))) : null, lines(data.get("boundaries")),
+                        data.get("relationship") instanceof Map<?, ?> declared ? RelationshipRules.of(declared) : null));
+            }
+        }
+        return Map.copyOf(minds);
+    }
+
+    /** Every fact of a closure, also one that nobody can tell, whatever visibility it declares: a player reads a fact when it is told. */
+    static List<Fact> facts(CampaignPackSnapshot snapshot) {
+        var facts = new ArrayList<Fact>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (var definition : pack.definitions()) {
+                if (!Set.of("npc", "location").contains(definition.kind())
+                        || !(definition.data().get("facts") instanceof List<?> declared)) {
+                    continue;
+                }
+                String owner = snapshot.resolve(pack, definition.id(), definition.kind()).id();
+                for (Object entry : declared) {
+                    var fact = (Map<?, ?>) entry;
+                    String id = (String) fact.get("id");
+                    var texts = new LinkedHashSet<String>();
+                    texts.add((String) fact.get("text"));
+                    // Only a fact with an identity can be translated.
+                    for (SupportedLocale locale : id == null ? new SupportedLocale[0] : SupportedLocale.values()) {
+                        texts.add(pack.localization().resolve(definition.id(), "/facts/" + id + "/text", locale.tag()).text());
+                    }
+                    facts.add(new Fact(id == null ? null : KnowledgeRefs.fact(owner, id), List.copyOf(texts)));
+                }
+            }
+        }
+        return List.copyOf(facts);
+    }
+
+    /** Read an optional list of authored texts, each as one line. */
+    private static List<String> lines(Object texts) {
+        return texts instanceof List<?> list ? list.stream().map(text -> SceneCard.line((String) text)).filter(Objects::nonNull)
+                .toList() : List.of();
+    }
+
+    /**
+     * Who somebody is inside, for their own answer only (ADR 0075, ADR 0082).
+     *
+     * @param persona traits, values, fears and what they never become, or null when the pack does not say
+     * @param boundaries what they refuse, possibly nothing
+     * @param bond how what happens moves them, or null when nothing does
+     */
+    record Mind(Persona persona, List<String> boundaries, RelationshipRules bond) {
+    }
+
+    /**
+     * One authored fact.
+     *
+     * @param ref the reference a claim about it stores, or null when nobody can tell it
+     * @param texts its words in every language the pack has
+     */
+    record Fact(String ref, List<String> texts) {
+    }
+
+    /**
+     * What stays out of every text for the player.
+     *
+     * @param minds one entry for each NPC of the root pack by definition ID
+     * @param facts the facts of the whole pinned closure
+     */
+    record Hidden(Map<String, Mind> minds, List<Fact> facts) {
+    }
+
+    /** Both parts of one revision. */
+    private record Loaded(Content content, Hidden hidden) {
     }
 
     /**

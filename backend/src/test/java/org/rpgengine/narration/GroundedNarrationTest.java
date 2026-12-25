@@ -25,7 +25,6 @@ import org.rpgengine.content.ContentRevision;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.contract.ContractRunner;
-import org.rpgengine.inference.contract.NarrationContract;
 import org.rpgengine.inference.scheduling.InferenceScheduler;
 import org.rpgengine.inference.scheduling.SchedulerSettings;
 import org.rpgengine.inference.scheduling.TaskLedger;
@@ -61,6 +60,7 @@ class GroundedNarrationTest {
     @Autowired private OperationCancellationService cancellations;
     @Autowired private PublicStreamService stream;
     @Autowired private NarrationContextAssembler assembler;
+    @Autowired private CharacterReplyAssembler replies;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -117,8 +117,8 @@ class GroundedNarrationTest {
         var scheduler = new InferenceScheduler(new ScopedSessions(port, 16), port, ledger, SchedulerSettings.defaults(),
                 Clock.systemUTC(), () -> 0.5);
         scheduler.recover();
-        var narration = new GroundedNarration(port, assembler, new ContractRunner(scheduler, Clock.systemUTC()),
-                new NarrationContract(), Duration.ofSeconds(20));
+        var narration = new GroundedNarration(port, assembler, replies, new ContractRunner(scheduler, Clock.systemUTC()),
+                Duration.ofSeconds(20));
         jobs = new PresentationJobService(entities, jdbc, manager, narration, events, scopes);
     }
 

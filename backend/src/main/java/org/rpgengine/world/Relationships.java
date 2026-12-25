@@ -158,6 +158,29 @@ public final class Relationships {
                         rules.companion().dimension(), new HashMap<>()));
     }
 
+    /**
+     * Which way an NPC's bond with a player leans now; see {@link RelationshipRules#leaning}.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction or snapshot
+     * @param campaign campaign scope
+     * @param rules what the pinned content declares for that NPC, or null
+     * @param npc NPC actor
+     * @param player player actor
+     * @return 1, 0 or -1; 0 without rules
+     */
+    public static int leaning(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player) {
+        if (rules == null) {
+            return 0;
+        }
+        var values = new HashMap<String, Integer>();
+        jdbc.query("select distinct on (dimension_id) dimension_id, value_after from relationship_change where campaign_id = ? and "
+                + "holder_actor_id = ? and subject_actor_id = ? order by dimension_id, changed_revision desc, ordinal desc",
+                row -> {
+                    values.put(row.getString(1), row.getInt(2));
+                }, campaign, npc, player);
+        return rules.leaning(values);
+    }
+
     /** Read every living NPC actor whose definition has relationship rules, in identity order. */
     private static Map<UUID, Npc> load(JdbcTemplate jdbc, UUID campaign, Map<String, RelationshipRules> rules) {
         var npcs = new LinkedHashMap<UUID, Npc>();

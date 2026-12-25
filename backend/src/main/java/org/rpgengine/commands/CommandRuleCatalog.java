@@ -292,7 +292,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                             npcs.put(id, world);
                         }
                         if (data.get("relationship") instanceof Map<?, ?> declared) {
-                            relationships.put(id, relationship(declared));
+                            relationships.put(id, RelationshipRules.of(declared));
                         }
                         var asked = objects(data.get("topics"));
                         if (!asked.isEmpty()) {
@@ -385,30 +385,6 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         }
         return new FactionClockRules.Clock(new FactionClockRules.Key(faction, (String) clock.get("id")),
                 number(clock.get("segments"), 1), tick, causes);
-    }
-
-    /**
-     * Read one NPC's validated relationship rules (P15.1-B). Dimension identifiers are local to the NPC and stay
-     * unqualified; the compiler has already checked bounds, references, uniqueness and the companion threshold,
-     * and that the declaring pack enables the module.
-     */
-    private static RelationshipRules relationship(Map<?, ?> declared) {
-        var dimensions = new HashMap<String, RelationshipRules.Dimension>();
-        for (Map<?, ?> dimension : objects(declared.get("dimensions"))) {
-            dimensions.put((String) dimension.get("id"), new RelationshipRules.Dimension(number(dimension.get("min"), 0),
-                    number(dimension.get("max"), 0), number(dimension.get("initial"), 0)));
-        }
-        var causes = new ArrayList<RelationshipRules.Cause>();
-        for (Map<?, ?> cause : objects(declared.get("causes"))) {
-            causes.add(new RelationshipRules.Cause(RelationshipRules.Trigger.of((String) cause.get("on")),
-                    (String) cause.get("dimension"), number(cause.get("delta"), 0)));
-        }
-        RelationshipRules.Companion companion = null;
-        if (declared.get("companion") instanceof Map<?, ?> threshold) {
-            companion = new RelationshipRules.Companion((String) threshold.get("dimension"),
-                    number(threshold.get("atLeast"), 0));
-        }
-        return new RelationshipRules(dimensions, causes, companion);
     }
 
     /**

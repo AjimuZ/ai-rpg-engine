@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "taskId", "taskKind", "baseRevision", "contextDigest", "outputLocale", "status", "body"],
+  "properties": {
+    "contractVersion": {"type": "integer", "enum": [1]},
+    "taskId": {"type": "string", "maxLength": 36},
+    "taskKind": {"type": "string", "enum": ["character-reply"]},
+    "baseRevision": {"type": "integer"},
+    "contextDigest": {"type": "string", "maxLength": 64},
+    "outputLocale": {"type": "string", "enum": ["en", "it"]},
+    "status": {"type": "string", "enum": ["proposed", "cannot-complete"]},
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stance", "reaction", "speech", "references", "suggestions", "reasonCode"],
+      "properties": {
+        "stance": {"type": ["string", "null"], "enum": ["warm", "plain", "guarded", "cold", "refusing", null]},
+        "reaction": {"type": ["string", "null"], "maxLength": 300},
+        "speech": {"type": ["string", "null"], "maxLength": 900},
+        "references": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}},
+        "suggestions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "label", "draftText"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["reply", "question"]},
+              "label": {"type": "string", "maxLength": 80},
+              "draftText": {"type": "string", "maxLength": 500}
+            }
+          }
+        },
+        "reasonCode": {"type": ["string", "null"], "enum": ["missing-information", "out-of-scope", null]}
+      }
+    }
+  }
+}

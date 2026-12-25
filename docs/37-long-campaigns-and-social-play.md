@@ -135,14 +135,14 @@ code writes one episode row for each named character who was the target of a pub
 told by), kind and a pinned mark. First meeting, promise made, kept or broken, gift, rescue, betrayal, confession, stated boundary,
 joining and leaving are always pinned. A character's context gets its pinned rows first (*start*: six), then the best others by place,
 people and age. No row means the character honestly does not remember [Q3]. Older campaigns have no
-rows, and the engine does not guess them. The selection for a character's own context, confession and stated boundary are not written
-yet.
+rows, and the engine does not guess them. Confession and stated boundary are not written yet.
 
-**Answering in its own voice (P22.6).** A line said to one person gets one reply built from that person's own audience, in place
-of the narration call, so the number of calls does not grow. The engine offers two or three stances computed from the bond, the
-last cause and the boundaries; the reply must return one of them [N2]. Before publishing, code
-checks that the speaker is present and ACTIVE, that the stance was offered, and that no withheld or forbidden phrase appears. One
-repair is allowed, then the receipt is shown, as today.
+**Answering in its own voice (P22.6-C, written: [ADR 0082](adr/0082-whoever-is-spoken-to-answers-for-themselves.md)).** A line said to
+one person gets one reply built from that person's own audience, in place of the narration call, so the number of calls does not grow.
+The engine offers two or three stances computed from the bond, what the player last did to the person and the boundaries; the reply must
+return one of them [N2]. What only the person knows is not in the context, because everything they say
+reaches the player. Before publishing, code checks that the speaker is alive and there, that the stance was offered, and that no withheld
+phrase, no text of the persona and no word they avoid appears. One repair is allowed, then the receipt is shown, as today.
 
 ## 7. Speech with an effect
 
