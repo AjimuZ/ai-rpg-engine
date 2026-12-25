@@ -6553,7 +6553,15 @@ this update. No combat runtime/browser result is claimed.
       `GuideKnowledgeTest`, and `GuideService` in `SchedulerBoundaryTest`.
     - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
       `python -B tools/repository_checks/checks.py all` with 0 findings.
-    - **Not checked.** A real build, every test and a live answer. No route or page uses the service yet.
+    - **Not checked.** A real build, every test and a live answer. No route or page used the service at this point.
+  - P15.3-B.3, the help route, 25 December 2026 (written, analysed, not built and not run).
+    - **Route.** `GuideController` reads the section (`GET`) and asks one question (`POST`), with existing error codes only. The
+      shapes are in [docs/13](13-api-and-ui.md#p153-b-in-game-help). The entries' search words stay in the engine.
+    - **Repository check.** `check_localization` also covers `GuideController`, so its codes stay explained on the page.
+    - **Tests (not executed).** `GuideHttpTest` (7): shapes, language, scopes, bodies, the mode `off` and a written answer's shape.
+    - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
+      `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** A real build and every test. No page uses the route yet, and Compose does not pass the settings.
 - [x] P15.4 Add creative ability drafting, validation preview, explicit execution, learned recipes, and bounded high-power profiles.
   - P15.4-A (21 November 2026; partial, the box stays unchecked). This adds the draft and its validation preview as pure
     code in the new package `org.rpgengine.creative`. It adds no migration, route, command, pack field or page.

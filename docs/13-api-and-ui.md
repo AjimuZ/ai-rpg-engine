@@ -276,6 +276,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B): reachable places, people to speak to, learned abilities with the reason one cannot be used, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
+| `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
 | `GET /api/v1/campaigns/{id}/operations/{operationId}` | Operation progress, receipt, or clarification | Safe retry/reconnect path |
 | `POST /api/v1/campaigns/{id}/operations/{operationId}/cancel` | Request cancellation | Receipt determines whether effects already committed |
@@ -818,6 +819,37 @@ The name of a place or an ability is `{text, locale, fallback}`, or null for a d
 definition of a dependency pack. The options come from the admission rules themselves (`commands.ExplorationOptions`), so a
 blocked link, a secret place or a concealed person is absent rather than listed as refused. An option is still an offer and not a
 permission: the command route checks everything again. No page reads this route yet.
+
+### P15.3-B in-game help
+
+Written on 25 December 2026, analysed by a compiler front end, not built, not run. Both routes take `?adventureId={uuid}`, use the
+admission and `no-store` policy of the other campaign routes and speak the campaign's narrative language. What the help knows and
+what it sends is in [docs/10 section 10](10-gameplay-modules.md#10-guide-persona-module).
+
+`GET /api/v1/campaigns/{campaignId}/guide` answers 200 with, in this order:
+
+- `scope` (`adventureId`, `campaignId`, `stateRevision`) and `locale`;
+- `mode`: `off`, `help` or `ai`, the owner's setting `engine.guide.mode`;
+- `answers`: whether a question can get a written answer now: `enabled`, `disabled` by the setting, or `unavailable` because no
+  runtime accepts tasks or the save has no player character;
+- `topics` (`id`, `title`, `text`), empty when the mode is `off`.
+
+`POST /api/v1/campaigns/{campaignId}/guide` takes exactly `{"question":"..."}`: one line of 1 to 300 characters after surrounding
+space is removed, in a body of at most 4,096 bytes. It answers 200 with `scope` and:
+
+- `outcome`: `answered`; `help` when there is no written answer, whatever the reason; or `busy` when another question is still being
+  answered. Neither of the last two is an error;
+- `answer`, null unless the outcome is `answered`: `text` (plain text), `uncertain`, `sources` and `suggestions` (`id`, `label`). A
+  suggestion names something the page already offers, and the engine has executed nothing;
+- `matches`: at most five entries (`id`, `kind` `topic` or `knowledge`, `title`, `text`) that share words with the question.
+
+A question waits for at most the budget of a written answer (30 seconds by default) and ten more. It changes nothing in the campaign,
+so asking again is safe, but in the mode `ai` each question can use the provider's allowance.
+
+Errors use existing codes: 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed identity, body or question; 404
+`CAMPAIGN_SCOPE_UNAVAILABLE` for a missing, foreign or mismatched scope and for a question while the mode is `off`; 413
+`COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission. No error repeats the question. No page uses
+the routes yet.
 
 ## 4. Stream contract
 

@@ -741,7 +741,8 @@ notice is produced.
 
 The `guide` contract lets an authored persona answer one player question as advice, with no authority over the game. It is a
 typed contract and a validator. Since P15.3-B.2 `GuideService` calls it for the engine's built-in guide
-([docs/10 section 10](10-gameplay-modules.md#10-guide-persona-module)); no route, panel or pack field asks for an answer yet.
+([docs/10 section 10](10-gameplay-modules.md#10-guide-persona-module)), and since P15.3-B.3 a route offers it. No panel or pack
+field asks for an answer yet.
 
 **Context (`GuideContext`).** Everything is supplied by trusted code from the persona's own knowledge; the contract never
 filters visibility itself.
@@ -800,7 +801,7 @@ and `ContractSchemaTest#guideSchemaMatchesTheValidatorFieldSets`:
 
 **Not done.**
 
-- No route or panel asks the guide a question, and the persona is not authored data in any pack. There is no `guide` module
+- No panel asks the guide a question, and the persona is not authored data in any pack. There is no `guide` module
   in the engine contract; a pack cannot enable or disable it.
 - The only caller is the built-in guide (`GuideService`, P15.3-B.2). It builds `knowledge` from the help topics and the
   player's own panels, and `actions` from a fixed list. No reader builds them from an authored persona's senses.

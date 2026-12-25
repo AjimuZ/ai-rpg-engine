@@ -201,7 +201,8 @@ Since P15.3-B.2 (written, not built and not run) `GuideService` answers a questi
 - **One at a time.** A second question gets its matching entries and is told that another one is being answered.
 - **Language.** The help uses the campaign's narrative language, as the panels do.
 
-No route or page offers the help yet.
+Since P15.3-B.3 (written, not built and not run) the browser can reach it through
+[two routes](13-api-and-ui.md#p153-b-in-game-help). No page offers the help yet.
 
 ## 11. Media and atmosphere
 

@@ -481,6 +481,7 @@ CAMPAIGN_CONTROLLERS = (
     "backend/src/main/java/org/rpgengine/campaign/CampaignStreamController.java",
     "backend/src/main/java/org/rpgengine/campaign/CampaignCreationController.java",
     "backend/src/main/java/org/rpgengine/intent/ActionsController.java",
+    "backend/src/main/java/org/rpgengine/guide/GuideController.java",
 )
 CAMPAIGN_MESSAGES = "frontend/src/app/campaign/campaign-messages.ts"
 # Creation codes belong to the future creation screen and have their own contract (P06.1).
