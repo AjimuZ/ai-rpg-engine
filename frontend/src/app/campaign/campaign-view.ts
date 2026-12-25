@@ -14,7 +14,8 @@
  * {@link StoryInputState}; the draft is never sent automatically. The only writes are the player's own words sent with the Send
  * button to the person who spoke last ({@link CampaignPlaythrough.sendReply}, P17.3-B), a named combat action the player reviewed
  * and confirmed in the combat panel ({@link CampaignPlaythrough.send}, P12.2-A) and the start of an offered fight confirmed in the
- * offers list ({@link CampaignPlaythrough.engage}, P13.2-B), plus a request for a runtime image that the player starts with its button
+ * offers list ({@link CampaignPlaythrough.engage}, P13.2-B) and a growth choice or items left behind confirmed in their section
+ * ({@link CampaignPlaythrough.decide}, P13.6-G), plus a request for a runtime image that the player starts with its button
  * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. A question to the help section ({@link CampaignGuide}, P15.3-B) and the
  * ask for a prepared fight ({@link PreparedFight}, P13.2-C.7) change none either. The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
@@ -42,6 +43,8 @@ import { CombatDraftStore } from './combat-draft';
 import { EntryChoice, entryKey, resolveEntry } from './combat-entry';
 import { EncounterOffers } from './encounter-offers';
 import { PreparedFight } from './encounter-plan';
+import { PlayerChoice, playerChoiceKey, resolvePlayerChoice } from './player-choices';
+import { PlayerChoicesPanel } from './player-choices-panel';
 import { pause } from './pause';
 import { MusicPanel } from '../music/music-panel';
 import { DEFAULT_MOOD_POLICY, moodOf } from '../music/music-mood';
@@ -62,7 +65,7 @@ export const COMBAT_REPLY_POLL_MS = new InjectionToken<number>('Combat reply pol
 
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
-  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, RuntimeArtwork],
+  selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, PlayerChoicesPanel, RuntimeArtwork],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -131,6 +134,8 @@ export const COMBAT_REPLY_POLL_MS = new InjectionToken<number>('Combat reply pol
           <app-encounter-offers [view]="combat()" [sending]="sending()" [problem]="problem()" [plan]="fightPlan.plan()" [planProgress]="fightPlan.progress()"
             (planRequested)="prepareFight()" (confirmed)="engage($event)" (dismissed)="problem.set(null)" />
         }
+        <app-player-choices [panels]="panels()" [locked]="choicesLocked()" [sending]="sending()" [problem]="choiceProblem()"
+          (confirmed)="decide($event)" (dismissed)="choiceProblem.set(null)" />
         <app-campaign-panels [panels]="panels()" [artwork]="shownArtwork()" [older]="older()" [nextBefore]="cursor()" [loadingOlder]="loadingOlder()" (olderRequested)="loadOlder()" />
         @if (imagesShown()) {
           <app-runtime-artwork [scope]="scope()" [revision]="panels()?.stateRevision ?? null" (ready)="reloadArtwork()" />
@@ -239,12 +244,16 @@ export class CampaignPlaythrough {
   readonly problem = signal<string | null>(null);
   /** Stable code of the last refused or lost reply to the story (P17.3-B), or null; kept apart from the combat problem line. */
   readonly speech = signal<string | null>(null);
+  /** Stable code of the last refused or lost decision on growth or items (P13.6-G), or null; kept apart from the other two lines. */
+  readonly choiceProblem = signal<string | null>(null);
   /** Quick replies the player dismissed; their identities belong to one narration, so the list never needs resetting. */
   private readonly dismissed = signal<readonly string[]>([]);
   /** Attributed passages of the published narration of this playthrough, oldest first. */
   readonly story = computed(() => storyEntries(this.operations()));
   /** True while the playthrough is paused or a fight is on: replies are then not offered and nothing is sent from the story composer. */
   private readonly locked = computed(() => this.resume()?.mutationPaused === true || this.combat()?.encounter != null);
+  /** True when no growth choice or claim can be sent: also from the moment the resume card names a fight, before the fight is read. */
+  readonly choicesLocked = computed(() => this.locked() || this.resume()?.inFight === true);
   /** Who the player's words go to (the speaker of the newest passage), or null when none is named or the composer is locked. */
   readonly recipient = computed(() => this.locked() ? null : replyRecipient(this.story()));
   /** Current quick replies, never more than three, without those the player dismissed. */
@@ -339,6 +348,7 @@ export class CampaignPlaythrough {
       this.attempt = null;
       this.problem.set(null);
       this.speech.set(null);
+      this.choiceProblem.set(null);
       // The listing belongs to the scope's pinned pack revision: a refresh of the same scope keeps it, a new scope reads its own.
       this.packMusic.set(null);
     }
@@ -578,6 +588,19 @@ export class CampaignPlaythrough {
     const resolved = resolveEntry(view, choice, this.fightPlan.plan());
     if (!resolved.ok) { this.problem.set(resolved.refusal); return; }
     await this.dispatch(entryKey(choice), resolved.command, view.stateRevision);
+  }
+
+  /**
+   * Send one confirmed growth choice or claim of items left behind (P13.6-G). Runs only from the confirm button of that section. The
+   * decision is validated again against the newest panels: one they do not list, or list as refused, sends nothing, and neither does
+   * a fight or a pause. A lost reply keeps the request identity, so confirming again cannot spend points or take items twice.
+   */
+  async decide(choice: PlayerChoice): Promise<void> {
+    const panels = this.panels();
+    if (this.sending() || this.run === undefined || panels === null || this.choicesLocked()) return;
+    const resolved = resolvePlayerChoice(panels, choice);
+    if (!resolved.ok) { this.choiceProblem.set(resolved.refusal); return; }
+    await this.dispatch(playerChoiceKey(choice), resolved.command, panels.stateRevision, { report: (code) => this.choiceProblem.set(code) });
   }
 
   /**

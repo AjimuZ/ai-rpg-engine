@@ -40,6 +40,8 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     // Quest commands (P10.3) have plain labels of their own.
     expect(['ACCEPT_QUEST', 'SUSPEND_QUEST', 'RESUME_QUEST'].map(commandTypeLabel))
       .toEqual(['Accept a quest', 'Set a quest aside', 'Resume a quest']);
+    // Decisions between fights (P13.6-G).
+    expect(['ADVANCE_CHARACTER', 'CLAIM_LOOT'].map(commandTypeLabel)).toEqual(['Improve your character', 'Take items left behind']);
     expect(commandTypeLabel('CUSTOM_THING')).toBe('CUSTOM_THING');
     expect(fallbackNotice('it')).toContain('Italian');
     expect(fallbackNotice('en')).toContain('English');
@@ -56,6 +58,29 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     expect(digits(en)).toEqual(digits(it));
     expect(en.some((line) => line.includes('vigor'))).toBe(true);
     expect(en.some((line) => line.includes('succeeded'))).toBe(true);
+  });
+
+  it('tells what an action changed in the growth of the character and what it obtained', /** P13.6-G: only what happened has a sentence. */ () => {
+    const plain = parseReceipt(receipt(2));
+    expect(['advancement', 'obtained'].filter((member) => member in plain)).toEqual([]);
+    const added = (extra: Record<string, unknown>) => {
+      const before = receiptLines(plain, 'en');
+      return receiptLines(parseReceipt({ ...receipt(2), ...extra }), 'en').filter((line) => !before.includes(line));
+    };
+    const growth = { gained: 1200, experience: 1400, fromLevel: 4, level: 5, trainingPoints: 3, attributePoints: 1, changes: [] };
+    expect(added({ advancement: growth })).toEqual(['Experience gained: 1,200 (total 1,400).', 'You reached level 5.', 'Points to spend: 3 training, 1 attribute.']);
+    // Experience without a new level leaves the points alone, so nothing is said about them.
+    expect(added({ advancement: { ...growth, fromLevel: 5 } })).toEqual(['Experience gained: 1,200 (total 1,400).']);
+    expect(added({ advancement: { ...growth, gained: 0, fromLevel: 5, trainingPoints: 0, changes: [{ kind: 'skill', id: 'fieldwork', from: 2, to: 3 }] } }))
+      .toEqual(['Improved fieldwork: 2 → 3.', 'Points to spend: 0 training, 1 attribute.']);
+    expect(added({ advancement: { ...growth, gained: 0, fromLevel: 5, changes: [{ kind: 'ability', id: 'rally', from: 0, to: 1 }] } })[0]).toBe('Learned: rally.');
+    // Only units that newly entered the inventory are told; the other kinds, known or not, stay as silent as before.
+    expect(added({ items: [{ kind: 'CREATED', definitionId: 'coin', quantity: 12 }, { kind: 'CONSUMED', definitionId: 'potion', itemInstanceId: 'x', quantity: 1 },
+      { kind: 'LATER', definitionId: 'gem', quantity: 1 }] })).toEqual(['Obtained: 12 × coin.']);
+    for (const broken of [{ advancement: null }, { advancement: { ...growth, level: -1 } }, { advancement: { ...growth, changes: [{ kind: 'talent', id: 'x', from: 0, to: 1 }] } },
+      { items: [{ kind: 'CREATED', definitionId: 'coin' }] }, { items: {} }]) {
+      expect(() => parseReceipt({ ...receipt(2), ...broken }), JSON.stringify(broken)).toThrow();
+    }
   });
 
   it('tells once that the standard tactic was played, and nothing for a code it does not know', /** P12.3-B.3: the code never reaches the page. */ () => {

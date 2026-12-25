@@ -2185,7 +2185,9 @@ payment per challenge, levels without a refill, purchases that spend once, repla
 nothing. P13.6-E (the same day) adds `LootCommandsTest` (8, on PostgreSQL): one claim per lot and campaign, replays, a lost field, a
 standing opponent, another location, a fight in progress and a quest that the claimed item ends. P13.6-F (25 December 2026) adds
 `GrowthPanelsTest` (7, on PostgreSQL and HTTP): the panels show the price a purchase then charges, and list a lot exactly while it
-can be claimed. **None of these tests has been executed**, so QA-15 stays open.
+can be claimed. P13.6-G (the same day) adds `player-choices.spec.ts` (18) and `player-choices-panel.spec.ts` (10): the page sends one
+command per confirmation, only for a listed choice, and never in a fight or a pause. **None of these tests has been executed**, so
+QA-15 stays open.
 
 ## 4. Long-campaign evaluation
 

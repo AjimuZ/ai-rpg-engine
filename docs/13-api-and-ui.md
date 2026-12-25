@@ -606,7 +606,23 @@ during a fight, because the command is refused then.
 
 The engine decides both with the rules of the commands (`Advancement`, `ProgressionStore.openLots`), so the interface never
 computes a price or an eligibility. During a fight `advancement` stays readable, but a purchase is refused with
-`COMMAND_MODE_ILLEGAL`. The player-facing export contains both members. No page shows them yet.
+`COMMAND_MODE_ILLEGAL`. The player-facing export contains both members.
+
+##### On the page (P13.6-G)
+
+Written on 25 December 2026; the types were analysed, nothing was built and no browser showed it. `app-player-choices` stands above
+the panels and renders each member that is present:
+
+- **Growth.** The level, the experience the next level needs, the unspent points, and the choices grouped as attributes, skills and
+  abilities. A group with something to buy starts open. A refused choice has the reason in words and no button.
+- **Items left behind here.** Every lot with its quantity and the opponent that carried it.
+- **Review first.** A button opens a review under it, and only its confirm button sends `ADVANCE_CHARACTER` or `CLAIM_LOOT`. The page
+  builds the payload only for what the panels list as possible at the shown revision. A newer revision discards the review, and a
+  lost reply is retried with the same request identity.
+- **Fight or pause.** Growth stays readable without buttons, and one sentence says when the choices return.
+
+The receipt gains sentences for `advancement` (experience, a new level, what was improved or learned, the points left) and for
+`items` of kind `CREATED`. The other item kinds still have no sentence. A receipt names definitions by identifier.
 
 ### P12.1-A combat projection
 

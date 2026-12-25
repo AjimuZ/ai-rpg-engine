@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Spend growth points and take items on the page (P13.6-G), 25 December 2026
+
+- The page of a playthrough has a new "Growth" section: your level, the experience the next level needs, your unspent points, and what
+  you can raise or learn with its price. If you cannot have something yet, it says why
+  ([details](docs/13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
+- "Items left behind here" lists what defeated opponents left where you are, and lets you take it.
+- Nothing is spent or taken until you confirm it in the review. During a fight you can read the lists but not use them.
+- The details of an action now also tell the experience you gained, a new level, and the items you obtained.
+- You see these sections only in adventures that declare growth or carried items. The included samples do not yet.
+- Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
+  tests were not executed, and no browser showed the sections.
+
 ## Unreleased — Switches for AI in fights (P12.3-B.4, P12.4-C.3), 25 December 2026
 
 - Two more lines in `.env` control what AI does in a fight: `ENGINE_COMBAT_AI_TACTICS_ENABLED=true` lets it choose for the other

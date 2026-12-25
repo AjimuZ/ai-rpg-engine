@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1105);
+    expect(CATALOG.size).toBe(1144);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -767,6 +767,27 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(accessibilityProblems(plan)).toEqual([]);
   });
 
+  it('renders growth and items left behind with the reviewed Italian wording and no English leftovers', /** P13.6-G. */ async () => {
+    const { fixtures } = modules;
+    const server = new fixtures.CampaignServer();
+    server.panelsBody = fixtures.panelsBody({ growth: true, loot: true });
+    configure(server);
+    const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
+    const root = fixture.nativeElement as HTMLElement;
+    await until(fixture, () => root.querySelector('[data-growth]') !== null, 'growth section');
+    const section = root.querySelector('app-player-choices')!;
+    const text = (selector: string) => normalize(section.querySelector(selector)?.textContent ?? '');
+    expect(text('#growth-title')).toBe(message('growth.title'));
+    expect(text('[data-growth-points]')).toBe(message('growth.points', { training: '3', attribute: '0' }));
+    expect(text('[data-decision="advance:skill:lore"] [data-refusal]')).toBe(message('growth.refusedRank'));
+    expect(text('#loot-title')).toBe(message('growth.lootTitle'));
+    (section.querySelector('[data-choose="advance:skill:fieldwork"]') as HTMLButtonElement).click();
+    await until(fixture, () => section.querySelector('[data-choice-review]') !== null, 'review');
+    expect(text('[data-choice-confirm]')).toBe(message('combat.confirm'));
+    expect([...englishLeftovers(section), ...englishText(section)]).toEqual([]);
+    expect(accessibilityProblems(section)).toEqual([]);
+  });
+
   it('formats Italian receipts with the committed numbers and only locale digit grouping', /** Same mechanics as English. */ () => {
     // The simulated server's richer receipt (resources, a check and a draw), read through the real validator.
     const { fixtures } = modules;
@@ -792,6 +813,13 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
       const told = modules.receiptLines({ ...receipt, tacticNotice: `tactic-fallback.${notice}` } as PublicReceipt, 'it');
       expect(told.filter((line) => !italian.includes(line))).toEqual([message(`campaign.receipt.${id}`)]);
     }
+    // Growth and obtained items keep the committed numbers too (P13.6-G).
+    const grown = modules.receiptLines({ ...receipt, obtained: [{ definitionId: 'coin', quantity: 1200 }], advancement: { gained: 1200, experience: 1400,
+      fromLevel: 4, level: 5, trainingPoints: 3, attributePoints: 1, changes: [{ kind: 'skill', id: 'fieldwork', from: 2, to: 3 }] } } as PublicReceipt, 'it');
+    expect(grown.filter((line) => !italian.includes(line))).toEqual([
+      message('campaign.receipt.experience', { amount: '1200', total: '1400' }), message('campaign.receipt.level', { level: '5' }),
+      message('campaign.receipt.improved', { name: 'fieldwork', before: '2', after: '3' }), message('campaign.receipt.points', { training: '3', attribute: '1' }),
+      message('campaign.receipt.obtained', { quantity: '1200', item: 'coin' })]);
     expect(CAMPAIGN).not.toBe(FOREIGN_CAMPAIGN);
   });
 });

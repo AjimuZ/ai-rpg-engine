@@ -5737,6 +5737,20 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
       `python -B tools/repository_checks/checks.py all` with 0 findings.
     - **Not checked.** A real build, every test and a reply of a running engine.
+  - P13.6-G, growth and loot on the page, 25 December 2026 (types analysed by a compiler front end, not built and not run).
+    - **Page.** `app-player-choices` shows level, points, choices and the items left behind. A review precedes every command, and
+      nothing can be sent in a fight or a pause ([docs/13](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
+    - **Commands.** The pure `player-choices.ts` builds `ADVANCE_CHARACTER` and `CLAIM_LOOT` only for what the panels list as
+      possible. A lost reply is retried with the same request identity.
+    - **Receipts.** The page now tells experience, levels, purchases and created items. It ignored these parts before.
+    - **Left out.** Buttons for quests, which the design placed in the same section, are separate work. No sample pack declares
+      growth or carried items yet, so the shipped adventures do not show the section.
+    - **Catalog.** 39 messages with one author pass in Italian; 1144 units.
+    - **Tests (not executed).** `player-choices.spec.ts` (18 cases), `player-choices-panel.spec.ts` (10), one new case in
+      `campaign-messages.spec.ts`, and one Italian case and the Italian receipt lines in `italian-variant.spec.ts`.
+    - **Checked.** The type analysis of all frontend sources and specs reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** The template compiler, a real build, every spec, a browser and a screen reader.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

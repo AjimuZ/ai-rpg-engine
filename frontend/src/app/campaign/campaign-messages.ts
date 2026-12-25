@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelClock, PanelCondition, PanelDiscovery, PanelPromise,
-  PanelText, PublicReceipt, QuestStatusName, ReceiptCalculation, ResumeCard, TacticNotice,
+  PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ResumeCard, TacticNotice,
 } from './campaign-protocol';
 
 /** Closed set of public error codes the backend can answer for campaign reads, commands and streams. */
@@ -142,6 +142,8 @@ export function commandTypeLabel(commandType: string): string {
     case 'ACCEPT_QUEST': return $localize`:@@campaign.command.acceptQuest:Accept a quest`;
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
+    case 'ADVANCE_CHARACTER': return $localize`:@@campaign.command.advanceCharacter:Improve your character`;
+    case 'CLAIM_LOOT': return $localize`:@@campaign.command.claimLoot:Take items left behind`;
     default: return commandType;
   }
 }
@@ -165,6 +167,33 @@ function tacticNoticeMessage(notice: TacticNotice): string {
     case 'tactic-fallback.unavailable': return $localize`:@@campaign.receipt.tacticUnavailable:Tactic assistance was unavailable, so the standard tactic was played.`;
     case 'tactic-fallback.interrupted': return $localize`:@@campaign.receipt.tacticInterrupted:Tactic assistance was interrupted, so the standard tactic was played.`;
   }
+}
+
+/** Return the sentences on the player's growth; the points left are told only when a level or a purchase changed them. */
+function advancementLines(advancement: ReceiptAdvancement, format: (value: number) => string): string[] {
+  const lines: string[] = [];
+  if (advancement.gained > 0) {
+    const amount = format(advancement.gained);
+    const total = format(advancement.experience);
+    lines.push($localize`:@@campaign.receipt.experience:Experience gained: ${amount}:amount: (total ${total}:total:).`);
+  }
+  if (advancement.level > advancement.fromLevel) {
+    const level = format(advancement.level);
+    lines.push($localize`:@@campaign.receipt.level:You reached level ${level}:level:.`);
+  }
+  for (const change of advancement.changes) {
+    const name = change.id;
+    const before = format(change.from);
+    const after = format(change.to);
+    lines.push(change.kind === 'ability' ? $localize`:@@campaign.receipt.learned:Learned: ${name}:name:.`
+      : $localize`:@@campaign.receipt.improved:Improved ${name}:name:: ${before}:before: → ${after}:after:.`);
+  }
+  if (advancement.level > advancement.fromLevel || advancement.changes.length > 0) {
+    const training = format(advancement.trainingPoints);
+    const attribute = format(advancement.attributePoints);
+    lines.push($localize`:@@campaign.receipt.points:Points to spend: ${training}:training: training, ${attribute}:attribute: attribute.`);
+  }
+  return lines;
 }
 
 /**
@@ -200,6 +229,12 @@ export function receiptLines(receipt: PublicReceipt, locale: string): string[] {
     const before = format(resource.before);
     const after = format(resource.after);
     lines.push($localize`:@@campaign.receipt.resource:${key}:resource:: ${before}:before: → ${after}:after:`);
+  }
+  if (receipt.advancement !== undefined) lines.push(...advancementLines(receipt.advancement, format));
+  for (const unit of receipt.obtained ?? []) {
+    const quantity = format(unit.quantity);
+    const item = unit.definitionId;
+    lines.push($localize`:@@campaign.receipt.obtained:Obtained: ${quantity}:quantity: × ${item}:item:.`);
   }
   for (const calculation of receipt.calculations) lines.push(calculationLine(calculation, format));
   for (const draw of receipt.randomDraws) {

@@ -181,9 +181,10 @@ export function resumeCard(options: { paused?: boolean; awaiting?: boolean; deci
 /**
  * Panels body (P10.5) shaped as the backend writes it: a clock at day 2, one attribute changed by a
  * condition, worn equipment, an active quest with a satisfied and an open objective, a rumor, a promise
- * and two journal events. `contentAvailable: false` removes every pack name.
+ * and two journal events. `contentAvailable: false` removes every pack name. `growth` and `loot` (P13.6-F) add the members only
+ * content that declares them has: five choices of which two can be bought, and one lot of an opponent.
  */
-export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: number | null; fallback?: boolean } = {}) {
+export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: number | null; fallback?: boolean; growth?: boolean; loot?: boolean } = {}) {
   const named = options.contentAvailable !== false;
   const text = (value: string, locale = 'en') => (named ? { text: value, locale, fallback: options.fallback ?? false } : null);
   return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, contentRevisionId: OP2, stateRevision: 2 }, locale: 'en',
@@ -209,7 +210,18 @@ export function panelsBody(options: { contentAvailable?: boolean; nextBefore?: n
     journal: { entries: [{ sequence: 4, type: 'ACTOR_MOVED', stateRevision: 2, clock: { seconds: 90_000, day: 2, hour: 1, minute: 0, second: 0 },
       statement: 'Mara moved from grove to trailhead.' },
     { sequence: 3, type: 'TIME_PASSED', stateRevision: 1, clock: { seconds: 60, day: 1, hour: 0, minute: 1, second: 0 },
-      statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore } };
+      statement: 'Waiting: 60 seconds pass.' }], nextBefore: options.nextBefore === undefined ? null : options.nextBefore },
+    ...(options.growth ? { advancement: { level: 5, maxLevel: 6, experience: 1_250, levelStart: 1_000, nextLevel: 1_500, trainingPoints: 3, attributePoints: 0,
+      choices: [
+        { kind: 'attribute', id: 'might', name: text('Might'), from: 2, to: 3, trainingCost: 0, attributeCost: 1, refusal: 'NO_ATTRIBUTE_POINT', needs: [] },
+        { kind: 'skill', id: 'fieldwork', name: text('Trailcraft', 'it'), from: 2, to: 3, trainingCost: 3, attributeCost: 0, refusal: null, needs: [] },
+        { kind: 'skill', id: 'lore', name: null, from: 4, to: 5, trainingCost: 5, attributeCost: 0, refusal: 'RANK_CAP', needs: [] },
+        { kind: 'ability', id: 'rally', name: text('Rally'), from: 0, to: 1, trainingCost: 2, attributeCost: 0, refusal: null,
+          needs: [{ kind: 'skill', id: 'fieldwork', name: text('Trailcraft'), rank: 2, met: true }] },
+        { kind: 'ability', id: 'surge', name: text('Surge'), from: 0, to: 1, trainingCost: 2, attributeCost: 0, refusal: 'PREREQUISITE_MISSING',
+          needs: [{ kind: 'skill', id: 'fieldwork', name: text('Trailcraft'), rank: 4, met: false },
+            { kind: 'ability', id: 'rally', name: text('Rally'), rank: 1, met: false }] }] } } : {}),
+    ...(options.loot ? { loot: [{ encounterId: OP2, lotId: 'raider-coins', holder: text('Raider'), definitionId: 'coin', name: text('Coin'), quantity: 1_200 }] } : {}) };
 }
 
 /** Scriptable fake server for the campaign endpoints. */

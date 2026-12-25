@@ -177,7 +177,8 @@ A quest and its associated fight may refer to the same `challengeSourceId`. The 
   - An opponent that exists only in its template has no item instances. Its units enter the item ledger at the claim, as one creation citing the lot's settlement.
   - Every refusal is `LOOT_UNAVAILABLE` and writes nothing.
 - **Listed since P13.6-F** (written, not built and not run). The player panels list the lots the player could claim here now, with the name of the opponent that carried them ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
-- **Not implemented.** No page shows the open lots, and a challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing. Only the newest 64 settled fights at a location are searched for lots.
+- **Shown since P13.6-G** (written, not built and not run). The playthrough page lists the lots and takes one after a review ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
+- **Not implemented.** A challenge cannot declare items. Containers, partial lot claims and campaign-scoped holdings are missing. Only the newest 64 settled fights at a location are searched for lots.
 
 ## 9. Default advancement proposal
 
@@ -221,7 +222,8 @@ If an award crosses multiple thresholds, record every gained level and entitleme
   - a learned ability can be used at once. A fight cannot be interrupted to spend points, and the next `ENGAGE` freezes the new values, ranks and abilities;
   - a missing prerequisite is `PREREQUISITE_UNMET`; an unknown, unlisted, capped, repeated or unaffordable choice is `ADVANCEMENT_UNAVAILABLE`, and both spend nothing.
 - **Readable since P13.6-F** (written, not built and not run). The player panels carry the level, its thresholds, the pending points and every choice with its price, refusal and prerequisites. `Advancement.cost` names the price, and `purchase` charges that same value ([API](13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
-- **Not implemented.** No page shows the points or the choices. No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
+- **Shown since P13.6-G** (written, not built and not run). The playthrough page shows level, points and choices, and buys one after a review.
+- **Not implemented.** No sample pack declares a profile. No pack declares a level-aware formula, a skill prerequisite, a teacher or a discovery requirement. Milestone profiles (section 10) are missing. `CapabilitySnapshot` still accepts levels 1–20 only.
 
 **Implemented (P13.5-A), pure.** `AdvancementPreview` shows the effect of advancement choices without committing them:
 

@@ -9118,5 +9118,356 @@
       <target><ph id="0" equiv="speaker" disp="speaker"/>: «<ph id="1" equiv="speech" disp="speech"/>»</target>
       </segment>
     </unit>
+    <unit id="growth.title">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:14</note>
+      </notes>
+      <segment>
+        <source>Growth</source>
+      <target>Progressione</target>
+      </segment>
+    </unit>
+    <unit id="growth.help">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:15</note>
+      </notes>
+      <segment>
+        <source>Points wait until you spend them. Every choice is yours and cannot be taken back.</source>
+      <target>I punti restano da parte finché non li usi. Ogni scelta è tua e non si può annullare.</target>
+      </segment>
+    </unit>
+    <unit id="growth.none">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:16</note>
+      </notes>
+      <segment>
+        <source>There is nothing left to improve.</source>
+      <target>Non c’è più nulla da migliorare.</target>
+      </segment>
+    </unit>
+    <unit id="growth.needs">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:17</note>
+      </notes>
+      <segment>
+        <source>Requirements</source>
+      <target>Requisiti</target>
+      </segment>
+    </unit>
+    <unit id="growth.raise">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:18</note>
+      </notes>
+      <segment>
+        <source>Raise</source>
+      <target>Aumenta</target>
+      </segment>
+    </unit>
+    <unit id="growth.learn">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:19</note>
+      </notes>
+      <segment>
+        <source>Learn</source>
+      <target>Impara</target>
+      </segment>
+    </unit>
+    <unit id="growth.binds">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:20</note>
+      </notes>
+      <segment>
+        <source>This spends the points and cannot be taken back.</source>
+      <target>Questa scelta usa i punti e non si può annullare.</target>
+      </segment>
+    </unit>
+    <unit id="growth.locked">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:21</note>
+      </notes>
+      <segment>
+        <source>You can do this again when nothing is blocking the story, for example after the fight.</source>
+      <target>Potrai farlo di nuovo quando nulla blocca la storia, per esempio dopo lo scontro.</target>
+      </segment>
+    </unit>
+    <unit id="growth.lootTitle">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:22</note>
+      </notes>
+      <segment>
+        <source>Items left behind here</source>
+      <target>Oggetti rimasti qui</target>
+      </segment>
+    </unit>
+    <unit id="growth.lootHelp">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:23</note>
+      </notes>
+      <segment>
+        <source>Defeated opponents left these. Nothing is taken until you confirm it.</source>
+      <target>Li hanno lasciati gli avversari sconfitti. Non prendi nulla finché non confermi.</target>
+      </segment>
+    </unit>
+    <unit id="growth.lootFrom">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:24</note>
+      </notes>
+      <segment>
+        <source>Carried by</source>
+      <target>Appartenevano a</target>
+      </segment>
+    </unit>
+    <unit id="growth.take">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:25</note>
+      </notes>
+      <segment>
+        <source>Take</source>
+      <target>Prendi</target>
+      </segment>
+    </unit>
+    <unit id="growth.lootBinds">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:26</note>
+      </notes>
+      <segment>
+        <source>You take everything in this entry, once.</source>
+      <target>Prendi tutto ciò che è indicato in questa voce, una sola volta.</target>
+      </segment>
+    </unit>
+    <unit id="growth.available">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:45</note>
+      </notes>
+      <segment>
+        <source>available now: <ph id="0" equiv="count" disp="count"/></source>
+      <target>disponibili ora: <ph id="0" equiv="count" disp="count"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.level">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:51</note>
+      </notes>
+      <segment>
+        <source>Level <ph id="0" equiv="level" disp="level"/></source>
+      <target>Livello <ph id="0" equiv="level" disp="level"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.progressTop">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:57</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="xp" disp="xp"/> experience points; this is the highest level of this adventure</source>
+      <target><ph id="0" equiv="xp" disp="xp"/> punti esperienza; è il livello più alto di questa avventura</target>
+      </segment>
+    </unit>
+    <unit id="growth.progress">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:60</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="xp" disp="xp"/> experience points; level <ph id="1" equiv="next" disp="next"/> at <ph id="2" equiv="threshold" disp="threshold"/></source>
+      <target><ph id="0" equiv="xp" disp="xp"/> punti esperienza; livello <ph id="1" equiv="next" disp="next"/> a <ph id="2" equiv="threshold" disp="threshold"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.points">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:67</note>
+      </notes>
+      <segment>
+        <source>Points to spend: <ph id="0" equiv="training" disp="training"/> training, <ph id="1" equiv="attribute" disp="attribute"/> attribute</source>
+      <target>Punti da usare: <ph id="0" equiv="training" disp="training"/> di addestramento, <ph id="1" equiv="attribute" disp="attribute"/> di attributo</target>
+      </segment>
+    </unit>
+    <unit id="growth.step">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:76</note>
+      </notes>
+      <segment>
+        <source>from <ph id="0" equiv="before" disp="before"/> to <ph id="1" equiv="after" disp="after"/></source>
+      <target>da <ph id="0" equiv="before" disp="before"/> a <ph id="1" equiv="after" disp="after"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.costTraining">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:80</note>
+      </notes>
+      <segment>
+        <source>training points needed: <ph id="0" equiv="points" disp="points"/></source>
+      <target>punti di addestramento necessari: <ph id="0" equiv="points" disp="points"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.costAttribute">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:84</note>
+      </notes>
+      <segment>
+        <source>attribute points needed: <ph id="0" equiv="points" disp="points"/></source>
+      <target>punti di attributo necessari: <ph id="0" equiv="points" disp="points"/></target>
+      </segment>
+    </unit>
+    <unit id="growth.needLearned">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:92</note>
+      </notes>
+      <segment>
+        <source>learned</source>
+      <target>appresa</target>
+      </segment>
+    </unit>
+    <unit id="growth.needNotLearned">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:92</note>
+      </notes>
+      <segment>
+        <source>not learned yet</source>
+      <target>non ancora appresa</target>
+      </segment>
+    </unit>
+    <unit id="growth.needRankMet">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:95</note>
+      </notes>
+      <segment>
+        <source>rank <ph id="0" equiv="rank" disp="rank"/>, reached</source>
+      <target>grado <ph id="0" equiv="rank" disp="rank"/>, raggiunto</target>
+      </segment>
+    </unit>
+    <unit id="growth.needRankOpen">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:95</note>
+      </notes>
+      <segment>
+        <source>rank <ph id="0" equiv="rank" disp="rank"/>, not reached yet</source>
+      <target>grado <ph id="0" equiv="rank" disp="rank"/>, non ancora raggiunto</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedRank">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:101</note>
+      </notes>
+      <segment>
+        <source>This skill cannot rise further at your level.</source>
+      <target>Questa competenza non può salire oltre al tuo livello.</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedAttribute">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:102</note>
+      </notes>
+      <segment>
+        <source>This attribute is at its highest value.</source>
+      <target>Questo attributo è al valore massimo.</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedPrerequisite">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:103</note>
+      </notes>
+      <segment>
+        <source>You do not meet the requirements yet.</source>
+      <target>Non soddisfi ancora i requisiti.</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedTraining">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:104</note>
+      </notes>
+      <segment>
+        <source>You do not have enough training points.</source>
+      <target>Non hai abbastanza punti di addestramento.</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedAttributePoint">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:105</note>
+      </notes>
+      <segment>
+        <source>You have no attribute point to spend.</source>
+      <target>Non hai punti di attributo da usare.</target>
+      </segment>
+    </unit>
+    <unit id="growth.refusedOther">
+      <notes>
+        <note category="location">src/app/campaign/player-choice-messages.ts:106</note>
+      </notes>
+      <segment>
+        <source>This choice is not available.</source>
+      <target>Questa scelta non è disponibile.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.advanceCharacter">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:145</note>
+      </notes>
+      <segment>
+        <source>Improve your character</source>
+      <target>Migliora il personaggio</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.claimLoot">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:146</note>
+      </notes>
+      <segment>
+        <source>Take items left behind</source>
+      <target>Prendi oggetti rimasti</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.experience">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:178</note>
+      </notes>
+      <segment>
+        <source>Experience gained: <ph id="0" equiv="amount" disp="amount"/> (total <ph id="1" equiv="total" disp="total"/>).</source>
+      <target>Esperienza ottenuta: <ph id="0" equiv="amount" disp="amount"/> (totale <ph id="1" equiv="total" disp="total"/>).</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.level">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:182</note>
+      </notes>
+      <segment>
+        <source>You reached level <ph id="0" equiv="level" disp="level"/>.</source>
+      <target>Hai raggiunto il livello <ph id="0" equiv="level" disp="level"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.learned">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:188</note>
+      </notes>
+      <segment>
+        <source>Learned: <ph id="0" equiv="name" disp="name"/>.</source>
+      <target>Appreso: <ph id="0" equiv="name" disp="name"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.improved">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:189</note>
+      </notes>
+      <segment>
+        <source>Improved <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="before" disp="before"/> → <ph id="2" equiv="after" disp="after"/>.</source>
+      <target>Migliorato <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="before" disp="before"/> → <ph id="2" equiv="after" disp="after"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.points">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:194</note>
+      </notes>
+      <segment>
+        <source>Points to spend: <ph id="0" equiv="training" disp="training"/> training, <ph id="1" equiv="attribute" disp="attribute"/> attribute.</source>
+      <target>Punti da usare: <ph id="0" equiv="training" disp="training"/> di addestramento, <ph id="1" equiv="attribute" disp="attribute"/> di attributo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.obtained">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:237</note>
+      </notes>
+      <segment>
+        <source>Obtained: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
+      <target>Ottenuto: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

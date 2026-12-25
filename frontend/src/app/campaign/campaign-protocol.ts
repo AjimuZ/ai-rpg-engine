@@ -143,6 +143,21 @@ export interface ReceiptDraw { readonly ordinal: number; readonly sides: number;
 export const TACTIC_NOTICES = ['tactic-fallback.invalid', 'tactic-fallback.unavailable', 'tactic-fallback.interrupted'] as const;
 export type TacticNotice = (typeof TACTIC_NOTICES)[number];
 
+/** Kinds of growth: a point of an attribute, a rank of a skill, a new ability (P13.6). */
+export const GROWTH_KINDS = ['attribute', 'skill', 'ability'] as const;
+export type GrowthKind = (typeof GROWTH_KINDS)[number];
+
+/** What an action changed in the player's own growth: experience earned, a level reached or points spent (P13.6-C, P13.6-D). */
+export interface ReceiptAdvancement {
+  readonly gained: number;
+  readonly experience: number;
+  readonly fromLevel: number;
+  readonly level: number;
+  readonly trainingPoints: number;
+  readonly attributePoints: number;
+  readonly changes: readonly { readonly kind: GrowthKind; readonly id: string; readonly from: number; readonly to: number }[];
+}
+
 /** Player-safe receipt projection; optional fields exist only for locally resolved actions. */
 export interface PublicReceipt {
   readonly stateRevision: number;
@@ -157,6 +172,29 @@ export interface PublicReceipt {
   readonly randomDraws: readonly ReceiptDraw[];
   /** Present only when a tactic choice of this step fell back; at most one per step, naming no participant. */
   readonly tacticNotice?: TacticNotice;
+  /** Present only when the action changed the player's growth. */
+  readonly advancement?: ReceiptAdvancement;
+  /** Units that newly entered the player's inventory, such as a reward or a claimed lot; present only when there are some. */
+  readonly obtained?: readonly { readonly definitionId: string; readonly quantity: number }[];
+}
+
+/** Read the growth part of a receipt. */
+function receiptAdvancement(value: unknown): ReceiptAdvancement {
+  const row = record(value, 'advancement');
+  return {
+    gained: count(row, 'gained'), experience: count(row, 'experience'), fromLevel: count(row, 'fromLevel'), level: count(row, 'level'),
+    trainingPoints: count(row, 'trainingPoints'), attributePoints: count(row, 'attributePoints'),
+    changes: list(row, 'changes', 64).map((entry) => {
+      const change = record(entry, 'changes');
+      return { kind: choice(change, 'kind', GROWTH_KINDS), id: token(change, 'id', 260), from: integer(change, 'from'), to: integer(change, 'to') };
+    }),
+  };
+}
+
+/** Read the units a receipt created for the player. Units moved, worn or consumed are other kinds, which no sentence needs yet. */
+function receiptObtained(rows: unknown[]): { definitionId: string; quantity: number }[] {
+  return rows.map((entry) => record(entry, 'items')).filter((row) => token(row, 'kind') === 'CREATED')
+    .map((row) => ({ definitionId: token(row, 'definitionId', 260), quantity: count(row, 'quantity') }));
 }
 
 /** Return the known notice code of a combat receipt; anything else, a newer code included, is no notice and never an error. */
@@ -172,6 +210,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
   const source = record(value, 'receipt');
   const optionalList = (field: string): unknown[] => field in source ? list(source, field, 64) : [];
   const notice = tacticNotice(source['combat']);
+  const obtained = 'items' in source ? receiptObtained(list(source, 'items', MAX_PANEL_ROWS)) : [];
   return {
     stateRevision: count(source, 'stateRevision'),
     firstEventSequence: count(source, 'firstEventSequence'),
@@ -201,6 +240,8 @@ export function parseReceipt(value: unknown): PublicReceipt {
       return { ordinal: count(row, 'ordinal'), sides: count(row, 'sides'), value: count(row, 'value') };
     }),
     ...(notice === undefined ? {} : { tacticNotice: notice }),
+    ...('advancement' in source ? { advancement: receiptAdvancement(source['advancement']) } : {}),
+    ...(obtained.length === 0 ? {} : { obtained }),
   };
 }
 
@@ -675,6 +716,44 @@ export interface PanelQuest {
   readonly objectives: readonly PanelObjective[];
   readonly outcome: PanelOutcome | null;
 }
+/** Why the engine refuses a growth choice now; the codes of `Advancement.Refusal`. */
+export const GROWTH_REFUSALS = ['UNKNOWN_DEFINITION', 'RANK_CAP', 'ATTRIBUTE_CAP', 'ALREADY_LEARNED', 'PREREQUISITE_MISSING',
+  'NOT_ENOUGH_TRAINING', 'NO_ATTRIBUTE_POINT'] as const;
+export type GrowthRefusal = (typeof GROWTH_REFUSALS)[number];
+/** One prerequisite of an ability: a rank of a skill, or another ability. */
+export interface PanelNeed { readonly kind: 'skill' | 'ability'; readonly id: string; readonly name: PanelText | null; readonly rank: number; readonly met: boolean }
+/** One growth step with the price the engine would charge; `refusal` is null when it can be bought now. */
+export interface PanelGrowthChoice {
+  readonly kind: GrowthKind;
+  readonly id: string;
+  readonly name: PanelText | null;
+  readonly from: number;
+  readonly to: number;
+  readonly trainingCost: number;
+  readonly attributeCost: number;
+  readonly refusal: GrowthRefusal | null;
+  readonly needs: readonly PanelNeed[];
+}
+/** The character's level and points (P13.6-F); `nextLevel` is the experience the next level needs, or null at the highest one. */
+export interface PanelGrowth {
+  readonly level: number;
+  readonly maxLevel: number | null;
+  readonly experience: number;
+  readonly levelStart: number;
+  readonly nextLevel: number | null;
+  readonly trainingPoints: number;
+  readonly attributePoints: number;
+  readonly choices: readonly PanelGrowthChoice[];
+}
+/** Items a defeated opponent left at the player's location, taken whole; `holder` is that opponent's public name. */
+export interface PanelLot {
+  readonly encounterId: string;
+  readonly lotId: string;
+  readonly holder: PanelText | null;
+  readonly definitionId: string;
+  readonly name: PanelText | null;
+  readonly quantity: number;
+}
 export interface PanelDiscovery {
   readonly claimId: string;
   readonly stance: (typeof STANCES)[number];
@@ -720,6 +799,10 @@ export interface PlayPanels {
   readonly journal: readonly JournalEntry[];
   /** Cursor for the next older journal page, or null when the oldest event is listed. */
   readonly nextBefore: number | null;
+  /** The character's growth, or null when the adventure declares none (P13.6-F). */
+  readonly advancement: PanelGrowth | null;
+  /** What can be taken here now; empty when there is nothing, in a fight, or when no opponent of the adventure carries anything. */
+  readonly loot: readonly PanelLot[];
 }
 
 /** Read an optional pack text (`null` when the pack has none). */
@@ -730,6 +813,29 @@ function panelText(source: Record<string, unknown>, field: string): PanelText | 
   const text = row['text'];
   if (typeof text !== 'string' || text.trim().length === 0 || text.length > 4000) invalid(field);
   return { text: text as string, locale: choice(row, 'locale', ['en', 'it'] as const), fallback: flag(row, 'fallback') };
+}
+
+/** Read the growth member of the panels. */
+function panelGrowth(value: unknown): PanelGrowth {
+  const source = record(value, 'advancement');
+  return {
+    level: count(source, 'level'), maxLevel: optionalCount(source, 'maxLevel'), experience: count(source, 'experience'),
+    levelStart: count(source, 'levelStart'), nextLevel: optionalCount(source, 'nextLevel'),
+    trainingPoints: count(source, 'trainingPoints'), attributePoints: count(source, 'attributePoints'),
+    choices: list(source, 'choices', MAX_PANEL_ROWS).map((entry): PanelGrowthChoice => {
+      const row = record(entry, 'choices');
+      return {
+        kind: choice(row, 'kind', GROWTH_KINDS), id: token(row, 'id', 260), name: panelText(row, 'name'), from: integer(row, 'from'),
+        to: integer(row, 'to'), trainingCost: count(row, 'trainingCost'), attributeCost: count(row, 'attributeCost'),
+        refusal: row['refusal'] === null || row['refusal'] === undefined ? null : choice(row, 'refusal', GROWTH_REFUSALS),
+        needs: list(row, 'needs', MAX_PANEL_ROWS).map((need): PanelNeed => {
+          const item = record(need, 'needs');
+          return { kind: choice(item, 'kind', ['skill', 'ability'] as const), id: token(item, 'id', 260), name: panelText(item, 'name'),
+            rank: count(item, 'rank'), met: flag(item, 'met') };
+        }),
+      };
+    }),
+  };
 }
 
 /** Read a statement-like free text field bounded to 2000 characters. */
@@ -844,6 +950,11 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
     discoveriesTotal, discoveries, promisesTotal, promises,
     journal: entries,
     nextBefore: (next as number | null | undefined) ?? null,
+    // Both members are absent, not null, when the adventure does not declare them.
+    advancement: 'advancement' in source ? panelGrowth(source['advancement']) : null,
+    loot: 'loot' in source ? rows('loot').map((row): PanelLot => ({ encounterId: uuid(row, 'encounterId'), lotId: token(row, 'lotId', 200),
+      holder: panelText(row, 'holder'), definitionId: token(row, 'definitionId', 260), name: panelText(row, 'name'),
+      quantity: count(row, 'quantity') })) : [],
   };
 }
 
