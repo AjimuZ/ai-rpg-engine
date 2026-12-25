@@ -1,11 +1,11 @@
 /**
  * Simulated owner model settings server for the Models specs (P21.3-D).
  *
- * It answers the owner routes with the shapes `ModelSettingsController`, `ModelAdviceController` and
- * `ModelBackendsController` produce and applies the same acknowledgement rule: an assignment whose class differs from the slot's current class
+ * It answers the owner routes with the shapes `ModelSettingsController`, `ModelAdviceController`, `ModelBackendsController`
+ * and `ModelDownloadController` produce and applies the same acknowledgement rule: an assignment whose class differs from the slot's current class
  * (an unassigned slot counts as `local`) is refused with 409 until `acknowledgeClass` names the new
  * class. It is a test double, not the backend; the backend's own behavior is covered by
- * `ModelSettingsHttpTest`, `ModelAdviceControllerTest` and `ModelBackendsControllerTest`.
+ * `ModelSettingsHttpTest`, `ModelAdviceControllerTest`, `ModelBackendsControllerTest` and `ModelDownloadControllerTest`.
  */
 
 /** CSRF proof the simulated session hands out; long enough to satisfy the client's format check. */
@@ -101,6 +101,42 @@ export function initialBackends(): Record<string, unknown> {
   ] };
 }
 
+/** The catalog ID of the image model below. */
+export const LOCAL_IMAGE = 'anima-aesthetic-v1.1';
+
+/** One wire-format catalog model of the downloads route; `over` replaces fields. */
+export function wireDownload(id: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id, kind: 'text', name: id, state: null, bytes: 6_975_879_296,
+    license: { id: 'apache-2.0', class: 'permissive', url: 'https://example.org/apache' }, source: 'https://example.org/model',
+    attribution: 'Published by an example laboratory.', notes: [], ...over };
+}
+
+/** A start without a local backend: the catalog is listed and nothing can be downloaded. */
+export function initialDownloads(): Record<string, unknown> {
+  return { service: 'not-configured', freeBytes: null, job: null, models: [
+    wireDownload(LOCAL_TEXT, { name: 'Gemma 4 12B' }),
+    wireDownload(LOCAL_IMAGE, { kind: 'image', name: 'Anima Aesthetic v1.1', bytes: 5_628_171_998, notes: ['nsfw-capable', 'monetized-use-forbidden'],
+      license: { id: 'circlestone-labs-non-commercial-1.2', class: 'restricted', url: 'https://example.org/anima' } }),
+  ] };
+}
+
+/** A start with local backends: one model of each file state, room on the disk for all but the largest, and no download yet. */
+export function readyDownloads(): Record<string, unknown> {
+  const [text, image] = initialDownloads()['models'] as Record<string, unknown>[];
+  return { service: 'ready', freeBytes: 12_000_000_000, job: null, models: [
+    wireDownload('gemma-4-26b-a4b-it-qat-q4_0', { name: 'Gemma 4 26B', state: 'missing', bytes: 14_439_363_584 }),
+    { ...text, state: 'installed' },
+    wireDownload('qwen3.5-9b-q4_k_m', { name: 'Qwen3.5 9B', state: 'missing', bytes: 5_680_522_464, notes: ['third-party-quantization'] }),
+    wireDownload('conflicting', { name: 'Conflicting', state: 'conflict' }),
+    { ...image, state: 'incomplete' },
+  ] };
+}
+
+/** One wire-format download of the image model; `over` replaces fields. */
+export function wireJob(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id: 'job-1', model: LOCAL_IMAGE, state: 'running', receivedBytes: 0, totalBytes: 5_628_171_998, error: null, ...over };
+}
+
 /** A request the server received. */
 export interface Call {
   readonly method: string;
@@ -122,6 +158,10 @@ export class ModelsServer {
   advice: Record<string, unknown> | null = initialAdvice();
   /** Body of the backends route; null makes the route answer 404. */
   backends: Record<string, unknown> | null = initialBackends();
+  /** Body of the downloads route; null makes the route answer 404. */
+  downloads: Record<string, unknown> | null = initialDownloads();
+  /** Status and code of the next requests to start or stop a download; null when they are accepted. */
+  downloadRefusal: { readonly status: number; readonly code: string } | null = null;
   /** Number of upcoming non-session requests answered 403 before the server recovers. */
   denyNext = 0;
   /** When set, every non-session request is answered with this status and a storage-unavailable body. */
@@ -146,6 +186,8 @@ export class ModelsServer {
     if (method === 'GET' && path === '/api/v1/models/status') return Promise.resolve(json({ slots: this.slots }));
     if (method === 'GET' && path === '/api/v1/models/advice' && this.advice !== null) return Promise.resolve(json(this.advice));
     if (method === 'GET' && path === '/api/v1/models/backends' && this.backends !== null) return Promise.resolve(json(this.backends));
+    if (method === 'GET' && path === '/api/v1/models/downloads' && this.downloads !== null) return Promise.resolve(json(this.downloads));
+    if (method === 'POST' && path.startsWith('/api/v1/models/downloads')) return Promise.resolve(this.download(path, JSON.parse(String(init?.body))));
     if (method === 'PUT' && path === '/api/v1/settings/models') {
       const request = JSON.parse(String(init?.body));
       return (this.gate ?? Promise.resolve()).then(() => this.save(request));
@@ -196,6 +238,17 @@ export class ModelsServer {
       : { state: this.liveCode === null ? 'ready' : 'failed', code: this.liveCode, at: AT, elapsedMillis: 900 };
     if (live) this.charge(slot['backend'] as string);
     return json({ slot });
+  }
+
+  /** Accept a start or a stop; a test ends the download by replacing the job. */
+  private download(path: string, request: Record<string, unknown>): Response {
+    if (this.downloadRefusal !== null) return json({ code: this.downloadRefusal.code }, this.downloadRefusal.status);
+    const report = this.downloads!;
+    if (path === '/api/v1/models/downloads') {
+      const model = (report['models'] as Record<string, unknown>[]).find((entry) => entry['id'] === request['model'])!;
+      report['job'] = wireJob({ model: model['id'], totalBytes: model['bytes'] });
+    }
+    return json({ job: report['job'] }, 202);
   }
 
   /** Count one call of a backend, as the gateway does. */

@@ -211,6 +211,7 @@ with both egress and write access to the model directory, so what it accepts is 
 shown, never an address, a name or a path. Only the engine can reach it, over an internal network. It has no secret, database or
 published port. It runs with the owner's numeric account, because its files belong to the owner, with a read-only root and no
 capability. The engine keeps neither a route out nor a mount of the directory. No key protects the hop from the engine.
+
 The account-free integration test verifies HTTP, socket access,
 password-authenticated TCP and neutral persistence on recreation of all services;
 it never loads an account. This does not establish tool/inference containment or

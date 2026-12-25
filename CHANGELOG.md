@@ -1,15 +1,16 @@
 # Changelog
 
-## Unreleased — Download local models in the application (P21.3-F.9, P21.3-F.10), 25 December 2026
+## Unreleased — Download local models in the application (P21.3-F.9 to P21.3-F.11), 25 December 2026
 
-- `./start.sh --with-models` and `--with-images` now also start a small service that can download the models of the catalog. It
-  downloads nothing on its own, and a plain start does not run it. The page that uses it follows
+- If you use local models, Settings → Models can now download them. Read the license of a model, tick its box and press
+  "Download". The page shows the progress, and you can cancel it or leave the page meanwhile
   ([decision](docs/adr/0063-the-owner-downloads-local-models-in-the-application.md)).
+- It works after `./start.sh --with-models` or `--with-images`, which now also start a small download service. The service downloads
+  nothing on its own, and a plain start does not run it.
+- A downloaded text model can be assigned without a restart. Nothing is assigned for you.
 - `--logs models-download` shows its log, and `--models remove` asks you to stop the installation while it runs.
-- The engine has routes to list the catalog models, start a download after the license is confirmed, watch it and cancel it. A
-  text model that was downloaded this way can be assigned without a restart.
-- Checked: a compiler front end analysed the backend without building it; the repository checks pass. Not checked: the new tests
-  were not executed and no model was downloaded.
+- Checked: compiler front ends analysed the backend and the types of the page without building them; the repository checks pass.
+  Not checked: the new tests were not executed, no browser was used and no model was downloaded.
 
 ## Unreleased — The backend compiles again, 24 December 2026
 

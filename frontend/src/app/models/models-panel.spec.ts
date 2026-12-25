@@ -2,7 +2,7 @@
  * Settings → Models panel checks (P21.3-D): slot rendering, class badges, probe results, fallback
  * editing, the held class change and its acknowledgement, failure sentences, keyboard-reachable
  * native controls, the advice section with its suggested sets (P21.3-F.5), and the keys, call budgets and live test of
- * hosted services (P21.3-E.7). A simulated owner server replaces `fetch`.
+ * hosted services (P21.3-E.7). `models-downloads.spec.ts` covers the downloads section. A simulated owner server replaces `fetch`.
  *
  * What this does not establish: it is jsdom, so focus order, focus rings and real key handling are
  * not exercised; the browser journey recorded in the roadmap covers those.
@@ -99,7 +99,7 @@ describe('Models panel', /** Register panel checks. */ () => {
 
   it('asks for names only: no key, address or secret field exists', /** The API publishes identifiers only. */ () => {
     expect(root.querySelector('input[type="password"], input[type="url"], input[type="file"], textarea')).toBeNull();
-    const inputs = Array.from(root.querySelectorAll('input'), (input) => input.id.replace(/^model-[a-z]+(-[a-z]+)?-/, ''));
+    const inputs = Array.from(root.querySelectorAll('input:not([type="checkbox"])'), (input) => input.id.replace(/^model-[a-z]+(-[a-z]+)?-/, ''));
     expect(inputs.every((name) => /^(model|effort|fb-\d-model|fb-\d-effort)$/.test(name)), inputs.join()).toBe(true);
   });
 
@@ -297,6 +297,8 @@ describe('Models panel', /** Register panel checks. */ () => {
     const interactive = Array.from(root.querySelectorAll('button, input, select, a, [tabindex], [role="button"], [onclick]'));
     expect(interactive.length).toBeGreaterThan(20);
     for (const element of interactive) {
+      // The only links are those to the licenses of catalog models.
+      if (element.localName === 'a') { expect(element.closest('[data-license]'), element.outerHTML.slice(0, 80)).not.toBeNull(); continue; }
       expect(['button', 'input', 'select', 'h4'], element.outerHTML.slice(0, 80)).toContain(element.localName);
       // Only the acknowledgement heading takes programmatic focus; nothing joins the tab order by tabindex.
       if (element.hasAttribute('tabindex')) expect(element.getAttribute('tabindex')).toBe('-1');
@@ -357,7 +359,7 @@ describe('Models panel advice', /** Register advice checks (P21.3-F.5). */ () =>
     expect(lines('[data-advice] .badge')).toEqual(['Recommended', 'Recommended']);
     // The name to assign differs from the ID the fetch command takes.
     const other = lines('[data-model="qwen3.5-9b-q4_k_m"] > ul > li');
-    expect(other).toContain('Not installed. Fetch it with ./start.sh --models fetch qwen3.5-9b-q4_k_m.');
+    expect(other).toContain('Not installed. Download it below or with ./start.sh --models fetch qwen3.5-9b-q4_k_m.');
     expect(other).toContain('Name to assign: Qwen3.5-9B-Q4_K_M');
     expect(lines('[data-model="gemma-4-26b-a4b-it-qat-q4_0"] > ul > li').slice(0, 3)).toEqual(
       ['Too large for this computer', 'Needs about 18,000 MiB', 'The local server is not running, so installed files are not known.']);

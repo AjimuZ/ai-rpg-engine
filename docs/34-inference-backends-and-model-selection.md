@@ -32,10 +32,11 @@ Implemented in P21.5-C (24 December 2026): NoobAI-XL 1.1 as a restricted catalog
 
 Implemented in P21.5-D (24 December 2026): NoobAI-XL 1.1 is the recommended local image default by the owner's decision ([ADR 0058](adr/0058-noobai-xl-is-the-recommended-local-image-default.md)). No test was run with this change.
 
-Implemented on 24 December 2026 to join these parts into something the owner can use. All of it was read, not compiled and not run:
+Implemented from 24 December 2026 to join these parts into something the owner can use. All of it was read, not compiled and not run:
 
 - **P21.3-F.1 and F.2:** a plain start enables narration and passes a suggested model for each text slot ([ADR 0059](adr/0059-packaged-start-enables-narration-and-suggests-models.md)); readiness, checks and messages say what is missing.
 - **P21.3-F.3 to F.7:** the engine rates the catalog for the owner's computer. Settings → Models and `./start.sh --models advise` show the rating, and `--models list`, `verify` and `remove` manage installed models ([section 5](#5-catalog-and-hardware-advisor)).
+- **P21.3-F.9 to F.11 (24 and 25 December 2026):** after `--with-models` or `--with-images`, Settings → Models can download a catalog model once the owner accepts its license ([ADR 0063](adr/0063-the-owner-downloads-local-models-in-the-application.md), [section 5](#p213-f11-downloads-in-settings)).
 - **P21.4-G and P21.5-E to G:** the image worker reads the GPU for the engine and decodes in tiles, `./start.sh --with-images` starts local images, and the image slot decides who makes each image ([section 10](#p214-g-gpu-reading-from-the-image-worker)).
 - **P21.5-H to J:** RealVisXL V5.0 for photorealistic pictures, a second architecture in the image worker, and Anima Aesthetic v1.1 as the recommended local image default instead of NoobAI-XL 1.1 ([ADR 0062](adr/0062-anima-aesthetic-is-the-recommended-local-image-default.md), [section 8](#8-local-image-worker-profile)).
 
@@ -353,10 +354,34 @@ Implemented on 25 December 2026. Analysed by a compiler front end, not built, no
 - **New files.** llama.cpp lists its directory at its start and again only when it is asked. The first read that sees a completed
   text model makes the local adapter ask with `GET /models?reload=1` before its next catalog read, so the model can be assigned
   without a restart. By the documentation of the pinned build this unloads a running model only when its file was changed or
-  removed; that was not tested. The image worker looks at its directory at every question. If nobody reads the route after a download, the model is listed at the next start.
+  removed; that was not tested. The image worker looks at its directory at every question. If nobody reads the route after a
+  download, the model is listed at the next start.
 
 Tests, none executed: new `DownloadClientTest` and `ModelDownloadControllerTest`; one new case each in `InferenceBoundaryTest`,
 `SlotRoutingTaskPortTest`, `LocalTaskAdapterTest` and `ModelSettingsHttpTest`.
+
+### P21.3-F.11 downloads in Settings
+
+Implemented on 25 December 2026. Types analysed, not built, not run. Settings → Models has a section "Download local models" between the
+advice and the keys (`models-downloads.ts`). It uses the [routes above](#p213-f10-download-routes).
+
+- **What it lists.** Text models, then image models: name, size, whether it fits this computer and is recommended (from the advice),
+  the state of its files, the license with its link and its limits, the notes and the publisher's credit line. It says when the disk
+  has too little free space.
+- **Consent.** A model that can be downloaded has a box, "I have read the license of … and accept it", and a button. Without the
+  tick the button only says what is missing. The acceptance is not stored, belongs to one model and one license ID, and is lost
+  when the page is left.
+- **Progress.** One download runs at a time. The page reads its state every 2 seconds, and only while it runs, and shows the bytes, a
+  bar and a cancel button. Leaving the page does not stop the download, and opening the page again shows it.
+- **End.** The page says how the download ended, with one sentence for each reason. After a finished one it waits 2 seconds, so that
+  the local server can list the new file, and reads the advice again. The model then appears among the suggestions of the slot forms.
+  Nothing is assigned: the owner still saves the slot.
+- **Lost answers.** After a refusal or a missing answer the page reads the list again and shows what is true. A running download stays
+  on the page while the service gives no answer, and the page then asks every 10 seconds.
+- **Starts without local backends.** The section shows the catalog and the two commands that add a local backend, and no button.
+
+Tests, none executed: new `models-downloads.spec.ts` (11 cases), two new cases in `models-client.spec.ts`, changed cases in
+`models-panel.spec.ts` and `italian-variant.spec.ts`.
 
 ## 6. Freedom, probes and hard limits
 
@@ -746,7 +771,7 @@ Not proven: no real worker, card or `nvidia-smi` answered, and no packaged conta
 Implemented in `start.sh`, `compose.images.yaml` and `.env.example` (24 December 2026; read, not run; [ADR 0060](adr/0060-local-images-are-an-optional-start.md)).
 
 - **Command.** `./start.sh --with-images`, alone or with `--with-models` in any order. It runs the ordinary start with `--file compose.images.yaml --profile images` on every Compose call. The overlay gives the engine the worker's address, the admission settings and `engine.presentation.images.enabled=true`. A plain start reads none of it.
-- **Before the first use.** Install a checkpoint with `./start.sh --models fetch anima-aesthetic-v1.1`. Without one the worker runs, every image fails and the catalog art stays; the launcher says so.
+- **Before the first use.** Install a checkpoint with `./start.sh --models fetch anima-aesthetic-v1.1`, or after the start in Settings → Models ([P21.3-F.11](#p213-f11-downloads-in-settings)). Without one the worker runs, every image fails and the catalog art stays; the launcher says so.
 - **Sizes.** All calculated, none measured. `.env` can change each one, except that the launcher computes the budget when it is not set:
 
   | Setting (`ENGINE_INFERENCE_ADMISSION_…`) | MiB | From |
@@ -1017,7 +1042,7 @@ Implemented in `frontend/src/app/models/` and shown inside the Settings screen. 
 - **Suggested sets.** A button fills the forms and saves nothing, so a class change still needs its acknowledgement. When a set names only the backend, the typed model and effort stay if the slot already uses that backend, and are emptied otherwise. Fallbacks follow the same rule.
 - **Suggestions.** The model and effort fields list what the chosen backend offers, as native lists. Any other name can still be typed. Fallback rows have no list.
 
-Keys, call limits and the live test came later ([P21.3-E.7](#p213-e7-keys-limits-and-the-live-test-in-settings)). Not built: editing a gateway allowlist or key in the browser, which stays with the launcher. The initial interface bundle is 515 kB, above its 500 kB warning limit.
+Keys, call limits and the live test came later ([P21.3-E.7](#p213-e7-keys-limits-and-the-live-test-in-settings)), and so did the downloads ([P21.3-F.11](#p213-f11-downloads-in-settings)). Not built: editing a gateway allowlist or key in the browser, which stays with the launcher. The initial interface bundle is 515 kB, above its 500 kB warning limit.
 
 ## 13. Delivery and verification
 
@@ -1044,7 +1069,7 @@ Everything marked "written, not run" needs these checks. They are the owner's to
 
 2. **Narration.** `./start.sh --login`, then `./start.sh`. `./start.sh --status` must exit 0 (3 means that storage works but narration is not ready). In Settings → Models check each text slot, then play one turn.
 3. **Advice.** `./start.sh --models advise` and the panel in Settings → Models must show the same rating.
-4. **Local images.** Install the checkpoint with `./start.sh --models fetch anima-aesthetic-v1.1`, then build the worker for the first time with `./start.sh --with-images`. The launcher must print the free GPU memory; a warning instead means that the container cannot read the card.
+4. **Local images.** Build the worker for the first time with `./start.sh --with-images`. The launcher must print the free GPU memory; a warning instead means that the container cannot read the card. Then download Anima Aesthetic v1.1 in Settings → Models and watch it end as installed. Start a second model, cancel it, and check that no part file stays in the model folder. `./start.sh --models fetch anima-aesthetic-v1.1` remains the other way.
 5. **Image memory.** Ask for one portrait while `nvidia-smi --query-gpu=memory.used --format=csv -l 1` runs, and note the peak. Then ask for a second image of another subject: the memory the worker keeps after its first unload must not block it.
 6. **Real sizes.** Put the measured peak in place of the calculated 9,344 MiB and review the 512 MiB margin in `start.sh`, `compose.images.yaml` and `.env.example`. Add the measurement to the checkpoint's `measured` entry in the catalog.
 7. **Text and images together.** `./start.sh --with-models --with-images` with a local text slot: play a turn, ask for an image, play another turn. Both must finish, and neither may end for lack of memory.

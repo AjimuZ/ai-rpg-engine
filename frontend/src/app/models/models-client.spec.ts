@@ -5,8 +5,11 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
-import { AT, initialAdvice, initialBackends, initialSlots, json, LOCAL_TEXT, ModelsServer, PROOF, wireBackend, wireSlot } from './models-fixtures';
-import { ModelsClient, ModelsError, parseAdvice, parseBackends, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
+import {
+  AT, initialAdvice, initialBackends, initialDownloads, initialSlots, json, LOCAL_IMAGE, LOCAL_TEXT, ModelsServer, PROOF, readyDownloads, wireBackend, wireDownload, wireJob,
+  wireSlot,
+} from './models-fixtures';
+import { ModelsClient, ModelsError, parseAdvice, parseBackends, parseDownloads, parseSlot, parseStatus, requestBody, SlotRequest } from './models-client';
 
 const SIGNAL = new AbortController().signal;
 const LIGHT: SlotRequest = { slot: 'text.light', backend: 'local', model: 'gemma-4', effort: 'low', declaredClass: null, fallbacks: [], acknowledgeClass: null };
@@ -152,6 +155,50 @@ describe('Model settings client', /** Register owner-route client checks. */ () 
     expect(server.of('GET', '/api/v1/models/backends')[0].headers['X-CSRF-Token']).toBeUndefined();
     server.outage = 503;
     expect(await failureOf(client.backends(SIGNAL))).toBe('unavailable');
+  });
+
+  it('validates the downloads payload and fails closed on foreign shapes', /** P21.3-F.11. */ () => {
+    const off = parseDownloads(initialDownloads());
+    expect(off.service).toBe('not-configured');
+    expect(off.models.map((model) => model.state)).toEqual([null, null]);
+    const report = parseDownloads({ ...readyDownloads(), job: wireJob({ receivedBytes: 7 }) });
+    expect(report.models.map((model) => model.state)).toEqual(['missing', 'installed', 'missing', 'conflict', 'incomplete']);
+    expect(report.models[4]).toEqual({ id: LOCAL_IMAGE, kind: 'image', name: 'Anima Aesthetic v1.1', state: 'incomplete', bytes: 5_628_171_998,
+      license: { id: 'circlestone-labs-non-commercial-1.2', class: 'restricted', url: 'https://example.org/anima' },
+      attribution: 'Published by an example laboratory.', notes: ['nsfw-capable', 'monetized-use-forbidden'] });
+    expect(report.job).toEqual({ id: 'job-1', model: LOCAL_IMAGE, state: 'running', receivedBytes: 7, totalBytes: 5_628_171_998, error: null });
+    expect(parseDownloads({ ...readyDownloads(), freeBytes: null }).freeBytes).toBeNull();
+
+    const license = (url: unknown, over: Record<string, unknown> = {}) => ({ license: { id: 'mit', class: 'permissive', url, ...over } });
+    const model = (over: Record<string, unknown>) => ({ ...readyDownloads(), models: [wireDownload('m', over)] });
+    const job = (over: Record<string, unknown>) => ({ ...readyDownloads(), job: wireJob(over) });
+    const broken: unknown[] = [null, [], { ...readyDownloads(), service: 'asleep' }, { ...readyDownloads(), freeBytes: -1 }, { ...readyDownloads(), models: {} },
+      // Without an answer of the service nothing about files, space or a download can be known.
+      { ...readyDownloads(), service: 'unreachable' }, { ...initialDownloads(), freeBytes: 1 }, { ...initialDownloads(), job: wireJob() },
+      model({ state: 'broken' }), model({ kind: 'voice' }), model({ bytes: 1.5 }), model({ notes: ['Not A Code'] }), model({ attribution: null }),
+      model(license('http://example.org')), model(license('javascript:alert(1)')), model(license('https://user@example.org')), model(license('https://example.org/a b')),
+      model(license('https://example.org', { class: 'free' })),
+      job({ state: 'paused' }), job({ receivedBytes: 5_628_171_999 }), job({ error: 'no-space' }), job({ state: 'failed' }), job({ state: 'failed', error: 'C:\\models' })];
+    for (const value of broken) expect(() => parseDownloads(value), JSON.stringify(value).slice(0, 80)).toThrow(ModelsError);
+  });
+
+  it('starts and stops a download with a closed body and returns the job or a fixed code', /** One consent per request. */ async () => {
+    server.downloads = readyDownloads();
+    const started = await client.startDownload(LOCAL_IMAGE, 'circlestone-labs-non-commercial-1.2', SIGNAL);
+    expect(started).toEqual({ kind: 'accepted', job: { ...wireJob() } });
+    expect((await client.cancelDownload(SIGNAL)).kind).toBe('accepted');
+    const [start] = server.of('POST', '/api/v1/models/downloads');
+    expect(JSON.parse(start.body!)).toEqual({ model: LOCAL_IMAGE, license: 'circlestone-labs-non-commercial-1.2' });
+    expect(start.headers['X-CSRF-Token']).toBe(PROOF);
+    expect(server.of('POST', '/api/v1/models/downloads/cancel')[0].body).toBe('{}');
+
+    for (const refusal of [{ status: 409, code: 'MODEL_DOWNLOAD_BUSY' }, { status: 404, code: 'MODEL_DOWNLOAD_UNKNOWN_MODEL' },
+      { status: 400, code: 'MODEL_DOWNLOAD_INVALID' }, { status: 503, code: 'MODEL_DOWNLOAD_UNAVAILABLE' }]) {
+      server.downloadRefusal = refusal;
+      expect(await client.startDownload(LOCAL_TEXT, 'apache-2.0', SIGNAL)).toEqual({ kind: 'refused', code: refusal.code });
+    }
+    server.downloadRefusal = { status: 503, code: 'LOCAL_OWNER_UNCONFIGURED' };
+    expect(await failureOf(client.cancelDownload(SIGNAL))).toBe('unconfigured');
   });
 
   it('asks for a live test only when told to', /** A live test may be billed. */ async () => {

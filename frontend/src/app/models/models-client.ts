@@ -1,9 +1,9 @@
 /**
  * Same-origin browser client for the owner's model slots (P21.3-D, docs/13, docs/34 section 12).
  *
- * It reads `GET /api/v1/models/status`, `GET /api/v1/models/advice` and `GET /api/v1/models/backends`, and sends
- * `PUT /api/v1/settings/models` and `POST /api/v1/models/probe` with the local session cookie and the CSRF proof the session
- * bootstrap returns. Responses are validated field by field, so a malformed or foreign payload
+ * It reads `GET /api/v1/models/status`, `advice`, `backends` and `downloads`, and sends `PUT /api/v1/settings/models`,
+ * `POST /api/v1/models/probe`, `POST /api/v1/models/downloads` and `POST /api/v1/models/downloads/cancel` with the local
+ * session cookie and the CSRF proof the session bootstrap returns. Responses are validated field by field, so a malformed or foreign payload
  * becomes a typed {@link ModelsError} instead of partly rendered state. The API publishes identifiers
  * only; the client never asks for, stores or sends a key or an endpoint.
  */
@@ -218,6 +218,57 @@ export interface BackendsReport {
   readonly backends: readonly BackendInfo[];
 }
 
+/** Whether this start has the download service, and whether it answered. */
+export const DOWNLOAD_SERVICES = ['not-configured', 'unreachable', 'ready'] as const;
+export type DownloadService = typeof DOWNLOAD_SERVICES[number];
+
+/** Whether the files of a model are in the model folder; `conflict` means that another file has the name of one of them. */
+export const FILE_STATES = ['installed', 'incomplete', 'missing', 'conflict'] as const;
+export type FileState = typeof FILE_STATES[number];
+
+/** How far a license limits what the owner may do. */
+export const LICENSE_CLASSES = ['permissive', 'use-restricted', 'restricted', 'unknown'] as const;
+export type LicenseClass = typeof LICENSE_CLASSES[number];
+
+/** One catalog model as the downloads route publishes it. */
+export interface CatalogDownload {
+  readonly id: string;
+  readonly kind: 'text' | 'image';
+  readonly name: string;
+  /** Null without an answer of the service, and for a model that the service does not know. */
+  readonly state: FileState | null;
+  /** Size of all its files. */
+  readonly bytes: number;
+  readonly license: { readonly id: string; readonly class: LicenseClass; readonly url: string };
+  /** The publisher's credit line, in English. */
+  readonly attribution: string;
+  /** Lower-case codes; an unknown one is kept and shown with a generic sentence. */
+  readonly notes: readonly string[];
+}
+
+/** One download, running or ended; `error` is a fixed code and is set only for `failed`. */
+export interface DownloadJob {
+  readonly id: string;
+  readonly model: string;
+  readonly state: 'running' | 'completed' | 'failed' | 'cancelled';
+  readonly receivedBytes: number;
+  readonly totalBytes: number;
+  readonly error: string | null;
+}
+
+/** The catalog with the state of its files, the free disk space and the running or last download. */
+export interface DownloadsReport {
+  readonly service: DownloadService;
+  readonly freeBytes: number | null;
+  readonly models: readonly CatalogDownload[];
+  readonly job: DownloadJob | null;
+}
+
+/** Result of a request to start or to stop a download. */
+export type DownloadOutcome =
+  | { readonly kind: 'accepted'; readonly job: DownloadJob }
+  | { readonly kind: 'refused'; readonly code: string };
+
 /** Failure categories a panel can explain without exposing server detail. */
 export type ModelsFailure = 'denied' | 'invalid' | 'unavailable' | 'unconfigured';
 
@@ -234,6 +285,7 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 // Stable public codes are upper snake case; lowercase probe codes are matched separately.
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const PROBE_CODE = /^[a-z][a-z0-9-]{0,63}$/;
+const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
 const BILLING: readonly string[] = ['free', 'plan', 'per-use'];
 const PRIVACY: readonly string[] = ['this-machine', 'runtime-vendor', 'api-vendor'];
 const PROBE_STATES: readonly string[] = ['not-run', 'ready', 'failed', 'unreachable'];
@@ -459,6 +511,52 @@ export function parseBackends(value: unknown): BackendsReport {
   return { gateway, backends: names.map((name) => backends.find((entry) => entry.backend === name)!) };
 }
 
+/** Read an https address for a link; any other scheme is foreign. */
+function httpsUrl(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.length > 2048 || !HTTPS_URL.test(value)) invalid(field);
+  return value as string;
+}
+
+/** Validate one catalog model of the downloads route. */
+function parseDownload(value: unknown): CatalogDownload {
+  const source = record(value, 'download');
+  const license = record(source['license'], 'download.license');
+  const attribution = source['attribution'];
+  if (typeof attribution !== 'string' || attribution.length > 1000) invalid('download.attribution');
+  return {
+    id: identifier(source['id'], 'download.id'), kind: oneOf(source['kind'], ['text', 'image'] as const, 'download.kind'),
+    name: identifier(source['name'], 'download.name'), state: source['state'] === null ? null : oneOf(source['state'], FILE_STATES, 'download.state'),
+    bytes: count(source['bytes'], 'download.bytes'),
+    license: { id: identifier(license['id'], 'license.id'), class: oneOf(license['class'], LICENSE_CLASSES, 'license.class'), url: httpsUrl(license['url'], 'license.url') },
+    attribution: attribution as string, notes: list(source['notes'], 'download.notes', note),
+  };
+}
+
+/** Validate one download; a reason exists exactly for a failed one, and nobody receives more than the whole model. */
+function parseJob(value: unknown): DownloadJob {
+  const source = record(value, 'job');
+  const job: DownloadJob = {
+    id: identifier(source['id'], 'job.id'), model: identifier(source['model'], 'job.model'),
+    state: oneOf(source['state'], ['running', 'completed', 'failed', 'cancelled'] as const, 'job.state'),
+    receivedBytes: count(source['receivedBytes'], 'job.receivedBytes'), totalBytes: count(source['totalBytes'], 'job.totalBytes'),
+    error: source['error'] === null ? null : note(source['error']),
+  };
+  if ((job.state === 'failed') !== (job.error !== null) || job.receivedBytes > job.totalBytes) invalid('job');
+  return job;
+}
+
+/** Validate a downloads body; without an answer of the service nothing about files, space or a download can be known. */
+export function parseDownloads(value: unknown): DownloadsReport {
+  const source = record(value, 'downloads');
+  const report: DownloadsReport = {
+    service: oneOf(source['service'], DOWNLOAD_SERVICES, 'service'),
+    freeBytes: source['freeBytes'] === null ? null : count(source['freeBytes'], 'freeBytes'),
+    models: list(source['models'], 'models', parseDownload), job: source['job'] === null ? null : parseJob(source['job']),
+  };
+  if (report.service !== 'ready' && (report.freeBytes !== null || report.job !== null || report.models.some((model) => model.state !== null))) invalid('service');
+  return report;
+}
+
 /** Owner access to the model slots, shared by every screen that shows them. */
 @Injectable({ providedIn: 'root' })
 export class ModelsClient {
@@ -524,6 +622,40 @@ export class ModelsClient {
     const reply = await this.send('POST', '/api/v1/models/probe', JSON.stringify(live ? { slot, live } : { slot }), signal);
     if (reply.status === 200) return { kind: 'probed', slot: parseSlot(record(reply.body, 'reply')['slot']) };
     if ([400, 404, 413].includes(reply.status)) return { kind: 'refused', code: refusalCode(reply.body) };
+    throw this.failure(reply);
+  }
+
+  /**
+   * Read the catalog with the state of its files, and the running or last download.
+   *
+   * @throws ModelsError as {@link status}
+   */
+  async downloads(signal: AbortSignal): Promise<DownloadsReport> {
+    const reply = await this.send('GET', '/api/v1/models/downloads', null, signal);
+    if (reply.status !== 200) throw this.failure(reply);
+    return parseDownloads(reply.body);
+  }
+
+  /**
+   * Start the download of one catalog model.
+   *
+   * @param license the license ID that was shown to the owner and accepted
+   */
+  startDownload(model: string, license: string, signal: AbortSignal): Promise<DownloadOutcome> {
+    return this.requestDownload('/api/v1/models/downloads', JSON.stringify({ model, license }), signal);
+  }
+
+  /** Ask the running download to stop; it ends shortly after. */
+  cancelDownload(signal: AbortSignal): Promise<DownloadOutcome> {
+    return this.requestDownload('/api/v1/models/downloads/cancel', '{}', signal);
+  }
+
+  /** A 503 of the route itself is a refusal with a code; one of the admission filter is a failure. */
+  private async requestDownload(path: string, body: string, signal: AbortSignal): Promise<DownloadOutcome> {
+    const reply = await this.send('POST', path, body, signal);
+    if (reply.status === 202) return { kind: 'accepted', job: parseJob(record(reply.body, 'reply')['job']) };
+    const code = refusalCode(reply.body);
+    if ([400, 404, 409].includes(reply.status) || code === 'MODEL_DOWNLOAD_UNAVAILABLE') return { kind: 'refused', code };
     throw this.failure(reply);
   }
 

@@ -6845,8 +6845,8 @@
         <note category="location">src/app/models/models-messages.ts:136</note>
       </notes>
       <segment>
-        <source>Not installed. Fetch it with ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</source>
-      <target>Non installato. Scaricalo con ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</target>
+        <source>Not installed. Download it below or with ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</source>
+      <target>Non installato. Scaricalo qui sotto oppure con ./start.sh --models fetch <ph id="0" equiv="id" disp="id"/>.</target>
       </segment>
     </unit>
     <unit id="models.advice.preset.localOnly">
@@ -7531,6 +7531,438 @@
       <segment>
         <source>Makes pictures that look like photographs.</source>
       <target>Crea immagini che sembrano fotografie.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.title">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:42</note>
+      </notes>
+      <segment>
+        <source>Download local models</source>
+      <target>Scarica i modelli locali</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.intro">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:43</note>
+      </notes>
+      <segment>
+        <source>Models come from their publishers and are stored in the model folder on this computer. Nothing is downloaded until you accept the license of a model and start it.</source>
+      <target>I modelli arrivano da chi li pubblica e vengono salvati nella cartella dei modelli su questo computer. Nulla viene scaricato finché non accetti la licenza di un modello e avvii il download.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.loading">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:45</note>
+      </notes>
+      <segment>
+        <source>Reading the list of models…</source>
+      <target>Lettura dell’elenco dei modelli…</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failed">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:46</note>
+      </notes>
+      <segment>
+        <source>The list of models could not be read. The slots below still work.</source>
+      <target>Non è stato possibile leggere l’elenco dei modelli. Gli slot qui sotto funzionano comunque.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.retry">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:53</note>
+      </notes>
+      <segment>
+        <source>Read the list again</source>
+      <target>Rileggi l’elenco</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.cancel">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:59</note>
+      </notes>
+      <segment>
+        <source>Cancel the download</source>
+      <target>Annulla il download</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.license">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:71</note>
+      </notes>
+      <segment>
+        <source>License</source>
+      <target>Licenza</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.acceptFirst">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:150</note>
+      </notes>
+      <segment>
+        <source>Read the license and tick its box before you start the download.</source>
+      <target>Leggi la licenza e spunta la sua casella prima di avviare il download.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.accept">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:190</note>
+      </notes>
+      <segment>
+        <source>I have read the license of <ph id="0" equiv="name" disp="name"/> and accept it</source>
+      <target>Ho letto la licenza di <ph id="0" equiv="name" disp="name"/> e la accetto</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.start">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:196</note>
+      </notes>
+      <segment>
+        <source>Download <ph id="0" equiv="name" disp="name"/></source>
+      <target>Scarica <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.progress">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:204</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="received" disp="received"/> of <ph id="1" equiv="total" disp="total"/> GB received (<ph id="2" equiv="percent" disp="percent"/>%)</source>
+      <target>Ricevuti <ph id="0" equiv="received" disp="received"/> GB su <ph id="1" equiv="total" disp="total"/> (<ph id="2" equiv="percent" disp="percent"/>%)</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.size">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:260</note>
+      </notes>
+      <segment>
+        <source>Size: <ph id="0" equiv="size" disp="size"/> GB</source>
+      <target>Dimensione: <ph id="0" equiv="size" disp="size"/> GB</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.noRoom">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:265</note>
+      </notes>
+      <segment>
+        <source>There is not enough free disk space for it.</source>
+      <target>Lo spazio libero su disco non basta per questo modello.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.stopping">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:277</note>
+      </notes>
+      <segment>
+        <source>Stopping the download of <ph id="0" equiv="name" disp="name"/>…</source>
+      <target>Interruzione del download di <ph id="0" equiv="name" disp="name"/>…</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.running">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:278</note>
+      </notes>
+      <segment>
+        <source>Downloading <ph id="0" equiv="name" disp="name"/>. You can leave this page.</source>
+      <target>Download di <ph id="0" equiv="name" disp="name"/> in corso. Puoi lasciare questa pagina.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.completed">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:279</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="name" disp="name"/> was downloaded. Assign it to a slot below to use it.</source>
+      <target><ph id="0" equiv="name" disp="name"/> è stato scaricato. Per usarlo, assegnalo a uno slot qui sotto.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.cancelled">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:280</note>
+      </notes>
+      <segment>
+        <source>The download of <ph id="0" equiv="name" disp="name"/> was cancelled. Nothing was installed.</source>
+      <target>Il download di <ph id="0" equiv="name" disp="name"/> è stato annullato. Non è stato installato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.jobFailed">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:283</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="name" disp="name"/> was not downloaded. <ph id="1" equiv="reason" disp="reason"/></source>
+      <target><ph id="0" equiv="name" disp="name"/> non è stato scaricato. <ph id="1" equiv="reason" disp="reason"/></target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.unreachable">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:291</note>
+      </notes>
+      <segment>
+        <source>The download service does not answer.</source>
+      <target>Il servizio di download non risponde.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.off">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:292</note>
+      </notes>
+      <segment>
+        <source>Downloads are not part of this start. To use local text or image models, start the game with one of these commands:</source>
+      <target>Il download non fa parte di questo avvio. Per usare modelli locali di testo o di immagini, avvia il gioco con uno di questi comandi:</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.ready">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:293</note>
+      </notes>
+      <segment>
+        <source>The download service is ready.</source>
+      <target>Il servizio di download è pronto.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.readyFree">
+      <notes>
+        <note category="location">src/app/models/models-downloads.ts:295</note>
+      </notes>
+      <segment>
+        <source>The download service is ready. Free disk space: <ph id="0" equiv="free" disp="free"/> GB.</source>
+      <target>Il servizio di download è pronto. Spazio libero su disco: <ph id="0" equiv="free" disp="free"/> GB.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadInvalid">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:26</note>
+      </notes>
+      <segment>
+        <source>The engine did not accept the download request. Reload the page and try again.</source>
+      <target>Il motore non ha accettato la richiesta di download. Ricarica la pagina e riprova.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadUnknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:27</note>
+      </notes>
+      <segment>
+        <source>This model is not in the catalog of the download service. Nothing was downloaded.</source>
+      <target>Questo modello non è nel catalogo del servizio di download. Non è stato scaricato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadLicense">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:28</note>
+      </notes>
+      <segment>
+        <source>The license of this model is not the one shown here. Nothing was downloaded. Reload the page and read it again.</source>
+      <target>La licenza di questo modello non è quella mostrata qui. Non è stato scaricato nulla. Ricarica la pagina e leggila di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadBusy">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:29</note>
+      </notes>
+      <segment>
+        <source>Another download is running. Wait for it or cancel it first.</source>
+      <target>È in corso un altro download. Aspetta che finisca oppure annullalo.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadInstalled">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:30</note>
+      </notes>
+      <segment>
+        <source>This model is already installed.</source>
+      <target>Questo modello è già installato.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadConflict">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:31</note>
+      </notes>
+      <segment>
+        <source>Another file in the model folder has the name of one of its files. Move or rename that file, then try again.</source>
+      <target>Un altro file nella cartella dei modelli ha il nome di uno dei suoi file. Sposta o rinomina quel file, poi riprova.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadNotRunning">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:32</note>
+      </notes>
+      <segment>
+        <source>No download is running.</source>
+      <target>Non è in corso nessun download.</target>
+      </segment>
+    </unit>
+    <unit id="models.error.downloadUnavailable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:33</note>
+      </notes>
+      <segment>
+        <source>The download service did not answer. Read the list again to see whether the request arrived.</source>
+      <target>Il servizio di download non ha risposto. Rileggi l’elenco per vedere se la richiesta è arrivata.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.missing">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:205</note>
+      </notes>
+      <segment>
+        <source>Not installed</source>
+      <target>Non installato</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.incomplete">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:206</note>
+      </notes>
+      <segment>
+        <source>Some of its files are missing</source>
+      <target>Mancano alcuni dei suoi file</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.conflict">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:207</note>
+      </notes>
+      <segment>
+        <source>Cannot be downloaded: another file in the model folder has the name of one of its files</source>
+      <target>Non può essere scaricato: un altro file nella cartella dei modelli ha il nome di uno dei suoi file</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.notOffered">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:208</note>
+      </notes>
+      <segment>
+        <source>The download service does not know this model</source>
+      <target>Il servizio di download non conosce questo modello</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.licensePermissive">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:215</note>
+      </notes>
+      <segment>
+        <source>The license allows commercial use.</source>
+      <target>La licenza consente l’uso commerciale.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.licenseUse">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:216</note>
+      </notes>
+      <segment>
+        <source>The license forbids some uses. Read it first.</source>
+      <target>La licenza vieta alcuni usi. Leggila prima.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.licenseUnknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:218</note>
+      </notes>
+      <segment>
+        <source>The project does not know the terms of this license. Read it first.</source>
+      <target>Il progetto non conosce i termini di questa licenza. Leggila prima.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.wrongFile">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:223</note>
+      </notes>
+      <segment>
+        <source>The file was not the one the catalog describes, so it was not installed.</source>
+      <target>Il file non era quello descritto dal catalogo, quindi non è stato installato.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.refused">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:227</note>
+      </notes>
+      <segment>
+        <source>The source refused the download. Some sources ask for a sign-in, which this page cannot do.</source>
+      <target>La fonte ha rifiutato il download. Alcune fonti richiedono un accesso, che questa pagina non può fare.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.unreachable">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:228</note>
+      </notes>
+      <segment>
+        <source>The source did not answer, or the connection was lost.</source>
+      <target>La fonte non ha risposto oppure la connessione è caduta.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.conflict">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:231</note>
+      </notes>
+      <segment>
+        <source>Another file with the same name appeared in the model folder.</source>
+      <target>Nella cartella dei modelli è comparso un altro file con lo stesso nome.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.space">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:232</note>
+      </notes>
+      <segment>
+        <source>The disk was full.</source>
+      <target>Il disco era pieno.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.folder">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:233</note>
+      </notes>
+      <segment>
+        <source>The model folder could not be read or written.</source>
+      <target>Non è stato possibile leggere o scrivere nella cartella dei modelli.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.internal">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:234</note>
+      </notes>
+      <segment>
+        <source>The download service had an internal error.</source>
+      <target>Il servizio di download ha avuto un errore interno.</target>
+      </segment>
+    </unit>
+    <unit id="models.downloads.failure.unknown">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:240</note>
+      </notes>
+      <segment>
+        <source>The reason is one this page does not know.</source>
+      <target>Questa pagina non conosce il motivo.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.thirdParty">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:271</note>
+      </notes>
+      <segment>
+        <source>Converted by a third party, not by the publisher of the model.</source>
+      <target>Convertito da terzi, non da chi ha pubblicato il modello.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.signIn">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:272</note>
+      </notes>
+      <segment>
+        <source>The source may ask for a sign-in, and then the download fails.</source>
+      <target>La fonte può richiedere un accesso, e in quel caso il download non riesce.</target>
+      </segment>
+    </unit>
+    <unit id="models.advice.note.monetized">
+      <notes>
+        <note category="location">src/app/models/models-messages.ts:273</note>
+      </notes>
+      <segment>
+        <source>Use in paid services is not allowed.</source>
+      <target>L’uso in servizi a pagamento non è consentito.</target>
       </segment>
     </unit>
   </file>

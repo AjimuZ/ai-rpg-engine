@@ -19,6 +19,7 @@ import {
   BackendOffers, CLASS_BADGES, ClassId, DECLARED_CLASS_BACKEND, Fallback, IMAGE_BACKENDS, LIVE_TEST_BACKENDS, MAX_FALLBACKS, ModelsClient,
   ModelsError, ModelsFailure, PresetSlot, SLOT_IDS, SlotRequest, SlotStatus, TEXT_BACKENDS,
 } from './models-client';
+import { ModelDownloadsPanel } from './models-downloads';
 import { ModelKeysPanel } from './models-keys';
 import {
   billingLabel, classLabel, modelsErrorMessage, modelsFailureMessage, privacyLabel, probeCodeMessage, probeStateLabel, slotLabel,
@@ -430,9 +431,9 @@ export class ModelSlotCard {
   }
 }
 
-/** The Models section of Settings: loads the four slots, then the advice and the keys, and lists one card per slot. */
+/** The Models section of Settings: loads the four slots, then the advice, the downloads and the keys, and lists one card per slot. */
 @Component({
-  selector: 'app-models-panel', imports: [ModelAdvicePanel, ModelKeysPanel, ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'app-models-panel', imports: [ModelAdvicePanel, ModelDownloadsPanel, ModelKeysPanel, ModelSlotCard], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<h2 id="models-title" i18n="@@models.title">Models</h2>
     <section aria-labelledby="models-title" class="models" data-models>
       <p i18n="@@models.intro">Choose which model serves each task slot. This panel stores names only: it never shows or asks for a key or an address. Changing the class of a slot, which sets who receives your prompts and who bills you, needs your acknowledgement.</p>
@@ -441,7 +442,11 @@ export class ModelSlotCard {
         @else if (phase() === 'failed') { {{ failureText() }} }
       </p>
       @if (phase() === 'failed') { <button type="button" data-retry (click)="load()" i18n="@@models.retry">Try again</button> }
-      @if (phase() === 'ready') { <app-model-advice (offers)="offers.set($event)" (preset)="fill($event)" /> <app-model-keys /> }
+      @if (phase() === 'ready') {
+        <app-model-advice #advised (offers)="offers.set($event)" (preset)="fill($event)" />
+        <app-model-downloads [advice]="advised.advice()" (installed)="advised.load()" />
+        <app-model-keys />
+      }
       @for (slot of slots(); track slot.slot) { <app-model-slot [status]="slot" [offers]="offers()" (changed)="replace($event)" (tested)="recount()" /> }
     </section>`,
 })

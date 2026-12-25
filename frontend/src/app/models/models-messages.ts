@@ -1,5 +1,5 @@
 /**
- * Localized wording of the Models panel: slot, class, billing, privacy, probe, key, advice and refusal text.
+ * Localized wording of the Models panel: slot, class, billing, privacy, probe, key, advice, download and refusal text.
  *
  * Every stable code the model settings controllers can answer is a key of {@link ERRORS}; the
  * repository `localization` check fails when a controller code has no entry, so a new backend code
@@ -7,7 +7,7 @@
  * model names are identifiers and are never translated here.
  */
 import type {
-  BillingCode, ClassId, FitId, GatewayState, KeyState, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource,
+  BillingCode, ClassId, FileState, FitId, GatewayState, KeyState, LicenseClass, ModelsFailure, PresetId, PrivacyCode, ProbeState, SlotId, SlotSource,
 } from './models-client';
 
 /** Refusal sentences keyed by the exact public code; keys are scanned by the repository check. */
@@ -23,6 +23,14 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   SLOT_CLASS_DECLARATION_INVALID: () => $localize`:@@models.error.classDeclarationInvalid:A custom endpoint needs a declared class of local or metered, and no other backend takes one. Nothing was saved.`,
   FALLBACK_INVALID: () => $localize`:@@models.error.fallbackInvalid:A fallback is invalid or repeated, or there are more than four. Nothing was saved.`,
   FALLBACK_CLASS_CROSSING: () => $localize`:@@models.error.fallbackClassCrossing:A fallback must stay in the same class as the main assignment. Nothing was saved.`,
+  MODEL_DOWNLOAD_INVALID: () => $localize`:@@models.error.downloadInvalid:The engine did not accept the download request. Reload the page and try again.`,
+  MODEL_DOWNLOAD_UNKNOWN_MODEL: () => $localize`:@@models.error.downloadUnknown:This model is not in the catalog of the download service. Nothing was downloaded.`,
+  MODEL_DOWNLOAD_LICENSE_CHANGED: () => $localize`:@@models.error.downloadLicense:The license of this model is not the one shown here. Nothing was downloaded. Reload the page and read it again.`,
+  MODEL_DOWNLOAD_BUSY: () => $localize`:@@models.error.downloadBusy:Another download is running. Wait for it or cancel it first.`,
+  MODEL_DOWNLOAD_INSTALLED: () => $localize`:@@models.error.downloadInstalled:This model is already installed.`,
+  MODEL_DOWNLOAD_FILE_CONFLICT: () => $localize`:@@models.error.downloadConflict:Another file in the model folder has the name of one of its files. Move or rename that file, then try again.`,
+  MODEL_DOWNLOAD_NOT_RUNNING: () => $localize`:@@models.error.downloadNotRunning:No download is running.`,
+  MODEL_DOWNLOAD_UNAVAILABLE: () => $localize`:@@models.error.downloadUnavailable:The download service did not answer. Read the list again to see whether the request arrived.`,
 };
 
 /**
@@ -183,11 +191,53 @@ export function fitLabel(fit: FitId): string {
   }
 }
 
-/** @returns whether the local server has the model, with the command that fetches one it lacks */
+/** @returns whether the local server has the model, with both ways to get one it lacks */
 export function installedLabel(installed: boolean | null, id: string): string {
   if (installed === null) return $localize`:@@models.advice.installed.unknown:The local server is not running, so installed files are not known.`;
   return installed ? $localize`:@@models.advice.installed.yes:Installed`
-    : $localize`:@@models.advice.installed.no:Not installed. Fetch it with ./start.sh --models fetch ${id}:id:.`;
+    : $localize`:@@models.advice.installed.no:Not installed. Download it below or with ./start.sh --models fetch ${id}:id:.`;
+}
+
+/** @returns whether the files of a model are there; null means that the download service does not know the model */
+export function fileStateLabel(state: FileState | null): string {
+  switch (state) {
+    case 'installed': return $localize`:@@models.advice.installed.yes:Installed`;
+    case 'missing': return $localize`:@@models.downloads.missing:Not installed`;
+    case 'incomplete': return $localize`:@@models.downloads.incomplete:Some of its files are missing`;
+    case 'conflict': return $localize`:@@models.downloads.conflict:Cannot be downloaded: another file in the model folder has the name of one of its files`;
+    default: return $localize`:@@models.downloads.notOffered:The download service does not know this model`;
+  }
+}
+
+/** @returns how far the license of a model limits its use */
+export function licenseClassLabel(value: LicenseClass): string {
+  switch (value) {
+    case 'permissive': return $localize`:@@models.downloads.licensePermissive:The license allows commercial use.`;
+    case 'use-restricted': return $localize`:@@models.downloads.licenseUse:The license forbids some uses. Read it first.`;
+    case 'restricted': return $localize`:@@models.advice.note.licenseRestricted:The license has extra limits, such as no commercial use. Read it first.`;
+    default: return $localize`:@@models.downloads.licenseUnknown:The project does not know the terms of this license. Read it first.`;
+  }
+}
+
+/** The file that arrived is not the pinned one; its size or its digest can show it. */
+const wrongFile = (): string => $localize`:@@models.downloads.failure.wrongFile:The file was not the one the catalog describes, so it was not installed.`;
+
+/** Reasons of a failed download, keyed by the fixed code of the download service. */
+const DOWNLOAD_FAILURES: Readonly<Record<string, () => string>> = {
+  'source-refused': () => $localize`:@@models.downloads.failure.refused:The source refused the download. Some sources ask for a sign-in, which this page cannot do.`,
+  'source-unreachable': () => $localize`:@@models.downloads.failure.unreachable:The source did not answer, or the connection was lost.`,
+  'size-mismatch': wrongFile,
+  'digest-mismatch': wrongFile,
+  'file-conflict': () => $localize`:@@models.downloads.failure.conflict:Another file with the same name appeared in the model folder.`,
+  'no-space': () => $localize`:@@models.downloads.failure.space:The disk was full.`,
+  'directory-failure': () => $localize`:@@models.downloads.failure.folder:The model folder could not be read or written.`,
+  'internal-error': () => $localize`:@@models.downloads.failure.internal:The download service had an internal error.`,
+};
+
+/** @returns why a download failed; an unknown code gets a generic sentence, never the raw code */
+export function downloadFailure(code: string | null): string {
+  const known = code !== null && Object.hasOwn(DOWNLOAD_FAILURES, code) ? DOWNLOAD_FAILURES[code] : undefined;
+  return known ? known() : $localize`:@@models.downloads.failure.unknown:The reason is one this page does not know.`;
 }
 
 /** @returns the name of a suggested set */
@@ -199,7 +249,7 @@ export function presetLabel(preset: PresetId): string {
   }
 }
 
-/** Advice sentences keyed by the note code of the hardware advisor. */
+/** Sentences keyed by the note codes of the hardware advisor and by the content notes of the model catalog. */
 const ADVICE_NOTES: Readonly<Record<string, () => string>> = {
   'style-anime': () => $localize`:@@models.advice.note.styleAnime:Draws in an anime or illustrated style.`,
   'style-photorealistic': () => $localize`:@@models.advice.note.stylePhotorealistic:Makes pictures that look like photographs.`,
@@ -218,9 +268,12 @@ const ADVICE_NOTES: Readonly<Record<string, () => string>> = {
   'italian-unconfirmed': () => $localize`:@@models.advice.note.italianUnconfirmed:Italian support is not confirmed.`,
   'nsfw-capable': () => $localize`:@@models.advice.note.nsfwCapable:Can produce explicit content; safe defaults apply.`,
   'single-memory-module': () => $localize`:@@models.advice.note.singleMemoryModule:One memory module is installed, so models on the processor run slower.`,
+  'third-party-quantization': () => $localize`:@@models.advice.note.thirdParty:Converted by a third party, not by the publisher of the model.`,
+  'sign-in-may-be-required': () => $localize`:@@models.advice.note.signIn:The source may ask for a sign-in, and then the download fails.`,
+  'monetized-use-forbidden': () => $localize`:@@models.advice.note.monetized:Use in paid services is not allowed.`,
 };
 
-/** @returns the sentence for an advisor note; an unknown code gets a generic sentence, never the raw code */
+/** @returns the sentence for a note about a model or this computer; an unknown code gets a generic one, never the raw code */
 export function adviceNote(code: string): string {
   const known = Object.hasOwn(ADVICE_NOTES, code) ? ADVICE_NOTES[code] : undefined;
   return known ? known() : $localize`:@@models.advice.note.unknown:The advisor added a note this page does not know.`;

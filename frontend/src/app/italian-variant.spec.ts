@@ -331,9 +331,20 @@ const MODELS_BACKENDS = JSON.stringify({ gateway: 'ready', backends: [
   { backend: 'openai-images', state: 'unavailable', code: 'destination-not-configured', key: null, budget: null },
 ] });
 
+/** Downloads body shaped like the real `GET /api/v1/models/downloads` reply: one model to download, one installed, and a failed download. */
+const MODELS_DOWNLOADS = JSON.stringify({ service: 'ready', freeBytes: 52_300_000_000,
+  job: { id: 'job-1', model: 'anima-aesthetic-v1.1', state: 'failed', receivedBytes: 0, totalBytes: 5_628_171_998, error: 'no-space' },
+  models: [
+    { id: 'qwen3.5-9b-q4_k_m', kind: 'text', name: 'Qwen3.5 9B', state: 'installed', bytes: 5_680_522_464, source: 'https://example.org/qwen',
+      license: { id: 'apache-2.0', class: 'permissive', url: 'https://example.org/apache' }, attribution: 'Qwen3.5 by the Qwen team.', notes: ['third-party-quantization'] },
+    { id: 'anima-aesthetic-v1.1', kind: 'image', name: 'Anima Aesthetic v1.1', state: 'missing', bytes: 5_628_171_998, source: 'https://example.org/anima',
+      license: { id: 'circlestone-labs-non-commercial-1.2', class: 'restricted', url: 'https://example.org/license' }, attribution: 'Anima by CircleStone Labs.',
+      notes: ['nsfw-capable', 'unheard-of-download-note'] },
+  ] });
+
 /**
  * Configure the Italian variant with the replaying origin. The library list is answered with the
- * recorded adventure so the library cards render, the model status, advice and backends with the fixtures above, and
+ * recorded adventure so the library cards render, the model status, advice, backends and downloads with the fixtures above, and
  * every other request goes to the strict replay.
  */
 function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void {
@@ -343,6 +354,7 @@ function configure(server: { readonly fetch: TranscriptServer['fetch'] }): void 
     : String(input) === '/api/v1/models/status' ? json(MODELS_STATUS)
     : String(input) === '/api/v1/models/advice' ? json(MODELS_ADVICE)
     : String(input) === '/api/v1/models/backends' ? json(MODELS_BACKENDS)
+    : String(input) === '/api/v1/models/downloads' ? json(MODELS_DOWNLOADS)
     // Any save is answered like the real server answers a class change that was not acknowledged.
     : String(input) === '/api/v1/settings/models' && init?.method === 'PUT'
       ? Promise.resolve(new Response('{"code":"CLASS_ACKNOWLEDGEMENT_REQUIRED","from":"local","to":"metered"}', { status: 409, headers: { 'Content-Type': 'application/json' } }))
@@ -385,7 +397,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(929);
+    expect(CATALOG.size).toBe(977);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -494,6 +506,21 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(Array.from(root.querySelectorAll('[data-live-probe-button]'), (button) => normalize(button.textContent!))).toEqual([message('models.live.button')]);
     expect(text('#model-text-deliberate-live-note')).toBe(message('models.live.note'));
     expect(text('#model-text-deliberate-effort-hosted')).toBe(message('models.field.effortHosted'));
+
+    // Downloads (P21.3-F.11): states, sizes and the reason of a failure are Italian; names, licenses and credits stay as published.
+    await until(fixture, () => root.querySelector('[data-download]') !== null, 'downloads');
+    const size = (bytes: number) => formatNumber(bytes / 1e9, 'it', '1.1-1');
+    const download = (id: string) => Array.from(root.querySelectorAll(`[data-download="${id}"] > ul > li:not([lang])`), (item) => normalize(item.textContent!));
+    expect(text('[data-downloads-state]')).toBe(message('models.downloads.readyFree', { free: size(52_300_000_000) }));
+    expect(text('[data-download-notice]')).toBe(message('models.downloads.jobFailed', { name: 'Anima Aesthetic v1.1', reason: message('models.downloads.failure.space') }));
+    expect(download('qwen3.5-9b-q4_k_m')).toEqual([message('models.downloads.size', { size: size(5_680_522_464) }), message('models.advice.fit.gpu'),
+      message('models.advice.installed.yes'), `${message('models.downloads.license')}: apache-2.0`, message('models.downloads.licensePermissive'),
+      message('models.advice.note.thirdParty')]);
+    expect(download('anima-aesthetic-v1.1')).toEqual([message('models.downloads.size', { size: size(5_628_171_998) }), message('models.downloads.missing'),
+      `${message('models.downloads.license')}: circlestone-labs-non-commercial-1.2`, message('models.advice.note.licenseRestricted'),
+      message('models.advice.note.nsfwCapable'), message('models.advice.note.unknown')]);
+    expect(text('[data-download="anima-aesthetic-v1.1"] label')).toBe(message('models.downloads.accept', { name: 'Anima Aesthetic v1.1' }));
+    expect(text('[data-download-start]')).toBe(message('models.downloads.start', { name: 'Anima Aesthetic v1.1' }));
 
     // A save that changes the class is held, with the Italian explanation of both classes.
     (root.querySelector('[data-slot="text.light"] [data-save]') as HTMLButtonElement).click();

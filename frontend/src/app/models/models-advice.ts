@@ -85,15 +85,20 @@ export class ModelAdvicePanel {
     void this.load();
   }
 
-  /** Every failure has the same consequence for the owner, so all of them share one sentence. */
-  private async load(): Promise<void> {
+  /**
+   * Read the advice, or read it again after a model was downloaded. Every failure has the same consequence for the owner, so
+   * all of them share one sentence, and an old rating is not kept beside it.
+   */
+  async load(): Promise<void> {
     try {
       const advice = await this.client.advice(this.abort.signal);
       this.advice.set(advice);
       this.phase.set('ready');
       this.offers.emit(advice.offers);
     } catch {
-      if (!this.abort.signal.aborted) this.phase.set('failed');
+      if (this.abort.signal.aborted) return;
+      this.advice.set(null);
+      this.phase.set('failed');
     }
   }
 
