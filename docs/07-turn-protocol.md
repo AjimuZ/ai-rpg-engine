@@ -467,6 +467,11 @@ runtime's own end), and no setting allows more than 62 seconds in total. A cance
 `CANCELLED` and the late choice changes nothing, but the command's own request answers only once that wait is over. With the
 setting off, or with no runtime configured, neither the event nor the receipt member is ever written.
 
+Since P12.4-C.1 the pipeline announces every committed tactical step to a reply queue, after the commit and outside every
+transaction. When the owner sets `engine.combat.ai.replies.enabled` (off by default), a speech or a declared action with a target
+queues one reply of the addressed participant, and any step ends a reply still being written. A queue that fails is logged and
+changes neither the operation nor its receipt.
+
 
 ### P11.5 terminal predicates
 

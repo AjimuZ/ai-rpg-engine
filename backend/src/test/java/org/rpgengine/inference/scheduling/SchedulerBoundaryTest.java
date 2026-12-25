@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.combatai.CombatReplyService;
 import org.rpgengine.combatai.TacticAdvisor;
 import org.rpgengine.encounters.EncounterPlanning;
 import org.rpgengine.guide.GuideService;
@@ -82,7 +83,7 @@ class SchedulerBoundaryTest {
     void contractCallersTakeTheSchedulerNotTheRegistryOrThePort() {
         List<String> exposed = new ArrayList<>();
         for (Class<?> caller : List.of(ContractRunner.class, GroundedNarration.class, GuideService.class,
-                EncounterPlanning.class, TacticAdvisor.class)) {
+                EncounterPlanning.class, TacticAdvisor.class, CombatReplyService.class)) {
             for (Constructor<?> constructor : caller.getDeclaredConstructors()) {
                 for (Class<?> parameter : constructor.getParameterTypes()) {
                     if (parameter == ScopedSessions.class) {

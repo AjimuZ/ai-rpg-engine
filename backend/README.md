@@ -1666,8 +1666,40 @@ the role decision is [ADR 0039](../docs/adr/0039-a-character-voice-role-for-comb
 Tests: `CombatReplyContractTest` (6), `CombatReplyFallbackTest` (4), the combat-reply case of `ContractSchemaTest`, and the
 new role in `SessionScopeTest`'s role matrix.
 
-Limits: no command or presentation job calls the contract or the decision yet, so no reply is generated, stored, sent or shown.
-No migration, route or command changed.
+Limits of that step: nothing called the contract or the decision; `CombatReplyService` does since P12.4-C.1. No migration, route or
+command changed.
+
+### Combat replies after the commit (P12.4-C.1)
+
+`CommandExecutionService` announces every committed tactical step to `combat/CombatReplyQueue`, after the commit and outside every
+transaction; an exception is logged by class and changes nothing. `combatai/CombatReplyService` implements the queue over
+`combat_reply` (V42) and `CombatReplyWorker` serves it on one daemon thread, one reply at a time.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| `engine.combat.ai.replies.enabled` | `false` | boolean |
+| `engine.combat.ai.replies.slot` | `standard` | `light`, `standard`, `deliberate` |
+| `engine.combat.ai.replies.budget-seconds` | `30` | 1 to 60 |
+| `engine.combat.ai.replies.worker.enabled` | `true` | boolean |
+| `engine.combat.ai.replies.worker.poll-ms` | `1000` | 50 to 60000 |
+
+- When it is off, or no runtime is configured, nothing is queued. When it is off, no thread starts either.
+- `CombatReplyService.runNext` claims the oldest row, reads the fight in one snapshot, asks through `ContractRunner` and ends the
+  row. The final statement compares the revision, the recovery generation, the narrative language and the glossary revision, and
+  takes no lock on the campaign.
+- `committed` ends a running attempt of the same campaign at once, so the runtime is free for the next step.
+- `CharacterBeliefs.shared` gives the speaker only what the player holds true as well.
+- The log names the operation, fixed codes and exception classes, never a participant, a request or a line.
+
+The decision is [ADR 0069](../docs/adr/0069-a-runtime-assists-a-fight-without-deciding-it.md); what the speaker is given and every code are in
+[docs/21 section 15d](../docs/21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b).
+
+Tests, not executed: `CombatReplyServiceTest` (11, real PostgreSQL and a scripted runtime), one new case each in
+`CharacterBeliefsTest`, `CombatReplyContractTest` and `CampaignRestoresTest`, and the extended `CombatAiSettingsTest`,
+`SchedulerBoundaryTest` and `EngineApplicationTest`.
+
+Limits: Compose and `.env` do not pass the settings yet, and no route or page shows a reply. No participant holds a belief until
+campaigns have NPC actors. The glossary is not passed.
 
 ### Guide answers (P15.3-A)
 

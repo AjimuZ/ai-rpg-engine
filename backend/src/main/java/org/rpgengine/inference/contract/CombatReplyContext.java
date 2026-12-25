@@ -117,7 +117,8 @@ public record CombatReplyContext(TaskBinding binding, String subject, Speaker sp
      * @param name the speaker's public display name
      * @param heard the player's words addressed to the speaker, or null
      * @param outcome public outcome statements the speaker witnessed
-     * @param beliefs beliefs from the speaker's own knowledge view
+     * @param beliefs beliefs from the speaker's own knowledge view, the most useful first; one the guard would refuse, and those
+     *        beyond {@link #MAX_BELIEFS}, are left out
      * @param glossary selected-locale terminology
      * @param secrets further phrases that must reach neither the speaker nor the player through the reply, the most important
      *        first; the markers read from the state come before them, and those beyond {@link DisclosureGuard#MAX_MARKERS} in
@@ -140,8 +141,9 @@ public record CombatReplyContext(TaskBinding binding, String subject, Speaker sp
             }
         }
         var speaker = new Speaker(self.id(), name, self.opposes(state.player()), self.zone(), self.status());
-        return new CombatReplyContext(binding, subject(state, speakerId), speaker, observed, heard, outcome, beliefs, glossary,
-                CombatGuards.of(state, self, List.of(name), secrets));
+        var guard = CombatGuards.of(state, self, List.of(name), secrets);
+        return new CombatReplyContext(binding, subject(state, speakerId), speaker, observed, heard, outcome,
+                CombatGuards.clean(beliefs, guard, MAX_BELIEFS), glossary, guard);
     }
 
     /**

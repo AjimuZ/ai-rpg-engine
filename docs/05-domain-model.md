@@ -416,6 +416,13 @@ hash of the admitted definition, and it is usable only at the campaign revision 
 diagnostic code, difficulty and threat cost are private. Encounter preparation writes it, off by default, and `ENGAGE` may name it; the
 encounter it starts keeps the reserved identity and does not refer back to the row.
 
+`combat_reply` (V42, [ADR 0069](adr/0069-a-runtime-assists-a-fight-without-deciding-it.md)) holds at most one generated reply per committed speech or
+declared action of a fight. It is presentation, not canonical state: no rule, event, receipt, memory or narration reads it. A row
+names its operation, the revision and recovery generation it answers, the addressed participant and the operation's last event. It
+goes from `QUEUED` to `RUNNING` and ends `SHOWN`, with the validated lines, their language and the speaker's name, or `SILENT`, with
+a private cause and code. No prompt is stored. The combat assistance writes it, off by default. Like `encounter_plan` it has no
+foreign key, and a campaign restore leaves it out.
+
 Since P11.2 (V23, [ADR 0029](adr/0029-initiative-rounds-activations-and-bounded-combat-dialogue.md)) the
 encounter row also holds the tactical cursor: `actor_cursor` (initiative rank of the acting participant) and
 `action_points` (its remaining points), both set exactly while an activation is in progress, `speech_used`

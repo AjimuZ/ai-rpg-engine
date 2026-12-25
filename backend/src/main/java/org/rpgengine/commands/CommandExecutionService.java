@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
+import org.rpgengine.combat.CombatReplyQueue;
 import org.rpgengine.combat.CombatTactics;
 import org.rpgengine.combat.CombatTacticsSource;
 import org.rpgengine.combat.EncounterWriter;
@@ -36,6 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  * for the choices of non-player participants when the owner enabled it. That wait happens in the resolve step, outside every
  * transaction and lock, it is bounded far below the lease, and it always ends in a decision: a runtime that is off, slow or
  * wrong leaves those activations to the scheduler's fixed tactic, never the operation without a result.
+ *
+ * <p>Since P12.4-C.1 every committed tactical intention is announced to a {@link CombatReplyQueue}, which may let the addressed
+ * participant answer later. The operation has its result by then, so nothing the queue does can change or delay it.
  *
  * <p>Since P10.3 the prepare step also reads the stored quest rows and the player's visits when the pinned
  * content has quests, so the resolver can run the quest engine over the facts the command produces, and the
@@ -87,6 +91,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class CommandExecutionService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final System.Logger LOG = System.getLogger(CommandExecutionService.class.getName());
 
     private final OperationAdmissionService admissions;
     private final CommandRuleCatalogs catalogs;
@@ -96,9 +101,10 @@ public class CommandExecutionService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final CombatTacticsSource tactics;
+    private final CombatReplyQueue replies;
 
     /**
-     * Command pipeline whose non-player participants always use the scheduler's fixed tactic.
+     * Command pipeline whose non-player participants always use the scheduler's fixed tactic and never answer.
      *
      * @param admissions durable admission and status lookup
      * @param catalogs pinned rule-fact loader used outside locks
@@ -111,7 +117,7 @@ public class CommandExecutionService {
     public CommandExecutionService(OperationAdmissionService admissions, CommandRuleCatalogs catalogs,
             RandomDrawService draws, CanonicalCommitService commits, EntityManager entities, JdbcTemplate jdbc,
             PlatformTransactionManager manager) {
-        this(admissions, catalogs, draws, commits, entities, jdbc, manager, CombatTacticsSource.FIXED);
+        this(admissions, catalogs, draws, commits, entities, jdbc, manager, CombatTacticsSource.FIXED, CombatReplyQueue.NONE);
     }
 
     /**
@@ -125,11 +131,12 @@ public class CommandExecutionService {
      * @param jdbc JDBC access joined to the bounded transactions
      * @param manager shared transaction manager
      * @param tactics who decides for the non-player participants of a fight
+     * @param replies who is told of every committed step of a fight
      */
     @Autowired
     public CommandExecutionService(OperationAdmissionService admissions, CommandRuleCatalogs catalogs,
             RandomDrawService draws, CanonicalCommitService commits, EntityManager entities, JdbcTemplate jdbc,
-            PlatformTransactionManager manager, CombatTacticsSource tactics) {
+            PlatformTransactionManager manager, CombatTacticsSource tactics, CombatReplyQueue replies) {
         this.admissions = Objects.requireNonNull(admissions, "admissions");
         this.catalogs = Objects.requireNonNull(catalogs, "catalogs");
         this.draws = Objects.requireNonNull(draws, "draws");
@@ -137,6 +144,7 @@ public class CommandExecutionService {
         this.entities = Objects.requireNonNull(entities, "entities");
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.tactics = Objects.requireNonNull(tactics, "tactics");
+        this.replies = Objects.requireNonNull(replies, "replies");
         transaction = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transaction.setTimeout(10);
@@ -175,12 +183,15 @@ public class CommandExecutionService {
                         ? tactics.open(adventure, campaign, operation) : CombatTactics.FIXED;
                 var resolution = LocalActionResolver.resolve(intent.command(), prepared.snapshot(), prepared.catalog(),
                         (ordinal, sides) -> draws.reserve(context, ordinal, sides).value(), assistance);
-                commits.commit(new ResolvedCommit(context, resolution.world(), resolution.resources(),
+                var committed = commits.commit(new ResolvedCommit(context, resolution.world(), resolution.resources(),
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,
                         resolution.placements(), List.of(), resolution.items(), resolution.quests(),
                         resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe(),
                         resolution.advancement()));
+                if (intent.command() instanceof TypedCommand.Tactical tactical) {
+                    announce(adventure, campaign, operation, committed.stateRevision(), tactical);
+                }
             }
         } catch (OperationAdmissionFailure rejected) {
             // Current state changed after admission in a way the rules refuse; nothing was applied.
@@ -189,6 +200,19 @@ public class CommandExecutionService {
             settle(adventure, campaign, operation, token, OperationStatus.FAILED_BEFORE_COMMIT, failure);
         }
         return current(owner, adventure, campaign, operation, false);
+    }
+
+    /**
+     * Tell the reply queue of a committed step. The operation has its result, so a failure is logged here and must not reach the
+     * handling of a failed operation.
+     */
+    private void announce(UUID adventure, UUID campaign, UUID operation, long revision, TypedCommand.Tactical step) {
+        try {
+            replies.committed(adventure, campaign, operation, revision, step.intent());
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "operation " + operation + " committed and gets no combat reply: "
+                    + failure.getClass().getName());
+        }
     }
 
     /**

@@ -5009,6 +5009,27 @@ Scheduling: this package follows the memory work so that P10–P17 can be built 
     - A roster ID shorter than four characters cannot be a guard marker; an implied acceptance in free words and paraphrased
       secrets are not detectable mechanically (QA-07 is covered only for its mechanical part).
     - Not run by this session: `verify.sh full`, `verify.sh containers` and deliberate weakenings.
+  - P12.4-C.1 (25 December 2026; analysed by a compiler front end, not built, not run): a participant the player addressed can
+    answer in a runtime's words. The box above was checked while no command asked for a reply; with this story the reply contract
+    and its decision have a caller for the first time.
+    - **Delivered.** `combat/CombatReplyQueue`, told by `CommandExecutionService` of every committed tactical step; migration V42
+      `combat_reply`; `combatai/CombatReplyService` and `CombatReplyWorker`; the settings `engine.combat.ai.replies.*`, off by
+      default; `CharacterBeliefs.shared`. A campaign restore leaves the table out, and the backup tool covers schema 42. The
+      decision is [ADR 0069](adr/0069-a-runtime-assists-a-fight-without-deciding-it.md), which also records the choices of P12.3-B.
+      Rules in [docs/21 section 15d](21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b) and
+      [combat section 7.1](11-combat-system.md#71-dialogue-and-scene-changing-intent-during-combat).
+    - **Corrected on the way.** A belief that the guard refuses is now left out of a reply's context. Before, it would have refused
+      the whole request.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error,
+      `python -B tools/repository_checks/checks.py all` reports 0 findings, and a comparison of the migrations with the table
+      lists of the backup tool and of `EngineApplicationTest` finds the same 70 tables at schema 42.
+    - **Not checked.** Nothing was built, V42 was not applied to a database and no test was executed: `CombatReplyServiceTest`
+      (11), one new case each in `CharacterBeliefsTest`, `CombatReplyContractTest` and `CampaignRestoresTest`, the extended
+      `CombatAiSettingsTest`, `SchedulerBoundaryTest` and `EngineApplicationTest`, and the existing command tests. No runtime wrote
+      a reply, and the backup and restore rehearsal was not run at schema 42.
+    - **Remaining.** The combat chat does not show a reply, and no route sends one. Compose and `.env` do not pass the settings, so
+      a packaged installation cannot enable them yet. Campaign creation makes no NPC actors, so no participant brings beliefs. The
+      glossary is not passed.
 - [x] P12.5 Verify mobile/keyboard play, chat/tactics switching, draft preservation, no out-of-turn/automatic submission and session renewal/reconnect inside a fight, including negotiated settlement retries.
   - P12.5-B, settlement control and kept combat draft, 14 November 2026 (the P12.5 box stays unchecked: this story does not
     finish it, and the `ENGAGE` half of P12.5-B is not done).

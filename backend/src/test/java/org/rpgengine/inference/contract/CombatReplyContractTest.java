@@ -123,6 +123,14 @@ class CombatReplyContractTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A belief that names somebody the speaker cannot see is left out; it does not cost the whole reply. */
+    @Test
+    void aBeliefTheGuardRefusesIsLeftOut() {
+        var context = context(SupportedLocale.EN, List.of(new PublicFact("belief.1", "The " + TacticStates.HIDDEN + " waits."),
+                new PublicFact("belief.2", "The bridge is watched.")));
+        assertThat(context.beliefs()).extracting(PublicFact::id).containsExactly("belief.2");
+    }
+
     /** A bounded reply with words and a reaction, or either alone, is accepted in each locale. */
     @ParameterizedTest
     @EnumSource(SupportedLocale.class)

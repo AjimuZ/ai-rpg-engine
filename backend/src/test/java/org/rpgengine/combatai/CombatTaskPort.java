@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 import org.rpgengine.inference.NarrationTaskPort;
@@ -29,8 +30,9 @@ final class CombatTaskPort implements NarrationTaskPort {
     private static final TaskResult.Provenance PROVENANCE = new TaskResult.Provenance("scripted", "1.0.0", "fixture-model", "low");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    final List<Seen> seen = new ArrayList<>();
-    final List<UUID> cancelled = new ArrayList<>();
+    // A reply is asked for by one thread while the test plays on another.
+    final List<Seen> seen = new CopyOnWriteArrayList<>();
+    final List<UUID> cancelled = new CopyOnWriteArrayList<>();
     private final Deque<Function<Seen, TaskResult>> script = new ArrayDeque<>();
     private Function<Seen, TaskResult> standing;
     private volatile RuntimeStatus.State state = RuntimeStatus.State.READY;
@@ -141,13 +143,37 @@ final class CombatTaskPort implements NarrationTaskPort {
         body.put("targetId", target);
         body.put("destinationId", destination);
         body.put("reasonCode", reason);
+        return output(view, "proposed", body);
+    }
+
+    /** Build a reply that cites everything it was given to answer. */
+    static String replied(Seen view, String speech, String narration) {
+        var references = new ArrayList<String>();
+        if (!view.context().path("heard").isNull()) {
+            references.add(view.context().path("heard").path("id").asString());
+        }
+        view.context().path("outcome").forEach(fact -> references.add(fact.path("id").asString()));
+        return reply(view, "proposed", speech, narration, references, null);
+    }
+
+    /** Build any reply, lawful or not. */
+    static String reply(Seen view, String status, String speech, String narration, List<String> references, String reason) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("speech", speech);
+        body.put("narration", narration);
+        body.put("references", references);
+        body.put("reasonCode", reason);
+        return output(view, status, body);
+    }
+
+    private static String output(Seen view, String status, Map<String, Object> body) {
         var root = new LinkedHashMap<String, Object>();
         for (String field : List.of("contractVersion", "taskId", "taskKind", "baseRevision", "contextDigest", "outputLocale")) {
             JsonNode value = view.envelope().path(field);
             root.put(field, value.isNumber() ? (Object) value.longValue() : value.asString());
         }
-        root.put("status", "proposed");
-        root.put("body", (Map<String, Object>) body);
+        root.put("status", status);
+        root.put("body", body);
         return JSON.writeValueAsString(root);
     }
 

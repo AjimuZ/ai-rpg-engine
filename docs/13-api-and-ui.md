@@ -738,9 +738,9 @@ is tied to its encounter: another fight starts with an empty draft.
   cleared only once a newer revision arrives with no refusal and nothing in flight, or by the player's own "Clear words".
 
 Not implemented: speech input, a separate mobile dialogue/tactics switch (the section is a collapsible `details`), paging older
-conversation, narrator and per-command receipt lines as separate entries, and generated replies (P12.4; since P12.4-B the backend
-has the [`combat-reply` contract](21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b), but
-no route sends a reply and the page shows none). Draft persistence and the settlement of a verdict exist since P12.5-B, below.
+conversation, narrator and per-command receipt lines as separate entries, and generated replies (P12.4; since P12.4-C.1 the backend
+can store the [reply of an addressed participant](21-ai-task-contracts-and-prompts.md#15d-implemented-knowledge-scoped-combat-replies-p124-b),
+off by default, but no route sends a reply and the page shows none). Draft persistence and the settlement of a verdict exist since P12.5-B, below.
 
 ### P12.5-B settlement and the kept combat draft
 

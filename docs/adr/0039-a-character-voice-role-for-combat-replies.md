@@ -1,6 +1,6 @@
 # ADR 0039: A character-voice role for combat replies
 
-- Status: Accepted; implemented in P12.4-B (14 November 2026) as a contract and a pure presentation decision that no gameplay path calls yet. Changes no decision of ADRs 0007, 0029 or 0033.
+- Status: Accepted; implemented in P12.4-B (14 November 2026) as a contract and a pure presentation decision, called since P12.4-C.1 ([ADR 0069](0069-a-runtime-assists-a-fight-without-deciding-it.md)). Changes no decision of ADRs 0007, 0029 or 0033.
 - Date: 14 November 2026
 - Builds on: [ADR 0007](0007-audience-isolation.md) (audience-scoped knowledge), [ADR 0029](0029-initiative-rounds-activations-and-bounded-combat-dialogue.md) (bounded speech and declared social actions), [ADR 0033](0033-negotiation-explicit-answers-and-surrender.md) (offers bind nobody until an explicit answer).
 

@@ -271,7 +271,7 @@ refuses the restore. Rows are inserted in one transaction with ordinary triggers
 (`session_replication_role = replica`, transaction-local), because the triggers guard live transitions and append
 stream messages the export already holds. Check and unique constraints still apply, and every foreign key of the
 restored rows is verified before commit. This needs a database role allowed to set that parameter. The source's
-scheduler tasks (`inference_task`) are not restored. Not yet implemented: source provenance on the restored campaign,
+scheduler tasks (`inference_task`), prepared fights (`encounter_plan`) and generated combat replies (`combat_reply`) are not restored. Not yet implemented: source provenance on the restored campaign,
 a restore preview, replacement of an existing campaign, and the trigger-level invariants (encounter, quest and
 provenance guards), which are not rechecked on restored rows.
 

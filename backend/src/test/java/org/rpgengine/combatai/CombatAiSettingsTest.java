@@ -24,7 +24,11 @@ class CombatAiSettingsTest {
         var defaults = CombatAiSettings.from(new MockEnvironment());
         assertThat(defaults).isEqualTo(CombatAiSettings.defaults());
         assertThat(defaults.tactics()).isFalse();
+        assertThat(defaults.replies()).isFalse();
         assertThat(defaults.withTactics(true).tactics()).isTrue();
+        assertThat(defaults.withTactics(true).replies()).isFalse();
+        assertThat(defaults.withReplies(true)).isEqualTo(new CombatAiSettings(false, InferenceSlot.LIGHT, Duration.ofSeconds(15),
+                Duration.ofSeconds(30), true, InferenceSlot.STANDARD, Duration.ofSeconds(30)));
         // The longest configurable operation wait, with the advisor's margin, against the lease nothing renews.
         assertThat(Duration.ofSeconds(60).plus(TacticAdvisor.WAIT_MARGIN)).isLessThan(OperationAdmissionService.LEASE.dividedBy(2));
     }
@@ -33,9 +37,10 @@ class CombatAiSettingsTest {
     void everySettingIsRead() {
         var environment = new MockEnvironment();
         Map.of("tactics.enabled", "true", "tactics.slot", "deliberate", "tactics.decision-seconds", "20",
-                "tactics.operation-seconds", "45").forEach((name, value) -> environment.setProperty(PREFIX + name, value));
+                "tactics.operation-seconds", "45", "replies.enabled", "true", "replies.slot", "light",
+                "replies.budget-seconds", "60").forEach((name, value) -> environment.setProperty(PREFIX + name, value));
         assertThat(CombatAiSettings.from(environment)).isEqualTo(new CombatAiSettings(true, InferenceSlot.DELIBERATE,
-                Duration.ofSeconds(20), Duration.ofSeconds(45)));
+                Duration.ofSeconds(20), Duration.ofSeconds(45), true, InferenceSlot.LIGHT, Duration.ofSeconds(60)));
     }
 
     @Test
@@ -55,8 +60,14 @@ class CombatAiSettingsTest {
             assertThatThrownBy(() -> read("15", operation)).as(operation).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(PREFIX + "tactics.operation-seconds is out of range");
         }
-        assertThatThrownBy(() -> CombatAiSettings.from(new MockEnvironment().withProperty(PREFIX + "tactics.slot", "secret-slot")))
-                .hasMessage(PREFIX + "tactics.slot is out of range");
+        for (String part : List.of("tactics.slot", "replies.slot")) {
+            assertThatThrownBy(() -> CombatAiSettings.from(new MockEnvironment().withProperty(PREFIX + part, "secret-slot")))
+                    .hasMessage(PREFIX + part + " is out of range");
+        }
+        for (String budget : List.of("0", "61")) {
+            assertThatThrownBy(() -> CombatAiSettings.from(new MockEnvironment().withProperty(PREFIX + "replies.budget-seconds",
+                    budget))).as(budget).hasMessage(PREFIX + "replies.budget-seconds is out of range");
+        }
         assertThatThrownBy(() -> read("secret-value", "30")).hasMessage(PREFIX + "* contains a malformed value");
     }
 

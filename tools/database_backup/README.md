@@ -321,6 +321,13 @@ key and is dumped whole. A restore needs no retirement step: the recovery-genera
 The tool was updated for schema 41; `test_backup.py` was not run in the session that added it, and no live V41 dump/restore
 rehearsal has been run.
 
+V42 scope (P12.4-C.1) adds `combat_reply`, at most one row per speech or declared action the player addressed to a participant of
+a fight: the short lines a runtime wrote for that participant, with their language, model settings and template hash, or a private
+code that says why nobody answered. It holds no prompt. The table has no foreign key and is dumped whole. A restore needs no
+retirement step: the recovery-generation bump makes every queued reply stale, and the next engine start ends a reply that was
+being asked for. The tool was updated for schema 42; `test_backup.py` was not run in the session that added it, and no live V42
+dump/restore rehearsal has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

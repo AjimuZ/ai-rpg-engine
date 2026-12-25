@@ -33,22 +33,24 @@
  * observes and its legal candidates, which the tactic contract of {@code org.rpgengine.inference.contract} offers to the
  * narration runtime and which revalidates a choice. Since P12.3-B {@code CombatTactics} is where the scheduler takes such a
  * choice from, opened per operation by a {@code CombatTacticsSource}; without one its fixed tactic decides every non-player
- * activation, which is still the case for every command.
+ * activation, which is the default. Since P12.4-C {@code CombatReplyQueue} is told of every committed step, so that an addressed
+ * participant can answer later.
  *
  * <p>Since P13.1 (ADR 0040) encounter planning has its pure inputs and limits: {@code CapabilitySnapshot} is the hashed
  * reading of the party's capabilities before entry, {@code EncounterDifficulty} the selected band and {@code ThreatBudget}
  * the docs/12 section 4 capacity, threat band and hostile-body limit, whose {@code check} admits or refuses a proposed
- * hostile roster with every finding. Nothing calls them yet; no encounter is planned, proposed or entered through them.
+ * hostile roster with every finding. The optional preparation of {@code org.rpgengine.encounters} calls them (P13.2-C).
  *
  * <p>Since P13.2-A (ADR 0041) {@code EncounterOption} is one eligible authored template at a costed level: the starting zones
  * and hostile limit a composition must respect, the composition of a variant that only selects and places the template's
  * hostile participants, and the deterministic fallback to the first authored template that fits the budget. The
- * {@code encounter} contract of {@code org.rpgengine.inference.contract} proposes such compositions; nothing calls either yet.
+ * {@code encounter} contract of {@code org.rpgengine.inference.contract} proposes such compositions, and the same preparation
+ * asks for them.
  *
  * <p>Since P13.3-A (ADR 0043) {@code EncounterFeasibility} checks a {@code FrozenEncounter} for the player entering it: an
  * objective no walk, round or means of the player can meet, and a hostile participant that is a hidden hard counter (one the
  * player can never harm or reach while an objective needs it out of the fight, or one that can deny the player every remaining
  * action). {@code EncounterAdmission} in {@code org.rpgengine.inference.contract} freezes the planned encounter once and admits
- * it only without a finding; nothing calls it yet.
+ * it only without a finding, and the preparation admits its result through it.
  */
 package org.rpgengine.combat;

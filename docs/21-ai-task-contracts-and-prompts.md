@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists, who calls it and what is not proven. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists, and nothing calls it yet either. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. The other task kinds remain specifications until their packages implement them.
+This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists, who calls it and what is not proven. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists and who calls it. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. The other task kinds remain specifications until their packages implement them.
 
 Prompt design must preserve the same authority boundaries as the backend. A precise prompt reduces mistakes; it never substitutes for validation, permissions, transactions, or audience isolation.
 
@@ -598,8 +598,10 @@ shown in the frontend. The scheduler's tactic is the only fallback and is not ra
 
 ## 15d. Implemented: knowledge-scoped combat replies (P12.4-B)
 
-**Status (14 November 2026): implemented and tested against `ScriptedTaskPort`. No gameplay path calls it.** No command or
-presentation job asks for a reply, so none is generated, stored, sent or shown. The decision is [ADR 0039](adr/0039-a-character-voice-role-for-combat-replies.md).
+**Status (14 November 2026): implemented and tested against `ScriptedTaskPort`. Since P12.4-C.1 (25 December 2026, tests written
+and not executed) `CombatReplyService` calls it after a commit when the owner enables it; it is off by default, and no page shows a
+reply yet.** The decisions are [ADR 0039](adr/0039-a-character-voice-role-for-combat-replies.md) and
+[ADR 0069](adr/0069-a-runtime-assists-a-fight-without-deciding-it.md).
 
 **Context (`CombatReplyContext.of(binding, state, speakerId, name, heard, outcome, beliefs, glossary, secrets)`).** It is
 read from the committed encounter for one addressed non-player participant that is standing or surrendered
@@ -656,6 +658,26 @@ Rejected output gets the runner's single repair, which contains only codes and p
 `Silent` shows no generated line and no notice. The decision takes no encounter, writes nothing and returns no intention, so the
 committed events and their rule-driven statements, the open offer and the player's legal actions stay exactly as they were.
 The caller attributes a shown reply to the speaker of its trusted context; the reply carries no speaker.
+
+**The caller (`org.rpgengine.combatai.CombatReplyService`, P12.4-C.1).**
+
+- **When.** A committed `COMBAT_SPEAK`, or an `INTERACT` with a target, queues one `combat_reply` row (V42) per operation, only
+  when `engine.combat.ai.replies.enabled` is true and a runtime is configured. The command has its result before that.
+- **What it reads.** The fight in one snapshot at the operation's revision. `heard` is the public `COMBAT_SPEECH` addressed to the
+  speaker. `outcome` is the statement of each public `INTERACTION_ATTEMPTED`, `SOCIAL_CHECK_RESOLVED` and
+  `NEGOTIATION_RESPONDED` of the operation that names it. `beliefs` are those that speaker and player both hold true
+  (`CharacterBeliefs.shared`); one the guard would refuse is left out. `secrets` are the phrases withheld from the player.
+  `glossary` is empty.
+- **The speaker's name** is its campaign actor's only when the encounter records that actor, otherwise its roster ID. The NPC
+  that a template says it portrays is never named.
+- **How long.** One reply at a time, in the `standard` slot, 30 seconds for both attempts (`engine.combat.ai.replies.slot`,
+  `.budget-seconds`, 1 to 60) and 2 more for the runtime's own end.
+- **How it ends.** `SHOWN` with the lines, when one statement finds the campaign still at the same revision, recovery generation,
+  narrative language and glossary revision. Otherwise `SILENT` with a cause and a private code. Beside the codes of the table
+  below, the service uses `runtime-<state>`, `timeout`, `stopping`, `restarted`, `switched-off`, `binding-unavailable`,
+  `speaker-cannot-reply`, `nothing-to-answer`, `fight-over`, `reply-error` and `storage-failed`.
+- **The next step of the fight** cancels a running call and ends its row as `STALE`. A restart ends a running row as
+  `INTERRUPTED` and never sends it again.
 
 **Evidence.**
 

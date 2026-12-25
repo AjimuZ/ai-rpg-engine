@@ -20,6 +20,7 @@ import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.characters.ArmoryPack;
+import org.rpgengine.combat.CombatReplyQueue;
 import org.rpgengine.combat.EncounterPack;
 import org.rpgengine.combat.EncounterState;
 import org.rpgengine.combat.EncounterWriter;
@@ -109,7 +110,7 @@ class AssistedCombatCommandsTest {
         scheduler.recover();
         executions = new CommandExecutionService(admissions, catalogs, draws, commits, entities, jdbc, manager,
                 new TacticAdvisor(port, new ContractRunner(scheduler, Clock.systemUTC()), bindings::read, beliefs::own,
-                        CombatAiSettings.defaults().withTactics(true), System::nanoTime));
+                        CombatAiSettings.defaults().withTactics(true), System::nanoTime), CombatReplyQueue.NONE);
     }
 
     /** Remove disposable rows, preserving production constraints. */

@@ -169,7 +169,8 @@ class TacticAdvisorTest {
     /** A runtime that never answers is cancelled after the allowance and its margin, about three seconds here. */
     @Test
     void aSilentRuntimeIsCancelled() {
-        settings = new CombatAiSettings(true, InferenceSlot.LIGHT, Duration.ofSeconds(1), Duration.ofSeconds(2));
+        settings = new CombatAiSettings(true, InferenceSlot.LIGHT, Duration.ofSeconds(1), Duration.ofSeconds(2), false,
+                InferenceSlot.STANDARD, Duration.ofSeconds(30));
         port.hangs();
         var tactics = open();
         assertThat(choose(tactics, TacticStates.banditDecides())).isEqualTo(new Choice.FellBack(UNAVAILABLE, "timeout"));
