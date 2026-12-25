@@ -48,7 +48,7 @@ running.
 | --- | --- |
 | A campaign had no NPC, so nobody could be addressed | Closed by P15.7: every new campaign starts with its packs' NPCs, and both samples have two residents |
 | The page had no control outside a fight | Closed by P08.8-C: people, places, quests, items, rests and waits, with an explicit confirmation |
-| The narrator knows a name and the current events, nothing else | Open: no role, place description, time, bond, promise or past scene ([P22.2](#5-what-the-narrator-is-told), P22.3) |
+| The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Open: bonds and voices (P22.4, P22.7) |
 | Speech changes only a number | Open: no player command writes a claim, a belief or a promise, so "What you know" and "Promises" stay empty (P22.5) |
 | Bonds are invisible and can be farmed | Open: no stage, limit, taste, consent or player view (P22.7) |
 | Quests cannot read the social world | Open: no atom for a bond, a meeting, a promise or the time of day (P22.8) |
@@ -90,10 +90,12 @@ in this order, within its budget (*start*: 1,200 tokens). Descriptions are given
 Every perceived person present may speak, not only the one addressed. Facts are marked as background, so an old or static fact is
 never told as a new event. The policy label and its hash change, which renews the narrator's sessions.
 
-**Recall block (P22.3).** When the player's words or the people present name something older, code adds up to three past items:
-the best match with its original passage, the others as one line [N1]. The query joins the content words with OR and
-weighs names higher, because the present full-text query needs every word to match and a whole sentence rarely does. Items from
-the same scene are not repeated, and the block says how many related memories were left out [A1].
+**Recall block (P22.3, written: [ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)).** When the
+player's words or the people involved call back something older, code adds up to four past items (*start*: 800 tokens): the best
+match with its original passage, the others shorter [N1]. Any word can match, because the present full-text query needs
+every word and a whole sentence rarely has them, and each word or person counts by how rare it is in the campaign. Items from the
+same scene are not repeated, and the block says that related memories were left out [A1], without a number, because
+prose may state any digit found in a fact.
 
 **Proof without a model.** A seeded campaign in both languages plants a promise with exact words, a person seen once, a broken
 promise, a secret known to one character and a corrected fact. At 100, 300 and 500 turns a test asks for each one and checks that

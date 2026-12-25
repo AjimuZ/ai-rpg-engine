@@ -237,7 +237,9 @@ was 3,131 instruction bytes and 2,491 schema bytes, 2,812 estimated tokens, abou
 of the budget. This is the estimator's own upper bound, not a runtime tokenizer count, and no
 planner, memory-summary or multi-event context was measured. Since P22.2 a narration also carries a
 scene card of at most 1,200 estimated tokens and one line for each person who may speak
-([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)); that larger request has not been measured.
+([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)), and since P22.3 up to four memories of at most 800
+estimated tokens together ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)). That
+larger request has not been measured.
 
 **Selection** (`ContextSelection`, pure and deterministic):
 
@@ -309,6 +311,8 @@ Decisions and limits:
   they were. Narration states a learning only as "learns a recipe (version N)", without the
   player's recipe ID or label.
 - Semantic retrieval stays out of scope (section 11).
+- The narrator does not use the retrieval above. Its memories come from `org.rpgengine.narration.RecallReader` (P22.3), which
+  matches any rare word instead of every word and also searches by person.
 
 ## 7. Renewal policy
 

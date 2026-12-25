@@ -52,6 +52,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             or fact identities each passage relies on; every event must be narrated. Facts are the background \
             of the scene as it stands after the events: use them to keep the place and the people consistent, \
             never tell one as something that has just happened, and leave out those the events do not need. \
+            A fact whose id starts with recall. is a memory of an earlier day: it may be referred to as past, \
+            and only the player's character and the people it names know it. \
             Preserve the exact mechanical outcome and use only numbers present in CONTEXT. Stop at the supplied pending \
             decision and echo its decisionId. Do not introduce actionable facts, new consequences, new \
             participants, unchosen movement, or speech or decisions for the player's character. Character \

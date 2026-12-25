@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.UUID;
 
 import org.rpgengine.inference.contract.DisclosureGuard;
@@ -31,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Builds the public narration context of one committed operation from stored canonical data
  * (P08.5), in one read-only repeatable-read snapshot, so every part describes the same commit.
- * Since P22.2 it also states the scene around the player as background facts ({@link SceneCard}).
+ * Since P22.2 it also states the scene around the player as background facts ({@link SceneCard}), and since P22.3 up to four
+ * earlier things that the player's words or the people involved call back ({@link Recall}).
  *
  * <p>Audience rule (ADR 0007, docs/06 section 7): the context is assembled only from
  * <ul>
@@ -43,6 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>the scene the player's character has around it ({@link SceneReader}): the place, the world
  *       time, the people it perceives, its open promises with them, its quests under way and its
  *       conditions, with public text of the pinned pack only ({@link SceneTexts});</li>
+ *   <li>memories of the player's character ({@link RecallReader}): earlier scenes already shown to the player, its own promises,
+ *       statements it holds or everybody knows, and where it last saw somebody;</li>
  *   <li>the campaign's presentation settings (locale, locale and glossary revisions), its pinned
  *       content hash and recovery generation.</li>
  * </ul>
@@ -52,7 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The scene is the campaign's current state, so it is told only while the narrated operation is
  * the latest commit. When the player has already acted again, the narration of the earlier action
  * has its events and the addressed characters, and no scene, because the scene of that moment is
- * no longer stored.
+ * no longer stored. Memories follow the same rule, because promises and beliefs are current state too.
  *
  * <p>Who may speak (ADR 0073): the characters the player addressed, then everybody the player's
  * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does.
@@ -68,7 +72,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v2";
+    static final String POLICY = "rpgengine.narration.public-policy.v3";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -77,6 +81,7 @@ public class NarrationContextAssembler {
     private final JdbcTemplate jdbc;
     private final SceneTexts texts;
     private final SceneReader scenes;
+    private final RecallReader memories;
     private final TransactionTemplate reader;
 
     /**
@@ -88,6 +93,7 @@ public class NarrationContextAssembler {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.texts = Objects.requireNonNull(texts, "texts");
         scenes = new SceneReader(jdbc);
+        memories = new RecallReader(jdbc);
         reader = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         reader.setReadOnly(true);
         reader.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -166,6 +172,7 @@ public class NarrationContextAssembler {
         }
         var facts = new ArrayList<PublicFact>();
         var speakers = new ArrayList<KnownActor>();
+        var said = new StringJoiner(" ");
         for (StoredEvent event : events) {
             var text = EventStatements.state(locale, event.type(), event.version(), event.payload(), names);
             if (text.isEmpty()) {
@@ -178,13 +185,19 @@ public class NarrationContextAssembler {
                 if (!recipient.equals(player) && speakers.stream().noneMatch(s -> s.actorId().equals(recipient))) {
                     speakers.add(new KnownActor(recipient, names.get(recipient)));
                 }
+                if (player.toString().equals(event.payload().path("speakerActorId").asString())) {
+                    said.add(event.payload().path("text").asString());
+                }
             }
         }
-        List<PublicFact> background = List.of();
+        var background = new ArrayList<PublicFact>();
         if (head.stateRevision() == request.committedRevision()) {
-            var scene = scenes.read(new SceneReader.Moment(campaign, player, names.get(player), head.stateRevision(),
-                    head.worldSeconds(), locale), head.revision().equals(loaded) ? content : null, referenced);
-            background = SceneCard.facts(scene);
+            var moment = new SceneReader.Moment(campaign, player, names.get(player), head.stateRevision(),
+                    head.worldSeconds(), locale);
+            SceneTexts.Content pinned = head.revision().equals(loaded) ? content : null;
+            var scene = scenes.read(moment, pinned, referenced);
+            background.addAll(SceneCard.facts(scene));
+            background.addAll(memories.read(moment, said.toString(), referenced, scene, pinned));
             for (SceneCard.Person person : scene.people()) {
                 if (speakers.size() < NarrationContext.MAX_SPEAKERS
                         && speakers.stream().noneMatch(s -> s.actorId().equals(person.actorId()))) {

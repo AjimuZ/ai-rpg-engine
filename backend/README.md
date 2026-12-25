@@ -1972,7 +1972,11 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
   `PUBLIC` events, stated by `EventStatements` in English or Italian, and of the scene around the
   player (P22.2, [ADR 0073](../docs/adr/0073-the-narrator-is-told-the-scene.md)): `SceneReader` reads
   what the player perceives in the same snapshot, `SceneTexts` holds the public texts of a sealed
-  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens.
+  revision, and `SceneCard` words them as background facts within 1,200 estimated tokens. Up to four
+  memories follow (P22.3,
+  [ADR 0074](../docs/adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)):
+  `RecallReader` searches what the player's character already has by the player's words and the
+  people involved, and `Recall`, which is pure, chooses and words them within 800 estimated tokens.
 - `GroundedNarration` is the engine's `NarrationPort`. It runs the contract on the `standard`
   slot (90-second budget including the single repair) and returns a validated
   `NarrationPort.Publication`, or `REJECTED`, `UNAVAILABLE` or `FAILED`.
@@ -1987,7 +1991,8 @@ and the HTTP view in [docs/13](../docs/13-api-and-ui.md#p085-narration-presentat
 
 Tests: `GroundedNarrationTest` (real PostgreSQL, real job service, assembler, runner, sessions
 and contract; only the runtime is the deterministic `NarratorTaskPort`), `SceneCardTest` and
-`NarrationSceneTest` (P22.2, not executed yet), the retry case in
+`NarrationSceneTest` (P22.2, not executed yet), `RecallTest` and `NarrationRecallTest` (P22.3, not
+executed yet; the second plays 500 turns in each language and logs the time of each search), the retry case in
 `CampaignCommandHttpTest`, the adapted `PresentationJobTest`, and the V13 step of
 `CanonicalMigrationUpgradeTest`.
 

@@ -241,7 +241,7 @@ final class SceneCard {
     }
 
     /** Names the language of a text that is not in the language of the narration, so its words are not copied. */
-    private static String foreign(Text text, SupportedLocale locale) {
+    static String foreign(Text text, SupportedLocale locale) {
         if (text.locale() == locale) {
             return "";
         }
@@ -303,7 +303,7 @@ final class SceneCard {
     }
 
     /** Rendered size of one fact, with the comma that separates it from the next. */
-    private static int cost(String id, String text) {
+    static int cost(String id, String text) {
         var entry = new LinkedHashMap<String, Object>();
         entry.put("id", id);
         entry.put("text", text);

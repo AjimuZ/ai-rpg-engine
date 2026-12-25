@@ -1,0 +1,391 @@
+package org.rpgengine.narration;
+
+import java.sql.Array;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.rpgengine.inference.contract.PublicFact;
+import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
+import org.rpgengine.knowledge.KnowledgeChange.CommitmentStatus;
+import org.rpgengine.knowledge.KnowledgeChange.Stance;
+import org.rpgengine.narration.Recall.Candidate;
+import org.rpgengine.narration.Recall.Kind;
+import org.rpgengine.narration.Recall.Memory;
+import org.rpgengine.narration.Recall.Sentence;
+import org.rpgengine.narration.Recall.Worth;
+import org.rpgengine.narration.SceneCard.Person;
+import org.rpgengine.narration.SceneReader.Moment;
+import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldClock;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Finds, inside the caller's snapshot, the earlier things that the player's words and the people involved call back (P22.3,
+ * ADR 0074). Everything read is something the player's character already has:
+ * <ul>
+ *   <li>a scene is an earlier operation with public words of the player or a published narration, both already shown to them.
+ *       A scene that established or taught a statement the owner has since corrected is left out;</li>
+ *   <li>a promise is one the player is party to, open or ended;</li>
+ *   <li>a fact is a current statement the player holds a belief about, told with that stance and never with its truth, or common
+ *       knowledge;</li>
+ *   <li>a sighting is the player's own last known place of a person, never the real one.</li>
+ * </ul>
+ * Beliefs of others, their promises, statements nobody told the player and {@code INTERNAL} events are not read. Nothing is
+ * written.
+ *
+ * <p>Words are compared in the stemmed form of the database's {@code english} and {@code italian} text search. The player's words
+ * are stemmed in both, because a campaign can change language; every stored text is stemmed in its own.
+ */
+final class RecallReader {
+    /** Most of what the player said that is searched for. */
+    static final int MAX_CUE = 1_000;
+    /** Newest records examined of each kind that is not a scene. */
+    private static final int MAX_ROWS = 500;
+    /** Audit event of an owner correction, as {@code corrections.CanonCorrections} writes it. */
+    private static final String CORRECTED = "CANON_CORRECTED";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final JdbcTemplate jdbc;
+
+    /** @param jdbc JDBC access joined to the caller's snapshot */
+    RecallReader(JdbcTemplate jdbc) {
+        this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
+    }
+
+    /** One earlier scene with something to quote, and the clues it has. */
+    private record Found(long revision, Set<String> clues) {
+    }
+
+    /** A person the player knows, with where they were last seen. */
+    private record Known(UUID person, String name, String location, boolean reported, long seconds, Long absentSeconds) {
+    }
+
+    /**
+     * Read and word the memories of one narration.
+     *
+     * @param moment what is narrated; its revision is the campaign's current one
+     * @param words what the player said in it, or an empty text
+     * @param involved everybody the narrated events name; the player among them is ignored
+     * @param scene the scene card's content, whose people are present and whose promises are not told twice
+     * @param content texts of the pinned revision, or null when they cannot be loaded
+     * @return background facts, none when nothing relevant is found
+     */
+    List<PublicFact> read(Moment moment, String words, Collection<UUID> involved, SceneCard.Scene scene,
+            SceneTexts.Content content) {
+        String cue = SceneCard.line(words);
+        String[] terms = cue == null ? new String[0]
+                : terms(Recall.topic(SceneCard.shorten(cue, MAX_CUE), moment.locale()));
+        var others = new LinkedHashSet<>(involved);
+        others.remove(moment.player());
+        if (terms.length == 0 && others.isEmpty()) {
+            return List.of();
+        }
+        var known = known(moment);
+        var names = new LinkedHashMap<UUID, String>();
+        known.forEach(person -> names.put(person.person(), person.name()));
+        Set<UUID> named = cue == null ? Set.of() : Recall.named(cue, names);
+        var people = new LinkedHashSet<>(others);
+        people.addAll(named);
+        var met = met(moment, people);
+        var scenes = scenes(moment, terms, met);
+        var worth = Worth.over(scenes.values().stream().map(Found::clues).toList());
+        var corrected = corrected(moment);
+
+        var ready = new HashMap<String, Memory>();
+        var matches = new ArrayList<Candidate>();
+        scenes.forEach((operation, found) -> {
+            if (!found.clues().isEmpty() && !corrected.contains(operation)) {
+                matches.add(new Candidate(Kind.SCENE, operation.toString(), found.revision(), found.clues()));
+            }
+        });
+        var called = new ArrayList<Candidate>();
+        var present = scene.people().stream().map(Person::actorId).collect(Collectors.toSet());
+        for (Known person : known) {
+            var place = !named.contains(person.person()) || present.contains(person.person()) || content == null ? null
+                    : content.text(moment.locale(), person.location(), "/name");
+            if (place != null) {
+                called.add(new Candidate(Kind.SIGHTING, person.person().toString(), moment.revision(), Set.of()));
+                ready.put(Kind.SIGHTING + ":" + person.person(), new Recall.Sighting(person.name(), place, day(person.seconds()),
+                        person.reported(), person.absentSeconds() == null ? null : day(person.absentSeconds())));
+            }
+        }
+        promises(moment, terms, others, people, scene.promises(), matches, called, ready);
+        facts(moment, terms, matches, ready);
+        lastMeeting(moment, others, scenes, met, corrected).ifPresent(called::add);
+
+        var ordered = Recall.order(matches, called, worth);
+        var memories = new ArrayList<Memory>();
+        for (Candidate next : ordered.subList(0, Math.min(ordered.size(), Recall.MAX_MEMORIES))) {
+            memories.add(next.kind() == Kind.SCENE ? scene(moment, UUID.fromString(next.key()), terms)
+                    : ready.get(next.kind() + ":" + next.key()));
+        }
+        return Recall.facts(moment.locale(), moment.playerName(), memories, ordered.size() > memories.size(), worth);
+    }
+
+    /** The stemmed words of a text in both languages, without the function words of either. */
+    private String[] terms(String text) {
+        return Objects.requireNonNull(jdbc.queryForObject("select tsvector_to_array(to_tsvector('english', cast(? as text)) || "
+                + "to_tsvector('italian', cast(? as text)))", (row, index) -> strings(row.getArray(1)), text, text));
+    }
+
+    /** People the player has seen or heard of, the last seen first. */
+    private List<Known> known(Moment moment) {
+        var known = new ArrayList<Known>();
+        jdbc.query("select s.subject_actor_id, a.display_name, s.location_id, s.acquisition, s.observed_world_time, "
+                + "s.absence_world_time from actor_sighting s join actor a on a.campaign_id = s.campaign_id and "
+                + "a.id = s.subject_actor_id where s.campaign_id = ? and s.observer_actor_id = ? "
+                + "order by s.observed_revision desc, s.subject_actor_id limit ?",
+                row -> {
+                    String name = SceneCard.line(row.getString(2));
+                    long absent = row.getLong(6);
+                    Long absentSeconds = row.wasNull() ? null : absent;
+                    if (name != null) {
+                        known.add(new Known(row.getObject(1, UUID.class), name, row.getString(3),
+                                row.getString(4).equals("TOLD"), row.getLong(5), absentSeconds));
+                    }
+                }, moment.campaign(), moment.player(), MAX_ROWS);
+        return known;
+    }
+
+    /**
+     * Every earlier scene with something to quote, outside the latest {@value Recall#FRESH} commits, with the terms it has and
+     * the people it was with. The player's words carry no language, so they are read in the campaign's.
+     */
+    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met) {
+        long until = moment.revision() - Recall.FRESH;
+        var scenes = new LinkedHashMap<UUID, Found>();
+        jdbc.query("select n.operation_id, n.committed_revision, " + shared("jsonb_to_tsvector(" + config("n.passage_locale")
+                        + ", jsonb_path_query_array(n.passages, '$[*].text'), '[\"string\"]')")
+                + " from narration_publication n where n.campaign_id = ? and n.committed_revision <= ? union all "
+                + "select e.operation_id, e.state_revision, " + shared("to_tsvector(" + config("?") + ", e.payload ->> 'text')")
+                + " from campaign_event e where e.campaign_id = ? and e.state_revision <= ? and e.visibility = 'PUBLIC' and "
+                + "e.event_type = 'SPEECH_DELIVERED'",
+                row -> {
+                    UUID operation = row.getObject(1, UUID.class);
+                    long revision = row.getLong(2);
+                    var clues = scenes.computeIfAbsent(operation, key -> {
+                        var people = new HashSet<String>();
+                        met.getOrDefault(key, Map.of()).keySet().forEach(person -> people.add(clue(person)));
+                        return new Found(revision, people);
+                    }).clues();
+                    clues.addAll(List.of(strings(row.getArray(3))));
+                }, terms, moment.campaign(), until, moment.locale().tag(), terms, moment.campaign(), until);
+        return scenes;
+    }
+
+    /** Earlier operations that name any of the people in a public event or let them speak, with who and when. */
+    private Map<UUID, Map<UUID, Long>> met(Moment moment, Set<UUID> people) {
+        var met = new HashMap<UUID, Map<UUID, Long>>();
+        if (people.isEmpty()) {
+            return met;
+        }
+        String[] ids = people.stream().map(UUID::toString).toArray(String[]::new);
+        jdbc.query("select e.operation_id, f.value, e.state_revision from campaign_event e cross join lateral "
+                + "jsonb_each_text(e.payload) f where e.campaign_id = ? and e.state_revision < ? and e.visibility = 'PUBLIC' "
+                + "and f.value = any(cast(? as text[])) union select n.operation_id, p.value ->> 'speakerActorId', "
+                + "n.committed_revision from narration_publication n cross join lateral jsonb_array_elements(n.passages) p "
+                + "where n.campaign_id = ? and n.committed_revision < ? and p.value ->> 'speakerActorId' = "
+                + "any(cast(? as text[]))",
+                row -> {
+                    met.computeIfAbsent(row.getObject(1, UUID.class), operation -> new HashMap<>())
+                            .put(UUID.fromString(row.getString(2)), row.getLong(3));
+                }, moment.campaign(), moment.revision(), ids, moment.campaign(), moment.revision(), ids);
+        return met;
+    }
+
+    /** Operations that established a statement the owner has since corrected, or that taught it to the player. */
+    private Set<UUID> corrected(Moment moment) {
+        return new HashSet<>(jdbc.queryForList("select e.operation_id from knowledge_claim s join campaign_event f on "
+                + "f.campaign_id = s.campaign_id and f.sequence = s.established_event_sequence and f.event_type = ? "
+                + "join knowledge_claim c on c.campaign_id = s.campaign_id and c.id = s.supersedes join campaign_event e on "
+                + "e.campaign_id = c.campaign_id and (e.sequence = c.established_event_sequence or e.sequence in (select "
+                + "b.learned_event_sequence from knowledge_belief b where b.campaign_id = c.campaign_id and b.claim_id = c.id "
+                + "and b.holder_actor_id = ?)) where s.campaign_id = ?", UUID.class, CORRECTED, moment.player(),
+                moment.campaign()));
+    }
+
+    /**
+     * Promises of the player that share a clue, and the newest broken one with somebody the events name, which needs none.
+     * An open promise the scene card already tells is left out.
+     */
+    private void promises(Moment moment, String[] terms, Set<UUID> involved, Set<UUID> people,
+            List<SceneCard.Promise> told, List<Candidate> matches, List<Candidate> called, Map<String, Memory> ready) {
+        jdbc.query("select c.id, c.kind, c.debtor_actor_id, d.display_name, c.creditor_actor_id, r.display_name, c.terms, "
+                + "c.terms_locale, c.status, c.made_revision, c.made_world_time, c.resolved_world_time, "
+                + shared("to_tsvector(" + config("c.terms_locale") + ", c.terms)") + " from actor_commitment c join actor d on "
+                + "d.campaign_id = c.campaign_id and d.id = c.debtor_actor_id join actor r on r.campaign_id = c.campaign_id "
+                + "and r.id = c.creditor_actor_id where c.campaign_id = ? and (c.debtor_actor_id = ? or "
+                + "c.creditor_actor_id = ?) order by c.made_revision desc, c.id limit ?",
+                row -> {
+                    UUID debtor = row.getObject(3, UUID.class);
+                    UUID creditor = row.getObject(5, UUID.class);
+                    UUID other = debtor.equals(moment.player()) ? creditor : debtor;
+                    String debtorName = SceneCard.line(row.getString(4));
+                    String creditorName = SceneCard.line(row.getString(6));
+                    String text = SceneCard.line(row.getString(7));
+                    var status = CommitmentStatus.valueOf(row.getString(9));
+                    if (debtorName == null || creditorName == null || text == null || status == CommitmentStatus.OPEN
+                            && told.stream().anyMatch(open -> open.debtorId().equals(debtor)
+                                    && open.creditorId().equals(creditor) && open.terms().value().equals(text))) {
+                        return;
+                    }
+                    String id = row.getString(1);
+                    long ended = row.getLong(12);
+                    Long endedDay = row.wasNull() ? null : day(ended);
+                    var clues = new HashSet<>(List.of(strings(row.getArray(13))));
+                    if (people.contains(other)) {
+                        clues.add(clue(other));
+                    }
+                    var candidate = new Candidate(Kind.PROMISE, id, row.getLong(10), clues);
+                    if (!clues.isEmpty()) {
+                        matches.add(candidate);
+                    }
+                    if (status == CommitmentStatus.BROKEN && involved.contains(other)
+                            && called.stream().noneMatch(earlier -> earlier.kind() == Kind.PROMISE)) {
+                        called.add(candidate);
+                    }
+                    ready.put(Kind.PROMISE + ":" + id, new Recall.Promise(day(row.getLong(11)),
+                            CommitmentKind.valueOf(row.getString(2)), debtorName, creditorName,
+                            new SceneCard.Text(text, SupportedLocale.fromTag(row.getString(8))), status, endedDay));
+                }, terms, moment.campaign(), moment.player(), moment.player(), MAX_ROWS);
+    }
+
+    /** Current statements the player holds or everybody knows that share a word. */
+    private void facts(Moment moment, String[] terms, List<Candidate> matches, Map<String, Memory> ready) {
+        if (terms.length == 0) {
+            return;
+        }
+        jdbc.query("select c.id, c.statement, c.statement_locale, b.stance, c.established_revision, "
+                + shared("to_tsvector(" + config("c.statement_locale") + ", c.statement)") + " from knowledge_claim c left join "
+                + "knowledge_belief b on b.campaign_id = c.campaign_id and b.claim_id = c.id and b.holder_actor_id = ? and "
+                + "b.superseded_revision is null where c.campaign_id = ? and c.superseded_revision is null and c.statement is "
+                + "not null and (c.disclosure = 'COMMON' or b.id is not null) order by c.established_revision desc, c.id "
+                + "limit ?",
+                row -> {
+                    String statement = SceneCard.line(row.getString(2));
+                    var words = Set.of(strings(row.getArray(6)));
+                    if (statement == null || words.isEmpty()) {
+                        return;
+                    }
+                    String id = row.getString(1);
+                    String stance = row.getString(4);
+                    matches.add(new Candidate(Kind.FACT, id, row.getLong(5), words));
+                    ready.put(Kind.FACT + ":" + id, new Recall.Fact(stance == null ? null : Stance.valueOf(stance),
+                            new SceneCard.Text(statement, SupportedLocale.fromTag(row.getString(3)))));
+                }, terms, moment.player(), moment.campaign(), MAX_ROWS);
+    }
+
+    /** The last scene with somebody the events name whom the player has not met in the latest commits: the newest of them. */
+    private static Optional<Candidate> lastMeeting(Moment moment, Set<UUID> involved, Map<UUID, Found> scenes,
+            Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected) {
+        Candidate newest = null;
+        for (UUID person : involved) {
+            long last = met.values().stream().map(people -> people.get(person)).filter(Objects::nonNull)
+                    .mapToLong(Long::longValue).max().orElse(Long.MAX_VALUE);
+            if (last > moment.revision() - Recall.FRESH) {
+                continue;
+            }
+            for (var meeting : met.entrySet()) {
+                Found found = scenes.get(meeting.getKey());
+                if (found != null && meeting.getValue().containsKey(person) && !corrected.contains(meeting.getKey())
+                        && (newest == null || found.revision() > newest.revision())) {
+                    newest = new Candidate(Kind.SCENE, meeting.getKey().toString(), found.revision(), found.clues());
+                }
+            }
+        }
+        return Optional.ofNullable(newest);
+    }
+
+    /** Load one scene to quote: what the player said, whom to, and what was told. */
+    private Memory scene(Moment moment, UUID operation, String[] terms) {
+        long[] seconds = {0};
+        String[] speech = {null, null};
+        jdbc.query("select e.world_time_seconds, e.event_type, a.display_name, e.payload ->> 'text' from campaign_event e "
+                + "left join actor a on a.campaign_id = e.campaign_id and a.id::text = e.payload ->> 'recipientActorId' "
+                + "where e.campaign_id = ? and e.operation_id = ? and e.visibility = 'PUBLIC' order by e.sequence desc",
+                row -> {
+                    seconds[0] = row.getLong(1);
+                    if (row.getString(2).equals("SPEECH_DELIVERED")) {
+                        speech[0] = SceneCard.line(row.getString(3));
+                        speech[1] = SceneCard.line(row.getString(4));
+                    }
+                }, moment.campaign(), operation);
+        var said = Recall.sentences(speech[1]);
+        var speakers = new ArrayList<String>();
+        var told = new ArrayList<String>();
+        SupportedLocale[] toldIn = {null};
+        jdbc.query("select passage_locale, passages::text from narration_publication where campaign_id = ? and "
+                + "operation_id = ?",
+                row -> {
+                    toldIn[0] = SupportedLocale.fromTag(row.getString(1));
+                    for (JsonNode passage : JSON.readTree(row.getString(2))) {
+                        String speaker = passage.path("speakerName").isString()
+                                ? SceneCard.line(passage.path("speakerName").asString()) : null;
+                        for (String sentence : Recall.sentences(SceneCard.line(passage.path("text").asString()))) {
+                            speakers.add(speaker);
+                            told.add(sentence);
+                        }
+                    }
+                }, moment.campaign(), operation);
+        return new Recall.Scene(day(seconds[0]), speech[0],
+                sentences(said, Collections.nCopies(said.size(), null), moment.locale(), terms),
+                sentences(told, speakers, toldIn[0], terms), toldIn[0]);
+    }
+
+    /** Give each sentence its speaker and the terms it has. */
+    private List<Sentence> sentences(List<String> texts, List<String> speakers, SupportedLocale locale, String[] terms) {
+        if (texts.isEmpty()) {
+            return List.of();
+        }
+        var words = jdbc.query("select " + shared("to_tsvector(" + config("?") + ", s.sentence)") + " from "
+                + "unnest(cast(? as text[])) with ordinality s(sentence, ord) order by s.ord",
+                (row, index) -> Set.of(strings(row.getArray(1))), locale.tag(), terms, texts.toArray(new String[0]));
+        var sentences = new ArrayList<Sentence>();
+        for (int index = 0; index < texts.size(); index++) {
+            sentences.add(new Sentence(speakers.get(index), texts.get(index), words.get(index)));
+        }
+        return sentences;
+    }
+
+    /** @return the clue that stands for a person */
+    private static String clue(UUID person) {
+        return Recall.PERSON + person;
+    }
+
+    /** @return SQL for the terms (one text array parameter, after those of the document) that a search document has */
+    private static String shared(String document) {
+        return "array(select w.term from unnest(tsvector_to_array(" + document + ")) w(term) where w.term = "
+                + "any(cast(? as text[])))";
+    }
+
+    /** @return SQL choosing the stemming of a language expression */
+    private static String config(String language) {
+        return "case " + language + " when 'it' then 'italian'::regconfig else 'english'::regconfig end";
+    }
+
+    /** Read a text array without duplicates. */
+    private static String[] strings(Array array) throws SQLException {
+        return Arrays.stream((String[]) array.getArray()).distinct().toArray(String[]::new);
+    }
+
+    /** @return the world day of a clock reading */
+    private static long day(long seconds) {
+        return WorldClock.read(seconds).day();
+    }
+}

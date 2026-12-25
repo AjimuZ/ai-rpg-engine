@@ -1056,7 +1056,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v2`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v3`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1067,6 +1067,13 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   and promises between others are never read. The addressed character and everybody perceived may
   speak, never the player's character. A pack that cannot be loaded at that moment costs the card
   its authored texts, not the narration.
+- **Memories** (P22.3, [ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)).
+  Under the same condition the context holds up to four earlier things, identified as `recall.*`
+  and within 800 estimated tokens: scenes already shown to the player, promises the player is
+  party to, current statements the player holds or everybody knows, and the last known place of a
+  person. Code finds them by the player's words and by the people involved, and a word or person
+  found in many scenes counts for nothing. The latest ten commits and scenes that hold a corrected
+  statement are left out. Words spoken in a fight are not searched for.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect) at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement

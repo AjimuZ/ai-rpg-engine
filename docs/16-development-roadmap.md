@@ -8665,6 +8665,27 @@ old packs working unchanged, and ships in English and Italian.
       printed `all: 0 finding(s)`. Not proven: the same as above, and the behavior under a real storage failure, which has no test.
 - [ ] P22.3 Recall past scenes by the player's words and the people present, with a text-search index and deterministic probes at
   100, 300 and 500 turns in both languages. Exit: hit, wrong-audience and size checks recorded before and after.
+  - Written on 25 December 2026, not built and not run; this box stays unchecked.
+    - **Delivered.** The narration of the latest action carries up to four earlier things within 800 estimated tokens: scenes the
+      player already read, promises they are party to, statements they hold or everybody knows, and where they last saw a person
+      ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)). They are found by the player's words and
+      by the people involved, and each counts by how rare it is in the campaign. The latest ten commits and scenes that hold a
+      corrected statement are left out. The policy label is now version 3, which renews the narrator's sessions.
+    - **Differs from the design.** There is no text-search index and no migration: a search reads one campaign, and the probes log
+      its time, so that an index is added only if a measurement asks for it. The remark about memories left out gives no count,
+      because a digit in a fact is a digit the prose may state. Four memories instead of three, so that a question asked again
+      cannot push out the scene it is about.
+    - Tests (new, not executed): `RecallTest` (choice, order, wording in both languages, budget) and `NarrationRecallTest` (the
+      probes: an exact pact, a person met once with a broken promise, a corrected fact, a secret of somebody else, a promise between
+      others and a habitual phrase at 100, 300 and 500 turns in both languages; the latest scenes; what only others hold; a
+      reported place). `NarrationSceneTest` now shares its campaign with them through `NarrationCampaign`.
+    - Verification (25 December 2026): read, and the expected results traced by hand; the static analysis described in P08.8
+      reports no error in 800 sources; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the probes themselves and the time of a search, so no "before and after" is recorded; what a real
+      narrator does with a memory. The Italian wording had no second reader.
+    - **Left open.** Paraphrases without a shared word are not found, places are found by their words only, and words spoken in a
+      fight are not clues. Until P22.6 only the instruction keeps a character from speaking about what it did not see. No command
+      teaches the player a statement yet (P22.5), so in play that kind stays empty.
 - [ ] P22.4 Add the character card (voice, public face, persona, boundaries, adult) and names learned in play, behind one
   viewer-aware name reader. Exit: one leak test per surface that prints a name.
 - [ ] P22.5 Give speech an effect: topics, revealed facts with IDs, rumours with a source, promises made, kept, broken and

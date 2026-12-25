@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — The narrator remembers earlier scenes (P22.3), 25 December 2026
+
+- Ask about something that happened long ago, or name somebody you met, and the narrator now receives that earlier scene with its
+  exact words. It also receives promises between you and the person, kept or broken, and where you last saw them.
+- Somebody who broke a promise to you, or to whom you broke one, is met with it even if you do not mention it.
+- Only what your character already saw, heard or promised can come back. Secrets of others and their promises are never sent, and a
+  statement you have corrected does not return in its old form.
+- Everyday phrases bring nothing back, and neither do your latest ten actions, which the narrator still has.
+- A memory is found by a word you share with it or by a person. If you describe it with entirely different words, it is not found.
+- Checked: read; a static analysis of all 800 backend sources, which builds nothing, reports no error; the repository checks pass.
+  Not checked: the new tests were not executed, including the ones that play 500 turns, and no language model was used. The Italian
+  wording had no independent review.
+
 ## Unreleased — The narrator knows the scene (P22.2), 24 December 2026
 
 - The narrator is now told where you are, the day and part of the day, who is with you, what is promised between you and them, your
