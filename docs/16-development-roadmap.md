@@ -8840,6 +8840,28 @@ old packs working unchanged, and ships in English and Italian.
       `all: 0 finding(s)`. **Next.** P22.6.
 - [ ] P22.6 Record what each named character witnessed, add the life status, and answer a line with one checked reply from that
   character's own audience. Exit: a character cannot cite what it did not witness, and a dead one never acts or speaks.
+  - P22.6-A, what becomes of a person, 25 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A person of the world is `ACTIVE`, `AWAY`, `CAPTIVE` or `DEAD`
+      ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)). The pack's author writes how each one starts and up to
+      eight changes, each with a condition and a fact that says what happened. A change comes about in the player's command after its
+      quests, once, with a `LIFE_CHANGED` event as its cause and an immutable row (V45). Whoever is there sees it and knows it;
+      everybody else has to be told, and no topic or rumor tells it before it has happened. Somebody away or dead is in no place, so
+      nothing finds, lists or addresses them; a captive can be found, spoken to and given things, and does nothing else. Whoever dies
+      or goes away in the narrated command does not speak in that scene. The policy label is now version 9.
+    - **Repaired on the way.** In a pack without quests, a topic or rumor that depends on a visited place read only the current place,
+      because visits were recorded for quests alone.
+    - **Differs from the design.** `DEAD` cannot be corrected by the owner yet.
+    - Tests (new and changed, not executed): `LivesInPlayTest`; new cases in `PackCompilerTest`, `NpcPlacementTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `SceneCardTest` and `RelationshipWorldTest`; `EngineApplicationTest` expects the
+      new table, and every suite that empties the database now empties it too.
+    - Verification (25 December 2026): read; the static analysis described in P08.8 reports no error in 813 sources, and it does not
+      read SQL; the offline checks of the backup tool, updated for V45, pass with one skipped, which needs symbolic links; `python -B
+      tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and V45, which was not applied to a database. The Italian statements had no second reader.
+    - **Left open.** People who were present remember nothing of it yet (P22.6-B). An open promise to somebody who is gone stays open
+      until its time is over. The page shows a person's fate only in "What you know" (P22.9). A defeat kills nobody (P22.12). The
+      samples declare no life yet (P22.17). V45 is applied without V40–V42, like V43 and V44.
+    - **Next.** P22.6-B: what each person remembers.
 - [ ] P22.7 Pace bonds and give them stages, tastes, reasons in words and more causes; add the optional adult-only romance module
   with explicit consent. Exit: farming tests, refusal and step-back tests, and compile refusals for undeclared adults.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a

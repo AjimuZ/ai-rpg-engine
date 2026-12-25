@@ -90,8 +90,13 @@ final class SceneCard {
      * @param role public role, or null
      * @param description public description, or null
      * @param voice how the person speaks, or null when the pack does not say
+     * @param captive whether the person is held here, as anybody can see (P22.6-A)
      */
-    record Person(UUID actorId, String name, Text role, Text description, Voice voice) {
+    record Person(UUID actorId, String name, Text role, Text description, Voice voice, boolean captive) {
+        /** Somebody who lives their life, the shape used before P22.6. */
+        Person(UUID actorId, String name, Text role, Text description, Voice voice) {
+            this(actorId, name, role, description, voice, false);
+        }
     }
 
     /**
@@ -210,7 +215,8 @@ final class SceneCard {
             String role = person.role() == null || person.role().value().equalsIgnoreCase(person.name()) ? ""
                     : ", " + shorten(person.role().value(), MAX_LABEL) + foreign(person.role(), locale);
             String name = shorten(person.name(), MAX_LABEL);
-            lines.add(new Line("scene.person." + ++index, closed((it ? "Presente: " : "Present: ") + name + role),
+            lines.add(new Line("scene.person." + ++index, closed((it ? "Presente: " : "Present: ") + name + role
+                    + (person.captive() ? it ? ", in prigionia" : ", held captive here" : "")),
                     voice(name, person.voice(), locale), about((it ? "Descrizione di " : "About ") + name, person.description(), locale)));
         }
         index = 0;

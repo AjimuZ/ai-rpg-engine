@@ -385,12 +385,13 @@ public final class ExplorationOptions {
                     origins.put(row.getObject(1, UUID.class), row.getString(2));
                 }, campaign, people.stream().map(Person::actorId).toArray(UUID[]::new));
         var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests());
+        var pending = Lives.pending(jdbc, campaign, catalog);
         record Asked(UUID person, TopicRules.Topic topic) { }
         var asked = new ArrayList<Asked>();
         for (Person person : people) {
             var rules = origins.containsKey(person.actorId()) ? catalog.topics().get(origins.get(person.actorId())) : null;
             if (rules != null) {
-                rules.topics().stream().filter(topic -> topic.available(facts))
+                rules.topics().stream().filter(topic -> topic.available(facts, pending))
                         .forEach(topic -> asked.add(new Asked(person.actorId(), topic)));
             }
         }
@@ -402,7 +403,8 @@ public final class ExplorationOptions {
         String locale = Lessons.locale(jdbc, campaign);
         return asked.stream().filter(entry -> entry.topic().rumors() ? gossips.contains(entry.person())
                 : entry.topic().names().stream().anyMatch(strangers::contains) || entry.topic().facts().stream()
-                        .map(fact -> held.get(fact.ref())).anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
+                        .filter(fact -> !pending.contains(fact.ref())).map(fact -> held.get(fact.ref()))
+                        .anyMatch(fact -> fact == null || !fact.known())).limit(MAX_TOPICS).map(entry -> {
                     var ask = entry.topic().ask().get(locale);
                     return new Topic(entry.person(), entry.topic().id(), ask.text(), ask.locale());
                 }).toList();

@@ -86,7 +86,7 @@ class RelationshipWorldTest {
     /** Remove disposable test rows, preserving production constraints and triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
+        jdbc.execute("truncate encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, "
                 + "narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, "
                 + "campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, "
@@ -189,6 +189,41 @@ class RelationshipWorldTest {
                         UUID.randomUUID().toString(), revision(), back.type(), back.payload()))).kind());
     }
 
+    /**
+     * A companion who is taken captive stays where it is held, and goes along again once it is free. The bond itself does not change
+     * (P22.6-A).
+     */
+    @Test
+    void aCaptiveCompanionStaysBehind() throws Exception {
+        start(captured(pack(fixture(), true, true)));
+        run(new TypedCommand.Wait(60));
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        run(new TypedCommand.Speak(guide, "Will you come along?"));
+        run(new TypedCommand.Wait(3_600));
+        run(new TypedCommand.Move("grove"));
+        assertEquals("grove", location(player));
+        assertEquals("trailhead", location(guide));
+        run(new TypedCommand.Move("trailhead"));
+        run(new TypedCommand.Wait(3_600));
+        run(new TypedCommand.Move("grove"));
+        assertEquals("grove", location(guide));
+        assertEquals(2, changes().size());
+    }
+
+    /** The guide is taken at one o'clock, where it stands, and is free again at two. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, byte[]> captured(Map<String, byte[]> files) {
+        var npcs = (Map<String, Object>) JSON.readValue(files.get("npcs.json"), Map.class);
+        var guide = (Map<String, Object>) ((List<Map<String, Object>>) npcs.get("definitions")).getFirst().get("data");
+        guide.put("facts", List.of(Map.of("id", "taken", "text", "Hands drag the guide away.", "visibility", "secret"),
+                Map.of("id", "freed", "text", "The guide slips the rope.", "visibility", "secret")));
+        guide.put("life", Map.of("changes", List.of(
+                Map.of("id", "taken", "to", "captive", "when", Map.of("ge", List.of(Map.of("worldTime", "hours"), 1)), "fact", "taken"),
+                Map.of("id", "freed", "to", "active", "when", Map.of("ge", List.of(Map.of("worldTime", "hours"), 2)), "fact", "freed"))));
+        files.put("npcs.json", JSON.writeValueAsBytes(npcs));
+        return files;
+    }
+
     /** Words to the guide that are a promise. */
     private TypedCommand promising(TypedCommand.Promise.Kept kept, Long dueInSeconds) {
         return new TypedCommand.Speak(guide, "You have my word.", null, new TypedCommand.Promise(kept, null, dueInSeconds));
@@ -224,7 +259,12 @@ class RelationshipWorldTest {
 
     /** Register a variant and create the campaign through production creation, which places the guide at the trailhead. */
     private void start(boolean enabled) throws Exception {
-        UUID revision = register(pack(fixture(), enabled, enabled)).revisionId();
+        start(pack(fixture(), enabled, enabled));
+    }
+
+    /** {@link #start(boolean)} with these pack files. */
+    private void start(Map<String, byte[]> files) throws Exception {
+        UUID revision = register(files).revisionId();
         var created = creation.create(owner, adventure, new CampaignCreationService.Request(UUID.randomUUID(),
                 revision, "Campaign", SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(),
                 Map.of(), null, null)));

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -114,6 +115,8 @@ final class Rumors {
         }
         var rumors = new TreeMap<String, Rumor>();
         catalog.rumors().forEach(rumor -> rumors.put(rumor.fact().ref(), rumor));
+        // Nobody has heard of what has not happened yet (P22.6-A).
+        rumors.keySet().removeAll(Lives.pending(jdbc, campaign, catalog));
         var claims = new HashMap<String, UUID>();
         jdbc.query("select fact_ref, id, superseded_revision is null from knowledge_claim where campaign_id = ? and "
                 + "fact_ref = any(cast(? as text[]))", row -> {
@@ -124,11 +127,14 @@ final class Rumors {
                         rumors.remove(row.getString(1));
                     }
                 }, campaign, rumors.keySet().toArray(new String[0]));
+        // Somebody away, held or dead neither hears nor tells anything; what they heard before stays with them.
         var people = new HashMap<String, UUID>();
         var origins = new HashMap<UUID, String>();
-        jdbc.query("select id, definition_id from actor where campaign_id = ? and kind = 'NPC' and definition_id is not null "
-                + "order by id", row -> {
-                    if (people.putIfAbsent(row.getString(2), row.getObject(1, UUID.class)) == null) {
+        var world = new HashSet<UUID>();
+        jdbc.query("select id, definition_id, life_status = 'ACTIVE' from actor where campaign_id = ? and kind = 'NPC' and "
+                + "definition_id is not null order by id", row -> {
+                    world.add(row.getObject(1, UUID.class));
+                    if (row.getBoolean(3) && people.putIfAbsent(row.getString(2), row.getObject(1, UUID.class)) == null) {
                         origins.put(row.getObject(1, UUID.class), row.getString(2));
                     }
                 }, campaign);
@@ -137,7 +143,7 @@ final class Rumors {
         jdbc.query("select c.fact_ref, b.holder_actor_id, b.learned_world_time from knowledge_belief b join knowledge_claim c on "
                 + "c.campaign_id = b.campaign_id and c.id = b.claim_id where b.campaign_id = ? and b.superseded_revision is null "
                 + "and c.superseded_revision is null and c.fact_ref = any(cast(? as text[]))", row -> {
-                    if (origins.containsKey(row.getObject(2, UUID.class))) {
+                    if (world.contains(row.getObject(2, UUID.class))) {
                         heard.computeIfAbsent(row.getString(1), fact -> new HashMap<>()).put(row.getObject(2, UUID.class),
                                 row.getLong(3));
                     }
@@ -182,8 +188,11 @@ final class Rumors {
         }
 
         var routes = new PriorityQueue<Arrival>(Arrival.ORDER);
-        heard.forEach((fact, holders) -> holders.forEach((person, time) ->
-                leave(fact, person, time, catalog.npcs().get(origins.get(person)), people, routes)));
+        heard.forEach((fact, holders) -> holders.forEach((person, time) -> {
+            if (origins.containsKey(person)) {
+                leave(fact, person, time, catalog.npcs().get(origins.get(person)), people, routes);
+            }
+        }));
         int delivered = 0;
         while (!routes.isEmpty() && routes.peek().time() <= at.worldTime() && delivered < MAX_DELIVERIES && total < MAX_HEARD) {
             Arrival arrival = routes.poll();

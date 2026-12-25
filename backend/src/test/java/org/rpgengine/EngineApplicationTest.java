@@ -32,9 +32,9 @@ class EngineApplicationTest {
     @Autowired
     private Flyway flyway;
 
-    /** Tables created by V1–V44 (V39, V43 and V44 only add columns; V40–V42 are not in this tree), sorted by name; identifiers are constants, never user input. */
+    /** Tables created by V1–V45 (V39, V43 and V44 only add columns; V40–V42 are not in this tree), sorted by name; identifiers are constants, never user input. */
     private static final List<String> CANONICAL_TABLES = List.of(
-            "actor", "actor_commitment", "actor_condition", "actor_resource", "actor_sighting", "adventure_workspace", "ai_job", "ai_job_attempt", "ai_session_record", "asset_association", "campaign", "campaign_checkpoint", "campaign_creation", "campaign_event",
+            "actor", "actor_commitment", "actor_condition", "actor_life_change", "actor_resource", "actor_sighting", "adventure_workspace", "ai_job", "ai_job_attempt", "ai_session_record", "asset_association", "campaign", "campaign_checkpoint", "campaign_creation", "campaign_event",
             "campaign_known_fact", "campaign_known_quest", "campaign_mutation_lease", "campaign_random_seed",
             "campaign_stream_head", "campaign_stream_message", "canon_correction", "canonical_outbox", "character_state", "content_revision", "content_revision_file", "content_revision_report", "encounter", "encounter_participant", "equipment_assignment", "faction_clock_change", "identity_owner_profile", "inference_scheduler_state", "inference_slot_fallback", "inference_slot_setting", "inference_task", "item_creation", "item_instance", "knowledge_belief", "knowledge_claim", "learned_ability", "learned_recipe", "location_visit", "managed_asset", "memory_invalidation", "memory_summary", "memory_summary_job", "narration_publication", "operation_journal",
             "operation_random_draw",

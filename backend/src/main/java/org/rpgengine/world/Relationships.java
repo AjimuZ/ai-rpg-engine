@@ -72,14 +72,17 @@ public final class Relationships {
     private static final class Npc {
         private final UUID id;
         private final RelationshipRules rules;
+        /** Whether it can travel along; somebody away, held or dead keeps the bond and stays behind (P22.6-A). */
+        private final boolean free;
         private long rowVersion;
         private String location;
 
-        private Npc(UUID id, RelationshipRules rules, String location, long rowVersion) {
+        private Npc(UUID id, RelationshipRules rules, String location, long rowVersion, boolean free) {
             this.id = id;
             this.rules = rules;
             this.location = location;
             this.rowVersion = rowVersion;
+            this.free = free;
         }
     }
 
@@ -126,7 +129,7 @@ public final class Relationships {
         var companions = new LinkedHashSet<UUID>();
         for (Npc npc : npcs.values()) {
             var companion = npc.rules.companion();
-            if (companion != null && companion.holds(value(jdbc, campaign, npc, actingPlayer, companion.dimension(),
+            if (companion != null && npc.free && companion.holds(value(jdbc, campaign, npc, actingPlayer, companion.dimension(),
                     values))) {
                 companions.add(npc.id);
             }
@@ -138,25 +141,28 @@ public final class Relationships {
     }
 
     /**
-     * Whether an NPC is a companion of a player now, by the same rule as after a commit.
+     * Whether an NPC travels with a player now, by the same rule as after a commit.
      *
      * @param jdbc JDBC access joined to the caller's transaction
      * @param campaign campaign scope
      * @param rules what the pinned content declares for that NPC, or null
      * @param npc NPC actor
      * @param player player actor
-     * @return true while the recorded value is at least the companion threshold; false without a threshold
+     * @return true while the recorded value is at least the companion threshold and the NPC lives its life; false without a
+     *         threshold
      */
     public static boolean accompanies(JdbcTemplate jdbc, UUID campaign, RelationshipRules rules, UUID npc, UUID player) {
-        return rules != null && rules.companion() != null && rules.companion().holds(value(jdbc, campaign,
-                new Npc(npc, rules, null, 0), player, rules.companion().dimension(), new HashMap<>()));
+        return rules != null && rules.companion() != null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "select life_status = 'ACTIVE' from actor where campaign_id = ? and id = ?", Boolean.class, campaign, npc))
+                && rules.companion().holds(value(jdbc, campaign, new Npc(npc, rules, null, 0, true), player,
+                        rules.companion().dimension(), new HashMap<>()));
     }
 
-    /** Read every NPC actor whose definition has relationship rules, in identity order. */
+    /** Read every living NPC actor whose definition has relationship rules, in identity order. */
     private static Map<UUID, Npc> load(JdbcTemplate jdbc, UUID campaign, Map<String, RelationshipRules> rules) {
         var npcs = new LinkedHashMap<UUID, Npc>();
-        jdbc.query("select id, definition_id, location_id, row_version from actor where campaign_id = ? "
-                + "and kind = 'NPC' and definition_id is not null order by id", row -> {
+        jdbc.query("select id, definition_id, location_id, row_version, life_status = 'ACTIVE' from actor where campaign_id = ? "
+                + "and kind = 'NPC' and definition_id is not null and life_status <> 'DEAD' order by id", row -> {
                     RelationshipRules declared = rules.get(row.getString(2));
                     if (declared != null) {
                         if (npcs.size() == NpcWorld.MAX_ACTORS) {
@@ -164,7 +170,7 @@ public final class Relationships {
                                     + "evaluates");
                         }
                         UUID id = row.getObject(1, UUID.class);
-                        npcs.put(id, new Npc(id, declared, row.getString(3), row.getLong(4)));
+                        npcs.put(id, new Npc(id, declared, row.getString(3), row.getLong(4), row.getBoolean(5)));
                     }
                 }, campaign);
         return npcs;

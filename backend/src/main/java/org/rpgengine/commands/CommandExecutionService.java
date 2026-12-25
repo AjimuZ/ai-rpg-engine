@@ -142,7 +142,8 @@ public class CommandExecutionService {
                         resolution.events(), resolution.rewards(), resolution.receiptDetails(), true,
                         new ResolvedCommit.Preparation(resolution.queryScopes(), List.of()), intent,
                         resolution.placements(), resolution.knowledge(), resolution.items(), resolution.quests(),
-                        resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe()));
+                        resolution.conditions(), resolution.encounter(), resolution.progress(), resolution.recipe(),
+                        resolution.lives()));
             }
         } catch (OperationAdmissionFailure rejected) {
             // Current state changed after admission in a way the rules refuse; nothing was applied.
@@ -255,8 +256,8 @@ public class CommandExecutionService {
                                 row.getInt(3), row.getInt(4), row.getLong(5)));
                     }, campaign, participant);
         }
-        // Quest state is read only when the content has quests, so quest-free adventures pay nothing.
-        var stored = catalog != null && !catalog.quests().quests().isEmpty()
+        // Quest state and visits are read only when something in the content depends on them, so other adventures pay nothing.
+        var stored = catalog != null && catalog.remembersDeeds()
                 ? QuestStore.read(jdbc, campaign, player) : QuestStore.Stored.NONE;
         // The committed clock and the player's active conditions, read under the same locks (P10.4).
         long clock = jdbc.queryForObject("select world_time_seconds from campaign where id = ?", Long.class, campaign);
@@ -294,10 +295,13 @@ public class CommandExecutionService {
         // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
         var promises = tactical ? Promises.Ledger.NONE
                 : new Promises.Ledger(Promises.open(jdbc, campaign, player), Lessons.locale(jdbc, campaign));
+        // Everybody whose life can still change; a fight changes nobody's (P22.6-A).
+        var people = tactical || catalog == null ? List.<Lives.Person>of() : Lives.people(jdbc, campaign, player, catalog);
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
-                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises);
+                stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises,
+                people);
     }
 
     /**

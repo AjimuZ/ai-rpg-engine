@@ -30,6 +30,7 @@ import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
+import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
@@ -126,6 +127,9 @@ import tools.jackson.databind.node.ObjectNode;
  * with no pending decision; it changes no pool, item, location or exploration condition, and runs no quest step, so the next
  * exploration command evaluates what the fight changed, as after any tactical command.
  *
+ * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
+ * ({@link Lives}). The player learns one only by being there.
+ *
  * <p>Rest (P10.4): the pinned policy restores its resources up to each pool's maximum and, when not
  * interrupted, ends the listed conditions the player has. An interruption is one recorded percentile
  * draw; it halves the time and the restoration and removes no condition ({@link RestRules}).
@@ -193,13 +197,26 @@ final class LocalActionResolver {
      *        chosen topic gives (P22.5-B.2)
      * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
      * @param promises the player's open promises, and the language of a new one (P22.5-C)
+     * @param people everybody whose life can still change (P22.6-A)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
             UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
-            List<Lessons.Lesson> lessons, Promises.Ledger promises) {
+            List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people) {
+        /** Snapshot in which nobody's life can change, the shape used before P22.6. */
+        Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
+                Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
+                UUID operationId, List<InventoryModel.Stack> stacks, QuestStore.Stored stored, long worldTimeSeconds,
+                Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
+                Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
+                List<Lessons.Lesson> lessons, Promises.Ledger promises) {
+            this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, List.of());
+        }
+
         /** Snapshot without learned recipes, promises or anything a talk teaches, the shape used before P15.4-B. */
         Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
                 Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -291,6 +308,7 @@ final class LocalActionResolver {
             recipes = List.copyOf(recipes);
             lessons = List.copyOf(lessons);
             Objects.requireNonNull(promises, "promises");
+            people = List.copyOf(people);
         }
     }
 
@@ -311,12 +329,13 @@ final class LocalActionResolver {
      * @param progress the tactical plan of a tactical intention, or null (P11.2)
      * @param recipe the recipe version a {@code LEARN_DRAFT} stores, or null (P15.4-B)
      * @param knowledge what the player comes to know, citing the events by index (P22.4-B)
+     * @param lives what becomes of the people of the world, citing the events by index (P22.6-A)
      */
     record Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
             List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
             List<String> queryScopes, ItemPlan items, List<ResolvedCommit.Reward> rewards, QuestChanges quests,
             List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
-            TacticalPlan progress, LearnedRecipes.Learning recipe, List<KnowledgeChange> knowledge) {
+            TacticalPlan progress, LearnedRecipes.Learning recipe, List<KnowledgeChange> knowledge, List<Lives.Turn> lives) {
         /** Resolution without a learned recipe or knowledge, the shape used before P15.4-B. */
         Resolution(ResolvedCommit.WorldChange world, List<ResolvedCommit.ResourceChange> resources,
                 List<ResolvedCommit.Placement> placements, List<ResolvedCommit.Event> events, String receiptDetails,
@@ -324,7 +343,7 @@ final class LocalActionResolver {
                 List<ResolvedCommit.ConditionRemoval> conditions, ResolvedCommit.EncounterEntry encounter,
                 TacticalPlan progress) {
             this(world, resources, placements, events, receiptDetails, queryScopes, items, rewards, quests, conditions,
-                    encounter, progress, null, List.of());
+                    encounter, progress, null, List.of(), List.of());
         }
 
         /** Resolution without tactical progress, the shape used before P11.2. */
@@ -405,6 +424,8 @@ final class LocalActionResolver {
         private LearnedRecipes.Learning recipe;
         /** What the player comes to know (P22.4-B), and the promises made and ended (P22.5-C). */
         private final List<KnowledgeChange> knowledge = new ArrayList<>();
+        /** What becomes of people because of this command (P22.6-A). */
+        private final List<Lives.Turn> lives = new ArrayList<>();
         /** The promise this command itself ends, so it is not looked at again. */
         private UUID endedPromise;
         private final InventoryModel inventory;
@@ -531,7 +552,7 @@ final class LocalActionResolver {
             return new Resolution(new ResolvedCommit.WorldChange(true, elapsed, mode, null),
                     resources, List.copyOf(placements), List.copyOf(events), JSON.writeValueAsString(details),
                     List.copyOf(scopes), items, List.copyOf(rewards), questChanges, List.copyOf(removals), encounter,
-                    progress, recipe, List.copyOf(knowledge));
+                    progress, recipe, List.copyOf(knowledge), List.copyOf(lives));
         }
 
         /**
@@ -859,14 +880,14 @@ final class LocalActionResolver {
         }
 
         /**
-         * Run the quest engine over the facts this command's effects produce, then record its steps.
-         * Skipped when the command carries no pinned catalog (waiting and speech change no quest fact) or
-         * the content has no quests. The player's current location, the destination of a move and the
+         * Run the quest engine over the facts this command's effects produce, record its steps, and let the lives change that wait
+         * for what is now true. Skipped when the command carries no pinned catalog (speech changes no quest fact) or
+         * when nothing in the content depends on what the player did. The player's current location, the destination of a move and the
          * recorded visits all count as visited; a move also records its origin, so a place the player
          * started in is not forgotten once they leave it.
          */
         private void quests(TypedCommand command, CommandRuleCatalog catalog) {
-            if (catalog == null || catalog.quests().quests().isEmpty()) {
+            if (catalog == null || !catalog.remembersDeeds()) {
                 return;
             }
             var stored = snapshot.stored();
@@ -910,13 +931,51 @@ final class LocalActionResolver {
                 default -> null;
             };
             var result = QuestPlan.evaluate(catalog.quests(), stored.states(), world, request,
-                    ResolvedCommit.MAX_EVENTS - events.size() - snapshot.promises().open().size());
+                    ResolvedCommit.MAX_EVENTS - events.size() - snapshot.promises().open().size()
+                            - Math.min(Lives.MAX_CHANGES, snapshot.people().size()));
             var indexes = new ArrayList<Integer>();
             for (QuestPlan.Step step : result.steps()) {
                 indexes.add(events.size());
                 announce(step);
             }
             questChanges = QuestChanges.of(result, indexes, newVisits);
+            var states = new LinkedHashMap<>(stored.states());
+            states.putAll(result.after());
+            lives(command, QuestPlan.facts(catalog.quests(), states, world));
+        }
+
+        /**
+         * Let the changes of a life happen that are now due (P22.6-A, ADR 0080), at most one for each person. The player sees one that
+         * happens where the command leaves them, to somebody they can perceive, and then knows it in the author's words. Any other
+         * change is an internal event: the player has to hear of it.
+         */
+        private void lives(TypedCommand command, QuestPredicate.Facts world) {
+            String here = command instanceof TypedCommand.Move move ? move.destinationId() : snapshot.location();
+            for (Lives.Person person : snapshot.people()) {
+                var change = lives.size() == Lives.MAX_CHANGES ? null : person.next(world);
+                if (change == null) {
+                    continue;
+                }
+                String after = person.after(change);
+                boolean seen = person.open() && here != null && here.equals(person.location() != null ? person.location() : after);
+                var text = change.fact().text().get(snapshot.promises().locale());
+                var payload = payload().put("subjectActorId", person.id().toString()).put("before", person.status().token())
+                        .put("after", change.to().token()).put("statement", text.text()).put("locale", text.locale());
+                event("LIFE_CHANGED", seen ? EventVisibility.PUBLIC : EventVisibility.INTERNAL, payload);
+                int source = events.size() - 1;
+                String fact = change.fact().ref();
+                lives.add(new Lives.Turn(person.id(), person.rowVersion(), change.id(), person.status(), change.to(), after, fact,
+                        source));
+                if (seen) {
+                    UUID claim = UUID.nameUUIDFromBytes((snapshot.operationId() + "/fact/" + fact).getBytes(StandardCharsets.UTF_8));
+                    knowledge.add(new KnowledgeChange.Claim(claim, person.subjectRef(), KnowledgeChange.Predicate.STATEMENT,
+                            null, null, null, text.text(), text.locale(), KnowledgeChange.Disclosure.HOLDERS,
+                            KnowledgeChange.Truth.TRUE, null, source, fact));
+                    knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/seen/" + fact)
+                            .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim, KnowledgeChange.Stance.KNOWS,
+                            KnowledgeChange.Acquisition.OBSERVED, null, null, null, source));
+                }
+            }
         }
 
         /**

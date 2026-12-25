@@ -135,6 +135,32 @@ class EventStatementsTest {
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(end + "}")).contains(WARDEN));
     }
 
+    /**
+     * What becomes of somebody is stated as the rule has it and then in the author's words. A change nobody knows, a person without a
+     * name or missing words leave no statement.
+     */
+    @Test
+    void statesWhatBecomesOfSomebody() {
+        String change = "{\"actorId\":\"" + PLAYER + "\",\"subjectActorId\":\"" + WARDEN + "\",\"before\":\"active\",\"after\":\"dead\","
+                + "\"statement\":\"He falls.\",\"locale\":\"en\"}";
+        assertEquals("Warden dies. This is what happens: \"He falls.\"", state(SupportedLocale.EN, "LIFE_CHANGED", change));
+        assertEquals("Warden muore. Ecco che cosa succede: \"He falls.\"", state(SupportedLocale.IT, "LIFE_CHANGED", change));
+        assertEquals("Warden leaves these parts. This is what happens: \"He falls.\"",
+                state(SupportedLocale.EN, "LIFE_CHANGED", change.replace("dead", "away")));
+        assertEquals("Warden perde la libertà. Ecco che cosa succede: \"He falls.\"",
+                state(SupportedLocale.IT, "LIFE_CHANGED", change.replace("dead", "captive")));
+        String back = change.replace("\"after\":\"dead\"", "\"after\":\"active\"");
+        assertEquals("Warden is free again. This is what happens: \"He falls.\"",
+                state(SupportedLocale.EN, "LIFE_CHANGED", back.replace("\"before\":\"active\"", "\"before\":\"captive\"")));
+        assertEquals("Warden è di ritorno. Ecco che cosa succede: \"He falls.\"",
+                state(SupportedLocale.IT, "LIFE_CHANGED", back.replace("\"before\":\"active\"", "\"before\":\"away\"")));
+        for (String unknown : List.of(change.replace("dead", "asleep"), change.replace("\"statement\":\"He falls.\",", ""),
+                change.replace("\"before\":\"active\",", ""), change.replace(WARDEN.toString(), new UUID(9, 9).toString()))) {
+            assertNull(state(SupportedLocale.EN, "LIFE_CHANGED", unknown), unknown);
+        }
+        assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(change)).contains(WARDEN));
+    }
+
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
     @Test
     void statesTimeAndRestEvents() {

@@ -90,7 +90,8 @@ final class SceneReader {
     /** Everyone the player perceived here in the narrated commit, sorted by what the player calls them. */
     private List<Person> present(Moment moment, String here, SceneTexts.Content content) {
         var present = new ArrayList<Person>();
-        jdbc.query("select s.subject_actor_id, actor_name_for(?, a), a.definition_id from actor_sighting s join actor a on "
+        jdbc.query("select s.subject_actor_id, actor_name_for(?, a), a.definition_id, a.life_status = 'CAPTIVE' from actor_sighting "
+                + "s join actor a on "
                 + "a.campaign_id = s.campaign_id and a.id = s.subject_actor_id where s.campaign_id = ? and "
                 + "s.observer_actor_id = ? and s.location_id = ? and s.acquisition = 'OBSERVED' and "
                 + "s.observed_revision = ? and s.absence_revision is null order by 2, s.subject_actor_id limit ?",
@@ -101,7 +102,7 @@ final class SceneReader {
                         present.add(new Person(row.getObject(1, UUID.class), name,
                                 content == null ? null : content.text(moment.locale(), definition, "/role"),
                                 content == null ? null : content.text(moment.locale(), definition, "/description"),
-                                content == null ? null : content.voice(moment.locale(), definition)));
+                                content == null ? null : content.voice(moment.locale(), definition), row.getBoolean(4)));
                     }
                 }, moment.player(), moment.campaign(), moment.player(), here, moment.revision(), KnowledgeLedger.MAX_OBSERVED);
         return present;

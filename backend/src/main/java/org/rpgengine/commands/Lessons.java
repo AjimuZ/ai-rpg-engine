@@ -18,7 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * What the player's character still has to learn from a topic of conversation (P22.5-A, ADR 0077). A fact is one claim for the
  * whole campaign, whoever tells it, found by the pack fact it states (V44). A fact is never told twice:
- * one the character already knows, one that is common knowledge and one the world corrected are left out.
+ * one the character already knows, one that is common knowledge and one the world corrected are left out. So is one about what
+ * became of somebody, as long as it has not happened (P22.6-A).
  *
  * <p>A rumor (P22.5-B, ADR 0078) is told by somebody who only heard it, so the character only hears it too. Whoever knows the same
  * fact and tells it turns that hearsay into knowledge.
@@ -152,8 +153,12 @@ final class Lessons {
         }
         String locale = locale(jdbc, campaign);
         var held = held(jdbc, campaign, player, topic.facts());
+        var pending = Lives.pending(jdbc, campaign, catalog);
         var lessons = new ArrayList<Lesson>();
         for (TopicRules.Fact fact : topic.facts()) {
+            if (pending.contains(fact.ref())) {
+                continue;
+            }
             var stored = held.get(fact.ref());
             if (stored == null || !stored.known()) {
                 var text = fact.text().get(locale);

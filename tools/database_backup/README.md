@@ -317,6 +317,11 @@ V44 scope (P22.5-A) adds the column `fact_ref` to `knowledge_claim`: which fact 
 reference and never as text. There is no new table, and the row was already dumped whole, so a restore needs no retirement step.
 The offline checks in `test_backup.py` passed after the update; no live V44 dump/restore rehearsal has been run.
 
+V45 scope (P22.6-A) adds the column `life_status` to `actor` and the immutable table `actor_life_change`: which declared change of a
+person happened, when, by which event and which pack fact tells it, as a reference and never as text. Both are dumped whole, and a
+restore needs no retirement step. The offline checks in `test_backup.py` passed after the update; no live V45 dump/restore rehearsal
+has been run.
+
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 
 `tools/container_packaging/test_restore_isolation.py` runs this tool as an operator would on a populated world, then

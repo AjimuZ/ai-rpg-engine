@@ -47,7 +47,8 @@ import org.rpgengine.rules.WorldClock;
  * accompanies an entry. Since P11.5 a settlement's progress, whose last step is {@code NARRATIVE_RESUME}, is the one that
  * returns the campaign to exploration, and it must (ADR 0036). P15.4-B adds an optional {@link LearnedRecipes.Learning}
  * ({@code recipe}): the one recipe version a {@code LEARN_DRAFT} intention stores, citing the plan event that announces it;
- * it never accompanies an encounter entry or tactical progress. Preparation intents
+ * it never accompanies an encounter entry or tactical progress. P22.6-A adds the {@link Lives.Turn changes of people's lives},
+ * each citing the plan event that announces it. Preparation intents
  * (query-scope epoch bumps, critical preparation jobs and cited plan branches) are data
  * too; they commit or roll back with the world change that caused them.
  */
@@ -55,7 +56,7 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
         List<Event> events, List<Reward> rewards, String receiptDetails, boolean narrationRequired,
         Preparation preparation, CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge,
         ItemPlan items, QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter,
-        TacticalPlan progress, LearnedRecipes.Learning recipe) {
+        TacticalPlan progress, LearnedRecipes.Learning recipe, List<Lives.Turn> lives) {
     /** Most events one plan may carry; the quest engine budgets its steps against what the command already used. */
     public static final int MAX_EVENTS = 256;
 
@@ -147,7 +148,25 @@ public record ResolvedCommit(Context context, WorldChange world, List<ResourceCh
                 || recipe.eventIndex() >= events.size())) {
             throw new IllegalArgumentException("a learned recipe belongs to an exploration plan and cites one of its events");
         }
+        // What becomes of people (P22.6-A): once each, announced by an event of this plan, and never by a fight's step.
+        lives = bounded(lives, Lives.MAX_CHANGES, "lives");
+        var changed = new HashSet<UUID>();
+        for (Lives.Turn turn : lives) {
+            if (!changed.add(turn.actorId()) || turn.eventIndex() >= events.size() || progress != null) {
+                throw new IllegalArgumentException("a life changes once in an exploration plan and cites one of its events");
+            }
+        }
         CanonicalValues.requireJsonObject(receiptDetails, "receiptDetails", 32_768);
+    }
+
+    /** Plan in which nobody's life changes, the shape used before P22.6. */
+    public ResolvedCommit(Context context, WorldChange world, List<ResourceChange> resources, List<Event> events,
+            List<Reward> rewards, String receiptDetails, boolean narrationRequired, Preparation preparation,
+            CommandIntent intent, List<Placement> placements, List<KnowledgeChange> knowledge, ItemPlan items,
+            QuestChanges quests, List<ConditionRemoval> conditions, EncounterEntry encounter, TacticalPlan progress,
+            LearnedRecipes.Learning recipe) {
+        this(context, world, resources, events, rewards, receiptDetails, narrationRequired, preparation, intent,
+                placements, knowledge, items, quests, conditions, encounter, progress, recipe, List.of());
     }
 
     /** Plan without a learned recipe, the shape used before P15.4-B. */

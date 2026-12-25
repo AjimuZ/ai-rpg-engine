@@ -124,9 +124,11 @@ article, because it stands where a name stands. Learning a name is a claim and a
 label beside the name. Similar names are asked, never
 merged silently [O1].
 
-**Life status (P22.6).** ACTIVE, AWAY, CAPTIVE or DEAD, with the causing event. DEAD is final except for an explicit owner
+**Life status (P22.6-A, written: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).** ACTIVE, AWAY, CAPTIVE or
+DEAD, with the causing event. DEAD is final except for an explicit owner
 correction. A dead or absent person cannot speak, trade, follow a routine or be addressed
-[Q2]. What the *player* knows about it still needs a sighting or a claim.
+[Q2]. The author writes each change with its condition and its words; whoever is there sees
+it, and everybody else has to be told. The owner correction is not written yet.
 
 **What a character remembers (P22.6).** At commit, code writes one episode row for each named character who was the target of a
 public event or was present: event, role (target, witness, told by), kind and a pinned mark. First meeting, promise made, kept or

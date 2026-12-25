@@ -50,6 +50,17 @@ class SceneCardTest {
                 rendered(scene));
     }
 
+    /** A captive is introduced as one, because anybody who is there can see it. */
+    @Test
+    void saysWhoIsHeldCaptive() {
+        var held = new Person(MARA, "Mara", en("Ferry keeper"), null, null, true);
+        assertTrue(rendered(new Scene(SupportedLocale.EN, "Aria", NOON, null, null, List.of(held), List.of(), List.of(), List.of()))
+                .contains("scene.person.1|Present: Mara, Ferry keeper, held captive here."));
+        assertTrue(rendered(new Scene(SupportedLocale.IT, "Aria", NOON, null, null,
+                List.of(new Person(MARA, "Mara", it("Traghettatrice"), null, null, true)), List.of(), List.of(), List.of()))
+                .contains("scene.person.1|Presente: Mara, Traghettatrice, in prigionia."));
+    }
+
     /** An Italian card is worded in Italian and says which texts exist only in English. */
     @Test
     void wordsItalianAndNamesTheLanguageOfUntranslatedText() {

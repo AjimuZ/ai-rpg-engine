@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
@@ -49,9 +50,15 @@ record TopicRules(List<Topic> topics) {
             names = List.copyOf(names);
         }
 
-        /** @return whether the player can bring the topic up on these committed facts */
-        boolean available(QuestPredicate.Facts world) {
-            return when == null || when.test(world);
+        /**
+         * @param world what the player did
+         * @param pending facts of what has not happened yet ({@link Lives#pending})
+         * @return whether the player can bring the topic up on these committed facts; a question whose whole answer has not happened
+         *         yet does not exist, because asking it would already say something
+         */
+        boolean available(QuestPredicate.Facts world, Set<String> pending) {
+            return (when == null || when.test(world)) && (rumors || !names.isEmpty()
+                    || facts.stream().anyMatch(fact -> !pending.contains(fact.ref())));
         }
     }
 

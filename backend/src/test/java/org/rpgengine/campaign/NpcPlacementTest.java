@@ -15,6 +15,7 @@ import org.rpgengine.content.PackCompiler;
 import org.rpgengine.content.PackParser;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.LifeStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,9 +43,10 @@ class NpcPlacementTest {
         var root = pack("test:root", List.of(npc("warden", "Warden", "trailhead", null), npc("lurker", "Lurker", "grove", "secret")));
         var dependency = pack("test:dep", List.of(npc("warden", "Other warden", "grove", null)));
         var snapshot = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", dependency));
-        assertEquals(List.of(new NpcPlacement.Placed("lurker", "Lurker", null, "grove"),
-                new NpcPlacement.Placed("test:dep#warden", "Other warden", null, "test:dep#grove"),
-                new NpcPlacement.Placed("warden", "Warden", null, "trailhead")), NpcPlacement.resolve(snapshot, SupportedLocale.EN));
+        assertEquals(List.of(new NpcPlacement.Placed("lurker", "Lurker", null, "grove", LifeStatus.ACTIVE),
+                new NpcPlacement.Placed("test:dep#warden", "Other warden", null, "test:dep#grove", LifeStatus.ACTIVE),
+                new NpcPlacement.Placed("warden", "Warden", null, "trailhead", LifeStatus.ACTIVE)),
+                NpcPlacement.resolve(snapshot, SupportedLocale.EN));
         assertEquals(List.of("Lurker", "Guardiana", "Guardiana"), NpcPlacement.resolve(snapshot, SupportedLocale.IT).stream()
                 .map(NpcPlacement.Placed::name).toList());
     }
@@ -55,10 +57,29 @@ class NpcPlacementTest {
         var data = new LinkedHashMap<String, Object>(Map.of("name", "Warden", "knownAs", " Woman\tat the gate ", "role", "Keeper",
                 "location", "trailhead"));
         var snapshot = CampaignPackSnapshot.local(pack("test:root", List.of(Map.of("id", "warden", "kind", "npc", "data", data))));
-        assertEquals(List.of(new NpcPlacement.Placed("warden", "Warden", "Woman at the gate", "trailhead")),
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Warden", "Woman at the gate", "trailhead", LifeStatus.ACTIVE)),
                 NpcPlacement.resolve(snapshot, SupportedLocale.EN));
-        assertEquals(List.of(new NpcPlacement.Placed("warden", "Guardiana", "Donna al cancello", "trailhead")),
+        assertEquals(List.of(new NpcPlacement.Placed("warden", "Guardiana", "Donna al cancello", "trailhead", LifeStatus.ACTIVE)),
                 NpcPlacement.resolve(snapshot, SupportedLocale.IT));
+    }
+
+    /** A captive starts where it is held, or at its own place when the pack names no other; somebody away or dead is nowhere. */
+    @Test
+    void placesNobodyWhoIsAwayOrDead() throws Exception {
+        var npcs = new ArrayList<Map<String, Object>>();
+        Map.of("a-held", Map.of("starts", "captive", "at", "grove"), "b-jailed", Map.of("starts", "captive"),
+                "c-gone", Map.of("starts", "away"), "d-dead", Map.of("starts", "dead"),
+                "e-usual", Map.of("changes", List.of(Map.of("id", "dies", "to", "dead", "when", Map.of("visited", "grove"),
+                        "fact", "died")))).forEach((id, life) -> {
+                            var data = new LinkedHashMap<String, Object>(Map.of("name", id, "role", "Keeper", "location", "trailhead",
+                                    "facts", List.of(Map.of("id", "died", "text", "The end.", "visibility", "secret"))));
+                            data.put("life", life);
+                            npcs.add(Map.of("id", id, "kind", "npc", "data", data));
+                        });
+        assertEquals(List.of("a-held grove CAPTIVE", "b-jailed trailhead CAPTIVE", "c-gone null AWAY", "d-dead null DEAD",
+                "e-usual trailhead ACTIVE"), NpcPlacement.resolve(CampaignPackSnapshot.local(pack("test:root", npcs)),
+                SupportedLocale.EN).stream().map(placed -> placed.definitionId() + " " + placed.locationId() + " " + placed.life())
+                .toList());
     }
 
     /** More NPCs than one campaign holds are refused as a whole, so no campaign starts with some of them missing. */

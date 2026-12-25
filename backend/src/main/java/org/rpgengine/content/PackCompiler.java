@@ -22,6 +22,7 @@ import org.rpgengine.rules.CreativeBounds;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.rules.ZoneGraph;
 import org.rpgengine.world.FactionClockRules;
+import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
 
 /**
@@ -119,6 +120,11 @@ public final class PackCompiler {
     /** Most people who have one rumor first, and most rumors of one pack (P22.5-B). */
     public static final int RUMOR_FROM_MAX = 4;
     public static final int RUMORS_MAX = 32;
+    /** Most changes one NPC's life can take in a campaign (P22.6-A). */
+    public static final int LIFE_CHANGES_MAX = 8;
+    /** Authored spellings of a life status. */
+    private static final Set<String> LIFE_STATUSES = java.util.Arrays.stream(LifeStatus.values()).map(LifeStatus::token)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     /** Authored spellings of whether a rumor is so. */
     private static final Set<String> RUMOR_TRUTHS = Set.of("true", "false", "unknown");
     /** Kinds of definition that declare facts. */
@@ -1783,7 +1789,8 @@ public final class PackCompiler {
          * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
          *
          * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
-         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}.
+         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}, and {@code life}
+         * what can become of it, described at {@link #life}.
          *
          * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
          * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
@@ -1833,7 +1840,67 @@ public final class PackCompiler {
             card(f);
             facts(f);
             topics(f, self);
+            life(f, self);
             nameGivenAway(f, self);
+        }
+
+        /**
+         * Validate what can become of an NPC (P22.6-A, ADR 0080): the status it starts with, and 0..{@value #LIFE_CHANGES_MAX}
+         * changes with unique IDs. Each has the new status, a condition over what the player did, and one of the NPC's own facts,
+         * which says what happened and which nobody can tell before. {@code at} is where a captive is held, or where somebody comes
+         * back to; an NPC with a schedule comes back to its routine instead.
+         *
+         * <p>What happened is true, so its fact cannot be a rumor that is not. Two changes cannot share a fact: hearing it would not
+         * say which of them the player knows about.
+         */
+        private void life(Fields f, Definition self) {
+            Fields life = f.object("life", false);
+            if (life == null) {
+                return;
+            }
+            LifeStatus starts = LifeStatus.of(life.choice("starts", LIFE_STATUSES, LifeStatus.ACTIVE.token()));
+            if (life.ref("at", LOCATION, false) != null && starts != LifeStatus.CAPTIVE) {
+                throw life.fail("CONSTRAINT_CONFLICT", "at", "Only an NPC that starts as a captive is held somewhere else");
+            }
+            List<Fields> changes = life.objects("changes", 0, LIFE_CHANGES_MAX);
+            if (changes.isEmpty() && starts == LifeStatus.ACTIVE) {
+                throw life.fail("CONSTRAINT_CONFLICT", "changes", "A life that starts as usual needs a change");
+            }
+            if (!changes.isEmpty() && starts == LifeStatus.DEAD) {
+                throw life.fail("CONSTRAINT_CONFLICT", "changes", "Nothing changes for somebody who is dead from the start");
+            }
+            Set<String> ids = new HashSet<>();
+            Set<String> told = new HashSet<>();
+            for (Fields change : changes) {
+                if (!ids.add(change.id("id", true))) {
+                    throw change.fail("DUPLICATE", "id", "Duplicate change ID");
+                }
+                LifeStatus to = LifeStatus.of(change.choice("to", LIFE_STATUSES, null));
+                Expressions.analyze(change.document(), change.at("when"), change.value("when", true), Expressions.Scope.WORLD,
+                        Expressions.Type.BOOLEAN, this);
+                if (change.ref("at", LOCATION, false) != null) {
+                    if (!to.placed()) {
+                        throw change.fail("CONSTRAINT_CONFLICT", "at", "Somebody away or dead is in no place");
+                    }
+                    if (to == LifeStatus.ACTIVE && f.has("schedule")) {
+                        throw change.fail("CONSTRAINT_CONFLICT", "at", "This NPC comes back to its schedule");
+                    }
+                }
+                String fact = change.id("fact", true);
+                Map<?, ?> declared = declaredFact(self, fact);
+                if (declared == null) {
+                    throw change.fail("REFERENCE_UNKNOWN", "fact", "'" + self.id() + "' declares no fact '" + fact + "'");
+                }
+                if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                    throw change.fail("CONSTRAINT_CONFLICT", "fact", "What happened is true, and as a rumor '" + fact
+                            + "' is not marked true");
+                }
+                if (!told.add(fact)) {
+                    throw change.fail("DUPLICATE", "fact", "Each change has its own fact");
+                }
+                change.close();
+            }
+            life.close();
         }
 
         /**

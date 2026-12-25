@@ -63,7 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
  * search that fails or takes too long leaves them out, and the narration goes on.
  *
  * <p>Who may speak (ADR 0073): the characters the player addressed, then everybody the player's
- * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does.
+ * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does, and neither does somebody who dies or
+ * goes away in the narrated commit.
  *
  * <p>The narration stops at a generic free-action decision: local actions resolve to "no pending
  * decision" (P07.4), so the next step is any registered intention and no action suggestion can
@@ -76,7 +77,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v8";
+    static final String POLICY = "rpgengine.narration.public-policy.v9";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -172,6 +173,14 @@ public class NarrationContextAssembler {
         if (!names.containsKey(player)) {
             return new Assembly.Unnarratable("context-unavailable");
         }
+        // Whoever dies or goes away in this very commit no longer answers (P22.6-A).
+        var gone = new LinkedHashSet<UUID>();
+        for (StoredEvent event : events) {
+            String after = event.payload().path("after").asString("");
+            if (event.type().equals("LIFE_CHANGED") && (after.equals("dead") || after.equals("away"))) {
+                gone.addAll(EventStatements.referencedActors(event.payload()));
+            }
+        }
         var facts = new ArrayList<PublicFact>();
         var speakers = new ArrayList<KnownActor>();
         var said = new StringJoiner(" ");
@@ -184,7 +193,8 @@ public class NarrationContextAssembler {
             if (event.type().equals("SPEECH_DELIVERED")) {
                 // The addressed character may answer in character; the player never speaks here.
                 UUID recipient = UUID.fromString(event.payload().path("recipientActorId").asString());
-                if (!recipient.equals(player) && speakers.stream().noneMatch(s -> s.actorId().equals(recipient))) {
+                if (!recipient.equals(player) && !gone.contains(recipient)
+                        && speakers.stream().noneMatch(s -> s.actorId().equals(recipient))) {
                     speakers.add(new KnownActor(recipient, names.get(recipient)));
                 }
                 if (player.toString().equals(event.payload().path("speakerActorId").asString())) {

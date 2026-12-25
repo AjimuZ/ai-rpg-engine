@@ -238,6 +238,7 @@ and actor overrides are never part of it; the server derives them during resolut
 | `SPEAK` | The recipient is another actor of this campaign, shares the player's non-null current location and is perceivable (below) | `ACTOR_UNAVAILABLE` |
 | | P22.5-A: a `topicId` names a topic the pack gives that person, on a condition the player meets now. An unknown topic is the same refusal | `PREREQUISITE_UNMET` |
 | | P22.5-C: a `promise` passes the rules of [promises](#p225-c-promises) | `TIME_ILLEGAL`, `QUEST_UNAVAILABLE`, `PREREQUISITE_UNMET` |
+| | P22.6-A: a topic whose whole answer has not happened yet is refused like an unknown one ([below](#p226-a-lives)) | `PREREQUISITE_UNMET` |
 | `USE_ABILITY` | Ownership: a pinned ability the player has a `learned_ability` row for | `ABILITY_UNAVAILABLE` |
 | | Prerequisites: every prerequisite ability learned and every skill at or above its rank in `character_state.skills` (missing means rank 0) | `PREREQUISITE_UNMET` |
 | | Target policy: `self` takes no explicit target, `single` exactly one, `multiple` one to `maxTargets`; `area` needs encounter zones (P11) and every unknown policy fails closed | `TARGET_ILLEGAL` |
@@ -632,6 +633,23 @@ somebody else owes is never settled.
 | `PROMISE_KEPT` | `statement`, `locale`, `basis` |
 | `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
 | `PROMISE_RELEASED` | `statement`, `locale` |
+
+### P22.6-A lives
+
+Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
+
+After its quests, every command that carries the pinned pack (all but plain speech and tactical intentions) lets the changes happen
+that the pack declares for its people and that are now due. For each person it takes the first one in the author's order whose
+condition holds, that has not happened and that changes the status; one command changes at most 16 people, and the others follow with
+the next one. The conditions read the places visited, the quests as this command leaves them, belongings and the time after the
+command; a faction clock reads as it was before.
+
+Each change writes one `LIFE_CHANGED` event. When the player perceives the person at the place the command leaves the player in, the
+event is public, and the player gets the claim of the pack fact and a `KNOWS`, `OBSERVED` belief. Otherwise it is internal and
+teaches nothing. The commit stores the change and the new status and place before any other rule of the world runs.
+
+Somebody away or dead is in no place, so every command aimed at them is refused as for anybody who is not here
+(`ACTOR_UNAVAILABLE`). A captive can be addressed and given things, and `TRADE_ITEMS` with them is `TRADE_REFUSED`.
 
 ### P07.4 local action execution
 
@@ -1085,7 +1103,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v8`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v9`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1095,7 +1113,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   voice ([ADR 0075](adr/0075-a-character-card-says-how-a-person-speaks-and-who-they-are.md)). They
   take at most 1,200 estimated tokens, and descriptions are given up first. Goals, personas,
   authored facts, beliefs, hidden quests, concealed people and promises between others are never
-  read. The addressed character and everybody perceived may speak, never the player's character. A
+  read. The addressed character and everybody perceived may speak, never the player's character and never
+  somebody who dies or goes away in that commit. Somebody held captive is introduced as such (P22.6-A). A
   pack that cannot be loaded at that moment costs the card its authored texts, not the narration.
 - **Memories** (P22.3, [ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)).
   Under the same condition the context holds up to four earlier things, identified as `recall.*`
@@ -1108,7 +1127,8 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   memories, not the narration.
 - **What can be narrated.** The resolver's six event types (move, time passed, speech,
   ability used, resource spent, a player-only resolved effect), since P22.4-B a learned name, since P22.5-A a fact somebody
-  told, since P22.5-B a rumor somebody passed on and since P22.5-C a promise made or ended, at event version 1. An unknown
+  told, since P22.5-B a rumor somebody passed on, since P22.5-C a promise made or ended and since P22.6-A what became of somebody before
+  the player's eyes, at event version 1. An unknown
   type or version, a missing actor name, no public event, more than 32 events or a statement
   longer than 1,000 characters (for example very long speech) makes the operation
   unnarratable, and the receipt is its presentation at once.

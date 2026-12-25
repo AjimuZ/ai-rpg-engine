@@ -1821,11 +1821,15 @@ are provisional. No route or page changed.
   ([ADR 0079](../docs/adr/0079-a-promise-ends-by-what-the-engine-sees.md)). `Promises` reads the open ones, `CommandRules` admits them and
   `LocalActionResolver` settles what the player owes after every exploration command. Since P22.5-C.2 `ExplorationOptions` lists what
   each person here can be promised and the open promises with them, and `PlayPanels` says what keeps each one.
+- Since P22.6-A `Lives` holds what the pack says can become of a person ([ADR 0080](../docs/adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
+  `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the
+  world, and `world.LifeStatus` says who takes part in those rules. Visited places are now also recorded in packs without quests, as
+  soon as a topic, a rumor or a life depends on them.
 - The package `org.rpgengine.intent` serves it (P08.8-B): `ActionReader` authorizes the scope and reads the options in one
   read-only repeatable-read transaction, `ActionLists` adds public names in the campaign's language outside that transaction, and
   `ActionsController` answers `GET /api/v1/campaigns/{id}/actions` ([API](../docs/13-api-and-ui.md#p088-exploration-actions)).
 
-Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest` and `PromisesInPlayTest`, written and not
+Tests: `ExplorationOptionsTest`, `ActionsHttpTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest` and `LivesInPlayTest`, written and not
 executed yet. Since P08.8-C the playthrough page reads the route. Limit: typed words are not interpreted.
 
 ### Module absence and adventure independence (P15.5-A)

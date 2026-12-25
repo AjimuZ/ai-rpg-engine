@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — People can leave, be taken, come back or die (P22.6-A), 25 December 2026
+
+- What becomes of a person now follows from what you do and from time. If you are there you see it, and it stays in "What you know".
+  If you are not, nothing tells you until you ask somebody who knows or hear a rumor.
+- Somebody who is dead or has gone away is no longer there: you cannot talk to them, trade with them or travel with them, and the
+  narrator no longer lets them speak. The dead stay dead.
+- A person held captive can be found where they are held. You can talk to them and give them things, but they do not trade, follow
+  their routine or travel with you until they are free.
+- Adventure authors can write how a person starts and up to eight changes in the new field `life`.
+- In adventures without quests, questions and rumors that depend on a place you have visited now remember it after you leave.
+- Database migration V45 adds the status of each person and the history of its changes. The backup tool expects V45 and refuses an
+  older database.
+- Playthroughs that already exist keep the version they started with. The bundled adventures do not use the new field yet.
+- Checked: read; the static analysis of the 813 backend sources, which builds nothing and does not read SQL, reports no error; the
+  repository checks and the offline checks of the backup tool pass. Not checked: the new tests were not executed, nothing was built
+  and the migration was not applied to a database.
+
 ## Unreleased — Repairs to promises (P22.5-C), 25 December 2026
 
 - A promise that ends is told once. The narrator no longer also gets it as an old memory in the same scene.

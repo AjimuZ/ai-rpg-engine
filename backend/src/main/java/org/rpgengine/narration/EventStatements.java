@@ -137,6 +137,14 @@ public final class EventStatements {
                         : it ? informant + " riporta a " + actor + " una voce: \"" + rumor + "\""
                         : informant + " passes on a rumor to " + actor + ": \"" + rumor + "\"";
             }
+            case "LIFE_CHANGED" -> {
+                // P22.6-A: what became of somebody before the player's eyes, first as the rule has it, then in the author's words.
+                String person = name(payload, "subjectActorId", names);
+                String words = token(payload, "statement");
+                String change = person == null ? null : lifeChange(it, token(payload, "before"), token(payload, "after"), person);
+                yield change == null || words == null ? null : change + (it ? " Ecco che cosa succede: \"" : " This is what happens: \"")
+                        + words + "\"";
+            }
             case "PROMISE_MADE" -> {
                 // P22.5-C: the words are in the speech event of the same command.
                 String debtor = name(payload, "debtorActorId", names);
@@ -825,12 +833,24 @@ public final class EventStatements {
     public static List<UUID> referencedActors(JsonNode payload) {
         var actors = new ArrayList<UUID>();
         for (String field : List.of("actorId", "speakerActorId", "recipientActorId", "fromActorId", "toActorId",
-                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId")) {
+                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId", "subjectActorId")) {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));
         payload.path("outcomes").forEach(outcome -> add(outcome.path("actorId"), actors));
         return actors;
+    }
+
+    /** How a life changes, or null for a change this version does not know. */
+    private static String lifeChange(boolean it, String before, String after, String person) {
+        return before == null || after == null ? null : switch (after) {
+            case "dead" -> it ? person + " muore." : person + " dies.";
+            case "away" -> it ? person + " se ne va da questi luoghi." : person + " leaves these parts.";
+            case "captive" -> it ? person + " perde la libertà." : person + " is taken captive.";
+            case "active" -> before.equals("captive") ? it ? person + " torna in libertà." : person + " is free again."
+                    : it ? person + " è di ritorno." : person + " is back.";
+            default -> null;
+        };
     }
 
     /** Collect one well-formed UUID reference; anything else is ignored and later reads as unknown. */

@@ -298,7 +298,7 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 
 - `TOO_MANY_NPCS`: the pack and its direct dependencies declare more than 500 NPCs. No campaign can be created from it (`CREATION_CONTENT_UNSUPPORTED`).
 - `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
-- `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody.
+- `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody. Since P22.6-A it counts everybody at their `location`, also those who start somewhere else.
 - `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
 
 The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B).
@@ -409,6 +409,38 @@ only when its `truth` is `"true"` (`CONSTRAINT_CONFLICT`). Example:
 "facts": [{"id": "stranger-crossed", "text": "A stranger has made it across the ford.", "visibility": "secret",
   "rumor": {"truth": "true", "from": ["ferry-keeper"],
     "when": {"questStatus": {"quest": "crossing", "status": "completed"}}}}]
+```
+
+**What becomes of a person (P22.6-A; written, not built, not run).** [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)
+lets a person be away, held captive or dead, from the start or because of what happens in play. It needs no module. An NPC may have
+one closed object `life`:
+
+| Field | Rule |
+| --- | --- |
+| `starts` | `active`, `away`, `captive` or `dead`, default `active` (`SCHEMA`) |
+| `at` | Optional place where somebody who starts `captive` is held; without it they are held at their `location`. Beside any other start it is `CONSTRAINT_CONFLICT` |
+| `changes` | 0..8 closed entries, below. A life that starts `active` needs one, and one that starts `dead` can have none (`CONSTRAINT_CONFLICT`) |
+
+| Field of a change | Rule |
+| --- | --- |
+| `id` | Required, unique in the NPC (`DUPLICATE`) |
+| `to` | Required: the new status (`SCHEMA`) |
+| `when` | Required condition, as for a topic |
+| `fact` | Required: the `id` of one of this NPC's own facts (`REFERENCE_UNKNOWN`), which says what happened. Each change has its own (`DUPLICATE`). A fact that is also a rumor needs `truth` `"true"` (`CONSTRAINT_CONFLICT`) |
+| `at` | Optional place where a captive is held or where somebody comes back to. Without it a captive is held where they are, and somebody who was nowhere comes back to their `location`. It is `CONSTRAINT_CONFLICT` with `away` and `dead`, and with `active` when the NPC has a `schedule`, which places them |
+
+A change happens once, with the first action at which it is due, and one person changes at most once per action, in the order of the
+list. Write the fact so that it reads well both to somebody who sees it and to somebody who is told later, and give it to a topic or
+a rumor of whoever would know, or the player never hears of it. A question is not listed before its answer has happened, but its words
+are public: do not let another question give the news away. Example:
+
+```json
+"facts": [{"id": "taken", "text": "Two riders took the miller to the old mill.", "visibility": "secret",
+  "rumor": {"truth": "true", "from": ["ferry-keeper"]}},
+  {"id": "freed", "text": "The miller cut the rope and walked home.", "visibility": "secret"}],
+"life": {"changes": [
+  {"id": "taken", "to": "captive", "at": "old-mill", "when": {"visited": "far-bank"}, "fact": "taken"},
+  {"id": "freed", "to": "active", "when": {"questStatus": {"quest": "ransom", "status": "completed"}}, "fact": "freed"}]}
 ```
 
 **Merchants (P17.1-D.1).** One optional, closed NPC field, `merchant`, says what the NPC trades. It needs no module.

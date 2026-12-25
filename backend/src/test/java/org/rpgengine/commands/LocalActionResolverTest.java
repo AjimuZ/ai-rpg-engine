@@ -11,10 +11,13 @@ import org.rpgengine.campaign.EventVisibility;
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.knowledge.KnowledgeChange;
 import org.rpgengine.knowledge.KnownNames;
+import org.rpgengine.quests.QuestChanges;
 import org.rpgengine.quests.QuestPlan;
+import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.world.LifeStatus;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -447,6 +450,109 @@ class LocalActionResolverTest {
                 released.knowledge());
         assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.KeepPromise(UUID.randomUUID()),
                 owing(0, word), null, (o, s) -> 1));
+    }
+
+    /**
+     * What becomes of a person the player perceives where the command leaves them is public and becomes something seen. Anywhere else,
+     * or when the person is hidden, it is internal and teaches nothing. Places visited count without any quest.
+     */
+    @Test
+    void whatBecomesOfPeopleIsSeenByWhoIsThere() {
+        var dies = new Lives.Change("dies", LifeStatus.DEAD, null, new QuestPredicate.Visited("grove"), told("died"));
+        for (var place : List.of("grove", "trailhead")) {
+            for (boolean open : List.of(true, false)) {
+                var person = living(ALLY, LifeStatus.ACTIVE, place, open, Set.of(), dies);
+                var result = LocalActionResolver.resolve(new TypedCommand.Move("grove"), among(person), rules(person), (o, s) -> 1);
+                boolean seen = open && place.equals("grove");
+                assertEquals(List.of("ACTOR_MOVED", "LIFE_CHANGED"), types(result));
+                assertEquals(seen ? EventVisibility.PUBLIC : EventVisibility.INTERNAL, result.events().getLast().visibility());
+                assertEquals("{\"actorId\":\"" + PLAYER + "\",\"subjectActorId\":\"" + ALLY + "\",\"before\":\"active\",\"after\":\"dead\","
+                        + "\"statement\":\"This is died.\",\"locale\":\"en\"}", result.events().getLast().body().payload());
+                assertEquals(List.of(new Lives.Turn(ALLY, 5, "dies", LifeStatus.ACTIVE, LifeStatus.DEAD, null, "ally/died", 1)),
+                        result.lives());
+                assertEquals(List.of(new QuestChanges.VisitWrite(PLAYER, "trailhead"), new QuestChanges.VisitWrite(PLAYER, "grove")),
+                        result.quests().visits());
+                if (!seen) {
+                    assertEquals(List.of(), result.knowledge());
+                    continue;
+                }
+                var claim = assertInstanceOf(KnowledgeChange.Claim.class, result.knowledge().getFirst());
+                assertEquals(new KnowledgeChange.Claim(claim.claimId(), "actor:" + ALLY, KnowledgeChange.Predicate.STATEMENT, null, null,
+                        null, "This is died.", "en", KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE, null, 1,
+                        "ally/died"), claim);
+                var belief = assertInstanceOf(KnowledgeChange.Belief.class, result.knowledge().getLast());
+                assertEquals(new KnowledgeChange.Belief(belief.beliefId(), PLAYER, claim.claimId(), KnowledgeChange.Stance.KNOWS,
+                        KnowledgeChange.Acquisition.OBSERVED, null, null, null, 1), belief);
+            }
+        }
+    }
+
+    /**
+     * One person changes at most once in a command, by the first change in the author's order that is due, has not happened and is one.
+     * A captive is held where it is unless the change says where, and somebody who comes back comes home.
+     */
+    @Test
+    void aLifeTakesOneStepAtATime() {
+        var always = new QuestPredicate.Flag(true);
+        var never = new Lives.Change("never", LifeStatus.DEAD, null, new QuestPredicate.Flag(false), told("never"));
+        var taken = new Lives.Change("taken", LifeStatus.CAPTIVE, null, always, told("taken"));
+        var moved = new Lives.Change("moved", LifeStatus.CAPTIVE, "cellar", always, told("moved"));
+        var gone = new Lives.Change("gone", LifeStatus.AWAY, null, always, told("gone"));
+        var back = new Lives.Change("back", LifeStatus.ACTIVE, null, always, told("back"));
+        assertEquals(List.of("taken CAPTIVE grove"), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), never, taken, gone)));
+        assertEquals(List.of("moved CAPTIVE cellar"), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), moved)));
+        // Somebody held is not taken again, and what has happened does not happen twice.
+        assertEquals(List.of("gone AWAY null"), steps(living(ALLY, LifeStatus.CAPTIVE, "grove", true, Set.of("back"), taken, back, gone)));
+        assertEquals(List.of("back ACTIVE home"), steps(living(ALLY, LifeStatus.AWAY, null, true, Set.of("gone"), gone, back)));
+        assertEquals(List.of("back ACTIVE cellar"), steps(living(ALLY, LifeStatus.CAPTIVE, "cellar", true, Set.of(), back)));
+        assertEquals(List.of(), steps(living(ALLY, LifeStatus.DEAD, null, true, Set.of(), back)));
+        assertEquals(List.of(), steps(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), never, back)));
+
+        // Plain speech carries no pinned rules, and more people than one command changes wait for the next one.
+        var crowd = java.util.stream.IntStream.rangeClosed(0, Lives.MAX_CHANGES)
+                .mapToObj(index -> living(new UUID(7, index), LifeStatus.ACTIVE, "grove", true, Set.of(), gone))
+                .toArray(Lives.Person[]::new);
+        assertEquals(Lives.MAX_CHANGES, steps(crowd).size());
+        assertEquals(List.of(), LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Hello."), among(crowd), null, (o, s) -> 1)
+                .lives());
+    }
+
+    /** What a waiting player's command does to these people: the change, the status and the place after it. */
+    private static List<String> steps(Lives.Person... people) {
+        return LocalActionResolver.resolve(new TypedCommand.Wait(60), among(people), rules(people[0]), (o, s) -> 1).lives().stream()
+                .map(turn -> turn.changeId() + " " + turn.after() + " " + turn.location()).toList();
+    }
+
+    private static Lives.Person living(UUID id, LifeStatus status, String place, boolean open, Set<String> happened,
+            Lives.Change... changes) {
+        return new Lives.Person(id, 5, status, place, open, "actor:" + id, new Lives.Rules("home", List.of(changes)), happened);
+    }
+
+    /** A fact of the ally in the author's words. */
+    private static TopicRules.Fact told(String id) {
+        var words = new TopicRules.Wording("This is " + id + ".", "en");
+        return new TopicRules.Fact("ally", false, id, Map.of("en", words, "it", words));
+    }
+
+    /** The standard snapshot among people whose life can still change. */
+    private static LocalActionResolver.Snapshot among(Lives.Person... people) {
+        var base = snapshot();
+        return new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                base.recipes(), List.of(), List.of(), new Promises.Ledger(List.of(), "en"), List.of(people));
+    }
+
+    /** Pinned rules without any quest, in which this person's life can change and the trailhead leads to the grove. */
+    private static CommandRuleCatalog rules(Lives.Person person) {
+        var base = new CommandRuleCatalog(UUID.randomUUID(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                new org.rpgengine.characters.CharacterRuleCatalog(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()),
+                new QuestRules(Map.of()), Map.of());
+        return new CommandRuleCatalog(base.revisionId(),
+                Map.of("trailhead", new CommandRuleCatalog.Location(true, Set.of("grove"))), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                Map.of("ally", person.rules()));
     }
 
     private static List<String> types(LocalActionResolver.Resolution result) {

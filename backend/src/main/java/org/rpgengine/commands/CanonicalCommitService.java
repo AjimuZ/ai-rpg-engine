@@ -69,7 +69,8 @@ import tools.jackson.databind.json.JsonMapper;
  * ({@link Relationships}): each change cites the event or commitment resolution that caused it, and companions follow
  * the player's move instead of their schedules. Since P15.2-B faction clocks run first in that group
  * ({@link FactionClocks}): the time ticks, quest endings and clock completions due at the committed world time are
- * recorded in order, each with its cause, at most a bounded number per commit.
+ * recorded in order, each with its cause, at most a bounded number per commit. Since P22.6-A the changes of people's lives that
+ * the plan resolved are stored before all of them ({@link Lives}).
  * This internal service has no controller, network port or callback.
  * Any validation, persistence, timeout or commit failure rolls back all its writes.
  */
@@ -316,6 +317,11 @@ public class CanonicalCommitService {
         // NPC world rules (P15.1-A) follow the committed world time before the player looks around, so the
         // player perceives whoever the schedules place here now; witnesses and reports read the same state.
         var pinned = rules.optional(campaign.getContentRevisionId());
+        if (!plan.lives().isEmpty()) {
+            // What becomes of people (P22.6-A) comes before every rule of the world, which then finds them away, held or dead.
+            scopes.addAll(Lives.applyWithin(jdbc, campaign.getId(), plan.lives(),
+                    rules.require(campaign.getContentRevisionId()), at));
+        }
         if (pinned != null) {
             // Faction clocks (P15.2-B) read the quest endings written above and the committed world time; causes beyond
             // the per-commit bound stay due for the next commit instead of being skipped.

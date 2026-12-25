@@ -105,6 +105,10 @@ Rules (each enforced in the ledger and repeated by V15 triggers or constraints):
   with the informant and the time of arrival for the others. Every commit that carries the pinned pack starts the rumors that are
   due and delivers what has arrived. The player's belief is `RUMORED` too, until somebody who knows tells the same fact: `KNOWS`
   then supersedes it. A superseded claim is not passed on.
+- **What became of somebody (P22.6-A, [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).** The words of each
+  change are a fact of the pack. The player `KNOWS` it, `OBSERVED`, after seeing it happen, and otherwise has to be told. Before it has
+  happened the fact is neither told nor passed on. The status itself is in no projection for the player. People who were present get no
+  belief yet (P22.6-B).
 - **Attribution.** A registered player intention may only write knowledge records of its
   participants (holder, observer, informant, debtor, creditor). Being the subject of a claim or
   sighting is not an effect.

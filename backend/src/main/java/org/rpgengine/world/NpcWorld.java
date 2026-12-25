@@ -39,7 +39,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       declared hop and routes cannot echo. At most {@value #MAX_DELIVERIES} reports are delivered per commit
  *       in arrival order; the rest stay derivable from the witness's sighting and arrive in a later commit.</li>
  * </ol>
- * Nothing is evaluated on a read, and the wall clock is never consulted: presence and knowledge follow only
+ * Somebody away or dead takes no part (P22.6-A). A captive keeps no routine and neither sends nor receives word, but still sees
+ * who stands before them.
+ *
+ * <p>Nothing is evaluated on a read, and the wall clock is never consulted: presence and knowledge follow only
  * committed world time and committed sightings.
  */
 public final class NpcWorld {
@@ -56,13 +59,16 @@ public final class NpcWorld {
         private final UUID id;
         private final NpcRules rules;
         private final long rowVersion;
+        /** Whether it goes where it wants and can send word: a captive only sees who comes to it (P22.6-A). */
+        private final boolean free;
         private String location;
 
-        private Npc(UUID id, NpcRules rules, String location, long rowVersion) {
+        private Npc(UUID id, NpcRules rules, String location, long rowVersion, boolean free) {
             this.id = id;
             this.rules = rules;
             this.location = location;
             this.rowVersion = rowVersion;
+            this.free = free;
         }
     }
 
@@ -122,17 +128,18 @@ public final class NpcWorld {
         return scopes;
     }
 
-    /** Read every NPC actor whose definition has active rules, in identity order. */
+    /** Read every NPC actor in the world whose definition has active rules, in identity order; nobody away or dead is among them. */
     private static List<Npc> load(JdbcTemplate jdbc, UUID campaign, Map<String, NpcRules> npcs) {
         var actors = new ArrayList<Npc>();
-        jdbc.query("select id, definition_id, location_id, row_version from actor where campaign_id = ? "
-                + "and kind = 'NPC' and definition_id is not null order by id", row -> {
+        jdbc.query("select id, definition_id, location_id, row_version, life_status = 'ACTIVE' from actor where campaign_id = ? "
+                + "and kind = 'NPC' and definition_id is not null and life_status in ('ACTIVE', 'CAPTIVE') order by id", row -> {
                     NpcRules rules = npcs.getOrDefault(row.getString(2), NpcRules.NONE);
                     if (rules.active()) {
                         if (actors.size() == MAX_ACTORS) {
                             throw new IllegalStateException("more NPC actors with world rules than one commit evaluates");
                         }
-                        actors.add(new Npc(row.getObject(1, UUID.class), rules, row.getString(3), row.getLong(4)));
+                        actors.add(new Npc(row.getObject(1, UUID.class), rules, row.getString(3), row.getLong(4),
+                                row.getBoolean(5)));
                     }
                 }, campaign);
         return actors;
@@ -142,7 +149,7 @@ public final class NpcWorld {
     private static void follow(JdbcTemplate jdbc, UUID campaign, List<Npc> actors, long worldTime,
             Set<UUID> following, Set<String> scopes) {
         for (Npc npc : actors) {
-            if (npc.rules.schedule() == null || following.contains(npc.id)) {
+            if (npc.rules.schedule() == null || !npc.free || following.contains(npc.id)) {
                 continue;
             }
             String target = npc.rules.schedule().locationAt(worldTime);
@@ -191,7 +198,7 @@ public final class NpcWorld {
             Set<String> scopes) {
         var due = new ArrayList<Arrival>();
         for (Npc informant : actors) {
-            if (informant.rules.reports().isEmpty()) {
+            if (informant.rules.reports().isEmpty() || !informant.free) {
                 continue;
             }
             List<Seen> seen = jdbc.query("select subject_actor_id, location_id, observed_world_time from actor_sighting "
@@ -237,12 +244,13 @@ public final class NpcWorld {
 
     /**
      * NPC actors created from the recipient definition, other than the informant and the subject, in identity
-     * order. A recipient needs no world rules of its own, so it is read here rather than from the loaded set.
+     * order. A recipient needs no world rules of its own, so it is read here rather than from the loaded set. Word reaches only
+     * those who live their life.
      */
     private static List<UUID> recipients(JdbcTemplate jdbc, UUID campaign, String definition, UUID informant,
             UUID subject) {
         return jdbc.queryForList("select id from actor where campaign_id = ? and kind = 'NPC' and definition_id = ? "
-                + "and id <> ? and id <> ? order by id limit ?", UUID.class, campaign, definition, informant, subject,
-                MAX_ACTORS);
+                + "and life_status = 'ACTIVE' and id <> ? and id <> ? order by id limit ?", UUID.class, campaign, definition,
+                informant, subject, MAX_ACTORS);
     }
 }

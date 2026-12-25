@@ -186,6 +186,7 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
                 }
                 check.perceivable(trade.counterpartyActorId());
+                check.trades(trade.counterpartyActorId());
                 check.trade(trade);
                 participants.add(trade.counterpartyActorId());
             }
@@ -784,7 +785,8 @@ final class CommandRules {
                     campaign, person);
             var rules = origin == null ? null : catalog().topics().get(origin);
             var topic = rules == null ? null : rules.topic(topicId).orElse(null);
-            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests()))) {
+            if (topic == null || !topic.available(QuestFacts.read(jdbc, campaign, player, catalog().quests()),
+                    Lives.pending(jdbc, campaign, catalog()))) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
         }
@@ -956,6 +958,14 @@ final class CommandRules {
             }
             if (quantity > item.quantity()) {
                 throw fail(OperationAdmissionFailure.Kind.QUANTITY_ILLEGAL);
+            }
+        }
+
+        /** Somebody held captive has nothing to trade with, although the player can talk to them and give them things (P22.6-A). */
+        void trades(UUID counterparty) {
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("select life_status = 'ACTIVE' from actor where campaign_id = ? and id = ?",
+                    Boolean.class, campaign, counterparty))) {
+                throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
             }
         }
 

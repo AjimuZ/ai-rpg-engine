@@ -738,6 +738,51 @@ class PackCompilerTest {
         assertEquals("LIMIT", failure(withNpcRules("\"facts\":[" + many + "," + fact + "],", "")));
     }
 
+    /**
+     * A life says how an NPC starts and what can become of it. Each change has a condition over what the player did and a fact of its
+     * own that says what happened, so that somebody can be asked about it afterwards.
+     */
+    @Test
+    void validatesWhatCanBecomeOfAnNpc() {
+        String facts = "\"facts\":[{\"id\":\"taken\",\"text\":\"Riders took the keeper.\"},{\"id\":\"free\",\"text\":\"The keeper ran.\"}],";
+        String taken = "{\"id\":\"taken\",\"to\":\"captive\",\"at\":\"market\",\"when\":{\"visited\":\"market\"},\"fact\":\"taken\"}";
+        String free = "{\"id\":\"free\",\"to\":\"active\",\"when\":{\"visited\":\"harbor\"},\"fact\":\"free\"}";
+        String life = "\"life\":{\"changes\":[" + taken + "," + free + "]},";
+        for (String good : List.of(life, "\"life\":{\"starts\":\"dead\"},", "\"life\":{\"starts\":\"away\",\"changes\":[" + free + "]},",
+                "\"life\":{\"starts\":\"captive\",\"at\":\"market\",\"changes\":[" + free + "]},")) {
+            assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(facts + good, ""))).warnings(), good);
+        }
+
+        for (String bad : List.of(life.replace("captive", "sleeping"), life.replace("\"to\":\"captive\",", ""),
+                life.replace(",\"when\":{\"visited\":\"market\"}", ""), life.replace("\"fact\":\"taken\"", "\"text\":\"Gone.\""),
+                life.replace("\"changes\"", "\"starts\":\"asleep\",\"changes\""), life.replace("\"life\":{", "\"life\":{\"ends\":1,"))) {
+            assertEquals("SCHEMA", failure(withNpcRules(facts + bad, "")), bad);
+        }
+        assertEquals("SCHEMA", failure(withNpcRules(facts + "\"life\":{\"changes\":["
+                + java.util.stream.IntStream.rangeClosed(0, PackCompiler.LIFE_CHANGES_MAX)
+                        .mapToObj(index -> free.replace("\"id\":\"free\"", "\"id\":\"free" + index + "\""))
+                        .collect(java.util.stream.Collectors.joining(",")) + "]},", "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + life.replace("\"id\":\"free\"", "\"id\":\"taken\""), "")));
+        assertEquals("DUPLICATE", failure(withNpcRules(facts + life.replace("\"fact\":\"free\"", "\"fact\":\"taken\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + life.replace("\"fact\":\"free\"", "\"fact\":\"fled\""), "")));
+        assertEquals("REFERENCE_UNKNOWN", failure(withNpcRules(facts + life.replace("\"at\":\"market\"", "\"at\":\"cell\""), "")));
+
+        String schedule = "\"schedule\":[{\"from\":\"00:00\",\"location\":\"harbor\"}],";
+        assertEquals(List.of(), new PackCompiler().compile(parse(withNpcRules(facts + life + schedule, ""))).warnings());
+        // Nobody is nowhere and somewhere, a routine decides where its owner comes back to, and nothing follows death.
+        for (String conflict : List.of(life.replace("captive", "dead"), life.replace("captive", "away"),
+                schedule + life.replace("\"to\":\"active\"", "\"to\":\"active\",\"at\":\"market\""), "\"life\":{},",
+                "\"life\":{\"starts\":\"away\",\"at\":\"market\"},", life.replace("\"changes\"", "\"starts\":\"dead\",\"changes\""))) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(facts + conflict, "")), conflict);
+        }
+        // It happened, so nobody can only have heard something false about it.
+        String rumor = facts.replace("the keeper.\"", "the keeper.\",\"rumor\":{\"truth\":\"true\",\"from\":[\"keeper\"]}");
+        assertNotNull(new PackCompiler().compile(parse(withNpcRules(rumor + life, ""))));
+        for (String doubtful : List.of(rumor.replace("\"true\"", "\"false\""), rumor.replace("\"truth\":\"true\",", ""))) {
+            assertEquals("CONSTRAINT_CONFLICT", failure(withNpcRules(doubtful + life, "")), doubtful);
+        }
+    }
+
     /** A topic can give the name of another public NPC with a label: not the NPC's own, a public one or that of somebody hidden. */
     @Test
     void validatesTheNamesATopicGives() {
