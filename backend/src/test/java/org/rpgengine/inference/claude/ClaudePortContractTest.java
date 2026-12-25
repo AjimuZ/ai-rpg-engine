@@ -71,7 +71,10 @@ class ClaudePortContractTest extends NarrationPortContract {
         return new ClaudeTaskAdapter(settings, profiles, settings.connector(), Clock.systemUTC());
     }
 
-    /** The scripted runtime plays its scripts in order, whatever the instructions say. */
+    /**
+     * The scripted runtime plays its scripts in order, whatever the instructions say. The words of the failures are those
+     * recorded for the pinned client (docs/33 section 9), which reports an overloaded provider as a server error.
+     */
     @Override
     protected String next(Behaviour behaviour) {
         switch (behaviour) {
@@ -83,9 +86,9 @@ class ClaudePortContractTest extends NarrationPortContract {
                 }
             });
             case USAGE_LIMIT -> fails("rate_limit", "api_error", 429);
-            case OVERLOADED -> fails("overloaded", "api_error", 529);
+            case OVERLOADED -> fails("server_error", "api_error", 529);
             case SIGN_IN_REFUSED -> fails("authentication_failed", "api_error", 401);
-            case REQUEST_REFUSED -> fails("invalid_request", "api_error", 400);
+            case REQUEST_REFUSED -> fails("unknown", "api_error", 400);
             case TOO_LONG -> fails("invalid_request", "prompt_too_long", 400);
             // Returning without a closing line closes the connection.
             case LOSES_CONNECTION -> runtime.then(ClaudePortContractTest::opens);
