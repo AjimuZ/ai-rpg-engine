@@ -23,6 +23,7 @@ import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.ProfileResolver;
 import org.rpgengine.inference.SlotAssignment;
 import org.rpgengine.inference.InferenceSlot;
+import org.rpgengine.inference.RuntimeDetails;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.TaskHandle;
 import org.rpgengine.inference.TaskRequest;
@@ -148,6 +149,9 @@ class CodexTaskAdapterTest {
     void theOffersAreThoseOfTheCurrentReadyConnection() throws Exception {
         create(4);
         assertThat(adapter.availableModels("codex")).as("not started").isEmpty();
+        assertThat(adapter.detailsOf("codex")).as("known before any connection")
+                .contains(RuntimeDetails.ofVersion(CodexProtocol.SUPPORTED_VERSION));
+        assertThat(adapter.detailsOf("local")).as("another backend").isEmpty();
         adapter.start();
         ScriptedAppServer.await(() -> adapter.status().state() == RuntimeStatus.State.READY);
         assertThat(adapter.availableModels("codex")).hasValue(List.of(

@@ -69,6 +69,18 @@ public interface NarrationTaskPort {
     }
 
     /**
+     * What one backend's adapter knows about its runtime beyond the readiness, for the owner's status view.
+     * It answers from what the adapter already holds, so it never blocks and sends nothing.
+     *
+     * @param backend protocol adapter name
+     * @return the details when this port runs that backend and its adapter gives any, otherwise empty
+     */
+    default Optional<RuntimeDetails> detailsOf(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        return Optional.empty();
+    }
+
+    /**
      * Whether a backend's own model list names a model, for probes of a slot assigned to it.
      *
      * @param backend protocol adapter name

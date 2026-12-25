@@ -26,6 +26,7 @@ class SlotRoutingTaskPortTest {
         Boolean lists;
         List<ModelOffer> offers;
         BackendCheck verdict;
+        RuntimeDetails details;
         final List<String> checks = new ArrayList<>();
         final List<String> refreshed = new ArrayList<>();
         final List<TaskRequest> requests = new ArrayList<>();
@@ -61,6 +62,11 @@ class SlotRoutingTaskPortTest {
         @Override
         public Optional<List<ModelOffer>> availableModels(String backend) {
             return backend.equals(runtime) ? Optional.ofNullable(offers) : Optional.empty();
+        }
+
+        @Override
+        public Optional<RuntimeDetails> detailsOf(String backend) {
+            return backend.equals(runtime) ? Optional.ofNullable(details) : Optional.empty();
         }
 
         @Override
@@ -190,6 +196,15 @@ class SlotRoutingTaskPortTest {
         assertThat(port.statusOf("codex").orElseThrow().state()).isEqualTo(RuntimeStatus.State.UNAVAILABLE);
         assertThat(port.statusOf("claude")).isEmpty();
         assertThat(port.statusOf(SlotRoutingTaskPort.RUNTIME)).isEmpty();
+    }
+
+    @Test
+    void theDetailsOfOneRuntimeComeFromItsOwnAdapter() {
+        var port = port();
+        codex.details = RuntimeDetails.ofVersion("1.2.3");
+        assertThat(port.detailsOf("codex")).contains(codex.details);
+        assertThat(port.detailsOf("local")).as("the adapter gives none").isEmpty();
+        assertThat(port.detailsOf("claude")).as("not installed").isEmpty();
     }
 
     @Test

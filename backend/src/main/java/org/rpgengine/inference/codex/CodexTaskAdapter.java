@@ -21,6 +21,7 @@ import org.rpgengine.inference.DispatchJournal;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
+import org.rpgengine.inference.RuntimeDetails;
 import org.rpgengine.inference.RuntimeStatus;
 import org.rpgengine.inference.ProfileResolver;
 import org.rpgengine.inference.TaskHandle;
@@ -194,6 +195,14 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
         boolean busy = active != null || ambiguousCount > 0 || !restartThreads.isEmpty();
         return new RuntimeStatus(RUNTIME, current, current == RuntimeStatus.State.READY ? null : reason,
                 queue.size(), busy ? 1 : 0);
+    }
+
+    /** @return the version this adapter was written for; the protocol reports nothing else that belongs here */
+    @Override
+    public Optional<RuntimeDetails> detailsOf(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        return backend.equals(RUNTIME) ? Optional.of(RuntimeDetails.ofVersion(CodexProtocol.SUPPORTED_VERSION))
+                : Optional.empty();
     }
 
     /**

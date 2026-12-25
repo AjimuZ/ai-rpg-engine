@@ -8563,6 +8563,17 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       stages by a script, and `python -B tools/repository_checks/checks.py all` with 0 findings.
     - Not checked: no test has run and the image has not been built. The real client's reaction to SIGINT, its `auth
       status` output for a real account and a real sign-in through the image are unproven.
+  - 2026-12-25 P20.2-C (code written, not run; the P20.2 task is not done): the engine reads one runtime selection.
+    - Delivered: `SelectedRuntime` reads `engine.inference.runtime` (`codex` by default, or `claude`) once at startup
+      and refuses an unknown name, a Codex transport beside `claude` and an unknown `engine.inference.claude.auth-mode`,
+      naming the setting and never its value. The Codex adapter and the unavailable port exist only while Codex is
+      selected, so selecting `claude` without its adapter stops the start instead of running without narration.
+      `NarrationTaskPort.detailsOf` and `RuntimeDetails` carry the runtime's version, sign-in word, limit and cost
+      estimate for the later status route; the Codex adapter reports its version.
+    - Tests written: `SelectedRuntimeTest` (5 cases), two selection cases in `TaskPortSelectionTest`, one routing case,
+      one assertion pair for the Codex adapter, and the two types in the neutral list of `InferenceBoundaryTest`.
+    - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run.
 - [ ] P20.3 Implement the Claude adapter behind the runtime-neutral task port: typed tasks with `--json-schema` outputs revalidated by the engine, per-task model and effort from an approved allowlist, session create/resume/retire with purge, bounded readers, SIGINT-first interruption with owned-process shutdown, limit, overage, authentication and billing mapping, selected-runtime diagnostics (`GET /api/v1/runtime/status`), and the startup comparison that retires sessions and records an audit event when the selection changed.
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 

@@ -89,6 +89,24 @@ class TaskPortSelectionTest {
     }
 
     @Test
+    void theDefaultRuntimeIsCodexAndAnUnknownNameStopsTheStartWithoutEchoingIt() {
+        runner.run(context -> {
+            SelectedRuntime runtime = context.getBean(SelectedRuntime.class);
+            assertThat(runtime.name()).isEqualTo("codex");
+            assertThat(runtime.configured()).isFalse();
+        });
+        runner.withPropertyValues("engine.inference.runtime=private-name").run(context -> assertThat(context)
+                .hasFailed().getFailure().hasStackTraceContaining("engine.inference.runtime must be codex or claude")
+                .satisfies(failure -> assertThat(failure.toString()).doesNotContain("private-name")));
+    }
+
+    @Test
+    void theUnavailablePortNeverStandsInForTheOtherRuntime() {
+        // Selecting a runtime without its adapter must stop the start instead of running without narration.
+        runner.withPropertyValues("engine.inference.runtime=claude").run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void scopedSessionsWrapTheSelectedPortAndRefuseAnInvalidCapacity() {
         runner.run(context -> {
             assertThat(context).hasSingleBean(ScopedSessions.class);

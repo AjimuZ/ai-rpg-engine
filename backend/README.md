@@ -1953,6 +1953,8 @@ passes its discovered `model/list` catalog and its backend name.
 
 | Property | Default | Meaning |
 | --- | --- | --- |
+| `engine.inference.runtime` | `codex` | The installation's one narration runtime, `codex` or `claude` (`SelectedRuntime`, ADR 0020). Another value, or `claude` beside a Codex transport, stops the start |
+| `engine.inference.claude.auth-mode` | `subscription` | Read only when `claude` is selected: `subscription` or `api-key` |
 | `engine.inference.backend` | `codex` | Backend of every slot that names none (the default-runtime role of `NARRATION_RUNTIME`) |
 | `engine.inference.slots.<slot>.backend` | `engine.inference.backend` | `codex`, `claude`, `local`, `openai-compatible` or `anthropic-api`; an assigned slot served by another backend ends `slot-backend-mismatch` |
 | `engine.inference.slots.<slot>.alternatives` | none | Owner-approved, same-backend `model@effort` list (at most 4) used in order when the preferred pair is unsupported; the run is flagged by `Provenance.degradedFrom` |

@@ -188,7 +188,7 @@ class InferenceBoundaryTest {
     @Test
     void neutralApiUsesOnlyJdkAndNeutralTypes() {
         List<Class<?>> api = List.of(NarrationTaskPort.class, TaskHandle.class, TaskRequest.class, TaskResult.class,
-                TaskResult.Provenance.class, RuntimeStatus.class, SlotAssignments.class, EffectiveSettings.class,
+                TaskResult.Provenance.class, RuntimeStatus.class, RuntimeDetails.class, SelectedRuntime.class, SlotAssignments.class, EffectiveSettings.class,
                 InferenceSlot.class, SlotAssignment.class, ModelAllowlist.class, ProfileResolver.class,
                 ProfileResolver.Resolved.class, ProfileResolver.Refused.class, ImageGenerationPort.class,
                 ImageHandle.class, ImageRequest.class, ImageResult.class, ImageProvenance.class, ImageModelControl.class,

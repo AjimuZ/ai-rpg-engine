@@ -107,6 +107,13 @@ public final class SlotRoutingTaskPort implements NarrationTaskPort {
         return Optional.ofNullable(routes.get(backend)).map(NarrationTaskPort::status);
     }
 
+    /** @return what the adapter of {@code backend} says about its runtime, or empty when none is installed */
+    @Override
+    public Optional<RuntimeDetails> detailsOf(String backend) {
+        Objects.requireNonNull(backend, "backend");
+        return Optional.ofNullable(routes.get(backend)).flatMap(adapter -> adapter.detailsOf(backend));
+    }
+
     /** @return what the adapter of {@code backend} says about {@code model}, or empty when none is installed */
     @Override
     public Optional<Boolean> listsModel(String backend, String model) {
