@@ -326,6 +326,10 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
                     try {
                         run(job);
                     } finally {
+                        // Without effect once run() ended the task: only an error in the engine or an interrupted
+                        // stop leaves one open, and its caller must not wait forever.
+                        finish(job, TaskResult.withoutTurn(job.request.taskId(), Status.UNRESOLVED,
+                                stopping ? "shutdown" : "adapter-failure"));
                         active = null;
                     }
                 }
@@ -333,17 +337,13 @@ final class CodexTaskAdapter implements NarrationTaskPort, SmartLifecycle {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            // A programming error must not leave callers waiting forever: the finally block
-            // settles every task, and the status stays non-ready until a restart.
+            // A programming error must not leave callers waiting forever: the finally blocks
+            // settle every task, and the status stays non-ready until a restart.
             synchronized (admission) {
                 state = RuntimeStatus.State.UNAVAILABLE;
                 reason = "adapter-failure";
             }
         } finally {
-            Job job = active;
-            if (job != null) {
-                finish(job, TaskResult.withoutTurn(job.request.taskId(), Status.UNRESOLVED, "shutdown"));
-            }
             drainQueue(Status.CANCELLED, "shutdown");
             closeGeneration();
         }

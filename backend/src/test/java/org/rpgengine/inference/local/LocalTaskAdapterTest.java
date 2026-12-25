@@ -496,6 +496,20 @@ class LocalTaskAdapterTest {
                 .hasMessageNotContaining("private-value");
     }
 
+    @Test
+    void anErrorInTheEngineItselfStillEndsTheRunningTask() throws Exception {
+        var broken = new LocalTaskAdapter(LocalSettings.from(settings(server.url())), new ProfileResolver(slot -> {
+            throw new IllegalStateException("storage");
+        }, ModelAllowlist.empty(), Optional.empty()));
+        started.add(broken);
+        broken.start();
+        awaitState(broken, RuntimeStatus.State.READY);
+        TaskResult result = await(broken.submit(request(UUID.randomUUID(), InferenceSlot.STANDARD, "task")));
+        assertThat(result.status()).isEqualTo(Status.UNRESOLVED);
+        assertThat(result.errorCode()).isEqualTo("adapter-failure");
+        awaitState(broken, RuntimeStatus.State.UNAVAILABLE);
+    }
+
     private void awaitChats(int count) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (server.chats().size() < count && System.nanoTime() < deadline) {

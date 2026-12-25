@@ -105,6 +105,23 @@ class HostedTaskAdapterTest {
     }
 
     @Test
+    void anErrorInTheEngineItselfStillEndsTheRunningTask() throws Exception {
+        var settings = HostedSettings.from(settings(gateway.url()));
+        var destinations = new GatewayStatusClient(settings);
+        clients.add(destinations);
+        var broken = new HostedTaskAdapter(settings, new OpenAiChatProtocol(false), new ProfileResolver(slot -> {
+            throw new IllegalStateException("storage");
+        }, ModelAllowlist.empty(), Optional.empty()), destinations);
+        started.add(broken);
+        broken.start();
+        until(() -> broken.status().state() == RuntimeStatus.State.READY);
+        TaskResult result = await(broken.submit(request(UUID.randomUUID(), InferenceSlot.STANDARD, "task", 5)));
+        assertThat(result.status()).isEqualTo(Status.UNRESOLVED);
+        assertThat(result.errorCode()).isEqualTo("adapter-failure");
+        until(() -> broken.status().state() == RuntimeStatus.State.UNAVAILABLE);
+    }
+
+    @Test
     void eachTaskIsOneCallThroughTheGatewayWithTheSettingsOfItsSlot() throws Exception {
         gateway.answers("{\"a\":1}").answers("{\"b\":2}");
         TaskResult standard = run(UUID.randomUUID(), InferenceSlot.STANDARD, "first");

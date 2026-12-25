@@ -106,6 +106,19 @@ class CodexTaskAdapterTest {
     }
 
     @Test
+    void anErrorInTheEngineItselfStillEndsTheRunningTask() throws Exception {
+        adapter = new CodexTaskAdapter(settings(4), resolver(slot -> {
+            throw new IllegalStateException("storage");
+        }), server::memoryWire);
+        adapter.start();
+        ScriptedAppServer.await(() -> adapter.status().state() == RuntimeStatus.State.READY);
+        TaskResult result = run(UUID.randomUUID(), InferenceSlot.STANDARD, "Narrate.");
+        assertThat(result.status()).isEqualTo(Status.UNRESOLVED);
+        assertThat(result.errorCode()).isEqualTo("adapter-failure");
+        ScriptedAppServer.await(() -> adapter.status().state() == RuntimeStatus.State.UNAVAILABLE);
+    }
+
+    @Test
     void completedTurnCarriesExplicitSettingsOnEveryTurnAndReusesTheSessionThread() throws Exception {
         start(4);
         assertThat(adapter.status().state()).isEqualTo(RuntimeStatus.State.READY);
