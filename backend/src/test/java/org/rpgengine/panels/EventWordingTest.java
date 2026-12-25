@@ -65,6 +65,20 @@ class EventWordingTest {
                 "{\"questId\":\"survey\",\"outcomeId\":\"surveyed\"}"));
     }
 
+    /** What the player spent points on is named too: an attribute by the rules, a skill and an ability by their definition. */
+    @Test
+    void anAdvancementNamesWhatWasChosen() {
+        String chosen = "{\"actorId\":\"" + PLAYER + "\",\"kind\":\"%s\",\"id\":\"%s\",\"from\":%d,\"to\":%d}";
+        assertEquals("Mira improves Might from 2 to 3.", state(quests, SupportedLocale.EN, "CHARACTER_ADVANCED",
+                chosen.formatted("ATTRIBUTE", "might", 2, 3)));
+        assertEquals("Mira improves Bladework from 1 to 2.", state(quests, SupportedLocale.EN, "CHARACTER_ADVANCED",
+                chosen.formatted("SKILL", "bladework", 1, 2)));
+        assertEquals("Mira learns Catch Breath.", state(quests, SupportedLocale.EN, "CHARACTER_ADVANCED",
+                chosen.formatted("ABILITY", "steady", 0, 1)));
+        assertEquals("Mira learns old-trick.", state(quests, SupportedLocale.EN, "CHARACTER_ADVANCED",
+                chosen.formatted("ABILITY", "old-trick", 0, 1)));
+    }
+
     /** A secret quest is not named by the event that ends it, nor is anything the pack does not know. */
     @Test
     void whatHasNoPublicNameKeepsItsIdentity() {

@@ -77,6 +77,10 @@ record EventWording(SupportedLocale locale, PanelContent content, String hero, M
         replace(event, "restId", id -> nested("policies", id));
         items(event.path("offered"));
         items(event.path("requested"));
+        if (type.equals("CHARACTER_ADVANCED")) {
+            // Its "id" is an attribute of the rules, or a skill or an ability of the pack (P13.6-D).
+            replace(event, "id", event.path("kind").asString("").equals("ATTRIBUTE") ? id -> nested("attributes", id) : this::definition);
+        }
         String fight = fights.get(event.path("encounterId").asString(""));
         if (fight != null) {
             fight(type, event, fight);

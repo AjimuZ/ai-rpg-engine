@@ -7,6 +7,7 @@
   ([details](docs/13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
 - "Items left behind here" lists what defeated opponents left where you are, and lets you take it.
 - Nothing is spent or taken until you confirm it in the review. During a fight you can read the lists but not use them.
+- The journal and the book call what you improved or learned by its name.
 - The details of an action now also tell the experience you gained, a new level, and the items you obtained.
 - You see these sections only in adventures that declare growth or carried items. The included samples do not yet.
 - Checked: a compiler front end analysed the types of the page without building it; the repository checks pass. Not checked: the new
