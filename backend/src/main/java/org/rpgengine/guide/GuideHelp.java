@@ -36,7 +36,7 @@ public final class GuideHelp {
     /** Identity of a topic; it follows {@code topic:} in an entry's identity. */
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9-]{0,39}");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z]+)}");
-    /** Every label {@link GuideKnowledge} uses. A language with another set is refused. */
+    /** Every label {@link GuideKnowledge} and {@link GuideService} use. A language with another set is refused. */
     static final Set<String> LABELS = Set.of("place.title", "place.text", "place.keywords", "clock.title", "clock.text",
             "clock.keywords", "growth.title", "growth.text", "growth.keywords", "resource.text", "resource.keywords",
             "condition.text", "condition.keywords", "ability.text", "ability.keywords", "item.text", "item.worn",
@@ -46,7 +46,8 @@ public final class GuideHelp {
             "objective.optionalDone", "stance.KNOWS", "stance.BELIEVES", "stance.RUMORED", "stance.SUSPECTS", "stance.DOUBTS",
             "stance.COMMON", "promise.PROMISE", "promise.OBLIGATION", "promise.AGREEMENT", "promise.YOU_OWE",
             "promise.OWED_TO_YOU", "promise.BETWEEN_OTHERS", "promise.due", "promise.overdue", "promise.someone",
-            "promise.keywords");
+            "promise.keywords", "guide.name", "action.talk", "action.look-for-fights", "action.combat-panel",
+            "action.read-quests", "action.read-knowledge");
 
     private final Map<SupportedLocale, List<GuideKnowledge.Entry>> topics;
     private final Map<SupportedLocale, Map<String, String>> labels;
@@ -109,7 +110,7 @@ public final class GuideHelp {
                 Map<?, ?> text = object(topic.get(locale.tag()), id);
                 topics.get(locale).add(new GuideKnowledge.Entry("topic:" + id, GuideKnowledge.Kind.TOPIC,
                         text(text.get("title"), id, MAX_TITLE), text(text.get("text"), id, MAX_TEXT),
-                        words(keywords.get(locale.tag()), id)));
+                        words(keywords.get(locale.tag()), id), null));
             }
         }
         if (ids.isEmpty()) {
@@ -141,7 +142,7 @@ public final class GuideHelp {
     }
 
     /**
-     * @param locale interface language
+     * @param locale language of the wording
      * @return the topics in reviewed order
      */
     public List<GuideKnowledge.Entry> topics(SupportedLocale locale) {
@@ -156,7 +157,7 @@ public final class GuideHelp {
     /**
      * Fill a label. Values are inserted once and never read as placeholders themselves.
      *
-     * @param locale interface language
+     * @param locale language of the wording
      * @param key one of {@link #LABELS}
      * @param values alternating placeholder names and values
      * @return the wording

@@ -740,7 +740,8 @@ notice is produced.
 ## 15f. Implemented: guide answers (P15.3-A)
 
 The `guide` contract lets an authored persona answer one player question as advice, with no authority over the game. It is a
-typed contract and a validator only. No command, route, panel or pack field asks for an answer yet (see Not done).
+typed contract and a validator. Since P15.3-B.2 `GuideService` calls it for the engine's built-in guide
+([docs/10 section 10](10-gameplay-modules.md#10-guide-persona-module)); no route, panel or pack field asks for an answer yet.
 
 **Context (`GuideContext`).** Everything is supplied by trusted code from the persona's own knowledge; the contract never
 filters visibility itself.
@@ -799,17 +800,18 @@ and `ContractSchemaTest#guideSchemaMatchesTheValidatorFieldSets`:
 
 **Not done.**
 
-- No caller: no command, route, panel or presentation job asks the guide a question, and the persona is not authored data in
-  any pack. There is no `guide` module in the engine contract; a pack cannot enable or disable it.
-- No reader builds `knowledge` or `actions` from a persona's senses and discoveries. The caller supplies them.
+- No route or panel asks the guide a question, and the persona is not authored data in any pack. There is no `guide` module
+  in the engine contract; a pack cannot enable or disable it.
+- The only caller is the built-in guide (`GuideService`, P15.3-B.2). It builds `knowledge` from the help topics and the
+  player's own panels, and `actions` from a fixed list. No reader builds them from an authored persona's senses.
 - Drafting help for creative abilities (docs/10 section 10) has no contract.
 
 **Not proven.**
 
 - Paraphrased secrets and wording that implies an action was taken ("I have unlocked it") are not detectable
   mechanically; they remain a human-rubric evaluation (section 13).
-- No live model output was evaluated, and no test runs the guide against a database to show campaign rows unchanged,
-  because no path from the guide to the campaign exists.
+- No live model output was evaluated. `GuideServiceTest` (P15.3-B.2) compares the canonical rows before and after an answer on
+  a real database, but it was written and not executed.
 
 ## 16. Neutral protocol proof (P01.1)
 

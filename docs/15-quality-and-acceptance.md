@@ -51,6 +51,10 @@ guide module switch, pack data or caller yet. Details are in
 [docs/21 section 15f](21-ai-task-contracts-and-prompts.md#15f-implemented-guide-answers-p153-a) and the
 [P15.3 roadmap entry](16-development-roadmap.md#19-p15--complete-supported-world-and-optional-modules).
 
+P15.3-B.2 (25 December 2026) adds the missing run against a database as `GuideServiceTest`: real PostgreSQL and scheduler, a
+scripted runtime, and the canonical rows compared before and after an answer. The test was written and **not executed**, so
+QA-22 gains no evidence from it yet.
+
 P15.1-B verification (21 November 2026): `RelationshipWorldTest` (PostgreSQL, production command path) shows that each
 relationship change is one immutable row citing the event of its own revision, and that the change crossing the
 companion threshold is marked JOINED. A companion arrives with the player's move instead of following its schedule.

@@ -117,7 +117,13 @@
       "promise.due": "Due on day {day}, {time}.",
       "promise.overdue": "Overdue since day {day}, {time}.",
       "promise.someone": "someone",
-      "promise.keywords": "promise promises agreement"
+      "promise.keywords": "promise promises agreement",
+      "guide.name": "Guide",
+      "action.talk": "Write what you want to say",
+      "action.look-for-fights": "Look for fights you can start here",
+      "action.combat-panel": "Read the actions listed in the combat panel",
+      "action.read-quests": "Read your quests",
+      "action.read-knowledge": "Read what you know"
     },
     "it": {
       "place.title": "Dove ti trovi",
@@ -169,7 +175,13 @@
       "promise.due": "Scadenza: giorno {day}, {time}.",
       "promise.overdue": "Scadenza superata dal giorno {day}, {time}.",
       "promise.someone": "qualcuno",
-      "promise.keywords": "promessa promesse accordo"
+      "promise.keywords": "promessa promesse accordo",
+      "guide.name": "Guida",
+      "action.talk": "Scrivere ciò che vuoi dire",
+      "action.look-for-fights": "Cercare scontri che puoi iniziare qui",
+      "action.combat-panel": "Leggere le azioni elencate nel pannello di combattimento",
+      "action.read-quests": "Rileggere le tue missioni",
+      "action.read-knowledge": "Rileggere ciò che sai"
     }
   }
 }

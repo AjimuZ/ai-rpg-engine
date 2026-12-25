@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,10 @@ public final class GuideKnowledge {
     static final int MAX_TEXT = 1000;
     /** Most entries a question returns. */
     public static final int MAX_MATCHES = 5;
+    /** Beginning of a discovery's identity. */
+    private static final String DISCOVERY = "discovery:";
+    /** Quests the player can still do something about. */
+    private static final Set<String> OPEN = Set.of("active", "available");
     /** Shortest word that can say what a question is about. */
     private static final int SHORTEST = 3;
     /** Shortest shared beginning of two forms of one word. */
@@ -65,8 +70,9 @@ public final class GuideKnowledge {
      * @param title short name, or for a discovery the stance the character holds
      * @param text the statement, at most {@link #MAX_TEXT} characters
      * @param keywords further words that find it; never shown
+     * @param definition content definition whose public name the title shows, or null; never shown
      */
-    public record Entry(String id, Kind kind, String title, String text, List<String> keywords) {
+    public record Entry(String id, Kind kind, String title, String text, List<String> keywords, String definition) {
         /** Freeze the keywords and require the parts. */
         public Entry {
             Objects.requireNonNull(id, "id");
@@ -80,6 +86,11 @@ public final class GuideKnowledge {
         public String statement() {
             return cut(title + ": " + text);
         }
+
+        /** @return how to name the entry as a source: its title, or all of it for a discovery, whose title is only a stance */
+        public String label() {
+            return id.startsWith(DISCOVERY) ? statement() : title;
+        }
     }
 
     /**
@@ -88,7 +99,7 @@ public final class GuideKnowledge {
      *
      * @param help the wording
      * @param panels the player's panels
-     * @param locale interface language of the wording; names and statements keep the language they are written in
+     * @param locale language of the wording; names and statements keep the language they are written in
      * @return the entries; empty names are replaced by the stable identifier, as the panels do
      */
     public static List<Entry> facts(GuideHelp help, PlayPanels.Panels panels, SupportedLocale locale) {
@@ -96,55 +107,60 @@ public final class GuideKnowledge {
         if (panels.character() != null && panels.character().location() != null) {
             var place = panels.character().location();
             facts.add(entry(help, locale, "place:here", "place", help.label(locale, "place.title"),
-                    help.label(locale, "place.text", "name", name(place.name(), place.id()))));
+                    help.label(locale, "place.text", "name", name(place.name(), place.id())),
+                    definition(place.name(), place.id())));
         }
         var clock = panels.clock();
         facts.add(entry(help, locale, "clock:now", "clock", help.label(locale, "clock.title"),
-                help.label(locale, "clock.text", "day", clock.day(), "time", time(clock.hour(), clock.minute()))));
+                help.label(locale, "clock.text", "day", clock.day(), "time", time(clock.hour(), clock.minute())), null));
         if (panels.advancement() != null) {
             var growth = panels.advancement();
             facts.add(entry(help, locale, "growth:now", "growth", help.label(locale, "growth.title"),
                     help.label(locale, "growth.text", "level", growth.level(), "experience", growth.experience(), "training",
-                            growth.trainingPoints(), "attribute", growth.attributePoints())));
+                            growth.trainingPoints(), "attribute", growth.attributePoints()), null));
         }
         int number = 0;
         for (var quest : panels.quests()) {
             facts.add(entry(help, locale, "quest:" + ++number, "quest", name(quest.name(), quest.id()),
-                    quest(help, locale, quest)));
+                    quest(help, locale, quest), definition(quest.name(), quest.id())));
         }
         for (var discovery : panels.knowledge().discoveries()) {
-            facts.add(new Entry("discovery:" + discovery.claimId(), Kind.KNOWLEDGE,
-                    help.label(locale, "stance." + discovery.stance()), cut(discovery.statement()), List.of()));
+            facts.add(new Entry(DISCOVERY + discovery.claimId(), Kind.KNOWLEDGE,
+                    help.label(locale, "stance." + discovery.stance()), cut(discovery.statement()), List.of(), null));
         }
         for (var promise : panels.knowledge().promises()) {
             facts.add(entry(help, locale, "promise:" + promise.commitmentId(), "promise",
-                    promiseTitle(help, locale, promise), promiseText(help, locale, promise)));
+                    promiseTitle(help, locale, promise), promiseText(help, locale, promise), null));
         }
         number = 0;
         for (var resource : panels.resources()) {
             facts.add(entry(help, locale, "resource:" + ++number, "resource", name(resource.name(), resource.key()),
-                    help.label(locale, "resource.text", "current", resource.current(), "maximum", resource.maximum())));
+                    help.label(locale, "resource.text", "current", resource.current(), "maximum", resource.maximum()),
+                    definition(resource.name(), resource.key())));
         }
         number = 0;
         for (var condition : panels.conditions()) {
             facts.add(entry(help, locale, "condition:" + ++number, "condition", name(condition.name(), condition.id()),
-                    help.label(locale, "condition.text", "stacks", condition.stacks(), "rounds", condition.remainingRounds())));
+                    help.label(locale, "condition.text", "stacks", condition.stacks(), "rounds", condition.remainingRounds()),
+                    definition(condition.name(), condition.id())));
         }
         number = 0;
         for (var ability : panels.abilities()) {
             facts.add(entry(help, locale, "ability:" + ++number, "ability", name(ability.name(), ability.id()),
-                    help.label(locale, "ability.text", "rank", ability.rank())));
+                    help.label(locale, "ability.text", "rank", ability.rank()), definition(ability.name(), ability.id())));
         }
         number = 0;
         for (var item : panels.inventory()) {
             facts.add(entry(help, locale, "item:" + ++number, "item", name(item.name(), item.definitionId()),
-                    help.label(locale, item.wornIn() == null ? "item.text" : "item.worn", "quantity", item.quantity())));
+                    help.label(locale, item.wornIn() == null ? "item.text" : "item.worn", "quantity", item.quantity()),
+                    definition(item.name(), item.definitionId())));
         }
         number = 0;
         for (var lot : panels.loot() == null ? List.<PlayPanels.Lot>of() : panels.loot()) {
             facts.add(entry(help, locale, "loot:" + ++number, "loot", name(lot.name(), lot.definitionId()),
                     lot.holder() == null ? help.label(locale, "loot.left", "quantity", lot.quantity())
-                            : help.label(locale, "loot.text", "holder", lot.holder().text(), "quantity", lot.quantity())));
+                            : help.label(locale, "loot.text", "holder", lot.holder().text(), "quantity", lot.quantity()),
+                    definition(lot.name(), lot.definitionId())));
         }
         return List.copyOf(facts);
     }
@@ -179,6 +195,37 @@ public final class GuideKnowledge {
         // The sort is stable, so equal entries keep the order they were given in.
         found.sort(Comparator.comparingInt((Scored scored) -> -scored.score()).thenComparing(scored -> scored.entry().kind()));
         return found.stream().limit(limit).map(Scored::entry).toList();
+    }
+
+    /**
+     * Choose what a written answer may rest on: the matches, then the place, the time, the open quests, every topic, the
+     * discoveries and the promises, each once. Topics come early because a question may be about one without sharing a word
+     * with it, which {@link #match} cannot see.
+     *
+     * @param matches the entries the question matched, best first
+     * @param topics the built-in topics
+     * @param facts what {@link #facts} returned for the same panels
+     * @param panels the player's panels
+     * @param limit most entries to return
+     * @return the chosen entries, the most relevant first
+     */
+    static List<Entry> select(List<Entry> matches, List<Entry> topics, List<Entry> facts, PlayPanels.Panels panels, int limit) {
+        var open = new HashSet<String>();
+        for (int index = 0; index < panels.quests().size(); index++) {
+            if (OPEN.contains(panels.quests().get(index).status())) {
+                open.add("quest:" + (index + 1));
+            }
+        }
+        var chosen = new LinkedHashMap<String, Entry>();
+        matches.forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        facts.stream().filter(entry -> entry.id().equals("place:here") || entry.id().equals("clock:now"))
+                .forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        facts.stream().filter(entry -> open.contains(entry.id())).forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        topics.forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        // The panels list the newest discovery and promise first.
+        facts.stream().filter(entry -> entry.id().startsWith(DISCOVERY)).forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        facts.stream().filter(entry -> entry.id().startsWith("promise:")).forEach(entry -> chosen.putIfAbsent(entry.id(), entry));
+        return chosen.values().stream().limit(limit).toList();
     }
 
     /**
@@ -224,8 +271,14 @@ public final class GuideKnowledge {
     }
 
     /** An entry of the player's knowledge found by its kind's own words as well as by its title and text. */
-    private static Entry entry(GuideHelp help, SupportedLocale locale, String id, String group, String title, String text) {
-        return new Entry(id, Kind.KNOWLEDGE, cut(title), cut(text), List.of(help.label(locale, group + ".keywords")));
+    private static Entry entry(GuideHelp help, SupportedLocale locale, String id, String group, String title, String text,
+            String definition) {
+        return new Entry(id, Kind.KNOWLEDGE, cut(title), cut(text), List.of(help.label(locale, group + ".keywords")), definition);
+    }
+
+    /** The definition behind a public name. Without one the name may be secret text, so nothing may be looked up by it. */
+    private static String definition(PlayPanels.Text name, String id) {
+        return name == null ? null : id;
     }
 
     /** A quest's standing, summary, listed objectives and ending, as far as the panels show them. */

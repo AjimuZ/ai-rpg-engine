@@ -6533,7 +6533,7 @@ this update. No combat runtime/browser result is claimed.
     - **Topics.** `GuideHelp` loads ten explanations in both languages and refuses an incomplete document at startup.
     - **Known facts.** `GuideKnowledge.facts` words what `PlayPanels` shows the player, with the stance of each discovery.
       `match` finds at most five entries by folded words, without inference.
-    - **Settings.** `engine.guide.mode` (`off`, `help`, `ai`; default `help`), `slot` and `budget-seconds`. No code reads them yet.
+    - **Settings.** `engine.guide.mode` (`off`, `help`, `ai`; default `help`), `slot` and `budget-seconds`.
     - **Repository check.** `localization` also verifies that a screen text quoted by a topic is a unit of the interface catalog,
       with the matching translation.
     - **Tests (not executed).** `GuideSettingsTest` (3), `GuideHelpTest` (3), `GuideKnowledgeTest` (7) and two new cases in
@@ -6542,6 +6542,18 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` with 0 findings. The matching rules were tried on 24 questions with a
       separate script.
     - **Not checked.** A real build and every test. The Italian texts had one author pass and no independent review.
+  - P15.3-B.2, written answers, 25 December 2026 (written, analysed, not built and not run).
+    - **Service.** `GuideService.ask` returns the matching entries and, in the mode `ai`, one answer validated by the `guide`
+      contract. An invalid, late or missing answer leaves the entries. `view` says what the section offers.
+    - **Context.** At most 32 entries, chosen by `GuideKnowledge.select`, the actions the page offers now from a fixed list,
+      the pack's terminology and the withheld phrases as a guard. An entry names its definition only when its name is public.
+    - **No effect on play.** No campaign row changes, and the question is neither stored nor logged. One question at a time,
+      because a waiting question holds one of the four places for browser changes.
+    - **Tests (not executed).** `GuideServiceTest` (11, PostgreSQL and a scripted runtime), two more cases in
+      `GuideKnowledgeTest`, and `GuideService` in `SchedulerBoundaryTest`.
+    - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
+      `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** A real build, every test and a live answer. No route or page uses the service yet.
 - [x] P15.4 Add creative ability drafting, validation preview, explicit execution, learned recipes, and bounded high-power profiles.
   - P15.4-A (21 November 2026; partial, the box stays unchecked). This adds the draft and its validation preview as pure
     code in the new package `org.rpgengine.creative`. It adds no migration, route, command, pack field or page.

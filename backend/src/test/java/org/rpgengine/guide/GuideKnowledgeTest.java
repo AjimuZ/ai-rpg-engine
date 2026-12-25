@@ -2,6 +2,7 @@ package org.rpgengine.guide;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -68,6 +69,36 @@ class GuideKnowledgeTest {
                 List.of(), List.of(), List.of(), List.of(), new PlayPanels.Knowledge(0, List.of(), 0, List.of()),
                 new PlayPanels.Journal(List.of(), null), null, null);
         assertEquals(List.of("clock:now"), GuideKnowledge.facts(HELP, bare, SupportedLocale.EN).stream()
+                .map(GuideKnowledge.Entry::id).toList());
+    }
+
+    /** A public name can be looked up in the pack's terminology; an identifier shown for want of one cannot. */
+    @Test
+    void onlyAPublicNameLeadsToItsDefinition() {
+        var facts = GuideKnowledge.facts(HELP, panels(), SupportedLocale.EN);
+        assertEquals("trailhead", facts.get(0).definition());
+        assertEquals("survey", facts.get(3).definition());
+        assertNull(facts.get(4).definition(), "the name of a secret quest is secret text");
+        assertNull(facts.get(5).definition());
+        assertEquals("sword", facts.get(10).definition());
+        assertNull(HELP.topics(SupportedLocale.EN).getFirst().definition());
+        // A source is named by its title, except a discovery, whose title says only how it is held.
+        assertEquals("Find the Waystone", facts.get(3).label());
+        assertEquals("A rumor your character heard: The warden hides a key.", facts.get(5).label());
+    }
+
+    /** An answer may rest on the matches, then on place, time, open quests, topics, discoveries and promises, each once. */
+    @Test
+    void aWrittenAnswerRestsOnTheMostRelevantEntries() {
+        var topics = HELP.topics(SupportedLocale.EN);
+        var facts = GuideKnowledge.facts(HELP, panels(), SupportedLocale.EN);
+        var matches = List.of(facts.get(10), facts.get(1));
+        var expected = new ArrayList<>(List.of("item:1", "clock:now", "place:here", "quest:1"));
+        topics.forEach(topic -> expected.add(topic.id()));
+        expected.addAll(List.of("discovery:" + CLAIM, "promise:" + PROMISE));
+        assertEquals(expected, GuideKnowledge.select(matches, topics, facts, panels(), 32).stream()
+                .map(GuideKnowledge.Entry::id).toList());
+        assertEquals(expected.subList(0, 3), GuideKnowledge.select(matches, topics, facts, panels(), 3).stream()
                 .map(GuideKnowledge.Entry::id).toList());
     }
 
@@ -139,7 +170,7 @@ class GuideKnowledgeTest {
     }
 
     private static GuideKnowledge.Entry entry(String id, GuideKnowledge.Kind kind, String title, String text) {
-        return new GuideKnowledge.Entry(id, kind, title, text, List.of());
+        return new GuideKnowledge.Entry(id, kind, title, text, List.of(), null);
     }
 
     private static PlayPanels.Text text(String value) {
