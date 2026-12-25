@@ -285,7 +285,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns/{id}/encounter` | Public current combat projection (P12.1-A): initiative, action points, zones and passages, standings and conditions, the player's own values, defenses known from assessments, objectives, legal candidates with costs and targets, the verdict awaiting settlement | No advancement or write; no raw enemy secrets ([details](#p121-a-combat-projection)) |
 | `POST /api/v1/campaigns/{id}/ai-session/renew` | Renew every AI session of an idle campaign (P09.4) | Does not advance the world or change the transcript; 409 while anything of the campaign runs |
 | `GET /api/v1/campaigns/{id}/resume` | Short factual resume card (P09.5) | No advancement or write; shows missing pinned content and the mutation pause |
-| `GET /api/v1/runtime/status` | Selected narration runtime (Codex or Claude), version, account and model readiness | No credentials or raw RPC identifiers; read-only, the runtime is changed through the launcher (ADR 0020) |
+| `GET /api/v1/runtime/status` | Selected narration runtime (Codex or Claude) with its version, billing, readiness, sign-in word, holds, estimated cost and last change. Implemented (P20.3-C) | Owner-only and read-only; sends nothing to the runtime; no credentials, account, model or raw RPC identifiers; the runtime is changed through the launcher ([details](#p203-c-narration-runtime-status)) |
 | `GET /api/v1/models/status` | Slots, assigned backends and models, billing and privacy classes, probe results, hardware profile and admission state | No keys or endpoint credentials; read-only. Implemented (P21.3-A) for the four slots, their class badges, fallbacks, acknowledgements and last probe; the hardware profile has its own route below, and the admission state is not part of it yet |
 | `GET /api/v1/models/advice` | Hardware advice (P21.3-F.4): the rating of every catalog model for this computer, suggested slot sets, and the models each backend offers now. Settings → Models shows it (P21.3-F.5) | Owner-only and read-only; no key, address, path or full hardware profile ([details](34-inference-backends-and-model-selection.md#p213-f4-advice-route)) |
 | `GET /api/v1/models/backends` | State of every backend, of its key and of its call budget (P21.3-E.5). Settings → Models shows it (P21.3-E.7) | Owner-only and read-only; contacts no provider; no key, address or model name ([details](34-inference-backends-and-model-selection.md#p213-e5-backends-route)) |
@@ -819,6 +819,26 @@ The name of a place or an ability is `{text, locale, fallback}`, or null for a d
 definition of a dependency pack. The options come from the admission rules themselves (`commands.ExplorationOptions`), so a
 blocked link, a secret place or a concealed person is absent rather than listed as refused. An option is still an offer and not a
 permission: the command route checks everything again. No page reads this route yet.
+
+### P20.3-C narration runtime status
+
+Written on 25 December 2026. Analysed by a compiler front end, not built, not run. `GET /api/v1/runtime/status` (owner only) answers from what the engine already knows and sends nothing to the runtime.
+
+```json
+{"runtime": "claude", "version": "2.1.323", "billing": "subscription", "experimental": true,
+ "state": "unavailable", "reason": "sign-in-required", "signIn": "signed-out", "loginExpiresAt": null,
+ "unavailableUntil": null, "estimatedCostUsd": null, "queued": 0, "active": 0, "suspension": null,
+ "lastChange": {"from": {"runtime": "codex", "version": "0.164.0"}, "to": {"runtime": "claude", "version": "2.1.323"},
+                "billing": "subscription", "at": "2026-12-25T10:00:00Z"}}
+```
+
+- `runtime` is `codex`, `claude` or `none`. With `none` the engine runs without a narration runtime: `state` is `disabled`, `reason` is `runtime-not-configured`, and the account members are null. Other backends may still serve text slots.
+- `state` is `starting`, `ready`, `unavailable`, `disabled`, `stopping` or `stopped`, and describes this runtime alone. `reason` is a fixed code, null when ready; those of the second runtime are in [its document](33-claude-runtime-integration.md#42-engine-adapter-p203-a).
+- `signIn` is `signed-in`, `signed-out`, `unsupported`, `api-key`, `unknown`, or null when the adapter reports none, as for Codex. `unavailableUntil` is the expected end of a usage limit, null when nothing holds the runtime or the end is unknown.
+- `estimatedCostUsd` is the client's own estimate since the engine started, as text with six decimals. It is present only with API-key billing and is not a bill.
+- `suspension` (`code`, `until`) is the pause of background work after a limit or an account problem. Player actions are not paused.
+- `lastChange` is the latest recorded change of runtime, version or billing. `from` is null when nothing was recorded before.
+- 403 `LOCAL_ADMISSION_DENIED`; 503 `RUNTIME_STATUS_UNAVAILABLE` when the record cannot be read.
 
 ### P15.3-B in-game help
 

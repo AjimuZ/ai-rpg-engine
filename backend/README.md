@@ -1093,8 +1093,12 @@ the stored account backoff belongs to the earlier account. A storage failure sto
 a runtime nothing is read or written. The rules are in
 [docs/33 section 6](../docs/33-claude-runtime-integration.md#6-sessions-interruption-and-recovery).
 
+`RuntimeStatusController` (P20.3-C) serves `GET /api/v1/runtime/status` from the selected adapter's
+own state, the scheduler's backoff and the last change. It reads and never contacts the runtime
+([docs/13](../docs/13-api-and-ui.md#p203-c-narration-runtime-status)).
+
 `RuntimeSelectionRecorderTest` covers the rules in memory, `RuntimeSelectionPersistenceTest` the
-tables in PostgreSQL.
+tables in PostgreSQL and `RuntimeStatusControllerTest` the body of the route.
 
 ## Intent and narration task contracts (P08.2)
 

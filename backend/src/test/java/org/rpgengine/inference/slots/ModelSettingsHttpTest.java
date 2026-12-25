@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Real HTTP and PostgreSQL acceptance of the owner-only model status, settings and probe routes. */
+/** Real HTTP and PostgreSQL acceptance of the owner-only model routes and of the runtime status route. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "engine.http.owner-id=00000000-0000-0000-0000-000000000213")
 class ModelSettingsHttpTest {
@@ -248,6 +248,16 @@ class ModelSettingsHttpTest {
         assertThat(advice.get("profile").get("gpu").isNull()).isTrue();
         assertThat(advice.get("text")).isEmpty();
         assertThat(advice.get("offers")).as("the test installation has no text backend").isEmpty();
+    }
+
+    @Test
+    void theRuntimeStatusNeedsAdmissionAndSaysThatNoneIsConfigured() throws Exception {
+        assertThat(exchange("GET", "/api/v1/runtime/status", "", "").status()).isEqualTo(403);
+        var reply = exchange("GET", "/api/v1/runtime/status", "", headers());
+        assertThat(reply.status()).isEqualTo(200);
+        JsonNode body = json.readTree(reply.body());
+        assertThat(body.get("runtime").asText()).isEqualTo("none");
+        assertThat(body.get("state").asText()).isEqualTo("disabled");
     }
 
     @Test

@@ -125,6 +125,47 @@ class SlotSettingsServiceTest {
     }
 
     @Test
+    void theSecondRuntimeWithAKeyIsMeteredWhateverTheStoredClassSays() {
+        SlotAssignments configured = slot -> Optional.ofNullable(environment.get(slot));
+        var metered = new SlotSettingsService(store, (backend, settings) -> verdicts.getOrDefault(backend,
+                BackendProbe.Outcome.ready()), configured, Clock.fixed(NOW, ZoneOffset.UTC), event -> { }, true);
+        service.update(request(ModelSlot.LIGHT, "codex", "model-a", null, BackendClass.SUBSCRIPTION));
+        metered.warm();
+
+        assertThatThrownBy(() -> metered.update(request(ModelSlot.LIGHT, "claude", "model-b", null, BackendClass.SUBSCRIPTION)))
+                .isInstanceOfSatisfying(SlotSettingsService.AcknowledgementRequired.class, refused -> {
+                    assertThat(refused.from()).isEqualTo(BackendClass.SUBSCRIPTION);
+                    assertThat(refused.to()).isEqualTo(BackendClass.METERED);
+                });
+        var saved = metered.update(request(ModelSlot.LIGHT, "claude", "model-b", null, BackendClass.METERED,
+                new SlotSetting.Fallback("codex", "model-c", "low")));
+        assertThat(saved.backendClass()).isEqualTo(BackendClass.METERED);
+        assertThat(saved.acknowledgedClass()).isEqualTo(BackendClass.METERED);
+        assertThat(store.rows.get(ModelSlot.LIGHT).setting().backendClass()).as("the row stays readable after a change of billing")
+                .isEqualTo(BackendClass.SUBSCRIPTION);
+        assertThat(metered.update(request(ModelSlot.LIGHT, "claude", "model-c", null, null)).model())
+                .as("the class did not change again").isEqualTo("model-c");
+
+        environment.put(InferenceSlot.STANDARD, SlotAssignment.of("claude", new EffectiveSettings("model-a", "medium")));
+        assertThat(metered.status().get(1).backendClass()).isEqualTo(BackendClass.METERED);
+        assertThat(service.status().get(1).backendClass()).isEqualTo(BackendClass.SUBSCRIPTION);
+    }
+
+    @Test
+    void aMeteredRuntimeAndAPlanNeverReplaceEachOther() {
+        verdicts.put("claude", BackendProbe.Outcome.unreachable("down"));
+        BackendProbe probe = (backend, settings) -> verdicts.getOrDefault(backend, BackendProbe.Outcome.ready());
+        SlotAssignments none = slot -> Optional.empty();
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var plan = new SlotSettingsService(store, probe, none, clock, event -> { }, false);
+        plan.update(request(ModelSlot.LIGHT, "claude", "model-a", null, BackendClass.SUBSCRIPTION,
+                new SlotSetting.Fallback("codex", "model-b", "low")));
+        assertThat(plan.choose(ModelSlot.LIGHT)).isInstanceOf(SlotFallback.Chosen.class);
+        var metered = new SlotSettingsService(store, probe, none, clock, event -> { }, true);
+        assertThat(metered.choose(ModelSlot.LIGHT)).isInstanceOf(SlotFallback.Unavailable.class);
+    }
+
+    @Test
     void aRefusedOrFailedSaveAnnouncesNothing() {
         List<Object> events = new ArrayList<>();
         var announcing = announcing(events);

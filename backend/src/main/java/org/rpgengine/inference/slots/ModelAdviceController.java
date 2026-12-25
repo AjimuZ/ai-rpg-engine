@@ -19,6 +19,7 @@ import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
+import org.rpgengine.inference.SelectedRuntime;
 import org.rpgengine.inference.SlotAssignment;
 import org.rpgengine.inference.catalog.AdviceReport;
 import org.rpgengine.inference.catalog.CatalogEntry;
@@ -47,8 +48,6 @@ public class ModelAdviceController {
     static final String PROFILE = "engine.inference.hardware-profile";
     private static final String LOCAL_TEXT = "local";
     private static final String LOCAL_IMAGE = ImageAssignments.DEFAULT_BACKEND;
-    /** The backend a preset means by the agent runtime. */
-    private static final String RUNTIME = ConfiguredSlotAssignments.DEFAULT_BACKEND;
     /** Effort of a local model in a preset: structured output with thinking is unproven (docs/34 section 7). */
     private static final String LOCAL_EFFORT = "none";
 
@@ -57,6 +56,8 @@ public class ModelAdviceController {
     private final ObjectProvider<ImageServerFacts> images;
     private final ObjectProvider<ImageGenerationPort> pictures;
     private final ConfiguredSlotAssignments startup;
+    /** The backend a preset means by the agent runtime. */
+    private final String runtime;
 
     /**
      * @param environment source of the hardware profile
@@ -64,15 +65,17 @@ public class ModelAdviceController {
      * @param images provider of the facts of the local image servers, possibly none
      * @param pictures provider of the installed image backends, possibly none
      * @param startup the text slots as configured at startup, which name the runtime's models
+     * @param selected the installation's narration runtime
      */
     public ModelAdviceController(Environment environment, ObjectProvider<NarrationTaskPort> port,
             ObjectProvider<ImageServerFacts> images, ObjectProvider<ImageGenerationPort> pictures,
-            ConfiguredSlotAssignments startup) {
+            ConfiguredSlotAssignments startup, SelectedRuntime selected) {
         report = AdviceReport.of(ModelCatalog.bundled(), environment.getProperty(PROFILE));
         this.port = Objects.requireNonNull(port, "port");
         this.images = Objects.requireNonNull(images, "images");
         this.pictures = Objects.requireNonNull(pictures, "pictures");
         this.startup = Objects.requireNonNull(startup, "startup");
+        runtime = selected.name();
     }
 
     /**
@@ -183,9 +186,9 @@ public class ModelAdviceController {
             case "local-image" -> Optional.of(assignment(slot.slot(), LOCAL_IMAGE, model(slot), null));
             case "runtime" -> {
                 Optional<EffectiveSettings> settings = ModelSlot.parse(slot.slot()).flatMap(ModelSlot::text)
-                        .flatMap(startup::resolve).filter(assigned -> assigned.backend().equals(RUNTIME))
+                        .flatMap(startup::resolve).filter(assigned -> assigned.backend().equals(runtime))
                         .map(SlotAssignment::primary);
-                yield Optional.of(assignment(slot.slot(), RUNTIME, settings.map(EffectiveSettings::model).orElse(null),
+                yield Optional.of(assignment(slot.slot(), runtime, settings.map(EffectiveSettings::model).orElse(null),
                         settings.map(EffectiveSettings::effort).orElse(null)));
             }
             default -> Optional.empty();

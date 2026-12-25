@@ -27,6 +27,7 @@ import org.rpgengine.inference.ImageGenerationPort;
 import org.rpgengine.inference.ImageServerFacts;
 import org.rpgengine.inference.ModelOffer;
 import org.rpgengine.inference.NarrationTaskPort;
+import org.rpgengine.inference.SelectedRuntime;
 import org.rpgengine.inference.SlotAssignment;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.ResponseEntity;
@@ -77,7 +78,7 @@ class ModelAdviceControllerTest {
         }
         return new ModelAdviceController(environment, beans.getBeanProvider(NarrationTaskPort.class),
                 beans.getBeanProvider(ImageServerFacts.class), beans.getBeanProvider(ImageGenerationPort.class),
-                new ConfiguredSlotAssignments(environment));
+                new ConfiguredSlotAssignments(environment), new SelectedRuntime(environment));
     }
 
     private void profile(String fixture) throws IOException {
@@ -218,6 +219,14 @@ class ModelAdviceControllerTest {
 
         profile("no-gpu");
         assertThat(advice().get("presets").get(2).get("slots")).as("no local picture, so the slot is left out").hasSize(3);
+    }
+
+    @Test
+    void presetsNameTheSelectedRuntime() throws IOException {
+        profile("reference-host");
+        environment.setProperty(SelectedRuntime.PROPERTY, "claude");
+        assertThat(advice().get("presets").get(2).get("slots").get(2)).as("the owner still chooses its model")
+                .isEqualTo(json.readTree("{\"slot\":\"text.deliberate\",\"backend\":\"claude\",\"model\":null,\"effort\":null}"));
     }
 
     @Test

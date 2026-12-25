@@ -8643,6 +8643,18 @@ Scheduling: this package follows the core packages in roadmap order and gates P1
       migration was never applied to a database, `test_backup.py` was not run, and there was no dump/restore rehearsal.
     - Remaining: the status route that shows the record, the packaged service and launcher choice (P20.2), and parity
       with a real switch (P20.4).
+  - 2026-12-25 P20.3-C (code written, not run; the P20.3 task is not done): the status route of the narration runtime.
+    - Delivered: `GET /api/v1/runtime/status` with runtime, version, billing, readiness, sign-in word, holds, estimated
+      cost, background pause and last change (docs/13); the admission filter covers `/api/v1/runtime`. The presets of the
+      model advice name the selected runtime instead of Codex. A slot on the second runtime counts as billed per use
+      while it runs with an API key: its badge says so, and assigning it needs that acknowledgement.
+    - Decided: the stored class of a slot stays the one its protocol fixes, because a stored row that disagrees is
+      unreadable; only the displayed and the acknowledged class follow the billing.
+    - Tests written: `RuntimeStatusControllerTest` (5 cases), two cases in `SlotSettingsServiceTest`, one in
+      `ModelAdviceControllerTest`, one in `ModelSettingsHttpTest`, and two paths in `LocalHttpAdmissionTest`.
+    - Checked: the Java sources and tests were analysed by a compiler front end with no error, and `python -B
+      tools/repository_checks/checks.py all` reported 0 findings. Not checked: nothing was built and no test has run.
+    - Remaining: the page that shows it, then parity (P20.4).
 - [ ] P20.4 Verify parity and the supported claim: run the same neutral fixtures through both adapters (QA-42), including switch and restart, no failover, limit and overage, unknown-setting and unsupported-version refusal, mixed-credential guards and secret sentinels. The owner runs an opt-in live neutral smoke for the chosen sign-in mode. Record the terms-review outcome. If it rejects a mode, document that mode as disabled and keep the rest.
 
 **Exit:** the owner can select Codex or Claude with one setting; exactly one runtime serves tasks; neither can write canonical state or use tools; unavailability never switches runtimes; and the documentation states which Claude sign-in modes are supported and why. **Checks:** QA-42, extended QA-28, QA-16 secret sentinels, and QA-33–35 unaffected by a switch. **Suggested commit:** `Add a selectable second narration runtime`.

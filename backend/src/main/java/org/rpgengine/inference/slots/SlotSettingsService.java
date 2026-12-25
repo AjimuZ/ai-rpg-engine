@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.rpgengine.inference.EffectiveSettings;
 import org.rpgengine.inference.InferenceSlot;
+import org.rpgengine.inference.SelectedRuntime;
 import org.rpgengine.inference.SlotAssignment;
 import org.rpgengine.inference.SlotAssignments;
 import org.rpgengine.inference.ConfiguredSlotAssignments;
@@ -31,6 +32,8 @@ import org.springframework.stereotype.Service;
  *       its time. A slot that is not assigned counts as {@code local}, because nothing leaves the
  *       machine for it, so the first assignment to a class that does leave needs an acknowledgement.
  *       An environment assignment of an endpoint has no known class, so replacing it always does.</li>
+ *   <li>The second narration runtime with an API key counts as {@code metered} here. Storage keeps the class its
+ *       protocol fixes, so a change of its billing leaves every saved row readable.</li>
  *   <li>A stored assignment overrides the environment assignment of the same text slot.</li>
  *   <li>A changed assignment loses its probe result: a probe describes one exact assignment.</li>
  *   <li>A changed assignment publishes {@link SlotAssignmentChanged} after it is saved; an identical
@@ -134,6 +137,7 @@ public class SlotSettingsService {
     private final SlotAssignments configured;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final boolean meteredAgent;
     private final Object lock = new Object();
     private volatile Map<ModelSlot, SlotSettingsStore.Stored> cache;
 
@@ -142,11 +146,13 @@ public class SlotSettingsService {
      * @param probe readiness probe port
      * @param configured the startup-settings assignments, shown for slots with no stored one
      * @param events receives {@link SlotAssignmentChanged}
+     * @param runtime the selected narration runtime, whose billing decides the class of its slots
      */
     @Autowired
     public SlotSettingsService(SlotSettingsStore store, BackendProbe probe, ConfiguredSlotAssignments configured,
-            ApplicationEventPublisher events) {
-        this(store, probe, (SlotAssignments) configured, Clock.systemUTC(), events);
+            ApplicationEventPublisher events, SelectedRuntime runtime) {
+        this(store, probe, (SlotAssignments) configured, Clock.systemUTC(), events,
+                runtime.name().equals(SelectedRuntime.CLAUDE) && runtime.billing() == SelectedRuntime.Billing.API_KEY);
     }
 
     SlotSettingsService(SlotSettingsStore store, BackendProbe probe, SlotAssignments configured, Clock clock) {
@@ -155,11 +161,18 @@ public class SlotSettingsService {
 
     SlotSettingsService(SlotSettingsStore store, BackendProbe probe, SlotAssignments configured, Clock clock,
             ApplicationEventPublisher events) {
+        this(store, probe, configured, clock, events, false);
+    }
+
+    /** @param meteredAgent whether the second narration runtime is billed per use */
+    SlotSettingsService(SlotSettingsStore store, BackendProbe probe, SlotAssignments configured, Clock clock,
+            ApplicationEventPublisher events, boolean meteredAgent) {
         this.store = Objects.requireNonNull(store, "store");
         this.probe = Objects.requireNonNull(probe, "probe");
         this.configured = Objects.requireNonNull(configured, "configured");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.events = Objects.requireNonNull(events, "events");
+        this.meteredAgent = meteredAgent;
     }
 
     /** Load the settings once the application is up, so the first task does not read storage. */
@@ -208,7 +221,7 @@ public class SlotSettingsService {
             Map<ModelSlot, SlotSettingsStore.Stored> current = stored();
             SlotSettingsStore.Stored previous = current.get(setting.slot());
             BackendClass from = currentClass(setting.slot(), previous);
-            BackendClass to = setting.backendClass();
+            BackendClass to = effective(setting.backend(), setting.backendClass());
             BackendClass acknowledged = previous == null ? null : previous.acknowledgedClass();
             Instant acknowledgedAt = previous == null ? null : previous.acknowledgedAt();
             Instant now = clock.instant();
@@ -318,7 +331,8 @@ public class SlotSettingsService {
 
     /**
      * Choose the candidate that serves a slot now: the primary, or a configured fallback of the
-     * same class (see {@link SlotFallback}). Probes candidates live and records nothing.
+     * same class (see {@link SlotFallback}), also counting how the runtime is billed now. Probes
+     * candidates live and records nothing.
      *
      * @param slot the slot
      * @return the chosen candidate, or the explicit unavailable refusal; never a candidate of
@@ -327,7 +341,11 @@ public class SlotSettingsService {
      */
     public SlotFallback.Selection choose(ModelSlot slot) {
         SlotSetting setting = setting(slot).orElseThrow(NotAssigned::new);
+        BackendClass own = effective(setting.backend(), setting.backendClass());
         return SlotFallback.select(setting, candidate -> {
+            if (effective(candidate.backend(), setting.classOf(candidate)) != own) {
+                return false;
+            }
             try {
                 return probe.probe(candidate.backend(), new EffectiveSettings(candidate.model(), candidate.effort()))
                         .state() == ProbeState.READY;
@@ -355,7 +373,8 @@ public class SlotSettingsService {
         if (row != null) {
             SlotSetting setting = row.setting();
             return new SlotStatus(slot, Source.SETTINGS, setting.backend(), setting.model(), setting.effort(),
-                    setting.backendClass(), setting.fallbacks(), row.acknowledgedClass(), row.acknowledgedAt(),
+                    effective(setting.backend(), setting.backendClass()), setting.fallbacks(), row.acknowledgedClass(),
+                    row.acknowledgedAt(),
                     row.probe(), row.updatedAt());
         }
         Optional<SlotAssignment> env = environment(slot);
@@ -365,8 +384,8 @@ public class SlotSettingsService {
                     .map(entry -> new SlotSetting.Fallback(assignment.backend(), entry.model(), entry.effort()))
                     .toList();
             return new SlotStatus(slot, Source.ENVIRONMENT, assignment.backend(), assignment.primary().model(),
-                    assignment.primary().effort(), SlotBackends.fixedClass(assignment.backend()).orElse(null),
-                    alternatives, null, null, ProbeResult.notRun(), null);
+                    assignment.primary().effort(), fixedClass(assignment.backend()), alternatives, null, null,
+                    ProbeResult.notRun(), null);
         }
         return new SlotStatus(slot, Source.UNASSIGNED, null, null, null, null, List.of(), null, null,
                 ProbeResult.notRun(), null);
@@ -375,13 +394,27 @@ public class SlotSettingsService {
     /** The class a slot has now: stored, else environment (null when unknown), else local. */
     private BackendClass currentClass(ModelSlot slot, SlotSettingsStore.Stored previous) {
         if (previous != null) {
-            return previous.setting().backendClass();
+            return effective(previous.setting().backend(), previous.setting().backendClass());
         }
         Optional<SlotAssignment> env = environment(slot);
         if (env.isPresent()) {
-            return SlotBackends.fixedClass(env.get().backend()).orElse(null);
+            return fixedClass(env.get().backend());
         }
         return BackendClass.LOCAL;
+    }
+
+    /** @return the class a backend has now, or null when the owner must declare it */
+    private BackendClass fixedClass(String backend) {
+        return SlotBackends.fixedClass(backend).map(fixed -> effective(backend, fixed)).orElse(null);
+    }
+
+    /**
+     * @param backend protocol adapter name
+     * @param derived the class its protocol or its declaration fixes, which is also the stored one
+     * @return the class that is true now: per-use billing when the owner runs the second runtime with a key
+     */
+    private BackendClass effective(String backend, BackendClass derived) {
+        return meteredAgent && backend.equals(SelectedRuntime.CLAUDE) ? BackendClass.METERED : derived;
     }
 
     private Optional<SlotAssignment> environment(ModelSlot slot) {

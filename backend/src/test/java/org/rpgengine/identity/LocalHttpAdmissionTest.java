@@ -59,7 +59,7 @@ class LocalHttpAdmissionTest {
     }
 
     /**
-     * Every adventure and installed-pack method, including future routes, receives the same session and
+     * Every adventure, installed-pack and runtime method, including future routes, receives the same session and
      * mutation-CSRF boundary.
      */
     @Test
@@ -68,7 +68,7 @@ class LocalHttpAdmissionTest {
         var bootstrap = response(filter, request("GET", "/api/v1/session"));
         var cookie = bootstrap.getCookie("ENGINE_SESSION");
         for (String path : new String[] {"/api/v1/adventures", "/api/v1/adventures/invalid", "/api/v1/adventures/id/future",
-                "/api/v1/packs", "/api/v1/packs/import"}) {
+                "/api/v1/packs", "/api/v1/packs/import", "/api/v1/runtime", "/api/v1/runtime/status"}) {
             for (String method : new String[] {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"}) {
                 assertEquals(403, response(filter, request(method, path)).getStatus(), method + " " + path);
             }
