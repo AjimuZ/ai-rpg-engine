@@ -17,5 +17,8 @@
  * only from public assessments, objectives, legal candidates with costs and targets, and the verdict awaiting settlement.
  * Since P13.2-B it also names, outside a fight, the authored encounters the player may start now, chosen by the
  * {@code ENGAGE} admission gates themselves and limited to what entry reveals.
+ *
+ * <p>Since P13.6-F the player panels also carry, in content that declares them, the player's level, points and priced
+ * choices and the lots a defeated opponent left at the player's location ({@link org.rpgengine.panels.GrowthPanels}).
  */
 package org.rpgengine.panels;

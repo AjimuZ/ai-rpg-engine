@@ -273,7 +273,7 @@ schema versions for persisted/imported data.
 | `POST /api/v1/campaigns` | Create from pack/ruleset revision and creation choices | Transactional and idempotent |
 | `GET /api/v1/campaigns` | Owner's campaigns | Scope to local owner |
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
-| `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
+| `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
 | `GET /api/v1/campaigns/{id}/journal` | Planned separate journal search; the P10.5 journal is the `events` page of `panels` | No secret notes |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B): reachable places, people to speak to, learned abilities with the reason one cannot be used, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
@@ -571,6 +571,8 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   deterministic event statements in the narrative language), newest first, and `nextBefore`, the cursor for the next
   older page or null at the oldest event. A cursor is a sequence number of an append-only log, so an old cursor keeps
   paging the same past after new commits.
+- `advancement` and `loot` (P13.6-F) exist only in content that declares them; see
+  [below](#p136-f-growth-and-loot-in-the-panels).
 
 Every `name`, `summary` and `description` is `{text, locale, fallback}` public pack text or null; the interface then
 shows the stable identifier. Raw payloads, `INTERNAL` events, hidden quests, truth values, seeds, hashes and private
@@ -578,6 +580,31 @@ definitions are never returned. Reading the panels advances nothing and writes n
 them with the state and the resume card, re-reads them when the stream reports a newer revision, renders them
 read-only, and fetches older journal pages on request. The legacy `/quests` and `/known-state` sections of the
 state endpoint still read the unchanged free-text tables and are not used by the interface.
+
+#### P13.6-F growth and loot in the panels
+
+Written on 25 December 2026, analysed by a compiler front end, not built, not run. Two members end the reply. Each is **absent**,
+not null, when the content does not declare it, so replies for other packs keep their bytes.
+
+`advancement` is present when the pack of the player's creation profile declares `progression`:
+
+- `level`, `maxLevel` (null for none), `experience`, and the thresholds `levelStart` and `nextLevel` (null at the highest level);
+- `trainingPoints` and `attributePoints` waiting to be spent;
+- `choices`: attributes, then skills, then abilities, by identity inside each group. A learned ability is not a choice any more.
+  - `kind` (`attribute`, `skill`, `ability`) and `id` are the payload `ADVANCE_CHARACTER` takes; `name`, `from` and `to` describe
+    the step;
+  - `trainingCost` and `attributeCost` are what the command charges. A refused choice shows its price too;
+  - `refusal` is null when the choice can be bought, otherwise one of `RANK_CAP`, `ATTRIBUTE_CAP`, `PREREQUISITE_MISSING`,
+    `NOT_ENOUGH_TRAINING`, `NO_ATTRIBUTE_POINT`;
+  - `needs` lists the prerequisites of an ability (`kind` `skill` or `ability`, `id`, `name`, `rank`, `met`) and is empty otherwise.
+
+`loot` is present when an opponent of the content carries something. It lists the lots `CLAIM_LOOT` would accept now at the
+player's location: `encounterId`, `lotId`, `holder` (the opponent's public name), `definitionId`, `name`, `quantity`. It is empty
+during a fight, because the command is refused then.
+
+The engine decides both with the rules of the commands (`Advancement`, `ProgressionStore.openLots`), so the interface never
+computes a price or an eligibility. During a fight `advancement` stays readable, but a purchase is refused with
+`COMMAND_MODE_ILLEGAL`. The player-facing export contains both members. No page shows them yet.
 
 ### P12.1-A combat projection
 

@@ -5560,6 +5560,19 @@ this update. No combat runtime/browser result is claimed.
     - **Checked.** `python -B tools/repository_checks/checks.py all` with 0 findings and a syntax-only parse of the changed
       TypeScript files.
     - **Not checked.** Compilation, every test and a played claim.
+  - P13.6-F, growth and loot in the player panels, 25 December 2026 (written, analysed, not built and not run).
+    - **Route.** `GET …/panels` gains `advancement` and `loot`. Each is absent when the content does not declare it, so the
+      replies of all other packs, and the recorded browser transcript, keep their bytes.
+    - **Growth.** Level, thresholds, points, and every attribute, skill and ability choice with its step, price, refusal and
+      prerequisites. The new pure `Advancement.cost` names the price, and `purchase` charges that value.
+    - **Loot.** The lots `CLAIM_LOOT` would accept at the player's location, with the public name of the opponent; empty in a fight.
+    - **Export.** The player-facing export is built from the panels, so it contains both without further code.
+    - **Unchanged.** No migration, command or page changed. The page that shows them is P13.6-G.
+    - **Tests (not executed).** `GrowthPanelsTest` (7), one new case in `AdvancementTest`, and the absent members in
+      `PlayPanelsTest`.
+    - **Checked.** A compiler front end analysed all backend sources and tests without building them and found no error;
+      `python -B tools/repository_checks/checks.py all` with 0 findings.
+    - **Not checked.** A real build, every test and a reply of a running engine.
 
 **Exit:** two eligible scenes yield valid varied encounters; settlement and progression use actual final state exactly once. **Checks:** QA-14–15, no-ammunition/low-health parties, multi-threshold awards, quest/fight reward deduplication. **Suggested commit:** `Add bounded dynamic encounters and character advancement`.
 

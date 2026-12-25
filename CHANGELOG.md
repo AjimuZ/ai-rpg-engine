@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — The engine reports levels, choices and loot (P13.6-F), 25 December 2026
+
+- The panels of a playthrough now report your level, the experience the next level needs, your unspent points and every choice with
+  its price. A choice you cannot buy says why, and an ability says what it still needs
+  ([details](docs/13-api-and-ui.md#p136-f-growth-and-loot-in-the-panels)).
+- They also list what defeated opponents left where you are, as long as you can take it.
+- Adventures without progression or carried items get the same reply as before. No page shows the new parts yet.
+- Checked: a compiler front end analysed the backend and its tests without building them; the repository checks pass. Not checked:
+  the new tests were not executed.
+
 ## Unreleased — Import and share adventures from the library page (P16.2-E), 25 December 2026
 
 - The library page can now import an adventure. Choose a `.zip` file and press "Check the file": the page shows its title, authors,

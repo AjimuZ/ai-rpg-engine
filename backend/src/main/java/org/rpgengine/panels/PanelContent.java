@@ -11,6 +11,7 @@ import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
 import org.rpgengine.content.PackLocalization;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
 
 /**
@@ -27,9 +28,10 @@ import org.rpgengine.quests.QuestRules;
  * @param characters rarity, equipment and ability facts of items, skills and conditions
  * @param localization compiled text of the root pack
  * @param ruleOwners definition that owns a nested name: {@code attributes/might} maps to its rule ID
+ * @param progression growth profiles and carried lots; {@link ProgressionRules#NONE} for content that declares neither
  */
 record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLocalization localization,
-        Map<String, String> ruleOwners) {
+        Map<String, String> ruleOwners, ProgressionRules progression) {
     /** Nested groups of a rule definition whose entries carry a localized name. */
     private static final java.util.List<String> GROUPS = java.util.List.of("attributes", "resources", "tiers");
 
@@ -39,6 +41,7 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
         Objects.requireNonNull(characters, "characters");
         Objects.requireNonNull(localization, "localization");
         ruleOwners = Map.copyOf(ruleOwners);
+        Objects.requireNonNull(progression, "progression");
     }
 
     /**
@@ -65,7 +68,8 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
                 }
             }
         }
-        return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners);
+        return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners,
+                ProgressionRules.from(snapshot));
     }
 
     /**

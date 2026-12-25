@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.rpgengine.characters.CharacterRuleViolation;
 import org.rpgengine.characters.CharacterService;
 import org.rpgengine.knowledge.KnowledgeView;
@@ -52,6 +53,9 @@ import tools.jackson.databind.json.JsonMapper;
  * events, hidden definitions and raw payloads never reach a panel. When the pinned content cannot be
  * loaded the panels still show numbers and identifiers but no names or quests, and report
  * {@link Panels#contentAvailable()} as false.
+ *
+ * <p><b>Growth and loot (P13.6-F).</b> {@link GrowthPanels} adds what the player reached and can buy, and the items defeated
+ * opponents left here. Both keys are absent for content that declares neither, so its replies keep their bytes.
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
  * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page and examines at most
@@ -138,10 +142,11 @@ public class PlayPanels {
     private Panels assemble(UUID owner, UUID adventure, UUID campaign, PanelContent content, Long before, int limit) {
         jdbc.execute("set local statement_timeout = '10s'");
         var heads = jdbc.query("select c.content_revision_id, c.state_revision, c.world_time_seconds, "
-                + "coalesce(p.narrative_locale, w.source_locale) from campaign c join adventure_workspace w on w.id = "
-                + "c.adventure_id left join presentation_campaign_settings p on p.campaign_id = c.id where c.id = ? and "
+                + "coalesce(p.narrative_locale, w.source_locale), c.mode = 'EXPLORATION' from campaign c "
+                + "join adventure_workspace w on w.id = c.adventure_id "
+                + "left join presentation_campaign_settings p on p.campaign_id = c.id where c.id = ? and "
                 + "c.adventure_id = ? and w.owner_id = ?", (row, index) -> new Object[] {row.getObject(1, UUID.class),
-                        row.getLong(2), row.getLong(3), row.getString(4)}, campaign, adventure, owner);
+                        row.getLong(2), row.getLong(3), row.getString(4), row.getBoolean(5)}, campaign, adventure, owner);
         if (heads.isEmpty()) {
             throw new ScopeUnavailable();
         }
@@ -151,16 +156,17 @@ public class PlayPanels {
         Scope scope = new Scope(adventure, campaign, (UUID) head[0], revision);
         Clock clock = Clock.of(WorldClock.read((long) head[2]));
         var players = jdbc.query("select a.id, a.display_name, a.location_id, s.attributes::text, s.skills::text, "
-                + "s.role from campaign_creation cc join actor a on a.campaign_id = cc.campaign_id and a.id = "
-                + "cc.actor_id join character_state s on s.campaign_id = a.campaign_id and s.actor_id = a.id "
+                + "s.role, a.definition_id from campaign_creation cc "
+                + "join actor a on a.campaign_id = cc.campaign_id and a.id = cc.actor_id "
+                + "join character_state s on s.campaign_id = a.campaign_id and s.actor_id = a.id "
                 + "where cc.adventure_id = ? and cc.campaign_id = ?", (row, index) -> new Object[] {
                         row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getString(4),
-                        row.getString(5), row.getString(6)}, adventure, campaign);
+                        row.getString(5), row.getString(6), row.getString(7)}, adventure, campaign);
         Journal journal = journal(campaign, locale, revision, before, limit);
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), Knowledge.EMPTY, journal);
+                    List.of(), List.of(), List.of(), Knowledge.EMPTY, journal, null, null);
         }
         Object[] row = players.getFirst();
         UUID player = (UUID) row[0];
@@ -224,7 +230,8 @@ public class PlayPanels {
         }
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
                 inventory, equipment, quests(campaign, content, locale, revision), knowledge(campaign, player, revision),
-                journal);
+                journal, GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
+                GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale));
     }
 
     /**
@@ -488,6 +495,47 @@ public class PlayPanels {
     public record Journal(List<Entry> entries, Long nextBefore) { }
 
     /**
+     * What the player has reached and can buy (P13.6-F).
+     *
+     * @param level level reached, 1 or more
+     * @param maxLevel highest level of the content, or null for none
+     * @param experience cumulative experience
+     * @param levelStart experience that reached this level
+     * @param nextLevel experience that reaches the next one, or null at the highest level
+     * @param trainingPoints unspent points for skills and abilities
+     * @param attributePoints unspent points for attributes
+     * @param choices every attribute, skill and ability that can still grow, in this order and by identity inside each group
+     */
+    public record Growth(int level, Integer maxLevel, long experience, long levelStart, Long nextLevel, int trainingPoints,
+            int attributePoints, List<Choice> choices) { }
+
+    /**
+     * One purchase as the engine would decide it now, outside a fight.
+     *
+     * @param kind {@code attribute}, {@code skill} or {@code ability}
+     * @param id key or canonical ID, as {@code ADVANCE_CHARACTER} takes it
+     * @param name public name, or null
+     * @param from stored value or rank; 0 for an ability
+     * @param to the value one purchase leads to, also when it is refused
+     * @param trainingCost training points it costs, also when it is refused
+     * @param attributeCost attribute points likewise
+     * @param refusal name of the {@link org.rpgengine.progression.Advancement.Refusal}, or null when it can be bought
+     * @param needs prerequisites of an ability; empty for the other kinds
+     */
+    public record Choice(String kind, String id, Text name, int from, int to, int trainingCost, int attributeCost,
+            String refusal, List<Need> needs) { }
+
+    /** A prerequisite of an ability: a {@code skill} at a rank, or an {@code ability} (rank 1), and whether it is met. */
+    public record Need(String kind, String id, Text name, int rank, boolean met) { }
+
+    /**
+     * Items a defeated opponent left at the player's location, claimed whole with {@code CLAIM_LOOT}.
+     *
+     * @param holder public name of the opponent that carried them, or null
+     */
+    public record Lot(UUID encounterId, String lotId, Text holder, String definitionId, Text name, int quantity) { }
+
+    /**
      * Complete detached panels at one committed revision.
      *
      * @param scope identity and revision tokens
@@ -495,10 +543,15 @@ public class PlayPanels {
      * @param contentAvailable false when the pinned content could not be loaded (no names, no quests)
      * @param clock current world time
      * @param character the player character, or null for a legacy campaign without one
+     * @param advancement levels, points and choices; null, and then absent from the reply, without a growth profile
+     * @param loot lots the player could claim here now, empty during a fight; null, and then absent, when no opponent of the
+     *     content carries anything
      */
     public record Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
             List<Resource> resources, List<Condition> conditions, List<Ability> abilities,
-            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, Journal journal) { }
+            List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, Journal journal,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Growth advancement,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Lot> loot) { }
 
     /** Uniform missing, foreign or mismatched scope signal; retains no identities or diagnostics. */
     public static final class ScopeUnavailable extends RuntimeException {

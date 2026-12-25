@@ -300,6 +300,32 @@ public final class Advancement {
     }
 
     /**
+     * The price of a purchase.
+     *
+     * @param training training points
+     * @param attributes attribute points
+     */
+    public record Cost(int training, int attributes) { }
+
+    /**
+     * What a purchase costs, whether or not it is allowed now, so a player sees the price of a choice that is still out of
+     * reach. {@link #purchase} charges exactly this.
+     *
+     * @param rules the pinned rules
+     * @param build the actor's stored build
+     * @param purchase the choice
+     * @return the new rank in training points for a skill, one attribute point for an attribute, the profile's unlock cost for
+     *     an ability
+     */
+    public static Cost cost(Rules rules, Build build, Purchase purchase) {
+        return switch (Objects.requireNonNull(purchase, "purchase")) {
+            case SkillRank rank -> new Cost(build.skills().getOrDefault(rank.skillId(), 0) + 1, 0);
+            case AttributeIncrease increase -> new Cost(0, 1);
+            case Unlock unlock -> new Cost(rules.profile().abilityCost(), 0);
+        };
+    }
+
+    /**
      * Check and apply one purchase. Checks run in a fixed order: the definition, then its cap or learned state, then
      * prerequisites, then the pending points; the first failing one is reported.
      *
@@ -310,7 +336,8 @@ public final class Advancement {
      * @return the accepted result or the refusal; inputs are never modified
      */
     public static Outcome purchase(Rules rules, Standing standing, Build build, Purchase purchase) {
-        return switch (Objects.requireNonNull(purchase, "purchase")) {
+        var cost = cost(rules, build, purchase);
+        return switch (purchase) {
             case SkillRank rank -> {
                 var skill = rules.skills().get(rank.skillId());
                 if (skill == null) {
@@ -320,12 +347,12 @@ public final class Advancement {
                 if (next > Math.min(Math.min(SKILL_RANK_CAP, standing.level() + 1), skill.maxRank())) {
                     yield refuse(Refusal.RANK_CAP, standing, build);
                 }
-                if (standing.trainingPoints() < next) {
+                if (standing.trainingPoints() < cost.training()) {
                     yield refuse(Refusal.NOT_ENOUGH_TRAINING, standing, build);
                 }
                 var skills = new HashMap<>(build.skills());
                 skills.put(rank.skillId(), next);
-                yield new Outcome(null, next, 0, spend(standing, next, 0),
+                yield new Outcome(null, cost.training(), 0, spend(standing, cost.training(), 0),
                         new Build(build.attributes(), skills, build.abilities()));
             }
             case AttributeIncrease increase -> {
@@ -337,12 +364,12 @@ public final class Advancement {
                 if (value + 1 > Math.min(ATTRIBUTE_CAP, range.max())) {
                     yield refuse(Refusal.ATTRIBUTE_CAP, standing, build);
                 }
-                if (standing.attributePoints() < 1) {
+                if (standing.attributePoints() < cost.attributes()) {
                     yield refuse(Refusal.NO_ATTRIBUTE_POINT, standing, build);
                 }
                 var attributes = new HashMap<>(build.attributes());
                 attributes.put(increase.attribute(), value + 1);
-                yield new Outcome(null, 0, 1, spend(standing, 0, 1),
+                yield new Outcome(null, 0, cost.attributes(), spend(standing, 0, cost.attributes()),
                         new Build(attributes, build.skills(), build.abilities()));
             }
             case Unlock unlock -> {
@@ -358,13 +385,12 @@ public final class Advancement {
                 if (!ranks || !build.abilities().containsAll(ability.abilities())) {
                     yield refuse(Refusal.PREREQUISITE_MISSING, standing, build);
                 }
-                int cost = rules.profile().abilityCost();
-                if (standing.trainingPoints() < cost) {
+                if (standing.trainingPoints() < cost.training()) {
                     yield refuse(Refusal.NOT_ENOUGH_TRAINING, standing, build);
                 }
                 var abilities = new TreeSet<>(build.abilities());
                 abilities.add(unlock.abilityId());
-                yield new Outcome(null, cost, 0, spend(standing, cost, 0),
+                yield new Outcome(null, cost.training(), 0, spend(standing, cost.training(), 0),
                         new Build(build.attributes(), build.skills(), abilities));
             }
         };

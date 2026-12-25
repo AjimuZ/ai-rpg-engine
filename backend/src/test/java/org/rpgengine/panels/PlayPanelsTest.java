@@ -148,6 +148,9 @@ class PlayPanelsTest {
         assertEquals("Visit the grove.", survey.at("/summary/text").asText());
         assertEquals(0, survey.get("objectives").size(), "objectives appear once the quest is accepted");
         assertTrue(survey.get("outcome").isNull());
+        // This pack declares neither progression nor carried items, so the reply does not mention them at all.
+        assertFalse(panels.has("advancement"), panels.toString());
+        assertFalse(panels.has("loot"), panels.toString());
     }
 
     /** Each command's result appears in the panels at the revision it committed, and nowhere else. */

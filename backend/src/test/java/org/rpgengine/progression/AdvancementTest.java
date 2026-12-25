@@ -128,6 +128,34 @@ class AdvancementTest {
                 new SkillRank("blade")).refusal());
     }
 
+    /**
+     * The price of a choice is known before it can be bought, and an accepted purchase charges exactly that: whatever the
+     * points, a refused choice keeps its price and an accepted one takes it from the standing.
+     */
+    @Test
+    void thePriceOfAChoiceIsWhatItsPurchaseCharges() {
+        assertEquals(new Advancement.Cost(2, 0), Advancement.cost(RULES, BUILD, new SkillRank("blade")));
+        assertEquals(new Advancement.Cost(3, 0), Advancement.cost(RULES, BUILD, new SkillRank("lore")), "a price beyond the cap");
+        assertEquals(new Advancement.Cost(0, 1), Advancement.cost(RULES, BUILD, new AttributeIncrease("might")));
+        assertEquals(new Advancement.Cost(1, 0), Advancement.cost(RULES, BUILD, new Unlock("whirl")), "a prerequisite is missing");
+        var dear = new Rules(new Profile(null, 2, 1, 4), RULES.attributes(), RULES.skills(), RULES.abilities());
+        var trained = new Build(BUILD.attributes(), Map.of("blade", 2), Set.of());
+        for (var rules : List.of(RULES, dear)) {
+            for (int points = 0; points <= 5; points++) {
+                var standing = new Standing(650, 4, points, points);
+                for (var option : AdvancementPreview.options(rules, standing, trained)) {
+                    var cost = Advancement.cost(rules, trained, option.purchase());
+                    var outcome = option.outcome();
+                    assertEquals(outcome.accepted() ? cost : new Advancement.Cost(0, 0),
+                            new Advancement.Cost(outcome.trainingCost(), outcome.attributeCost()), option.toString());
+                    assertEquals(points - outcome.trainingCost(), outcome.standing().trainingPoints());
+                    assertEquals(points - outcome.attributeCost(), outcome.standing().attributePoints());
+                }
+            }
+        }
+        assertEquals(new Advancement.Cost(4, 0), Advancement.cost(dear, trained, new Unlock("cleave")));
+    }
+
     /** Inconsistent standings, negative or overflowing XP and malformed pools and profiles are refused. */
     @Test
     void malformedInputsAreRefused() {
