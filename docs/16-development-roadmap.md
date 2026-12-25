@@ -2055,6 +2055,7 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
     before this completion mark. All 131 task identities/titles and the pending P98
     follow-up are preserved; only P08.1 gains a completion mark.
 - [x] P08.2 Implement typed intent and attributed narration/quick-reply contracts with structural/semantic validation and one bounded repair; generate directly in selected English/Italian, preserve glossary/locale generations, player agency and public knowledge scope.
+  - Its intent contract had no caller until P08.8 connected it to play on 25 December 2026 (written, not run).
   - Package A — envelope and binding: `org.rpgengine.inference.contract` renders a versioned
     request envelope (task, kind, role, public audience, adventure/campaign, base revision,
     SHA-256 context digest, output locale, locale and glossary revisions, pack/policy hashes)
@@ -2572,7 +2573,18 @@ hosted success is inferred from that local result. No roadmap checkbox changes.
       which does not cover templates; the static analysis of the Java sources reports no error;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`. Not proven: a build, every test, the block in a
       browser or with a screen reader, and any answer of a runtime.
-    - Still open in P08.8: the decision record and the review of the exit checks.
+    - **Records** follow in P08.8-G.
+  - P08.8-G, the records and the review of the exit checks, 25 December 2026 (documents only; this box stays unchecked).
+    - **Decision.** [ADR 0093](adr/0093-typed-words-become-a-command-only-when-the-player-confirms-it.md).
+    - **What is written.** Without a runtime a player can travel, wait, speak to anyone present and use an ability from the page. With one,
+      a typed draft becomes at most a proposal that the player reviews. No interpretation changes the state of the world. Every text has
+      English and Italian.
+    - **Exit checks of P08 for typed words.** Protocol fixtures, invalid output and hidden phrases: test cases exist
+      ([list](15-quality-and-acceptance.md)), none was executed. The live check with a runtime: not done; it needs the owner.
+    - **Before the box can be ticked:** a build, those tests, one pass in a browser and with a screen reader, and one live run in English and
+      Italian. A trade for value and a draft of a new ability still have no control on the page.
+    - **Corrected.** The words of a finished interpretation are freed at the next interpretation request after ten minutes, not by a timer.
+    - **Checked.** Read against the code; `python -B tools/repository_checks/checks.py all` with 0 findings. No test was run.
 
 **Exit:** an action runs through Codex interpretation when needed, deterministic resolution, save, and grounded narration without raw tool logs. **Checks:** protocol fixtures, invalid output corpus, no-secret projection tests, opt-in neutral real smoke. **Suggested commit:** `Integrate validated narrative orchestration`.
 

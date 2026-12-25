@@ -2195,6 +2195,18 @@ PostgreSQL, buy and sell existing items at pinned prices and compare the listed 
 picture of the item definition. One new case in `RuntimeImageRequestsTest` asks for the picture of a ware beside the merchant and is
 refused elsewhere. **None of these tests has been executed**, so QA-31 stays open.
 
+P08.8 (24 and 25 December 2026) adds supporting cases for QA-05, QA-06 and QA-07 where the player acts outside a fight.
+- **The list.** `ExplorationOptionsTest`, `OperationAdmissionFailureCodeTest` and `ActionsHttpTest` compare it with the admission rules and
+  check that it never names what the player does not know. `campaign-actions.spec.ts` checks the controls on the page.
+- **The context.** `IntentContextAssemblerTest`, `DisclosureGuardTest` and `IntentSettingsTest` check what is sent, and that a hidden phrase is
+  neither sent nor confirmed by a refusal.
+- **The interpretation.** `FreeTextActionsTest` (16) and `InterpretationHttpTest` (5) use a scripted runtime: proposals, questions, stale and
+  refused proposals, stops, limits and invalid output. `campaign-interpretation.spec.ts` (13) checks that a proposal is sent only when
+  it is confirmed, and that an answer for changed words is dropped.
+
+**None of these tests has been executed.** They cannot show how well a runtime understands a sentence; that needs a live run in English and
+Italian by the owner.
+
 ## 4. Long-campaign evaluation
 
 Run at least one **500-turn seeded campaign scenario** with 25 forced context renewals, at least 20 encounters, 50 recurring entities, 30 delayed promises/clues, multiple quest outcomes, and administrative corrections affecting old summaries. The exact turn schedule is a test fixture, not a forced story for users.

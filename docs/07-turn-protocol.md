@@ -1159,9 +1159,11 @@ Written on 25 December 2026, not built and not run. `FreeTextActions` reads the 
   stale. The admission rules judge a proposal at every read: a refused one shows its code and no command.
 - **One at a time.** A newer request of the campaign stops an unfinished one. A stop always wins over an answer that comes later. An
   interpretation without an outcome ends ten seconds after its budget.
-- **In memory only.** Requests are held in the process, at most `engine.intent.capacity`, and a finished one for
-  `engine.intent.retention-seconds`. No table and no log has the words; the scheduler's ledger records only that a task ran. After a
-  restart the player asks again.
+- **In memory only.** Requests are held in the process, at most `engine.intent.capacity`. A finished one can be read for
+  `engine.intent.retention-seconds` and is freed at the next interpretation request after that. No table and no log has the words; the
+  scheduler's ledger records only that a task ran. After a restart the player asks again.
+
+The reasons are in [ADR 0093](adr/0093-typed-words-become-a-command-only-when-the-player-confirms-it.md).
 
 ## 5. Canonical commit
 
