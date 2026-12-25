@@ -50,6 +50,24 @@ class InventoryModelTest {
         assertThrows(IllegalArgumentException.class, () -> model.consume(new UUID(0, 10), 0));
     }
 
+    /**
+     * A payment takes the largest stacks first, whatever their identities, and fills the receiver's open stack. Money that is
+     * missing refuses the payment as a whole.
+     */
+    @Test
+    void paysFromTheLargestStacks() {
+        var model = new InventoryModel(List.of(stack(10, PLAYER, "coin", 2, 100), stack(11, PLAYER, "coin", 90, 100),
+                stack(12, PLAYER, "coin", 8, 100), stack(13, PLAYER, "gem", 1, 1), stack(20, WARDEN, "coin", 95, 100)), ids());
+        assertThrows(IllegalArgumentException.class, () -> model.pay(PLAYER, "coin", 101, WARDEN));
+        assertThrows(IllegalArgumentException.class, () -> model.pay(PLAYER, "coin", 0, WARDEN));
+        assertEquals(List.of(), model.changes(), "a refused payment moves nothing");
+        model.pay(PLAYER, "coin", 93, WARDEN);
+        assertEquals(List.of(7L, 188L, 1L), List.of(model.total(PLAYER, "coin"), model.total(WARDEN, "coin"),
+                model.total(PLAYER, "gem")));
+        assertEquals(2, model.find(new UUID(0, 10)).orElseThrow().quantity(), "the smallest stack is not touched");
+        assertEquals(5, model.find(new UUID(0, 12)).orElseThrow().quantity());
+    }
+
     /** A unique item keeps its identity when it changes hands: the stack itself is reassigned. */
     @Test
     void reassignsUniqueItemWithoutNewIdentity() {

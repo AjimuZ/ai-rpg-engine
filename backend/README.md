@@ -1199,6 +1199,8 @@ holds the pieces:
 - `InventoryModel` is the pure working copy `LocalActionResolver` edits (consume, transfer, deposit) and
   turns into a minimal `ItemChange` list: whole-stack moves reassign the same instance, other units
   merge into the receiver's open stacks in identity order, and new identities derive from the operation.
+- `MerchantRules` holds a merchant's fixed prices (P17.1-D). `BUY_ITEMS` and `SELL_ITEMS` (P17.1-D.3) are decided by `CommandRules.shop`
+  and resolved by `LocalActionResolver.shop`: the goods move, then `InventoryModel.pay` moves the money from the largest stacks.
 - `ItemPlan` carries the changes, the units created (with source kind, key and announcing event index)
   and consumed, and the equipment changes. Its constructor proves unit conservation per definition.
 - `InventoryWriter` applies a plan inside the commit under the campaign lock: every update and delete

@@ -17,6 +17,7 @@ import org.rpgengine.combat.TacticalIntent;
 import org.rpgengine.combat.TacticalRules;
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.inventory.ItemChange;
+import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.progression.Advancement;
@@ -59,7 +60,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       consuming use needs the instance unworn); {@code EQUIP_ITEM}/{@code UNEQUIP_ITEM} apply the
  *       P10.1 equipment constraints; {@code TRANSFER_ITEM} gives units of an unworn instance to a
  *       perceivable actor; {@code TRADE_ITEMS} needs a perceivable counterparty, unworn instances
- *       on both sides, every item priced and a counterparty that receives at least the value it gives.</li>
+ *       on both sides, every item priced and a counterparty that receives at least the value it gives. A merchant deals at its own
+ *       prices only, so it refuses that exchange ({@code TRADE_REFUSED}).</li>
+ *   <li><b>Merchants (P17.1-D.3)</b> — {@code BUY_ITEMS} and {@code SELL_ITEMS} need a perceivable actor whose pinned definition
+ *       trades and who is free ({@code TRADE_REFUSED}), unworn instances of the seller that are not the currency
+ *       ({@code ITEM_UNAVAILABLE}) in units it holds ({@code QUANTITY_ILLEGAL}), a price of at least one coin for each, and a payer
+ *       with enough money: {@code RESOURCE_INSUFFICIENT} for the player, {@code TRADE_REFUSED} for the merchant and for money
+ *       spread over more than {@link MerchantRules#MAX_PAYMENT_STACKS} stacks.</li>
  *   <li><b>Quests (P10.3)</b> — {@code ACCEPT_QUEST}, {@code SUSPEND_QUEST} and {@code RESUME_QUEST} name a
  *       pinned, non-secret quest whose stored status (or initial status, when it has no row) is
  *       {@code available}, {@code active} and {@code suspended} respectively. An unknown, undiscovered,
@@ -206,6 +213,15 @@ final class CommandRules {
                 check.trades(trade.counterpartyActorId());
                 check.trade(trade);
                 participants.add(trade.counterpartyActorId());
+            }
+            case TypedCommand.Shopping deal -> {
+                if (deal.merchantActorId().equals(player)) {
+                    throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
+                }
+                check.perceivable(deal.merchantActorId());
+                check.trades(deal.merchantActorId());
+                check.shop(deal);
+                participants.add(deal.merchantActorId());
             }
         }
         return Set.copyOf(participants);
@@ -1079,12 +1095,65 @@ final class CommandRules {
         /**
          * Trade lines must be unworn instances held by the right side in the stated quantities, every
          * item must carry a declared value, and the counterparty must receive at least the value it
-         * gives. Sums use exact long arithmetic (value &le; 10^6, quantity &le; 9999, at most 16 lines).
+         * gives. Sums use exact long arithmetic (value &le; 10^6, quantity &le; 9999, at most 16 lines). A merchant accepts
+         * its own prices only, or an exchange at declared values would go around them.
          */
         void trade(TypedCommand.TradeItems trade) {
+            if (prices(trade.counterpartyActorId()) != null) {
+                throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
+            }
             long given = value(trade.offered(), player);
             long received = value(trade.requested(), trade.counterpartyActorId());
             if (given < received) {
+                throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
+            }
+        }
+
+        /** The pinned prices of an actor that trades, or null for everybody else (P17.1-D.3). */
+        private MerchantRules prices(UUID actor) {
+            String origin = jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
+                    campaign, actor);
+            return origin == null ? null : catalog().merchants().get(origin);
+        }
+
+        /**
+         * A purchase or a sale at the merchant's prices: the seller holds what is sold, every line has a price, and the payer
+         * can cover the total from its {@link MerchantRules#MAX_PAYMENT_STACKS} largest stacks of money, which are the ones
+         * {@link org.rpgengine.inventory.InventoryModel#pay} takes. A refusal says nothing about the money the merchant holds
+         * beyond that it is not enough.
+         */
+        void shop(TypedCommand.Shopping deal) {
+            MerchantRules rules = prices(deal.merchantActorId());
+            if (rules == null) {
+                throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
+            }
+            boolean buys = deal instanceof TypedCommand.BuyItems;
+            UUID seller = buys ? deal.merchantActorId() : player;
+            long price = 0;
+            for (var line : deal.lines()) {
+                Held item = held(line.itemInstanceId(), seller);
+                if (item.worn() || item.definition().equals(rules.currency())) {
+                    throw fail(OperationAdmissionFailure.Kind.ITEM_UNAVAILABLE);
+                }
+                if (line.quantity() > item.quantity()) {
+                    throw fail(OperationAdmissionFailure.Kind.QUANTITY_ILLEGAL);
+                }
+                var rule = catalog().items().get(item.definition());
+                long unit = rule == null || rule.value() == null ? 0
+                        : buys ? rules.asks(rule.value()) : rules.pays(rule.value());
+                if (unit < 1) {
+                    throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
+                }
+                price = Math.addExact(price, Math.multiplyExact(unit, line.quantity()));
+            }
+            var money = jdbc.queryForList("select quantity from item_instance where campaign_id = ? and actor_id = ? "
+                    + "and definition_id = ? order by quantity desc", Long.class, campaign,
+                    buys ? player : deal.merchantActorId(), rules.currency());
+            if (money.stream().mapToLong(Long::longValue).sum() < price) {
+                throw fail(buys ? OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT
+                        : OperationAdmissionFailure.Kind.TRADE_REFUSED);
+            }
+            if (money.stream().limit(MerchantRules.MAX_PAYMENT_STACKS).mapToLong(Long::longValue).sum() < price) {
                 throw fail(OperationAdmissionFailure.Kind.TRADE_REFUSED);
             }
         }

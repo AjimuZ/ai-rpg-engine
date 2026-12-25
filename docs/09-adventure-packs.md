@@ -523,7 +523,8 @@ checked when a playthrough is created: a merchant with an item that has no `valu
 the playthrough with `CREATION_CONTENT_UNSUPPORTED`.
 
 A new playthrough gives the NPC its stock and its purse as ordinary items, split into stacks of the item's `maxStack`. Nothing is
-refilled: what the merchant has sold is gone, and it pays with the money it holds. So far no command or screen trades with it.
+refilled: what the merchant has sold is gone, and it pays with the money it holds. The player deals with it through `BUY_ITEMS` and
+`SELL_ITEMS` ([docs/07](07-turn-protocol.md#p102-item-intentions)). No screen offers them yet.
 
 Example:
 

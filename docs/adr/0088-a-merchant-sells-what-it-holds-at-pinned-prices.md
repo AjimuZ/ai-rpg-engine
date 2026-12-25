@@ -1,7 +1,7 @@
 # ADR 0088: A merchant sells what it holds, at prices the pack fixes
 
-- Status: Accepted (25 December 2026). Goods and money are implemented in P17.1-D.2; buying, selling and the shop screen follow in the
-  next steps of P17.1-D
+- Status: Accepted (25 December 2026). Goods and money are implemented in P17.1-D.2, buying and selling in P17.1-D.3; the shop screen
+  follows
 - Extends [ADR 0070](0070-a-campaign-starts-with-the-npcs-of-its-packs.md): a merchant now starts with belongings. Follows
   [ADR 0024](0024-atomic-item-commands-and-source-linked-creation.md): items change hands only through one checked item plan.
 
@@ -19,10 +19,13 @@ already moves items between people and keeps their number constant. A shop must 
    transfers between two people, so no trade creates or destroys an item or a coin.
 3. **The pack fixes the prices.** A price is an item's `value` times the merchant's percentage, divided by the `value` of the money, rounded
    in the merchant's favour. No model, rarity, prose or picture takes part, and a request never carries a price.
-4. **What the compiler could not see is checked when the playthrough is created.** The items of a dependency may turn out to have no
+4. **A merchant deals at its prices only.** The exchange value for value that everybody else accepts (`TRADE_ITEMS`) is refused by a
+   merchant, or it would go around the percentages. A purchase that the player cannot pay and a sale that the merchant cannot pay are
+   refused as a whole. At most 32 stacks of money move, the largest first, which bounds the rows one deal writes.
+5. **What the compiler could not see is checked when the playthrough is created.** The items of a dependency may turn out to have no
    value or too small a stack. The campaign is then refused as a whole with `CREATION_CONTENT_UNSUPPORTED`, before anything is written.
    Creation and trade read the block with the same code, `MerchantTerms`.
-5. **Existing campaigns keep their people as they are.** Their sealed packs cannot contain a merchant, and nothing is added to a
+6. **Existing campaigns keep their people as they are.** Their sealed packs cannot contain a merchant, and nothing is added to a
    campaign after its creation.
 
 ## Alternatives

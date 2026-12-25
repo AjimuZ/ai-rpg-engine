@@ -405,6 +405,9 @@ only through an `ItemPlan` that a canonical commit applies beside the events tha
   definition, and have no foreign key to the instance, so history outlives a consumed stack.
 - **Trade.** Items carry an optional explicit `value`; the counterparty accepts iff every item is priced
   and it receives at least the value it gives. Currency is an item with a value.
+- **Merchants (P17.1-D.3).** `BUY_ITEMS` and `SELL_ITEMS` exchange goods for the merchant's currency at the prices its pack fixes
+  ([ADR 0088](adr/0088-a-merchant-sells-what-it-holds-at-pinned-prices.md)). Both sides hold what they give, so a deal is two
+  transfers and writes no ledger row.
 - **Events (version 1).** `ITEM_USED`, `ITEM_CREATED` (internal when the recipient is not the player),
   `ITEM_TRANSFERRED`, `ITEM_TRADED`, `ITEM_EQUIPPED`, `ITEM_UNEQUIPPED`; resource effects of a use reuse
   `EFFECT_RESOLVED`. Receipts list the player's own item lines.

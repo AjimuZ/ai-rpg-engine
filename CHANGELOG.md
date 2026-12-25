@@ -1,10 +1,19 @@
 # Changelog
 
+## Unreleased — Buy from merchants and sell to them (P17.1-D.3), 25 December 2026
+
+- The engine accepts two new commands: buy goods that a merchant holds, and sell it goods of your own
+  ([details](docs/07-turn-protocol.md#p102-item-intentions)).
+- The prices come from the adventure only. The merchant pays with the money it holds, and what it has sold is gone.
+- A bought item is the same item the merchant held, so it keeps its picture. Buying something and selling it back never gains money.
+- There is no shop screen yet; it is the next step.
+- Checked: a compiler front end analysed the code without building it; the repository checks pass. Not checked: the new tests were not
+  executed.
+
 ## Unreleased — Merchants start with goods and money (P17.1-D.2), 25 December 2026
 
 - An adventure can say what a character sells and with how much money it starts. A new playthrough now gives the merchant those goods
   and that money ([details](docs/09-adventure-packs.md#4-definition-model)).
-- You cannot trade with a merchant yet. The commands and the shop screen are the next steps.
 - If an adventure takes goods from another pack and they have no price, no playthrough can be created from it, and the page says so.
 - Playthroughs that already exist do not change.
 - Checked: a compiler front end analysed the code without building it; the repository checks pass. Not checked: the new tests were not

@@ -104,6 +104,17 @@ public final class CommandReceipts {
                 }
                 view.put("items", List.copyOf(items));
             }
+            if (details.path("shop").isObject()) {
+                // Present only for a purchase or a sale (P17.1-D.3), so earlier receipt shapes stay byte-identical. The price is what
+                // changed hands; nothing here tells what the merchant still holds.
+                var shop = details.path("shop");
+                var entry = new LinkedHashMap<String, Object>();
+                entry.put("kind", shop.path("kind").asString());
+                entry.put("merchantActorId", shop.path("merchantActorId").asString());
+                entry.put("currencyId", shop.path("currencyId").asString());
+                entry.put("price", shop.path("price").asLong());
+                view.put("shop", java.util.Collections.unmodifiableMap(entry));
+            }
             if (details.path("rest").isObject()) {
                 // Present only for a rest, so earlier receipt shapes stay byte-identical. The interruption draw
                 // itself is listed with the committed draws; nothing here is another actor's state.

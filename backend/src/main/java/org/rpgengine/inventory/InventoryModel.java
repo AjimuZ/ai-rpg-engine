@@ -136,6 +136,36 @@ public final class InventoryModel {
     }
 
     /**
+     * Move units of one definition from one actor to another, whichever of its stacks hold them. The largest stacks go first, so
+     * a payment touches as few rows as possible.
+     *
+     * @param from paying actor
+     * @param definition canonical definition ID of the money
+     * @param quantity units, at least one
+     * @param to receiving actor, different from the payer
+     * @throws IllegalArgumentException if the payer holds fewer units
+     */
+    public void pay(UUID from, String definition, int quantity, UUID to) {
+        if (quantity < 1 || total(from, definition) < quantity) {
+            throw new IllegalArgumentException("the payer holds fewer units than the price");
+        }
+        // The moves below change the stacks, so the order is fixed before the first one.
+        var held = stacks.values().stream()
+                .filter(work -> work.owner.equals(from) && work.definition.equals(definition) && work.quantity > 0)
+                .sorted(Comparator.comparingInt((Work work) -> -work.quantity).thenComparing(work -> work.id.toString()))
+                .toList();
+        int left = quantity;
+        for (Work work : held) {
+            int moved = Math.min(left, work.quantity);
+            transfer(work.id, moved, to);
+            left -= moved;
+            if (left == 0) {
+                return;
+            }
+        }
+    }
+
+    /**
      * Add newly created units for an actor, merging into its stacks of the same definition first.
      *
      * @param owner receiving actor

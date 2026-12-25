@@ -16,7 +16,9 @@ import org.rpgengine.combat.CombatRules;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
+import org.rpgengine.content.MerchantTerms;
 import org.rpgengine.creative.CreativeProfile;
+import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.SocialFacts;
@@ -79,6 +81,8 @@ import org.rpgengine.world.RelationshipRules;
  * @param topics what every NPC definition that declares topics can be asked about, keyed by canonical ID (P22.5-A)
  * @param rumors facts that somebody may only have heard, with who has them first (P22.5-B)
  * @param lives what can become of every NPC definition that says so, keyed by canonical ID (P22.6-A)
+ * @param merchants the prices of every NPC definition that trades, keyed by canonical ID (P17.1-D.3); a merchant whose items the
+ *        closure cannot price is absent and trades nothing, although no campaign can be created with one
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -86,7 +90,19 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
         ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
-        Map<String, Lives.Rules> lives) {
+        Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants) {
+    /** Catalog in which nobody trades, the shape used before P17.1-D.3. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
+            Map<String, Lives.Rules> lives) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, topics, rumors, lives, Map.of());
+    }
+
     /** Catalog in which nobody's life changes, the shape used before P22.6. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -150,6 +166,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         topics = Map.copyOf(topics);
         rumors = List.copyOf(rumors);
         lives = Map.copyOf(lives);
+        merchants = Map.copyOf(merchants);
     }
 
     /**
@@ -257,6 +274,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var topics = new HashMap<String, TopicRules>();
         var rumors = new ArrayList<Rumors.Rumor>();
         var lives = new HashMap<String, Lives.Rules>();
+        var merchants = new HashMap<String, MerchantRules>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
@@ -317,6 +335,11 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                         if (life != null) {
                             lives.put(id, life);
                         }
+                        try {
+                            MerchantTerms.of(snapshot, pack, definition).ifPresent(terms -> merchants.put(id, terms.rules()));
+                        } catch (IllegalArgumentException untradable) {
+                            // Creation refuses such a closure (CREATION_CONTENT_UNSUPPORTED); the other rules stay usable.
+                        }
                     }
                     // A creation profile is the player's own origin and is never concealed; its
                     // declaring pack supplied the player's resource keys at campaign creation.
@@ -340,7 +363,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
                 relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics, rumors,
-                lives);
+                lives, merchants);
     }
 
     /**

@@ -7961,6 +7961,16 @@ this update. No combat runtime/browser result is claimed.
     - Tests written, not executed: two cases in `NpcPlacementTest`, one in `CampaignCreationPersistenceTest`.
     - Checked: a Java compiler front end analysed all sources without errors; the TypeScript types; the repository checks. Not built,
       not run.
+  - P17.1-D.3 (25 December 2026). Partial: the player can buy from a merchant and sell to one through two commands. The P17.1 box stays
+    unchecked: no projection lists the goods and no shop screen exists.
+    - Delivered. (1) `BUY_ITEMS` and `SELL_ITEMS` {merchantActorId, lines} in the closed vocabulary; a request states no price.
+      (2) `CommandRules.shop` decides the deal at admission and again at commit; every refusal uses an existing code
+      ([docs/07](07-turn-protocol.md#p102-item-intentions)). `TRADE_ITEMS` with a merchant is refused. (3) The resolver moves the goods
+      and then the money, writes the existing event `ITEM_TRADED`, and adds `shop` to the receipt, so narration, bonds, memories and the
+      book treat a deal like any trade. (4) `CommandRuleCatalog.merchants` holds the pinned prices.
+    - Tests written, not executed: `ShopCommandsTest` (8, on PostgreSQL), one case in `InventoryModelTest`, new inputs in
+      `TypedCommandTest`.
+    - Checked: a Java compiler front end analysed all sources without errors; the repository checks. Not built, not run.
 - [x] P17.2 Implement optional dynamic music from a reviewed free-license online/local catalog: public-event mood mapping, deliberate activation, stable loops/crossfades, deduplicated cues, volumes, complete current-track/export credits and offline/source-failure fallback under QA-32.
   - 2026-11-21 P17.2-A (partial; box stays unchecked): added the reviewed catalog
     `backend/src/main/resources/music/catalog.json` (two recordings, Wholesome CC BY 4.0 and Darkest Child CC BY 3.0,

@@ -27,6 +27,7 @@ import org.rpgengine.combat.TacticalPlan;
 import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.inventory.InventoryWriter;
 import org.rpgengine.inventory.ItemPlan;
+import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.progression.Advancement;
 import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.AdvancementPreview;
@@ -254,6 +255,7 @@ final class LocalActionResolver {
      * @param society what conditions read of the social world (P22.8)
      * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
      * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
+     * @param prices the prices of the merchant a purchase or a sale names (P17.1-D.3), or null for every other intention
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -261,12 +263,12 @@ final class LocalActionResolver {
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
-            Growth growth, EncounterPlans.Plan plan) {
+            Growth growth, EncounterPlans.Plan plan, MerchantRules prices) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named);
+                    lessons, promises, people, bond, society, growth, named, prices);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -277,7 +279,7 @@ final class LocalActionResolver {
                 Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
-                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null);
+                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null);
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -290,7 +292,7 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null);
+                    lessons, promises, people, bond, society, Growth.NONE, null, null);
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -681,6 +683,7 @@ final class LocalActionResolver {
                         Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.TransferItem gift -> give(gift);
                 case TypedCommand.TradeItems trade -> trade(trade, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.Shopping deal -> shop(deal, Objects.requireNonNull(catalog, "catalog"));
                 // The quest commands only start the quest engine below; its step is the command's event.
                 case TypedCommand.AcceptQuest accept -> details.put("questId", accept.questId());
                 case TypedCommand.SuspendQuest suspend -> details.put("questId", suspend.questId());
@@ -1751,6 +1754,50 @@ final class LocalActionResolver {
             body.set("offered", offered);
             body.set("requested", requested);
             body.put("givenValue", given).put("receivedValue", received);
+            event("ITEM_TRADED", EventVisibility.PUBLIC, body);
+        }
+
+        /**
+         * A purchase or a sale (P17.1-D.3): the goods move first, then the money, so money never merges into what is sold. Both are
+         * transfers, so the deal creates and destroys nothing. The event is the one of every trade, with the money as the other
+         * side, and {@code shop} in the receipt tells the price.
+         */
+        private void shop(TypedCommand.Shopping deal, CommandRuleCatalog catalog) {
+            MerchantRules rules = Objects.requireNonNull(snapshot.prices(), "prices");
+            UUID merchant = deal.merchantActorId();
+            boolean buys = deal instanceof TypedCommand.BuyItems;
+            UUID seller = buys ? merchant : snapshot.player();
+            UUID payer = buys ? snapshot.player() : merchant;
+            var goods = JSON.createArrayNode();
+            long worth = 0;
+            long price = 0;
+            for (var line : deal.lines()) {
+                var stack = move(line.itemInstanceId(), line.quantity(), seller, payer);
+                long value = worth(catalog, stack.definition(), 1);
+                long unit = buys ? rules.asks(Math.toIntExact(value)) : rules.pays(Math.toIntExact(value));
+                if (unit < 1) {
+                    throw new IllegalStateException("validated goods have no price");
+                }
+                worth = Math.addExact(worth, Math.multiplyExact(value, line.quantity()));
+                price = Math.addExact(price, Math.multiplyExact(unit, line.quantity()));
+                goods.addObject().put("itemInstanceId", stack.id().toString()).put("definitionId", stack.definition())
+                        .put("quantity", line.quantity());
+                line(buys ? "RECEIVED" : "GIVEN", stack.definition(), stack.id(), line.quantity());
+            }
+            int coins = Math.toIntExact(price);
+            inventory.pay(payer, rules.currency(), coins, seller);
+            // The money may come from several stacks, so its line names no instance.
+            line(buys ? "GIVEN" : "RECEIVED", rules.currency(), null, coins);
+            var money = JSON.createArrayNode();
+            money.addObject().put("definitionId", rules.currency()).put("quantity", coins);
+            long paid = Math.multiplyExact((long) rules.currencyValue(), coins);
+            details.put("counterpartyActorId", merchant.toString());
+            details.putObject("shop").put("kind", buys ? "BUY" : "SELL").put("merchantActorId", merchant.toString())
+                    .put("currencyId", rules.currency()).put("price", coins);
+            var body = payload().put("actorId", snapshot.player().toString()).put("counterpartyActorId", merchant.toString());
+            body.set("offered", buys ? money : goods);
+            body.set("requested", buys ? goods : money);
+            body.put("givenValue", buys ? paid : worth).put("receivedValue", buys ? worth : paid);
             event("ITEM_TRADED", EventVisibility.PUBLIC, body);
         }
 

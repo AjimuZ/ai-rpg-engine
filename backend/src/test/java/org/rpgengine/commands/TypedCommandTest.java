@@ -37,6 +37,9 @@ class TypedCommandTest {
                         List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 2),
                                 new TypedCommand.TradeItems.Line(UUID.randomUUID(), 1)),
                         List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 5))),
+                new TypedCommand.BuyItems(UUID.randomUUID(), List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 3),
+                        new TypedCommand.TradeItems.Line(UUID.randomUUID(), 1))),
+                new TypedCommand.SellItems(UUID.randomUUID(), List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 9999))),
                 new TypedCommand.AcceptQuest("survey"), new TypedCommand.SuspendQuest("dep#survey"),
                 new TypedCommand.ResumeQuest("quest.main:1"), new TypedCommand.Rest("night"),
                 new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"),
@@ -206,6 +209,21 @@ class TypedCommandTest {
                         () -> Map.<String, Object>of("itemInstanceId", UUID.randomUUID().toString(), "quantity", 1)).limit(9).toList(),
                         "requested", List.of(otherLine)))) {
             assertInvalid("TRADE_ITEMS", payload);
+        }
+        for (String type : List.of("BUY_ITEMS", "SELL_ITEMS")) {
+            assertTrue(TypedCommand.registered(type));
+            for (Map<String, Object> payload : List.<Map<String, Object>>of(
+                    Map.of("merchantActorId", actor), Map.of("lines", List.of(line)),
+                    Map.of("merchantActorId", actor, "lines", List.of()),
+                    Map.of("merchantActorId", actor, "lines", List.of(line, line)),
+                    Map.of("merchantActorId", "peddler", "lines", List.of(line)),
+                    Map.of("merchantActorId", actor, "lines", List.of(line), "price", 5),
+                    Map.of("merchantActorId", actor, "lines", List.of(Map.of("itemInstanceId", item, "quantity", 1, "unitPrice", 2))),
+                    Map.of("merchantActorId", actor, "lines", List.of(Map.of("itemInstanceId", item, "quantity", 0))),
+                    Map.of("merchantActorId", actor, "lines", java.util.stream.Stream.generate(
+                            () -> Map.<String, Object>of("itemInstanceId", UUID.randomUUID().toString(), "quantity", 1)).limit(9).toList()))) {
+                assertInvalid(type, payload);
+            }
         }
         // Order of lines is part of the hashed intention and is kept as submitted.
         var trade = new TypedCommand.TradeItems(UUID.randomUUID(), List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 1),

@@ -32,7 +32,8 @@ import org.rpgengine.progression.Advancement;
  * returns the campaign to exploration; since P15.4-B also using a creative draft, the one explicit operation that executes
  * one, and, in exploration, learning a draft as a versioned recipe ({@link LearnDraft}). Since P13.6-D the player can spend
  * points on one advancement choice in exploration ({@link AdvanceCharacter}), and since P13.6-E take one lot that a defeated
- * opponent left at the player's location ({@link ClaimLoot}). Since P22.5-C speech can also be a
+ * opponent left at the player's location ({@link ClaimLoot}), and since P17.1-D.3 buy from a merchant and sell to one at its
+ * fixed prices ({@link Shopping}). Since P22.5-C speech can also be a
  * {@link Promise}, and the player can say that a promise is kept ({@link KeepPromise}) or end it by agreement
  * ({@link ReleasePromise}). Unknown types fail closed.
  * Structural decoding here
@@ -43,7 +44,7 @@ import org.rpgengine.progression.Advancement;
 public sealed interface TypedCommand
         permits TypedCommand.Move, TypedCommand.Wait, TypedCommand.Speak, TypedCommand.UseAbility,
         TypedCommand.UseItem, TypedCommand.EquipItem, TypedCommand.UnequipItem, TypedCommand.TransferItem,
-        TypedCommand.TradeItems, TypedCommand.AcceptQuest, TypedCommand.SuspendQuest, TypedCommand.ResumeQuest,
+        TypedCommand.TradeItems, TypedCommand.BuyItems, TypedCommand.SellItems, TypedCommand.AcceptQuest, TypedCommand.SuspendQuest, TypedCommand.ResumeQuest,
         TypedCommand.Rest, TypedCommand.Engage, TypedCommand.RollInitiative, TypedCommand.MoveZone,
         TypedCommand.EndActivation, TypedCommand.CombatSpeak, TypedCommand.Interact, TypedCommand.Strike,
         TypedCommand.Guard, TypedCommand.CombatUseItem, TypedCommand.CombatUseAbility, TypedCommand.SetReactionPolicy,
@@ -142,6 +143,14 @@ public sealed interface TypedCommand
                     fields(payload, "counterpartyActorId", "offered", "requested");
                     yield new TradeItems(CampaignCommandJson.uuid(payload.get("counterpartyActorId")),
                             lines(payload.get("offered")), lines(payload.get("requested")));
+                }
+                case "BUY_ITEMS" -> {
+                    fields(payload, "merchantActorId", "lines");
+                    yield new BuyItems(CampaignCommandJson.uuid(payload.get("merchantActorId")), lines(payload.get("lines")));
+                }
+                case "SELL_ITEMS" -> {
+                    fields(payload, "merchantActorId", "lines");
+                    yield new SellItems(CampaignCommandJson.uuid(payload.get("merchantActorId")), lines(payload.get("lines")));
                 }
                 case "ACCEPT_QUEST" -> {
                     fields(payload, "questId");
@@ -297,7 +306,7 @@ public sealed interface TypedCommand
     /** Whether the journal type requires typed evidence at canonical commit. */
     static boolean registered(String type) {
         return Set.of("MOVE", "WAIT", "SPEAK", "USE_ABILITY", "USE_ITEM", "EQUIP_ITEM", "UNEQUIP_ITEM",
-                "TRANSFER_ITEM", "TRADE_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST", "ENGAGE",
+                "TRANSFER_ITEM", "TRADE_ITEMS", "BUY_ITEMS", "SELL_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST", "ENGAGE",
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
                 "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER", "CLAIM_LOOT",
@@ -348,6 +357,18 @@ public sealed interface TypedCommand
         }
         return new Promise(kept, kept == Promise.Kept.QUEST ? text(promise.get("questId"), 256) : null,
                 timed ? ((BigInteger) promise.get("dueInSeconds")).longValueExact() : null);
+    }
+
+    /**
+     * A deal with a merchant at the prices its pack fixes (P17.1-D.3, ADR 0088). The intention names instances and units and
+     * nothing else: no price, total or currency field exists, so a request can neither state nor change a price.
+     */
+    sealed interface Shopping permits BuyItems, SellItems {
+        /** @return the merchant the player deals with */
+        UUID merchantActorId();
+
+        /** @return 1..{@link TradeItems#MAX_LINES} lines of what is sold, each instance once */
+        List<TradeItems.Line> lines();
     }
 
     /** Decode one side of a trade: a list of exact {@code {itemInstanceId, quantity}} objects. */
@@ -770,6 +791,60 @@ public sealed interface TypedCommand
                     "requested", requested.stream().map(Line::payload).toList());
         }
     }
+    /**
+     * Buy units the merchant holds. The player pays with the merchant's currency.
+     *
+     * @param merchantActorId co-present actor that trades
+     * @param lines what the player takes, instances of the merchant
+     */
+    record BuyItems(UUID merchantActorId, List<TradeItems.Line> lines) implements TypedCommand, Shopping {
+        /** Require the merchant and distinct bounded lines. */
+        public BuyItems {
+            lines = goods(merchantActorId, lines);
+        }
+        /** @return the fixed purchase identifier */
+        public String type() { return "BUY_ITEMS"; }
+        /** @return the merchant and the ordered lines */
+        public Map<String, Object> payload() { return deal(this); }
+    }
+
+    /**
+     * Sell units the player holds. The merchant pays with the money it holds.
+     *
+     * @param merchantActorId co-present actor that trades
+     * @param lines what the player hands over, instances of the player
+     */
+    record SellItems(UUID merchantActorId, List<TradeItems.Line> lines) implements TypedCommand, Shopping {
+        /** Require the merchant and distinct bounded lines. */
+        public SellItems {
+            lines = goods(merchantActorId, lines);
+        }
+        /** @return the fixed sale identifier */
+        public String type() { return "SELL_ITEMS"; }
+        /** @return the merchant and the ordered lines */
+        public Map<String, Object> payload() { return deal(this); }
+    }
+
+    /** Require one to eight lines that name no instance twice, so a price is never counted from the same stack two times. */
+    private static List<TradeItems.Line> goods(UUID merchant, List<TradeItems.Line> lines) {
+        if (merchant == null || lines == null || lines.isEmpty() || lines.size() > TradeItems.MAX_LINES) {
+            throw invalid();
+        }
+        var distinct = new HashSet<UUID>();
+        for (var line : lines) {
+            if (line == null || !distinct.add(line.itemInstanceId())) {
+                throw invalid();
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    /** The canonical object form of a deal. */
+    private static Map<String, Object> deal(Shopping deal) {
+        return Map.of("merchantActorId", deal.merchantActorId().toString(),
+                "lines", deal.lines().stream().map(TradeItems.Line::payload).toList());
+    }
+
     /**
      * Request to take on an available quest. Which quests exist and are available is a current-state
      * rule; a quest the player has not discovered answers exactly like one that does not exist.

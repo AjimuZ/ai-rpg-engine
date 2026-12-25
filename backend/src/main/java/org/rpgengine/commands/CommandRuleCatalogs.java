@@ -41,6 +41,8 @@ public class CommandRuleCatalogs {
     /** Registered intentions whose rules may consult pinned definitions; WAIT needs none. */
     private static final Set<String> CONTENT_RULES = Set.of("MOVE", "SPEAK", "USE_ABILITY", "USE_ITEM", "EQUIP_ITEM",
             "UNEQUIP_ITEM", "TRANSFER_ITEM", "TRADE_ITEMS", "ACCEPT_QUEST", "SUSPEND_QUEST", "RESUME_QUEST", "REST",
+            // A merchant's prices are pinned pack data (P17.1-D.3).
+            "BUY_ITEMS", "SELL_ITEMS",
             // Entering an encounter freezes the pinned combat profile and template (P11.1).
             "ENGAGE",
             // Using an item in a fight runs its pinned use contract (P11.3), readying one checks its pinned slot, hands

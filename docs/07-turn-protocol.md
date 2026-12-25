@@ -324,6 +324,27 @@ current rows.
 | | Every quantity is within the units held | `QUANTITY_ILLEGAL` |
 | | Every item has a declared `value`, and the value the counterparty receives is at least the value it gives | `TRADE_REFUSED` |
 
+**Merchants (P17.1-D.3, [ADR 0088](adr/0088-a-merchant-sells-what-it-holds-at-pinned-prices.md); written, not built, not run).** Two
+more intentions deal at the prices a pack fixes for a [merchant](09-adventure-packs.md#4-definition-model). No price, total or currency
+field exists.
+
+| Type | Exact payload | Structural bounds |
+| --- | --- | --- |
+| `BUY_ITEMS`, `SELL_ITEMS` | `merchantActorId`, `lines` | Canonical UUID; one to eight `{itemInstanceId, quantity}` lines (order hashed), no instance named twice. The lines name what is sold: the merchant's instances in a purchase, the player's in a sale |
+
+| Rules of both, in order; the first failure wins | Category |
+| --- | --- |
+| The merchant is another perceivable actor | `ACTOR_UNAVAILABLE` |
+| The actor is not held captive, and its definition declares `merchant` | `TRADE_REFUSED` |
+| Each instance is held unworn by the seller and is not the merchant's currency | `ITEM_UNAVAILABLE` |
+| Each quantity is within the units held | `QUANTITY_ILLEGAL` |
+| Each item has a price of at least one unit of the currency | `TRADE_REFUSED` |
+| The payer holds the total price | `RESOURCE_INSUFFICIENT` when the player pays, `TRADE_REFUSED` when the merchant does |
+| At most 32 stacks of money cover it, the largest ones first | `TRADE_REFUSED` |
+
+`TRADE_ITEMS` with a merchant is `TRADE_REFUSED`, because an exchange at declared values would go around its prices. Gifts stay legal.
+The receipt lists the goods and the money in `items` and gains `shop` {kind (`BUY` or `SELL`), merchantActorId, currencyId, price}.
+
 An instance that does not exist and an instance held by someone else share `ITEM_UNAVAILABLE`, so
 probing identities reveals nothing. The commit repeats every rule under the campaign lock, re-binds the
 plan's owners to the intention's participants and applies the plan with compare-and-set guards
@@ -759,6 +780,7 @@ operation, never reused by another one and never re-rolled for it.
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
 | `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |
+| `BUY_ITEMS`, `SELL_ITEMS` | The goods move first, then the money, in one commit; nothing is created or used up | 0 s | `ITEM_TRADED` as above, with the money as one line without `itemInstanceId` on the paying side |
 
 Every action advances the game turn once and resolves to **no pending decision** (`null`),
 which also clears the creation `STARTING_SITUATION` marker: the player may then submit any
