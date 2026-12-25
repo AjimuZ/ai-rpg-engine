@@ -5284,6 +5284,18 @@ this update. No combat runtime/browser result is claimed.
       `python -B tools/repository_checks/checks.py all` reports 0 findings.
     - **Not checked.** Nothing was compiled, and the five new cases in `PreparationPersistenceTest` and `QuestPlanningTest` were
       not executed. Nothing in play prepares a fight yet.
+  - P13.2-C.2 (25 December 2026; analysed by a compiler front end, not built, not run): planning reads the player exactly as
+    entry does.
+    - **Delivered.**
+      - `commands/EntryFacts` holds the derivation that was inside `ENGAGE`, without changing it.
+      - `EncounterAdmission.Entry` also carries the conditions a draft may use and the learned recipes. Before, an admitted
+        encounter of a pack with a creative profile would not have matched the definition entry stores.
+      - `commands/EncounterPlanningFacts` reads revision, generation, capability snapshot, options and entry facts of one
+        committed state. Rules in `docs/12` section 2.
+    - **Checked.** The Java front-end analysis of all main and test sources reports no error, and
+      `python -B tools/repository_checks/checks.py all` reports 0 findings.
+    - **Not checked.** Nothing was built. The new `EncounterPlanningFactsTest` (6) and the new `EncounterAdmissionTest` case
+      were not executed, and neither was `EncounterCommandsTest`, which must pass unchanged. Nothing in play calls the reader.
 - [x] P13.3 Freeze admitted content; validate reinforcement phases, objectives, escape, and hard counters.
   - P13.3-A, frozen admission and feasibility of planned encounters, 20 November 2026
     ([ADR 0043](adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md)).

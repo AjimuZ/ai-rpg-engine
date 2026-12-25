@@ -1088,25 +1088,11 @@ final class LocalActionResolver {
             if (template == null) {
                 throw new IllegalStateException("validated encounter is missing from the pinned catalog");
             }
-            var profile = catalog.combat().profiles().get(template.pack());
-            var health = pool(snapshot.player(), profile.health());
-            if (health == null) {
-                throw new IllegalStateException("validated entry has no Health pool");
-            }
-            var focus = profile.focus() == null ? null : pool(snapshot.player(), profile.focus());
-            var facts = new FrozenEncounter.PlayerFacts(snapshot.player(), snapshot.attributes(),
-                    new FrozenEncounter.Pool(health.current(), health.maximum()),
-                    focus == null ? null : new FrozenEncounter.Pool(focus.current(), focus.maximum()), snapshot.worn(),
-                    snapshot.conditions(), snapshot.skills(), snapshot.learned());
+            // The same derivation encounter planning uses, so a prepared fight reads the player as entry does (P13.2-C.2).
+            var facts = EntryFacts.of(snapshot, catalog, template.pack());
             // Deterministic identity: a retried resolution of this operation freezes the same encounter.
             UUID id = UUID.nameUUIDFromBytes((snapshot.operationId() + "/encounter").getBytes(StandardCharsets.UTF_8));
-            // The effects a draft may use must be frozen now, because the fight never reads the pack again (P15.4-B), and so
-            // must the learned recipes, each previewed again against this pack's profile.
-            var creative = catalog.creative().get(template.pack());
-            var recipes = LearnedRecipes.frozen(creative, snapshot.recipes(), catalog.combat().library().effects(),
-                    snapshot.learned());
-            var frozen = FrozenEncounter.freeze(id, template, profile, facts, engage.openingStrike(),
-                    catalog.combat().library(), creative == null ? Set.of() : creative.effects(), recipes);
+            var frozen = facts.freeze(id, template, engage.openingStrike(), catalog.combat().library());
             mode = CampaignMode.ENCOUNTER;
             var announced = payload().put("actorId", snapshot.player().toString()).put("encounterId", id.toString())
                     .put("templateId", template.id()).put("location", template.location())
@@ -1126,7 +1112,7 @@ final class LocalActionResolver {
             line.put("templateId", template.id());
             line.put("phase", "ENTERING");
             line.put("zone", template.playerZone());
-            line.put("profileHash", profile.hash());
+            line.put("profileHash", facts.profile().hash());
             line.put("definitionHash", frozen.definitionHash());
             line.put("openingPolicy", template.opening().wire());
             if (engage.openingStrike() == null) {

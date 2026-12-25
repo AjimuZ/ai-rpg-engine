@@ -12,7 +12,9 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.combat.CombatAbility;
 import org.rpgengine.combat.CombatAttack;
+import org.rpgengine.combat.CombatEffect;
 import org.rpgengine.combat.EncounterFeasibility;
 import org.rpgengine.combat.EncounterGear;
 import org.rpgengine.combat.EncounterObjective;
@@ -135,6 +137,45 @@ class EncounterAdmissionTest {
                 .as("facts of another actor").isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> EncounterAdmission.admit(decision, context, new EncounterAdmission.Entry(ENCOUNTER, Map.of(),
                 facts("blade"), LIBRARY))).as("no profile for the pack").isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * Admission freezes what entry freezes, the conditions a draft may use and the learned recipes included: each of them
+     * changes the admitted definition, and one learned or lost before entry makes the admitted encounter stale.
+     */
+    @Test
+    void theConditionsAndRecipesOfADraftArePartOfTheAdmittedDefinition() {
+        var context = EncounterContractTest.context(SupportedLocale.EN);
+        var decision = EncounterFallback.decide(accepted(context, compose(context, "ambush", "raider", "ridge")), context);
+        var library = new FrozenEncounter.Library(LIBRARY.gear(), Map.of("dazed", new CombatEffect("dazed", "dazed",
+                CombatEffect.Stacking.STRONGEST, 1, CombatEffect.Clock.PERSISTENT, 0, false, 0, -1, 0, 0, 0, Set.of(), List.of(),
+                false)), Map.of(), Map.of());
+        var recipe = new CombatAbility("recipe:mend", 1, CombatAbility.Limit.NONE, 0, 0, CombatAbility.Targets.SELF, 1, 0,
+                List.of(new CombatAbility.Operation(CombatAbility.Kind.HEAL, 1, 4, null, 0, 0, null, true)));
+        var plain = drafting(library, Set.of(), List.of());
+        var conditions = drafting(library, Set.of("dazed"), List.of());
+        var recipes = drafting(library, Set.of("dazed"), List.of(recipe));
+
+        var none = (Result.Admitted) EncounterAdmission.admit(decision, context, plain);
+        var reached = (Result.Admitted) EncounterAdmission.admit(decision, context, conditions);
+        var learned = (Result.Admitted) EncounterAdmission.admit(decision, context, recipes);
+        assertThat(none.frozen().effects()).isEmpty();
+        assertThat(reached.frozen().effects()).containsOnlyKeys("dazed");
+        assertThat(learned.frozen().participants().getFirst().abilities()).containsExactly(recipe);
+        assertThat(Set.of(none.frozen().definitionHash(), reached.frozen().definitionHash(), learned.frozen().definitionHash()))
+                .hasSize(3);
+        assertThat(learned.frozen().definition()).as("exactly what entry freezes").isEqualTo(FrozenEncounter.freeze(ENCOUNTER,
+                learned.encounter(), PROFILE, facts("blade"), null, library, Set.of("dazed"), List.of(recipe)).definition());
+
+        assertThat(EncounterAdmission.unchanged(learned, context, recipes)).isTrue();
+        assertThat(EncounterAdmission.unchanged(reached, context, recipes)).as("a recipe was learned since").isFalse();
+        assertThat(EncounterAdmission.unchanged(reached, context, plain)).as("a draft may no longer use the condition").isFalse();
+    }
+
+    /** Entry facts of the player with the blade, for content whose drafts may use the given conditions and recipes. */
+    static EncounterAdmission.Entry drafting(FrozenEncounter.Library library, Set<String> available,
+            List<CombatAbility> recipes) {
+        return new EncounterAdmission.Entry(ENCOUNTER, Map.of("pack", PROFILE), facts("blade"), library, available, recipes);
     }
 
     /** A composition the contract accepts for one roster entry. */

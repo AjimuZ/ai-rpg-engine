@@ -8,7 +8,7 @@ Separate **encounter planning**, **encounter execution**, and **outcome settleme
 
 Since P11.1 authored encounter templates exist as pack data (location, zones, roster with explicit statistics and threat tier, objectives, escape zones and opening policy) and the player can enter one explicitly; the compiler enforces the default roster limit of section 4 (at most party size plus two hostile bodies). Planning, threat budgets and generated proposals (sections 2–7) remain P13.
 
-Since P13.1-A the inputs and limits of planning exist as pure, deterministic code that nothing calls yet ([ADR 0040](adr/0040-capability-snapshot-and-a-versioned-threat-heuristic.md)). `CapabilitySnapshot` implements part of section 2. `ThreatBudget` with `EncounterDifficulty` implements the capacity, band, cost and hostile-body rules of section 4 and refuses an invalid or out-of-band hostile roster. No campaign is read into a snapshot, no encounter is planned or proposed, and an authored template entered with `ENGAGE` is not budget-checked.
+Since P13.1-A the inputs and limits of planning exist as pure, deterministic code that nothing calls yet ([ADR 0040](adr/0040-capability-snapshot-and-a-versioned-threat-heuristic.md)). `CapabilitySnapshot` implements part of section 2. `ThreatBudget` with `EncounterDifficulty` implements the capacity, band, cost and hostile-body rules of section 4 and refuses an invalid or out-of-band hostile roster. Since P13.2-C.2 `EncounterPlanningFacts` reads a campaign into a snapshot (section 2), but nothing in play calls it yet: no encounter is planned or proposed, and an authored template entered with `ENGAGE` is not budget-checked.
 
 Since P13.2-A the proposal step exists as a contract and a pure decision that nothing calls yet ([ADR 0041](adr/0041-template-bounded-encounter-compositions-and-an-authored-fallback.md), [docs/21 section 15e](21-ai-task-contracts-and-prompts.md#15e-implemented-template-bounded-encounter-proposals-p132-a)). A proposal only selects among authored content; see section 3.
 
@@ -32,7 +32,17 @@ The snapshot has an identifier/hash. If a participating actor's mechanical state
 - the selected difficulty and the heuristic identity;
 - per actor: membership (player or companion), status (active, defeated, absent or excluded), an explicit level of 1–20, Health, the spendable combat resources it relies on, worn equipment (never stored items), active conditions, learned abilities, skill ranks and accessible ammunition.
 
-Its canonical JSON does not depend on input order, and its SHA-256 is the snapshot's identity. A plan is stale when a fresh reading hashes differently. `CapabilitySnapshot.Actor.player` reads the player from the same committed facts encounter entry freezes, treating the profile's Focus as a relied resource whenever the player has one. Not yet captured: known threats, mobility, damage and defense coverage, escape options, the objective and recent challenge history. No reader fills a snapshot from a campaign, and there is no level source until advancement (P13.4).
+Its canonical JSON does not depend on input order, and its SHA-256 is the snapshot's identity. A plan is stale when a fresh reading hashes differently. `CapabilitySnapshot.Actor.player` reads the player from the same committed facts encounter entry freezes, treating the profile's Focus as a relied resource whenever the player has one. Not yet captured: known threats, mobility, damage and defense coverage, escape options, the objective and recent challenge history.
+
+**Implemented (P13.2-C.2), not yet called.** `EncounterPlanningFacts.read` fills a snapshot from one committed state, in the caller's read-only transaction:
+
+- the options are the encounters the player could start now, the first eight in template ID order; when there is none, nothing is read;
+- the player's facts come from the same derivation (`EntryFacts`) that `ENGAGE` freezes with, so a plan and an entry never read the player differently;
+- the player's level is the stored one, at most 20, and 1 when the content declares no advancement; every opponent is costed at level 1, because an authored template does not grow with the player;
+- ammunition counts the units the player can spend for a worn weapon, with an explicit 0 when none is left;
+- the only actor is the player: companions are not read.
+
+The snapshot names its revision, so every commit makes an earlier reading stale, even one that changed no capability.
 
 ## 3. Planning pipeline
 

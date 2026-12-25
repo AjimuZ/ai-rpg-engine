@@ -1,10 +1,13 @@
 package org.rpgengine.inference.contract;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.rpgengine.combat.CapabilitySnapshot;
+import org.rpgengine.combat.CombatAbility;
 import org.rpgengine.combat.EncounterFeasibility;
 import org.rpgengine.combat.EncounterOption;
 import org.rpgengine.combat.EncounterTemplate;
@@ -17,8 +20,8 @@ import org.rpgengine.rules.CombatProfile;
  * steps 6-9, QA-14). Pure: the same decision, context and entry facts always give the same result.
  *
  * <p><b>Guarantee.</b> An admitted encounter is frozen once, here, exactly as entry freezes one: {@link FrozenEncounter#freeze}
- * with the entry's identity, the template pack's profile, the player's committed facts and the content's combat forms, and no
- * opening strike. Its {@link EncounterFeasibility} verdict has no finding, so no declared objective is unreachable and no
+ * with the entry's identity, the template pack's profile, the player's committed facts and learned recipes, the conditions a
+ * draft may use and the content's combat forms, and no opening strike. Its {@link EncounterFeasibility} verdict has no finding, so no declared objective is unreachable and no
  * hostile participant is a hidden hard counter. The admitted value holds that frozen definition; entry stores it as it is, and
  * {@link #unchanged} tells whether it still matches the committed state, so a fight never starts from stale assumptions and is
  * never quietly composed again.
@@ -54,15 +57,25 @@ public final class EncounterAdmission {
      * @param profiles resolved combat profiles by pack ID, holding every offered template's pack
      * @param player the player's committed facts; the actor is the snapshot's player
      * @param library the content's combat forms
+     * @param available canonical conditions a draft may apply or remove, which entry freezes too (P15.4-B)
+     * @param recipes the player's learned recipes as abilities, in the order entry freezes them
      */
     public record Entry(UUID encounterId, Map<String, CombatProfile> profiles, FrozenEncounter.PlayerFacts player,
-            FrozenEncounter.Library library) {
-        /** Require every value and copy the profiles. */
+            FrozenEncounter.Library library, Set<String> available, List<CombatAbility> recipes) {
+        /** Require every value and copy the collections. */
         public Entry {
             Objects.requireNonNull(encounterId, "encounterId");
             Objects.requireNonNull(player, "player");
             Objects.requireNonNull(library, "library");
             profiles = Map.copyOf(profiles);
+            available = Set.copyOf(available);
+            recipes = List.copyOf(recipes);
+        }
+
+        /** Facts for content without a creative profile: no condition a draft may use and no recipe. */
+        public Entry(UUID encounterId, Map<String, CombatProfile> profiles, FrozenEncounter.PlayerFacts player,
+                FrozenEncounter.Library library) {
+            this(encounterId, profiles, player, library, Set.of(), List.of());
         }
     }
 
@@ -192,6 +205,7 @@ public final class EncounterAdmission {
         if (profile == null) {
             throw new IllegalArgumentException("no combat profile for pack " + template.pack());
         }
-        return FrozenEncounter.freeze(entry.encounterId(), template, profile, entry.player(), null, entry.library());
+        return FrozenEncounter.freeze(entry.encounterId(), template, profile, entry.player(), null, entry.library(),
+                entry.available(), entry.recipes());
     }
 }

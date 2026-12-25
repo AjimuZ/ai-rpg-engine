@@ -1677,7 +1677,7 @@ read back.
 
 Test: `ThreatBudgetTest` (10).
 
-Limits: nothing reads a campaign into a snapshot or calls the check, so no encounter is planned or refused by it. There are no
+Limits: nothing calls the check, so no encounter is planned or refused by it. There are no
 catalog statistic bands per tier, control, area or burst caps, or reinforcement phases (objective reachability and hard counters
 followed in P13.3-A, below). No migration, route or command changed.
 
@@ -1723,11 +1723,26 @@ An infeasible proposal falls back to the first offered authored template that fi
 `NoEncounter`. `unchanged(admitted, current, entry)` says whether the admitted definition still matches the committed state.
 The decision is [ADR 0043](../docs/adr/0043-planned-encounters-are-frozen-once-and-admitted-only-when-feasible.md).
 
-Tests: `EncounterFeasibilityTest` (6) and `EncounterAdmissionTest` (3).
+Tests: `EncounterFeasibilityTest` (6) and `EncounterAdmissionTest` (4).
 
 Limits: nothing calls the admission, so no planned encounter is entered or stored. `ENGAGE` and the offers of authored
 templates are not checked. Reinforcement phases do not exist in pack data, so no phase is validated. No migration, route or
 command changed.
+
+### Reading a campaign for planning (P13.2-C.2)
+
+`commands/EntryFacts` derives what an entry freezes about the player from one snapshot and the pinned catalog: the combat
+profile, the player's facts, the conditions a draft may use and the learned recipes. `ENGAGE` and planning both use it.
+`EncounterAdmission.Entry` carries the last two as `available` and `recipes`, so an admitted encounter has exactly the
+definition entry would store, and a recipe learned in the meantime makes it stale.
+
+`commands/EncounterPlanningFacts.read(jdbc, campaign, content, difficulty)` is the public reader: revision, recovery
+generation, `CapabilitySnapshot`, at most eight `EncounterOption`s and the entry facts, or empty when no fight can start. It
+needs the caller's `REPEATABLE READ` transaction and refuses to run outside one. It writes, locks and draws nothing.
+
+Test: `EncounterPlanningFactsTest` (6), against PostgreSQL. It was written and analysed, not run.
+
+Limits: nothing in play calls the reader yet. The player is the only actor, and every opponent is costed at level 1.
 
 ### Challenge rewards and loot ownership (P13.4-A)
 
