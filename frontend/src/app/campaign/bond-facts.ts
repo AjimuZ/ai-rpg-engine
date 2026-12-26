@@ -23,7 +23,7 @@ export function bondTexts(bond: PanelBond): readonly (PanelText | null)[] {
     @if (bond().reasons.length > 0) {
       <ul class="objectives">
         @for (reason of bond().reasons; track $index) {
-          <li [attr.data-cause]="reason.cause" [attr.data-effect]="reason.effect"><app-phrase [runs]="reasonText(reason)" /> <span class="muted">({{ clock(reason) }})</span></li>
+          <li [attr.data-cause]="reason.cause" [attr.data-effect]="reason.effect"><app-phrase [runs]="reasonText(reason)" />&ngsp;<span class="muted">({{ clock(reason) }})</span></li>
         }
       </ul>
     }

@@ -56,7 +56,7 @@ import { CampaignScope, CampaignTransport } from './campaign-session';
                 <h4 i18n="@@campaign.guide.matches">What you can read about this</h4>
                 <dl data-guide-matches>
                   @for (match of shown.matches; track match.id) {
-                    <div [attr.data-kind]="match.kind"><dt><span [attr.lang]="help.locale">{{ match.title }}</span> <span class="muted">({{ kindText(match) }})</span></dt>
+                    <div [attr.data-kind]="match.kind"><dt><span [attr.lang]="help.locale">{{ match.title }}</span>&ngsp;<span class="muted">({{ kindText(match) }})</span></dt>
                       <dd [attr.lang]="help.locale">{{ match.text }}</dd></div>
                   }
                 </dl>

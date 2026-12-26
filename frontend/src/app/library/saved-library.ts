@@ -50,7 +50,7 @@ export function identityTag(id: string): string {
             @for (adventure of adventures(); track adventure.adventureId) {
               <li class="saved-card" [attr.data-adventure-id]="adventure.adventureId">
                 <h3 [attr.lang]="adventure.sourceLocale">{{ adventure.title }}</h3>
-                <p><span class="badge" [attr.lang]="adventure.sourceLocale">{{ adventure.genre }}</span> <span class="muted" i18n="@@saved.reference">Reference {{ tag(adventure.adventureId) }}</span></p>
+                <p><span class="badge" [attr.lang]="adventure.sourceLocale">{{ adventure.genre }}</span>&ngsp;<span class="muted" i18n="@@saved.reference">Reference {{ tag(adventure.adventureId) }}</span></p>
                 <a [routerLink]="['/saved', adventure.adventureId]" i18n="@@saved.open">Open saved adventure</a>
               </li>
             }

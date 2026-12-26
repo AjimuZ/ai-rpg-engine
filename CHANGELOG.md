@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Spaces between words on the page, 26 December 2026
+
+- In the book, the saved library, the import of an adventure and a few other places two pieces of text could stick together, as in "Told
+  byWarden". The space is kept now.
+- Checked: read; the type check of the page, which builds nothing, reports no error. Not checked: no browser showed the page.
+
 ## Unreleased — Finding things out (P22.12, third part), 26 December 2026
 
 - Something you spend time on can now find something out, if the adventure's author wrote it. The page says whether there is something new to

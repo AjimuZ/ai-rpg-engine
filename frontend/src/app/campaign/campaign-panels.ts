@@ -123,7 +123,7 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
               <li [attr.data-item]="item.definitionId" class="with-art">
                 <app-item-art [src]="art(item.definitionId)" [frame]="frame(item.rarity)" [fallback]="icon(item.wornIn)" />
                 <span [attr.lang]="item.name?.locale ?? null">{{ name(item.name, item.definitionId) }}</span> × {{ item.quantity }}
-                @if (item.rarity) { <span class="muted" data-rarity> · <app-ui-icon name="rarity" /> <span [attr.lang]="item.rarityName?.locale ?? null">{{ name(item.rarityName, item.rarity) }}</span></span> }
+                @if (item.rarity) { <span class="muted" data-rarity> · <app-ui-icon name="rarity" />&ngsp;<span [attr.lang]="item.rarityName?.locale ?? null">{{ name(item.rarityName, item.rarity) }}</span></span> }
                 @if (item.wornIn) { <strong> · <ng-container i18n="@@campaign.panels.worn">Worn</ng-container> ({{ item.wornIn }})</strong> }
               </li>
             }
@@ -138,7 +138,7 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
               <li [attr.data-slot]="worn.slot" class="with-art">
                 <app-item-art [src]="art(worn.definitionId)" [frame]="frame(rarityOf(worn.itemId))" [fallback]="icon(worn.slot)" />
                 <strong>{{ worn.slot }}</strong>: <span [attr.lang]="worn.name?.locale ?? null">{{ name(worn.name, worn.definitionId) }}</span>
-                @if (rarityOf(worn.itemId); as tier) { <span class="muted" data-rarity> · <app-ui-icon name="rarity" /> <span [attr.lang]="tierName(worn.itemId)?.locale ?? null">{{ name(tierName(worn.itemId), tier) }}</span></span> }
+                @if (rarityOf(worn.itemId); as tier) { <span class="muted" data-rarity> · <app-ui-icon name="rarity" />&ngsp;<span [attr.lang]="tierName(worn.itemId)?.locale ?? null">{{ name(tierName(worn.itemId), tier) }}</span></span> }
               </li>
             }
           </ul>

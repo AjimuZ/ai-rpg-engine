@@ -30,7 +30,7 @@ const START_AGAIN = new Set(['IMPORT_EXPIRED', 'IMPORT_CHANGED', 'IMPORT_DESTINA
       <p role="status" data-import-status>{{ statusText() }}</p>
       @if (problem(); as text) {
         <div class="notice" role="alert" data-import-problem><p>{{ text }}</p>
-          @if (diagnostic(); as found) { <p>{{ place(found) }} <span lang="en">{{ found.message }}</span> <code>{{ found.code }}</code></p> }
+          @if (diagnostic(); as found) { <p>{{ place(found) }} <span lang="en">{{ found.message }}</span>&ngsp;<code>{{ found.code }}</code></p> }
         </div>
       }
       @switch (view()) {
@@ -57,7 +57,7 @@ const START_AGAIN = new Set(['IMPORT_EXPIRED', 'IMPORT_CHANGED', 'IMPORT_DESTINA
             <h4 #reviewTitle tabindex="-1" data-import-review i18n="@@library.importReview">Check before importing</h4>
             @if (found.blocking; as blocking) {
               <div class="notice" data-import-blocked><p i18n="@@library.importBlocked">This file cannot be imported.</p>
-                <p>{{ place(blocking) }} <span lang="en">{{ blocking.message }}</span> <code>{{ blocking.code }}</code></p></div>
+                <p>{{ place(blocking) }} <span lang="en">{{ blocking.message }}</span>&ngsp;<code>{{ blocking.code }}</code></p></div>
             }
             <ul class="saved-list">
               @for (pack of found.packs; track $index) {
@@ -91,7 +91,7 @@ const START_AGAIN = new Set(['IMPORT_EXPIRED', 'IMPORT_CHANGED', 'IMPORT_DESTINA
                 <ul>@for (note of found.warnings; track $index) { <li>{{ place(note) }} <span lang="en">{{ note.message }}</span></li> }</ul>
               </details>
             }
-            <p class="muted" data-import-digest><span i18n="@@library.importDigest">Check value of the file (SHA-256):</span> <code>{{ found.sha256 }}</code></p>
+            <p class="muted" data-import-digest><span i18n="@@library.importDigest">Check value of the file (SHA-256):</span>&ngsp;<code>{{ found.sha256 }}</code></p>
             <p class="muted">{{ expiry(found) }}</p>
             <p>
               @if (!found.blocking) { <button type="button" [disabled]="busy()" (click)="confirm(found)" data-import-confirm i18n="@@library.importConfirm">Import this adventure</button> }

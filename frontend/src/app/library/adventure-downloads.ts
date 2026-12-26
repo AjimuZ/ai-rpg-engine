@@ -47,7 +47,7 @@ export function saveFile(file: PackFile): void {
       <p role="status" data-share-status>{{ status() }}</p>
       @if (problem(); as text) {
         <div class="notice" role="alert" data-share-problem><p>{{ text }}</p>
-          @if (diagnostic(); as found) { <p>{{ place(found) }} <span lang="en">{{ found.message }}</span> <code>{{ found.code }}</code></p> }
+          @if (diagnostic(); as found) { <p>{{ place(found) }} <span lang="en">{{ found.message }}</span>&ngsp;<code>{{ found.code }}</code></p> }
         </div>
       }
     </details>

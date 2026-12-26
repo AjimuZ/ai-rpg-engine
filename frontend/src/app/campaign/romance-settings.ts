@@ -43,13 +43,13 @@ function same(one: RomanceSettings, other: RomanceSettings): boolean {
       <summary>@if (romance().on) {<ng-container i18n="@@campaign.romance.summaryOn">Romance is turned on</ng-container>} @else {<ng-container i18n="@@campaign.romance.summaryOff">Romance is turned off</ng-container>}</summary>
       <form (submit)="save($event)" novalidate>
         <p class="muted" i18n="@@campaign.romance.help">You always ask first and can end a romance at any time. Others can refuse, and a no is final. Words you write are never read as such a question, and nothing explicit is told or shown.</p>
-        <p><label><input type="checkbox" data-romance-on [checked]="draft().on" (change)="change({ on: ticked($event) })" /> <span i18n="@@campaign.romance.allow">Allow romance in this playthrough</span></label></p>
-        <p><label><input type="checkbox" data-romance-adult [checked]="draft().adult" (change)="change({ adult: ticked($event) })" /> <span i18n="@@campaign.romance.adult">My character is an adult</span></label></p>
+        <p><label><input type="checkbox" data-romance-on [checked]="draft().on" (change)="change({ on: ticked($event) })" />&ngsp;<span i18n="@@campaign.romance.allow">Allow romance in this playthrough</span></label></p>
+        <p><label><input type="checkbox" data-romance-adult [checked]="draft().adult" (change)="change({ adult: ticked($event) })" />&ngsp;<span i18n="@@campaign.romance.adult">My character is an adult</span></label></p>
         <p><label for="romance-farthest" i18n="@@campaign.romance.farthest">Go no further than</label>
           <select id="romance-farthest" #farthest data-romance-farthest (change)="change({ farthest: steps[farthest.selectedIndex].step })">
             @for (option of steps; track option.step) { <option [selected]="option.step === draft().farthest">{{ option.label }}</option> }
           </select></p>
-        <p><label><input type="checkbox" data-romance-reserved [checked]="draft().reserved" (change)="change({ reserved: ticked($event) })" /> <span i18n="@@campaign.romance.reserved">Keep it reserved: only words and small gestures</span></label></p>
+        <p><label><input type="checkbox" data-romance-reserved [checked]="draft().reserved" (change)="change({ reserved: ticked($event) })" />&ngsp;<span i18n="@@campaign.romance.reserved">Keep it reserved: only words and small gestures</span></label></p>
         <p><button type="submit" data-romance-save aria-describedby="romance-status" [attr.aria-disabled]="ready() ? null : 'true'" i18n="@@campaign.romance.save">Save these choices</button></p>
       </form>
       <div id="romance-status" aria-live="polite">

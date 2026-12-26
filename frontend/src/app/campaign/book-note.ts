@@ -29,7 +29,7 @@ import { BookMark, MAX_NOTE, MAX_SHARED_NOTE } from './campaign-book-protocol';
       <div aria-live="polite" data-book-mark-status>
         @if (saving()) { <p class="muted" i18n="@@campaign.book.saving">Saving…</p> }
         @if (failure()) { <p class="notice" data-book-mark-error>{{ failure() }}</p> }
-        @if (failure() && changed() && mark().note; as stored) { <p data-book-note-stored><span class="muted" i18n="@@campaign.book.noteStored">Saved now:</span> <span class="passage">{{ stored }}</span></p> }
+        @if (failure() && changed() && mark().note; as stored) { <p data-book-note-stored><span class="muted" i18n="@@campaign.book.noteStored">Saved now:</span>&ngsp;<span class="passage">{{ stored }}</span></p> }
         @if (saved() && !changed()) { <p class="muted" data-book-saved i18n="@@campaign.book.saved">Saved.</p> }
       </div>
     </section>

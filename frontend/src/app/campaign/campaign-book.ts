@@ -164,7 +164,7 @@ export class BookLinks {
               @if (person.life; as life) { @if (lifeText(life); as words) { <li data-book-life>{{ words }}</li> } }
               @if (person.last; as last) {
                 <li data-book-last>{{ sightingText(last.seen, last.clock) }} · <button type="button" [attr.data-book-link]="last.place.ref" [attr.lang]="last.place.name?.locale ?? null" (click)="open('places', last.place.ref)">{{ name(last.place.name, last.place.ref) }}</button>
-                  @if (last.informant; as informant) { · <ng-container i18n="@@campaign.book.toldBy">Told by</ng-container> <button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button> }
+                  @if (last.informant; as informant) { · <ng-container i18n="@@campaign.book.toldBy">Told by</ng-container>&ngsp;<button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button> }
                 </li>
                 @if (last.missed; as missed) { <li data-book-missed>{{ missedText(missed) }}</li> }
               }
@@ -227,10 +227,10 @@ export class BookLinks {
           @if (leaf.tale; as tale) {
             <ul class="book-facts">
               @if (tale.informant; as informant) {
-                <li data-book-source><ng-container i18n="@@campaign.book.toldBy">Told by</ng-container> <button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button></li>
+                <li data-book-source><ng-container i18n="@@campaign.book.toldBy">Told by</ng-container>&ngsp;<button type="button" [attr.data-book-link]="informant.ref" (click)="open('people', informant.ref)">{{ name(informant.name, informant.ref) }}</button></li>
               } @else { <li data-book-source>{{ sourceText(tale.acquisition) }}</li> }
               @if (tale.about; as about) {
-                <li data-book-subject><ng-container i18n="@@campaign.book.about">It is about</ng-container> <button type="button" [attr.data-book-link]="about.ref" [attr.lang]="about.name?.locale ?? null" (click)="open(about.section, about.ref)">{{ name(about.name, about.ref) }}</button></li>
+                <li data-book-subject><ng-container i18n="@@campaign.book.about">It is about</ng-container>&ngsp;<button type="button" [attr.data-book-link]="about.ref" [attr.lang]="about.name?.locale ?? null" (click)="open(about.section, about.ref)">{{ name(about.name, about.ref) }}</button></li>
               }
             </ul>
           }
