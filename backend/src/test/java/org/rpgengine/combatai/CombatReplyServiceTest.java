@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.combat.CombatReplyQueue;
 import org.rpgengine.combat.CombatTacticsSource;
@@ -339,9 +340,7 @@ class CombatReplyServiceTest {
     @Test
     void aSecretIsNeitherAskedForNorShown() {
         fight("toll-parley");
-        UUID warden = UUID.randomUUID();
-        jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, location_id, created_revision, "
-                + "created_at) values (?, ?, 'NPC', 'warden', 'Warden', 'trailhead', 0, now())", warden, campaign);
+        UUID warden = CreatedNpcs.id(jdbc, campaign, "warden");
         believe(warden, claim(SECRET));
         UUID shared = claim("The toll box is empty tonight.");
         believe(warden, shared);

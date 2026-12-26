@@ -118,9 +118,11 @@ class CombatReplyFallbackTest {
                 .isEqualTo(new CombatReplyFallback.Decision.Silent(CombatReplyFallback.Cause.REPLY_INVALID,
                         "missing-information"));
 
-        // A belief naming the participant hidden from the speaker: the caller left the speaker's knowledge, nothing is sent.
-        var leaking = CombatReplyContractTest.context(SupportedLocale.EN,
-                List.of(new PublicFact("belief.fog", "Someone called " + TacticStates.HIDDEN + " waits in the fog.")));
+        // An outcome naming the participant hidden from the speaker: the caller left the speaker's knowledge, nothing is sent.
+        // A belief like this one would only be left out, which CombatReplyContractTest covers.
+        var leaking = CombatReplyContext.of(context.binding(), committed, "bandit", "Brakka", null,
+                List.of(new PublicFact("event.43", "Someone called " + TacticStates.HIDDEN + " waits in the fog.")),
+                List.of(), List.of(), List.of());
         var port = new ScriptedTaskPort();
         assertThat(CombatReplyFallback.decide(run(port, leaking), revision(leaking)))
                 .isEqualTo(new CombatReplyFallback.Decision.Silent(CombatReplyFallback.Cause.REPLY_INVALID, "context-scope"));

@@ -517,7 +517,9 @@ caller falls back.
   the activation.
 - **Beliefs.** Statements the participant's own campaign actor `KNOWS` or `BELIEVES`, in the narrative language, at most 1,000
   characters each, the latest learned first. The actor is the one the encounter names, or the only campaign actor of the NPC
-  definition the participant portrays. Campaign creation makes no NPC actors yet, so the list is empty in play today.
+  definition the participant portrays. A campaign starts with one actor for each NPC of its packs
+  ([ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md)); one created before that has none, and there the list
+  is empty.
 - **Guard.** Read from the fight: the roster ID of every participant the actor cannot perceive and the campaign actor of every
   other one. A roster ID that is part of what every request holds, such as `guard`, a zone, or `raider` beside a visible
   `raider-2`, is not a marker, because it would refuse every request; it is not rendered either. A belief that contains a

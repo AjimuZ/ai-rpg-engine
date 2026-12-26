@@ -256,7 +256,7 @@ class LocalTaskAdapterTest {
     @Test
     void newModelFilesAreListedAfterARefreshAndNotBefore() throws Exception {
         LocalTaskAdapter patient = started(settings(server.url())
-                .withProperty("engine.inference.local.catalog-interval", "10m"));
+                .withProperty("engine.inference.local.catalog-interval", "5m"));
         server.onRescan(() -> server.lists("model-a", "model-b", "model-new"));
         patient.refreshModels("codex");
         assertThat(patient.listsModel("local", "model-new")).contains(false);
@@ -266,7 +266,8 @@ class LocalTaskAdapterTest {
         assertThat(server.modelListPaths()).as("one read of the directory, and never by itself")
                 .containsExactly("/models?reload=1");
 
-        // A server without this route still answers the read that follows.
+        // A server without this route reads no directory again, and still answers the read that follows.
+        server.onRescan(() -> { });
         server.modelListAnswers(404, "{}");
         server.lists("model-a", "model-later");
         patient.refreshModels("local");

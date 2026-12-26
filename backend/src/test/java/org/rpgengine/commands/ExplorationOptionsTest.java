@@ -101,8 +101,9 @@ class ExplorationOptionsTest {
                 new Ability("volley", "multiple", 2, List.of(new Cost("vigor", 9)), Kind.RESOURCE_INSUFFICIENT)),
                 options.abilities());
         assertEquals(List.of(new Item(kit(), "kit", 1, false, null, null, true)), options.items());
-        assertEquals(List.of(new Quest("survey", QuestStep.ACCEPT)), options.quests());
-        assertEquals(List.of(new Pledge(world.warden(), true, List.of("survey"), Promises.MAX_DUE)), options.pledges());
+        // Both packs declare this quest, and a quest needs nothing of its pack's vocabulary, so the dependency's is offered as well.
+        assertEquals(List.of(new Quest("survey", QuestStep.ACCEPT), new Quest("test:dep#survey", QuestStep.ACCEPT)), options.quests());
+        assertEquals(List.of(new Pledge(world.warden(), true, List.of("survey", "test:dep#survey"), Promises.MAX_DUE)), options.pledges());
         assertEquals(List.of(), options.promises());
         // The dependency's rest restores a resource of its own vocabulary, which the player does not have.
         assertEquals(List.of(new Rest("breath", 600, 0, List.of(new Cost("vigor", 2)))), options.rests());
@@ -131,7 +132,7 @@ class ExplorationOptionsTest {
             pledge.quests().forEach(quest -> legal.add(promising(pledge, Kept.QUEST, quest)));
         });
         legal.add(new TypedCommand.Wait(options.maxWaitSeconds()));
-        assertEquals(12, legal.size());
+        assertEquals(14, legal.size());
         for (TypedCommand command : legal) {
             assertEquals(Optional.empty(), refusal(command), command.toString());
             var admitted = submit(command);
@@ -179,7 +180,7 @@ class ExplorationOptionsTest {
         assertEquals(List.of(), options.people());
         assertEquals(8, options.abilities().size());
         assertEquals(List.of(new Item(kit(), "kit", 1, false, null, null, false)), options.items());
-        assertEquals(List.of(new Quest("survey", QuestStep.ACCEPT)), options.quests());
+        assertEquals(List.of(new Quest("survey", QuestStep.ACCEPT), new Quest("test:dep#survey", QuestStep.ACCEPT)), options.quests());
         assertEquals(WorldClock.MAX_WAIT_SECONDS, options.maxWaitSeconds());
     }
 

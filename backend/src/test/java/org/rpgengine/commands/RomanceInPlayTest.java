@@ -325,7 +325,7 @@ class RomanceInPlayTest {
     /** What the player's page says is between the two, or null. */
     private String between(UUID person) {
         return panels.read(owner, adventure, campaign, null, 1).bonds().stream().filter(bond -> bond.actorId().equals(person))
-                .map(PlayPanels.Bond::romance).findFirst().orElse(null);
+                .findFirst().map(PlayPanels.Bond::romance).orElse(null);
     }
 
     /** What the narrator is told about bonds in the latest commit. */

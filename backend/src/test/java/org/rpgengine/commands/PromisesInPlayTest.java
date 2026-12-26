@@ -188,11 +188,13 @@ class PromisesInPlayTest extends NarrationCampaign {
     /** The page is offered exactly the promises the rules admit, and says of each open one what keeps it and whether it can be ended here. */
     @Test
     void thePageIsOfferedWhatTheRulesAdmit() {
-        assertEquals(List.of(new Pledge(world.warden(), true, List.of("survey", "watch"), Promises.MAX_DUE)), options().pledges());
+        // The dependency of the pack declares an available quest of its own, which can be promised like the others.
+        var quests = List.of("survey", "test:dep#survey", "watch");
+        assertEquals(List.of(new Pledge(world.warden(), true, quests, Promises.MAX_DUE)), options().pledges());
         execute(promising(world.warden(), "I will come back.", RETURN));
-        assertEquals(List.of(new Pledge(world.warden(), false, List.of("survey", "watch"), Promises.MAX_DUE)), options().pledges());
+        assertEquals(List.of(new Pledge(world.warden(), false, quests, Promises.MAX_DUE)), options().pledges());
         execute(promising(world.warden(), "I will find the waystone.", new Promise(Kept.QUEST, "survey", null)));
-        assertEquals(List.of("watch"), options().pledges().getFirst().quests());
+        assertEquals(List.of("test:dep#survey", "watch"), options().pledges().getFirst().quests());
         execute(promising(world.warden(), "I will feed the dog.", WORD));
         // Three open promises are enough, so nothing more is offered.
         assertEquals(List.of(), options().pledges());

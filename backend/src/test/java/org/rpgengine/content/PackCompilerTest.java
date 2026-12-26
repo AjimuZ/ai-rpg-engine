@@ -1259,7 +1259,7 @@ class PackCompilerTest {
         assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"\",", "")));
         assertEquals("SCHEMA", failure(withNpcRules("\"knownAs\":\"" + "k".repeat(PackCompiler.NPC_NAME_MAX + 1) + "\",", "")));
 
-        String told = "\"voice\":{\"lines\":[{\"id\":\"greeting\",\"text\":\"Keeper, that is me.\"}]},";
+        String told = "\"voice\":{\"manner\":\"Slow.\",\"lines\":[{\"id\":\"greeting\",\"text\":\"Keeper, that is me.\"}]},";
         assertEquals(List.of(), codes(new PackCompiler().compile(parse(withNpcRules(told, "")))));
         assertEquals(List.of("NAME_GIVEN_AWAY"), codes(new PackCompiler().compile(parse(withNpcRules(label + told, "")))));
         String asked = "\"facts\":[{\"id\":\"oil\",\"text\":\"Keeper sold the oil.\"}],\"topics\":[{\"id\":\"lamp\","

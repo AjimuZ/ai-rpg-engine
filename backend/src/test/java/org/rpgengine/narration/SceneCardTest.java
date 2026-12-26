@@ -331,7 +331,9 @@ class SceneCardTest {
     @Test
     void neverPassesTheBudget() {
         String wide = "è".repeat(5_000);
-        var people = IntStream.range(0, 4).mapToObj(n -> new Person(new UUID(1, n), wide, en(wide), en(wide),
+        // Not the words of the name, because such a role is left out (P22.4-B).
+        var role = en("ò".repeat(5_000));
+        var people = IntStream.range(0, 4).mapToObj(n -> new Person(new UUID(1, n), wide, role, en(wide),
                 new Voice(en(wide), en(wide), null, List.of(en(wide))))).toList();
         var promises = IntStream.range(0, 4).mapToObj(n -> new Promise(CommitmentKind.PROMISE, ARIA, wide, MARA, wide,
                 en(wide), 0L)).toList();

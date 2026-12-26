@@ -37,7 +37,7 @@ class ComingTest {
     /** Compile the reference pack with and without a calendar. */
     @BeforeAll
     static void compile() throws Exception {
-        var files = QuestPack.files();
+        var files = QuestPack.withItalianPlaces();
         plain = PanelContent.from(CampaignPackSnapshot.local(new PackCompiler().compile(new PackParser().parse(files))));
         String rules = new String(files.get("rules.json"), StandardCharsets.UTF_8);
         int end = rules.lastIndexOf("]}");

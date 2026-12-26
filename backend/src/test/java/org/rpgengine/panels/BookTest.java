@@ -158,11 +158,16 @@ class BookTest {
     @Test
     void aSecretPlaceStaysOutOfTheBookUntilItIsKnown() {
         execute(new TypedCommand.Move("grove"));
-        claim("STATEMENT", "Sentinel rumor about the vault.", "COMMON");
+        String words = "Sentinel rumor about the vault.";
+        UUID rumor = about("location:vault", "STATEMENT", words, "COMMON");
         for (Section section : Section.values()) {
             String all = JSON.writeValueAsString(index(section, null));
-            assertFalse(all.contains("vault") || all.contains("Sentinel"), section + ": " + all);
+            // The rumor is told in its own words, and only as a statement (ADR 0089).
+            String rest = section == Section.TALES ? all.replace(words, "") : all;
+            assertFalse(rest.contains("vault") || rest.contains("Sentinel"), section + ": " + all);
         }
+        assertEquals(List.of(words), names(index(Section.TALES, null)));
+        assertNull(page(Section.TALES, rumor.toString()).tale().about(), "its page does not say that there is a place it means");
         assertEquals(3, index(Section.PLACES, null).total());
         for (String asked : List.of("vault", "sentinel", "gold")) {
             assertEquals(0, index(Section.PLACES, asked).total(), asked);
@@ -218,9 +223,9 @@ class BookTest {
         assertEquals(List.of("cloak carried", "shield carried", "sword carried", "kit past"), states(index(Section.THINGS, null)));
         var kit = page(Section.THINGS, "kit");
         assertEquals("Trail Kit", kit.entry().name().text());
-        assertEquals("A canvas pouch of surveying tools.", kit.text().text());
+        assertEquals("A pouch of tools.", kit.text().text());
         assertEquals(0, kit.thing().held());
-        assertEquals("A green pouch with wooden markers.", kit.thing().appearance().text());
+        assertEquals("A green pouch.", kit.thing().appearance().text());
         assertEquals("Ordinary", kit.thing().rarityName().text());
         assertEquals(List.of("Player gives 1 × Trail Kit to Warden."), statements(kit));
         var shield = page(Section.THINGS, "shield");
@@ -282,6 +287,8 @@ class BookTest {
     /** What the character knows of a place stands on its page, and leads back to it. */
     @Test
     void aStatementLeadsToWhatItIsAbout() {
+        // A claim has an event as its source, and a new campaign has none yet.
+        execute(new TypedCommand.Wait(60));
         UUID told = about("location:grove", "STATEMENT", "The waystone hums at night.", "COMMON");
         var tale = page(Section.TALES, told.toString());
         assertEquals("common", tale.entry().state());

@@ -1039,7 +1039,7 @@ class LocalActionResolverTest {
                 boolean seen = open && place.equals("grove");
                 assertEquals(List.of("ACTOR_MOVED", "LIFE_CHANGED"), types(result));
                 assertEquals(seen ? EventVisibility.PUBLIC : EventVisibility.INTERNAL, result.events().getLast().visibility());
-                assertEquals("{\"actorId\":\"" + PLAYER + "\",\"subjectActorId\":\"" + ALLY + "\",\"before\":\"active\",\"after\":\"dead\","
+                assertEquals("{\"subjectActorId\":\"" + ALLY + "\",\"before\":\"active\",\"after\":\"dead\","
                         + "\"statement\":\"This is died.\",\"locale\":\"en\"}", result.events().getLast().body().payload());
                 assertEquals(List.of(new Lives.Turn(ALLY, 5, "dies", LifeStatus.ACTIVE, LifeStatus.DEAD, null, "ally/died", 1)),
                         result.lives());

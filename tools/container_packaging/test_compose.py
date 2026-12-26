@@ -536,7 +536,8 @@ class ComposeTest(unittest.TestCase):
         Compose 5.x prints `bind.create_host_path` even when false, while 2.x omits it.
         A rendered value is used as printed. When it is omitted, `compose.yaml` itself
         must set `create_host_path: false` explicitly on the volume with that target in
-        that service, so a missing key never passes for a safe setting.
+        that service, so a missing key never passes for a safe setting. A volume that the
+        service reuses through a YAML anchor is read where the anchor defines it.
         """
         rendered = weights.get("bind", {}).get("create_host_path")
         if rendered is not None:
@@ -544,8 +545,15 @@ class ComposeTest(unittest.TestCase):
         text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         block = re.search(rf"^  {re.escape(service)}:\n((?:    .*\n|\n)*)", text, re.M)
         self.assertIsNotNone(block, f"compose.yaml has no {service} service")
+        entries = block.group(1)
+        # A merged entry with its own `bind` would replace the shared one, which is the one read below.
+        self.assertNotRegex(entries, r"(?m)^      - <<: \*.*\n(?:        .*\n)*?        bind:")
+        for name in re.findall(r"^      - (?:<<: )?\*([\w-]+)$", entries, re.M):
+            shared = re.search(rf"^      - &{re.escape(name)}\n((?:        .*\n)+)", text, re.M)
+            self.assertIsNotNone(shared, f"compose.yaml defines no volume {name}")
+            entries += shared.group(1)
         setting = re.findall(rf"^\s+target: {re.escape(weights['target'])}\n(?:\s+read_only: \w+\n)?\s+bind:\s*\{{\s*create_host_path:\s*(\w+)\s*\}}\s*$",
-                             block.group(1), re.M)
+                             entries, re.M)
         self.assertEqual(["false"], setting,
                          "the rendered bind omits create_host_path and compose.yaml does not set it false")
         return False

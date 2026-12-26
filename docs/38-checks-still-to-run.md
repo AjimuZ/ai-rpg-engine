@@ -1,18 +1,29 @@
 # Checks Still to Run
 
-Everything after commit `4bda4dd` (22 November 2026) was **written without being built or run**: the owner's development computer cannot
-run the game, and the owner decided on 26 December 2026 to go on writing and to test later. This page is the reminder and the order of
+Everything after commit `4bda4dd` (22 November 2026) was **written without being built or run on the owner's computer**, which cannot
+run the game. The owner decided on 26 December 2026 to go on writing and to test later. This page is the reminder and the order of
 work for that day. It replaces no roadmap entry: each entry keeps its own list of tests and of what is not proven.
 
-What was done instead, for every step: reading, a static analysis of the Java sources that does not read SQL, a type check of the page
+What is done before each commit: reading, a static analysis of the Java sources that does not read SQL, a type check of the page
 that does not read templates, and the repository checks. None of them proves behavior.
+
+**Hosted runs.** Since 26 December 2026 every commit goes to `main` on GitHub, where the [workflow](../.github/workflows/ci.yml) builds
+the parts and runs the automatic tests of [section 2](#2-build-and-automatic-tests) on a disposable PostgreSQL. A new push stops the run before it, so not every commit has a
+finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever they say.
+
+| Run | Commit | Result |
+| --- | --- | --- |
+| [51965551262](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51965551262) | `9353b03` | Repository checks passed. Page: type check, tests, production build and localization passed; the audit of the dependencies failed. Backend: it compiled and its tests ran; about twenty failed, and many others could not start because the test contexts used up the connections of the database. Containers: five tests failed, and the two steps after them did not run |
+
+One of the failed tests showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The
+others no longer said what the product does, or had fixtures that no longer fit it.
 
 ## 1. Rules for the day of the tests
 
 - Use a computer with Docker Engine 29.0+ and Compose 5.0+, JDK 21 and Node 24.22.1, or let the
-  [workflow](../.github/workflows/ci.yml) do sections 2 to 4 after a push. A push is the owner's decision.
+  [workflow](../.github/workflows/ci.yml) do section 2 after a push.
 - Never test on a database with real playthroughs. Make a [backup](../tools/database_backup/README.md) first.
-- Expect a first round of plain errors: about a hundred commits have never been compiled. Repair these before judging behavior.
+- Read the newest hosted run first. Repair what fails there before judging behavior.
 - Write the exact result of each run into the roadmap entry it proves, and only then tick its box.
 
 ## 2. Build and automatic tests
@@ -21,9 +32,8 @@ In this order, because each step needs the one before:
 
 1. `python -B tools/repository_checks/checks.py all`
 2. In `frontend/`: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:i18n`, `npm run build:locales`.
-   The templates are compiled here for the first time.
-3. In `backend/`, with a disposable PostgreSQL 18 as in the workflow: `./mvnw -B -ntp verify`. The first start applies
-   migrations V39 and later, which no database has ever seen.
+3. In `backend/`, with a disposable PostgreSQL 18 as in the workflow: `./mvnw -B -ntp verify`. It applies every migration to
+   an empty database.
 4. `python -B -m unittest discover -s tools/repository_checks`, then the same for `tools/database_backup`, `tools/gpu_contention`,
    `tools/runtime_probe` and, with Docker, `tools/container_packaging`.
 

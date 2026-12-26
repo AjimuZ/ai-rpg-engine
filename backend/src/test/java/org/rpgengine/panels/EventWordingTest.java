@@ -36,7 +36,7 @@ class EventWordingTest {
     /** Compile both packs once. */
     @BeforeAll
     static void compile() throws Exception {
-        quests = content(QuestPack.files());
+        quests = content(QuestPack.withItalianPlaces());
         fights = content(EncounterPack.tactics());
     }
 
@@ -133,10 +133,8 @@ class EventWordingTest {
     @Test
     void namesThatAreTooLongAreLeftOut() throws Exception {
         var files = QuestPack.files();
-        for (String file : new String[] {"locations.json", "locales/en.json"}) {
-            files.put(file, new String(files.get(file), StandardCharsets.UTF_8)
-                    .replace("Lantern Grove", "Lantern Grove ".repeat(100).strip()).getBytes(StandardCharsets.UTF_8));
-        }
+        files.put("locations.json", new String(files.get("locations.json"), StandardCharsets.UTF_8)
+                .replace("Lantern Grove", "Lantern Grove ".repeat(100).strip()).getBytes(StandardCharsets.UTF_8));
         assertEquals("Mira moved from trailhead to grove.", state(content(files), SupportedLocale.EN, "ACTOR_MOVED",
                 "{\"actorId\":\"" + PLAYER + "\",\"from\":\"trailhead\",\"to\":\"grove\"}"));
     }

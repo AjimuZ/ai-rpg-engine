@@ -1254,9 +1254,10 @@ class OutputValidationTest(WorkerFixture):
         self.refused(png_bytes(self.SIDE + 8, self.SIDE))
         self.refused(png_bytes(self.SIDE, self.SIDE + 8))
         self.refused(png_bytes(self.SIDE, self.SIDE), self.SIDE + 8, self.SIDE)
-        too_wide = worker.MAX_SIDE + worker.SIDE_STEP
+        # The finest step of any architecture gives the nearest sizes outside the bounds.
+        too_wide = worker.MAX_SIDE + worker.SDXL.side_step
         self.refused(png_bytes(too_wide, self.SIDE), too_wide, self.SIDE)
-        too_small = worker.MIN_SIDE - worker.SIDE_STEP
+        too_small = worker.MIN_SIDE - worker.SDXL.side_step
         self.refused(png_bytes(too_small, too_small), too_small, too_small)
 
     def test_inconsistent_headers_and_streams_are_refused(self) -> None:

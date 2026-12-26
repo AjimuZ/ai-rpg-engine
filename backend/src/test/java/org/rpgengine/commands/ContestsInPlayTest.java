@@ -250,7 +250,7 @@ class ContestsInPlayTest extends NarrationCampaign {
         execute(step("demand"));
         var catalog = catalogs.pinned(world.owner(), world.adventure(), world.campaign()).catalog();
         var contest = Contests.named(catalog.contests().get("warden"), "key");
-        var open = Contests.open(jdbc, world.campaign(), world.player(), contest, catalog, clock());
+        var open = standing(world.campaign(), world.player(), contest, catalog);
         assertEquals(1, open.round());
         assertTrue(open.standing().pressure() > 0);
         assertNull(open.option("mend"));
@@ -259,7 +259,12 @@ class ContestsInPlayTest extends NarrationCampaign {
                 CampaignRestores.Identities.FRESH).campaignId();
         UUID player = jdbc.queryForObject("select distinct actor_id from campaign_event where campaign_id = ? and event_type = "
                 + "'CONTEST_STEP'", UUID.class, copy);
-        assertEquals(open, Contests.open(jdbc, copy, player, contest, catalog, clock()));
+        assertEquals(open, standing(copy, player, contest, catalog));
+    }
+
+    /** How the contest stands in one playthrough, worked out in one transaction as the rules do, which {@link Contests#open} asks for. */
+    private Contests.Open standing(UUID campaign, UUID player, Contests.Contest contest, CommandRuleCatalog catalog) {
+        return new TransactionTemplate(manager).execute(status -> Contests.open(jdbc, campaign, player, contest, catalog, clock()));
     }
 
     /** What the player learns of the warden's want. */

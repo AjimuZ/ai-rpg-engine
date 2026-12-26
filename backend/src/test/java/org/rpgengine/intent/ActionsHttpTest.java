@@ -93,7 +93,7 @@ class ActionsHttpTest {
                 + "\"travelSeconds\":1800}]", body.get("destinations").toString());
         assertEquals("[{\"actorId\":\"" + world.warden() + "\",\"name\":\"Warden\"}]", body.get("people").toString());
         assertEquals("[]", body.get("topics").toString());
-        assertEquals("[{\"actorId\":\"" + world.warden() + "\",\"comingBack\":true,\"quests\":[\"survey\"],"
+        assertEquals("[{\"actorId\":\"" + world.warden() + "\",\"comingBack\":true,\"quests\":[\"survey\",\"test:dep#survey\"],"
                 + "\"maxSeconds\":2592000}]", body.get("pledges").toString());
         assertEquals("[]", body.get("promises").toString());
         assertEquals("[]", body.get("meetings").toString(), "nobody in this pack meets the player");
@@ -107,7 +107,8 @@ class ActionsHttpTest {
                 + "\"fallback\":false},\"quantity\":1,\"worn\":false,\"use\":null,\"wear\":null,\"giveable\":true}]",
                 body.get("items").toString());
         assertEquals("[{\"questId\":\"survey\",\"name\":{\"text\":\"Find the Waystone\",\"locale\":\"en\",\"fallback\":false},"
-                + "\"step\":\"accept\"}]", body.get("quests").toString());
+                + "\"step\":\"accept\"},{\"questId\":\"test:dep#survey\",\"name\":null,\"step\":\"accept\"}]",
+                body.get("quests").toString(), "a dependency's quest is offered as well, without a public name");
         assertEquals("[{\"restId\":\"breath\",\"name\":{\"text\":\"Rest\",\"locale\":\"en\",\"fallback\":false},\"seconds\":600,"
                 + "\"interruptionPercent\":0,\"restores\":[{\"resourceKey\":\"vigor\",\"amount\":2}]}]",
                 body.get("rests").toString());

@@ -45,7 +45,8 @@ documentation-only work: no rule, pack, prompt or page changes with it, and no b
 
 **Checks postponed (26 December 2026):** the owner cannot test on the present computer and asks to go on writing and to note that the
 tests must be run. [Checks still to run](38-checks-still-to-run.md) lists them in order. Until then a finished step is recorded as
-"written, not built and not run" and its box stays unchecked.
+"written, not built and not run" and its box stays unchecked. Since the same day every commit is pushed to `main`, where the hosted
+workflow builds it and runs the automatic tests; that page keeps the results.
 
 ## 2. Milestones
 

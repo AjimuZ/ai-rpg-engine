@@ -66,6 +66,31 @@ public final class QuestPack {
     }
 
     /**
+     * Build the chain above under pack version 1.0.2 with the Italian names of its two places, for tests that read a pack in another
+     * language than its own. No other text is translated.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> withItalianPlaces() throws URISyntaxException {
+        var files = files();
+        files.put("locales/it.json", """
+                {"schemaVersion":1,"entries":[
+                {"id":"trailhead","field":"/name","text":"Inizio del sentiero di Mosslight"},
+                {"id":"grove","field":"/name","text":"Boschetto delle lanterne"}]}"""
+                .getBytes(StandardCharsets.UTF_8));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = json.readValue(files.get("adventure.json"), Map.class);
+        var listed = new java.util.ArrayList<Object>((java.util.List<?>) manifest.get("files"));
+        listed.add(Map.of("path", "locales/it.json", "category", "localization"));
+        manifest.put("files", listed);
+        manifest.put("localizations", Map.of("it", java.util.List.of("locales/it.json")));
+        manifest.put("version", "1.0.2");
+        files.put("adventure.json", json.writeValueAsBytes(manifest));
+        return files;
+    }
+
+    /**
      * Build the reputation variant (P15.2-A): the chain above under pack version 1.0.1, plus a {@code wardens}
      * faction, a {@code survey} ending that raises the standing with it by 15, a {@code favor} quest discovered
      * once that standing reaches 15 and a {@code rival} quest that would need it below zero.

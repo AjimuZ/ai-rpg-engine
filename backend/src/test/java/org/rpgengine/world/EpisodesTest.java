@@ -207,7 +207,8 @@ class EpisodesTest {
         assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.JOINED, true, true), new Row(OSWIN, 7, Role.WITNESS, Kind.GIFT, true, false)),
                 Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN), Map.of(new Bond(MARA, 7),
                         Kind.JOINED)));
-        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.GIFT, true, false), new Row(OSWIN, 7, Role.TARGET, Kind.LEFT, true, true)),
+        // A gift stays with whoever it was given to (ADR 0081).
+        assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.GIFT, true, true), new Row(OSWIN, 7, Role.TARGET, Kind.LEFT, true, true)),
                 Episodes.rows(moments, Map.of(MARA, HERE, OSWIN, HERE), List.of(MARA, OSWIN), Set.of(MARA, OSWIN),
                         Map.of(new Bond(OSWIN, 7), Kind.LEFT)));
         assertEquals(List.of(new Row(OSWIN, 9, Role.TOLD, Kind.JOINED, false, true)), Episodes.rows(List.of(),

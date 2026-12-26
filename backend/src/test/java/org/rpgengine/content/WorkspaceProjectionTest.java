@@ -132,7 +132,8 @@ class WorkspaceProjectionTest {
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
             assertTrue(child.waitFor(60, TimeUnit.SECONDS), "restart did not exit within its bound");
-            assertEquals(0, child.exitValue(), () -> "restart failed; inspect " + log);
+            // The log is part of the message, because a hosted run keeps no file.
+            assertEquals(0, child.exitValue(), "restart failed: " + Files.readString(log));
             for (var pair : java.util.List.of(java.util.Map.entry(first, a), java.util.Map.entry(second, b))) {
                 Path original = revision(pair.getKey(), pair.getValue().revisionId());
                 Path rebuilt = recovered.resolve(ROOT.relativize(original));

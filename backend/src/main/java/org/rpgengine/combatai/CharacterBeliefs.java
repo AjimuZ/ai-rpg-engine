@@ -26,7 +26,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>A participant is a campaign actor when the encounter says so or when its template names the NPC it portrays and the
  * campaign has exactly one actor of that definition. Every other participant is a creature of the encounter alone and holds no
- * beliefs. The engine creates no NPC actors with a campaign yet, so today the list is empty in play.
+ * beliefs. A campaign starts with one actor for each NPC of its packs (ADR 0070); one created before that has none, and there
+ * the list is empty.
  */
 @Component
 public class CharacterBeliefs {

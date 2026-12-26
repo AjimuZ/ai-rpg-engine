@@ -46,7 +46,7 @@ P12.3-A and P12.4 defined two contracts for a fight: the choice of a non-player 
 
 - The backup tool covers schema 42.
 - A reply can be paid for and never shown, when the player acts quickly.
-- Campaign creation makes no NPC actors yet, so no participant holds a belief and replies rest on the fight and on the player's words.
+- A participant brings beliefs only when the campaign has exactly one actor of the NPC it portrays. Creation places these actors since [ADR 0070](0070-a-campaign-starts-with-the-npcs-of-its-packs.md); in an older campaign replies rest on the fight and on the player's words.
 - The glossary is not passed to a reply. Its revision is still compared.
 - A packaged installation switches each part on with its own line of `.env` ([docs/22 section 5](../22-container-deployment-and-startup.md#5-launcher-contract)).
 

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
+import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.combat.CombatReplyQueue;
 import org.rpgengine.combat.EncounterPack;
@@ -240,11 +241,12 @@ class AssistedCombatCommandsTest {
     }
 
     /**
-     * A participant's beliefs are those of the one campaign actor it stands for: none while the campaign has no such actor, and
-     * none when two actors share the definition.
+     * A participant's beliefs are those of the one campaign actor it stands for: none while the campaign has no such actor, like
+     * one created before campaigns started with the NPCs of their packs (ADR 0070), and none when two actors share the definition.
      */
     @Test
     void aParticipantKnowsWhatItsActorHoldsTrue() {
+        CreatedNpcs.remove(jdbc, campaign);
         play(new TypedCommand.Engage("toll-parley", null), null);
         UUID encounter = fight().id();
         assertEquals(List.of(), beliefs.own(campaign, encounter, "keeper", SupportedLocale.EN));
