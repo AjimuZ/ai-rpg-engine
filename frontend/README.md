@@ -189,8 +189,8 @@ The mobile composer screenshot was visually reviewed. All 22 repository tests
 pass; campaign submission/reconciliation and full accessibility acceptance remain
 later gates.
 
-Vite is overridden to 8.3.5 to fix the development-server advisories in Angular
-build's 8.3.0 dependency while preserving Angular 22.2.3; see ADR 0009.
+Vite is overridden to 8.3.8 and semver to 7.8.6 to fix the advisories in the versions
+Angular build 22.2.3 depends on, while preserving that Angular version; see ADR 0009.
 
 All direct dependencies are exact pins and the npm lockfile is committed. Install
 scripts are enabled for the reviewed build dependencies (including esbuild's native

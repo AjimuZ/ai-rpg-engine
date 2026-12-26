@@ -29,6 +29,13 @@ fix. Verify the lockfile with full npm audit plus Windows/Linux typecheck, defau
 test, and production build. P02.2 verified the override with zero full-audit findings and passing Windows/Linux
 locked installs, typechecks, default tests, and production builds.
 
+Security refinement (26 December 2026): the overrides are now Vite **8.3.8** and semver **7.8.6**. A full audit reported
+[remote code execution through a network-exposed Vite development server](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), which
+8.3.5 has, and [slow range parsing in semver](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), which Angular 22.2.3 pins. The lock
+file also takes the fixed `css-what`, `domutils` and `parse5` within their declared ranges. Angular build 22.3.2 depends on exactly these
+versions of Vite and semver, so both overrides can go with that minor. Our development server only listens on this computer, so the first
+advisory did not reach it. The audit of the new lock file reports nothing; install, typecheck, tests and build are checked by the hosted run.
+
 Rules for applying the baseline:
 
 - Commit `package-lock.json` and install with `npm ci` in CI and container builds. Never resolve a `latest` tag or an open range during an image build.
