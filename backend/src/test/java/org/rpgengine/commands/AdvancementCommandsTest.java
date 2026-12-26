@@ -395,9 +395,10 @@ class AdvancementCommandsTest {
     @Test
     void aPurchaseUsesUpNothingOfAMoment() throws Exception {
         var files = new LinkedHashMap<>(EncounterPack.progression());
-        files.put("moments.json", JSON.writeValueAsBytes(Map.of("definitions", List.of(Map.of("id", "bridge", "kind", "anchor", "data",
-                Map.of("name", "The Bridge", "opening", "The planks creak.", "offers", 1, "exchanges", 2, "choices", List.of(
-                        Map.of("id", "cross", "text", "Cross it", "outcome", "It holds."))))))));
+        var bridge = Map.of("name", "The Bridge", "opening", "The planks creak.", "offers", 1, "exchanges", 2, "choices",
+                List.of(Map.of("id", "cross", "text", "Cross it", "outcome", "It holds.")));
+        files.put("moments.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions",
+                List.of(Map.of("id", "bridge", "kind", "anchor", "data", bridge)))));
         @SuppressWarnings("unchecked")
         Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
         var listed = new ArrayList<Object>((List<?>) manifest.get("files"));

@@ -9865,10 +9865,11 @@ old packs working unchanged, and ships in English and Italian.
       units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, V53 on a database, `test_backup.py`, and a retry against the unique indexes.
     - **Left open.** A choice does not teach a fact by itself. The included adventures have no moment yet (P22.11-D).
-    - **Review (26 December 2026).** Separate readings of the engine, of the stored data and of the pack format, whose findings were then
-      doubted, found three defects, now corrected. A point of growth spent while a moment was open used up one of the player's commands. A
-      moment could begin with a companion whom the same command sent home. A moment that passed because somebody left did not count yet for
-      the one that began with the same command. Nothing was run.
+    - **Review (26 December 2026).** Separate readings of the engine, of the stored data, of the pack format and of the tests, whose findings
+      were then doubted, found four defects, now corrected. A point of growth spent while a moment was open used up one of the player's
+      commands. A moment could begin with a companion whom the same command sent home. A moment that passed because somebody left did not
+      count yet for the one that began with the same command. One new test in `AdvancementCommandsTest` wrote a pack file without its schema
+      version, so it could only have failed. Nothing was run.
     - **Next.** P22.11-B: the page shows the open moment with its choices, the narrator leaves the answer to the player, and the people who
       were there remember it. P22.11-C: named endings.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
