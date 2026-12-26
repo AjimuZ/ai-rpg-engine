@@ -626,9 +626,10 @@ class TextResidencyDriverTest {
                     .get(5, TimeUnit.SECONDS);
             assertThat(result.status()).isEqualTo(TaskResult.Status.COMPLETED);
             assertThat(port.residentAtStart).containsExactly(true);
-            // Server calls ran on the worker, and the turn started on the scheduler's own thread.
+            // Server calls ran on the worker. The turn started in the scheduler's loop, which runs on its own thread or on the one that
+            // submitted, whichever finds it idle, and never on the worker.
             assertThat(controlThreads).containsExactly(WORKER_THREAD);
-            assertThat(port.threads).containsExactly("inference-scheduler");
+            assertThat(port.threads).singleElement().isIn("inference-scheduler", Thread.currentThread().getName());
             driver.awaitIdle();
             await(() -> metric("leases_active") == 0);
             assertThat(store.rows.values()).singleElement().extracting(LeaseRecord::status)

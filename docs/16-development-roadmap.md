@@ -47,7 +47,8 @@ documentation-only work: no rule, pack, prompt or page changes with it, and no b
 tests must be run. [Checks still to run](38-checks-still-to-run.md) lists them in order. Until then a finished step is recorded as
 "written, not built and not run" and its box stays unchecked. Since the same day every commit is pushed to `main`, where the hosted
 workflow builds it and runs the automatic tests; that page keeps the results. On the same day the run for commit `eb33eae` was the first in
-which everything passed, so the automatic tests of the steps up to P22.12-D1 have been executed. Their boxes stay unchecked where the exit also
+which everything passed, and in the next one a single test failed, which had nothing to do with its step and is corrected. So the automatic
+tests of the steps up to P22.12-D2 have been executed. Their boxes stay unchecked where the exit also
 asks for a browser, a model or a person.
 
 ## 2. Milestones

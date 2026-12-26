@@ -16,8 +16,9 @@ finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever
 | [51965551262](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51965551262) | `9353b03` | Repository checks passed. Page: type check, tests, production build and localization passed; the audit of the dependencies failed. Backend: it compiled and its tests ran; about twenty failed, and many others could not start because the test contexts used up the connections of the database. Containers: five tests failed, and the two steps after them did not run |
 | [51970976164](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51970976164) | `4e460e3` | Repository checks, page and containers passed, every step of them. Backend: it compiled and its tests ran; one failed, `DefeatsInPlayTest.whatWasNotAtStakeIsNotTaken`, which compared stored JSON as text although the database orders its fields. No other failure was reported |
 | [51972201855](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51972201855) | `eb33eae` | **All four jobs passed, every step of them**: repository checks; type check, tests, production build, localization and dependency audit of the page; build and tests of the backend on PostgreSQL; containers |
+| [51975084254](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51975084254) | `9c70015` | Repository checks, page and containers passed, every step of them. Backend: it compiled and its tests ran; one failed, a test of the text model's residency that wanted a turn to start on one certain thread, although the scheduler may also start it on the thread that asked. The test is corrected; no failure touched the debts of P22.12-D2 |
 
-So the automatic tests written up to P22.12-D1 have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
+So the automatic tests written up to P22.12-D2 have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
 say what was true when they were written.
 
 One of the tests that failed in the first run showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The

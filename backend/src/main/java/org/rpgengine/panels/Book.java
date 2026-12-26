@@ -555,9 +555,10 @@ public class Book {
         var moved = new HashMap<String, Long>();
         jdbc.query("select i.item, min(e.world_time_seconds), coalesce(max(e.state_revision) filter (where e.event_type in "
                 + "('ITEM_CREATED', 'ITEM_TRANSFERRED', 'ITEM_TRADED', 'PROMISE_KEPT')), 0) from campaign_event e cross join "
-                + "lateral (select e.payload ->> 'definitionId' as item union all select line ->> 'definitionId' from jsonb_array_elements(coalesce(e.payload -> 'offered', "
-                + "'[]'::jsonb) || coalesce(e.payload -> 'requested', '[]'::jsonb)) line) i where e.campaign_id = ? and e.visibility = "
-                + "'PUBLIC' and e.state_revision <= ? and e.event_type = any(cast(? as text[])) and " + MINE + " and i.item is not null "
+                + "lateral (select e.payload ->> 'definitionId' as item union all select line ->> 'definitionId' from "
+                + "jsonb_array_elements(coalesce(e.payload -> 'offered', '[]'::jsonb) || coalesce(e.payload -> 'requested', "
+                + "'[]'::jsonb)) line) i where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.state_revision <= ? "
+                + "and e.event_type = any(cast(? as text[])) and " + MINE + " and i.item is not null "
                 + "group by i.item order by i.item", row -> {
                     seen.put(row.getString(1), row.getLong(2));
                     moved.put(row.getString(1), row.getLong(3));
