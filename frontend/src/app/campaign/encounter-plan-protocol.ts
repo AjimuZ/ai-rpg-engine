@@ -20,7 +20,7 @@ export interface EncounterPlan {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const OFFER_FIELDS = ['templateId', 'playerZone', 'participants', 'escapeZones', 'objectives', 'openingPolicy', 'openingTargets'];
+const OFFER_FIELDS = ['templateId', 'playerZone', 'participants', 'escapeZones', 'objectives', 'openingPolicy', 'openingTargets', 'defeat'];
 
 function invalid(field: string): never { throw new CampaignProtocolError('invalid', `Invalid prepared fight field: ${field}`); }
 
@@ -53,5 +53,6 @@ export function parseEncounterPlan(value: unknown, adventureId: string, campaign
   if (typeof planId !== 'string' || !UUID.test(planId)) invalid('planId');
   const [offer] = parseEncounterOffers([exact(source['offer'], OFFER_FIELDS, 'offer')]);
   if (offer.openingTargets.length > 0) invalid('openingTargets');
+  if (offer.defeat !== null) invalid('defeat');
   return { stateRevision: stateRevision as number, enabled: capability === 'enabled', state, planId: planId as string, offer };
 }

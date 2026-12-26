@@ -150,7 +150,8 @@ export function encounterBody(options: { verdict?: boolean; none?: boolean; offe
 
 /**
  * Offers outside a fight as the backend writes them (P13.2-B): an ambush that may open with an attack on the raider, with an ally,
- * an escape zone and two stakes, and a parley that cannot be opened by an attack and has neither escape zones nor objectives.
+ * an escape zone and two stakes, and a parley that cannot be opened by an attack and has neither escape zones nor objectives. Only the
+ * ambush says what losing it would bring (P22.12-D).
  */
 export function offeredEncounters() {
   return [
@@ -159,9 +160,11 @@ export function offeredEncounters() {
       escapeZones: ['escape-route'],
       objectives: [{ objectiveId: 'drive-off', kind: 'defeatHostiles', zone: null, participantId: null, rounds: null },
         { objectiveId: 'hold', kind: 'survive', zone: null, participantId: null, rounds: 3 }],
-      openingPolicy: 'initiative', openingTargets: ['raider'] },
+      openingPolicy: 'initiative', openingTargets: ['raider'],
+      defeat: { text: { text: 'The raiders strip you and leave you by the road.', locale: 'en' }, place: { text: 'Old Mill', locale: 'en' }, seconds: 5_400,
+        risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }] } },
     { templateId: 'toll-parley', playerZone: 'gate', participants: [{ participantId: 'smuggler', side: 'hostile', zone: 'booth' }],
-      escapeZones: [], objectives: [], openingPolicy: 'forbidden', openingTargets: [] },
+      escapeZones: [], objectives: [], openingPolicy: 'forbidden', openingTargets: [], defeat: null },
   ];
 }
 
@@ -169,7 +172,7 @@ export function offeredEncounters() {
 export const PLAN = '00000000-0000-4000-8000-0000000000b1';
 /** Preparation of a fight (P13.2-C.6) in one state; `ready` prepares the first offered encounter with one opponent moved. */
 export function planBody(state: string, change: object = {}): Record<string, any> {
-  const offer = { ...offeredEncounters()[0], participants: [{ participantId: 'raider', side: 'hostile', zone: 'gate' }], openingTargets: [] };
+  const offer = { ...offeredEncounters()[0], participants: [{ participantId: 'raider', side: 'hostile', zone: 'gate' }], openingTargets: [], defeat: null };
   return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN, stateRevision: 2 }, capability: 'enabled', state,
     planId: state === 'ready' ? PLAN : null, offer: state === 'ready' ? offer : null, ...change };
 }

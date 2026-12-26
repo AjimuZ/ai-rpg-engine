@@ -102,11 +102,11 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Encounter entry (P11.1): {@code ENGAGE} freezes the pinned template, its pack's combat profile and the
  * player's committed facts into a {@link FrozenEncounter} whose identity derives from the operation, announces it
- * with one public {@code ENCOUNTER_STARTED} event and moves the campaign into encounter mode. Entry takes no world
- * time, draws no die and changes no pool: a declared opening strike is only recorded, to be resolved once at the
- * slot the template's opening policy allows (P11.3). A prepared fight (P13.2-C.5, ADR 0065) is entered the same way from the
- * composition its plan names, under the identity the plan reserved, and only when the frozen definition has the hash the plan
- * was admitted with.
+ * with one public {@code ENCOUNTER_STARTED} event and moves the campaign into encounter mode. The event also names how the story
+ * goes on if the fight is lost (P22.12-D). Entry takes no world time, draws no die and changes no pool: a declared opening strike is
+ * only recorded, to be resolved once at the slot the template's opening policy allows (P11.3). A prepared fight (P13.2-C.5,
+ * ADR 0065) is entered the same way from the composition its plan names, under the identity the plan reserved, and only when the
+ * frozen definition has the hash the plan was admitted with.
  *
  * <p>Tactical intentions (P11.2): the {@link TypedCommand.Tactical} commands are resolved by the pure
  * {@link CombatScheduler} over the {@link EncounterState} read under the campaign lock, never over pinned
@@ -282,6 +282,8 @@ final class LocalActionResolver {
      * @param moments what became of the moments so far, which one waits for a choice and the people they need (P22.11)
      * @param attempt the figures of the activity this command attempts (P22.12-A), or null when nothing can fail
      * @param contest the contest this command takes a step in, with what can be tried (P22.12-B), or null for every other intention
+     * @param defeat how the story goes on if the fight this command begins is lost, or was named when the fight it settles began
+     *        (P22.12-D); null when the content says nothing and for every other intention
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -290,40 +292,51 @@ final class LocalActionResolver {
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
             Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced, Moments.Stage moments,
-            Attempts.Odds attempt, Contests.Open contest) {
+            Attempts.Odds attempt, Contests.Open contest, Defeats.Counted defeat) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named, prices, announced, moments, attempt, contest);
+                    lessons, promises, people, bond, society, growth, named, prices, announced, moments, attempt, contest,
+                    defeat);
         }
 
         /** @return the same facts in a campaign that has already told these dated events */
         Snapshot withAnnounced(Set<String> events) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, events, moments, attempt, contest);
+                    lessons, promises, people, bond, society, growth, plan, prices, events, moments, attempt, contest,
+                    defeat);
         }
 
         /** @return the same facts in a campaign where the moments stand like this */
         Snapshot withMoments(Moments.Stage stage) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage, attempt, contest);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage, attempt, contest,
+                    defeat);
         }
 
         /** @return the same facts for a command that attempts something with these figures */
         Snapshot withAttempt(Attempts.Odds odds) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, odds, contest);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, odds, contest,
+                    defeat);
         }
 
         /** @return the same facts for a command that takes a step in this contest */
         Snapshot withContest(Contests.Open open) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, attempt, open);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, attempt, open, defeat);
+        }
+
+        /** @return the same facts for a fight whose loss goes on like this */
+        Snapshot withDefeat(Defeats.Counted counted) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, attempt, contest, counted);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -335,7 +348,7 @@ final class LocalActionResolver {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
                     List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of(),
-                    Moments.Stage.NONE, null, null);
+                    Moments.Stage.NONE, null, null, null);
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -348,7 +361,8 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE, null, null);
+                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE, null, null,
+                    null);
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -668,6 +682,8 @@ final class LocalActionResolver {
         private boolean succeeded;
         /** How the contest of this command ended (P22.12-B); null while it is undecided. */
         private SocialFacts.ContestOver contestOver;
+        /** Where a lost fight brought the character (P22.12-D); null when it left them where they were. */
+        private String carriedTo;
         /** What conditions read once the quests of this command are settled; null while nothing in the content has a condition. */
         private QuestPredicate.Facts facts;
         private final InventoryModel inventory;
@@ -969,7 +985,7 @@ final class LocalActionResolver {
 
         /** Where the command leaves the player's character, or null. */
         private String here(TypedCommand command) {
-            return command instanceof TypedCommand.Move move ? move.destinationId() : snapshot.location();
+            return command instanceof TypedCommand.Move move ? move.destinationId() : carriedTo == null ? snapshot.location() : carriedTo;
         }
 
         /**
@@ -1098,7 +1114,8 @@ final class LocalActionResolver {
          * Resolve a tactical intention with the combat scheduler over the stored encounter state. The rule gate
          * accepted it on the same rows; a refusal here is a resolver failure. Events keep the scheduler's order; the
          * round time it reports is the elapsed world time and the campaign stays in encounter mode, except after a
-         * settlement, which returns it to exploration with no pending decision and pays the challenge of the fight.
+         * settlement, which returns it to exploration with no pending decision, pays the challenge of the fight and lets a lost one go on
+         * as its author wrote.
          */
         private void tactical(TypedCommand.Tactical tactical, CommandRuleCatalog catalog) {
             var state = snapshot.encounter();
@@ -1144,7 +1161,62 @@ final class LocalActionResolver {
             details.set("combat", JSON.readTree(CanonicalJson.write(progress.summary())));
             if (mode == CampaignMode.EXPLORATION) {
                 fightReward(state, catalog);
+                if (snapshot.defeat() != null && EncounterOutcome.decide(state).lost()) {
+                    defeated(state, snapshot.defeat());
+                }
             }
+        }
+
+        /**
+         * Let a lost fight go on the way that was named when it began (P22.12-D, ADR 0102). It has no dice and never fails: it takes only
+         * what could be taken when the fight began and is still there and not worn, only raises Health, and passes only the time the
+         * clock still takes in one step. Whatever happened at the place of the fight is announced before the character is somewhere
+         * else, because who was there saw it.
+         */
+        private void defeated(EncounterState state, Defeats.Counted counted) {
+            var way = counted.way();
+            String player = snapshot.player().toString();
+            long room = Math.min(WorldClock.MAX_STEP_SECONDS, WorldClock.END_SECONDS - snapshot.worldTimeSeconds()) - elapsed;
+            long passed = Math.max(0, Math.min(way.seconds(), room));
+            elapsed += passed;
+            var words = way.outcome().get(snapshot.promises().locale());
+            var suffered = payload().put("actorId", player).put("encounterId", state.id().toString()).put("defeatId", way.id())
+                    .put("statement", words.text()).put("locale", words.locale()).put("seconds", passed);
+            if (counted.by() != null) {
+                suffered.put("byActorId", counted.by().toString());
+            }
+            event("DEFEAT_SUFFERED", EventVisibility.PUBLIC, suffered);
+            for (Defeats.Loss loss : way.losses()) {
+                int units = (int) Math.min(counted.risks().getOrDefault(loss.item(), 0), inventory.spendable(snapshot.player(),
+                        loss.item(), snapshot.wornInstances()));
+                if (units == 0) {
+                    continue;
+                }
+                inventory.spend(snapshot.player(), loss.item(), units, snapshot.wornInstances());
+                consumptions.add(new ItemPlan.Consumption(loss.item(), units));
+                line("LOST", loss.item(), null, units);
+                event("ITEM_TAKEN", EventVisibility.PUBLIC, payload().put("actorId", player).put("definitionId", loss.item())
+                        .put("quantity", units));
+            }
+            String health = state.profile().health();
+            var pool = pool(snapshot.player(), health);
+            if (pool != null) {
+                long before = value(snapshot.player(), health);
+                long after = Math.max(before, Math.min(pool.maximum(), way.health()));
+                if (after > before) {
+                    values.get(snapshot.player()).put(health, after);
+                    event("RESOURCE_RECOVERED", EventVisibility.PUBLIC, payload().put("actorId", player).put("resourceKey", health)
+                            .put("amount", after - before).put("before", before).put("after", after));
+                }
+            }
+            if (way.to() == null || way.to().equals(snapshot.location()) || snapshot.location() == null) {
+                return;
+            }
+            carriedTo = way.to();
+            placements.add(new ResolvedCommit.Placement(snapshot.player(), snapshot.playerRowVersion(), carriedTo));
+            details.putObject("location").put("from", snapshot.location()).put("to", carriedTo).put("seconds", passed);
+            event("ACTOR_MOVED", EventVisibility.PUBLIC, payload().put("actorId", player).put("from", snapshot.location())
+                    .put("to", carriedTo).put("cause", "defeat"));
         }
 
         /**
@@ -1411,8 +1483,8 @@ final class LocalActionResolver {
         /**
          * Run the quest engine over the facts this command's effects produce, record its steps, and let the lives change that wait
          * for what is now true. Skipped when the command carries no pinned catalog or
-         * when nothing in the content depends on what the player did. The player's current location, the destination of a move and the
-         * recorded visits all count as visited; a move also records its origin, so a place the player
+         * when nothing in the content depends on what the player did. The player's current location, the destination of a move or of a
+         * defeat and the recorded visits all count as visited; a move also records its origin, so a place the player
          * started in is not forgotten once they leave it.
          */
         private void quests(TypedCommand command, CommandRuleCatalog catalog) {
@@ -1425,13 +1497,13 @@ final class LocalActionResolver {
             if (snapshot.location() != null) {
                 visited.add(snapshot.location());
             }
-            if (command instanceof TypedCommand.Move move) {
-                for (String place : new String[] {snapshot.location(), move.destinationId()}) {
+            if (command instanceof TypedCommand.Move || carriedTo != null) {
+                for (String place : new String[] {snapshot.location(), here(command)}) {
                     if (place != null && !stored.visited().contains(place)) {
                         newVisits.add(new QuestChanges.VisitWrite(snapshot.player(), place));
                     }
                 }
-                visited.add(move.destinationId());
+                visited.add(here(command));
             }
             var said = snapshot.society().facts().with(said(command));
             // The activity this command does counts at once, and so does its success.
@@ -1705,6 +1777,16 @@ final class LocalActionResolver {
                     .put("zone", template.playerZone()).put("openingPolicy", template.opening().wire());
             if (engage.openingStrike() != null) {
                 announced.put("openingStrike", engage.openingStrike());
+            }
+            if (snapshot.defeat() != null) {
+                // The way the player was shown (P22.12-D), and what it can take: the settlement of a lost fight reads both back from here.
+                announced.put("defeatId", snapshot.defeat().way().id());
+                var risks = snapshot.defeat().risks();
+                if (!risks.isEmpty()) {
+                    var listed = announced.putArray("defeatRisks");
+                    snapshot.defeat().way().losses().stream().filter(loss -> risks.containsKey(loss.item())).forEach(loss -> listed
+                            .addObject().put("definitionId", loss.item()).put("quantity", risks.get(loss.item())));
+                }
             }
             var roster = announced.putArray("participants");
             for (var participant : frozen.participants().subList(1, frozen.participants().size())) {

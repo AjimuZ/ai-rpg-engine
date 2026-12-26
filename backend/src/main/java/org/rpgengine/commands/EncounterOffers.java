@@ -1,6 +1,8 @@
 package org.rpgengine.commands;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -38,5 +40,65 @@ public final class EncounterOffers {
         Objects.requireNonNull(content, "content");
         UUID player = CommandSemantics.explorer(jdbc, campaign);
         return player == null ? List.of() : CommandRules.engageable(jdbc, campaign, player, content);
+    }
+
+    /**
+     * What losing a fight would bring, as the player may know it before it begins (P22.12-D, ADR 0102). The way that counts is the one an
+     * {@code ENGAGE} at the same committed state would name, by the same rule.
+     *
+     * @param text the author's words on what is at stake
+     * @param place public name of the place the character would come to, or null when they would stay
+     * @param seconds world time that would pass until then
+     * @param risks what could be taken, by what the character holds now, in the author's order
+     */
+    public record Stakes(ExplorationOptions.Words text, ExplorationOptions.Words place, long seconds, List<Risk> risks) {
+        /** Freeze the risks. */
+        public Stakes {
+            Objects.requireNonNull(text, "text");
+            risks = List.copyOf(risks);
+        }
+    }
+
+    /**
+     * Something that could be taken.
+     *
+     * @param name public name of the item
+     * @param quantity units that would be taken if the fight were lost with what the character holds now
+     */
+    public record Risk(ExplorationOptions.Words name, int quantity) { }
+
+    /**
+     * Say what losing each offered fight would bring.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction, the one {@link #offered} read in
+     * @param campaign campaign identity
+     * @param content the campaign's pinned catalog
+     * @param offered what {@link #offered} returned
+     * @return the stakes by template ID; a fight whose author says nothing of a defeat is missing
+     * @throws org.springframework.dao.DataAccessException for storage failures
+     */
+    public static Map<String, Stakes> stakes(JdbcTemplate jdbc, UUID campaign, CommandRuleCatalogs.Content content,
+            List<EncounterTemplate> offered) {
+        var stakes = new HashMap<String, Stakes>();
+        if (content.catalog() == null || offered.stream().noneMatch(fight -> content.catalog().defeats().containsKey(fight.id()))) {
+            return stakes;
+        }
+        UUID player = Objects.requireNonNull(CommandSemantics.explorer(jdbc, campaign));
+        String locale = Lessons.locale(jdbc, campaign);
+        for (EncounterTemplate fight : offered) {
+            var counted = Defeats.now(jdbc, campaign, player, fight.id(), content.catalog());
+            if (counted != null) {
+                var way = counted.way();
+                stakes.put(fight.id(), new Stakes(words(way.stakes(), locale), way.to() == null ? null : words(way.place(), locale),
+                        way.seconds(), way.losses().stream().filter(loss -> counted.risks().containsKey(loss.item()))
+                                .map(loss -> new Risk(words(loss.name(), locale), counted.risks().get(loss.item()))).toList()));
+            }
+        }
+        return stakes;
+    }
+
+    private static ExplorationOptions.Words words(Map<String, TopicRules.Wording> told, String locale) {
+        var words = told.get(locale);
+        return new ExplorationOptions.Words(words.text(), words.locale());
     }
 }

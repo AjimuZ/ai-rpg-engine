@@ -228,6 +228,12 @@ public class CanonicalCommitService {
             raise(resource(campaign.getId(), raised.resourceId(), raised.expectedRowVersion()), raised,
                     counters.stateRevision(), now);
         }
+        // A lost fight can bring the player somewhere else (P22.12-D); who saw it is who is there now, before anybody moves.
+        Episodes.Left left = null;
+        if (plan.progress() != null && !plan.placements().isEmpty() && player != null) {
+            var beside = CommandRules.perceived(jdbc, campaign.getId(), player, rules);
+            left = Episodes.leaving(jdbc, campaign.getId(), player, beside == null ? Set.of() : Set.copyOf(beside.actors()));
+        }
         for (var placement : plan.placements()) {
             // Movement is an explicit typed effect, never a generic field write. The storage version
             // makes a concurrent actor writer (including one outside this service) a stale-plan
@@ -372,7 +378,7 @@ public class CanonicalCommitService {
             }
             // Whoever is there now remembers the public events of this commit (P22.6-B), also somebody the player does not notice.
             Episodes.recordWithin(jdbc, campaign.getId(), player, perception == null ? Set.of() : Set.copyOf(perception.actors()),
-                    at);
+                    left, at);
         }
         for (String scope : scopes) {
             QueryEpochs.bump(jdbc, campaign.getId(), scope);

@@ -48,9 +48,9 @@ import tools.jackson.databind.json.JsonMapper;
  * entry would refuse is never confirmed. Each offer holds only what docs/11 section 3 lets entry reveal: the observable
  * participants with their side and starting zone, the player's starting zone, the escape zones, the objectives (the stakes) and
  * the opening-action policy with its lawful targets. It never holds a participant's statistics, threat tier, attacks,
- * reactions, conditions or portrayed NPC, the zone graph, cover, capacity or tags, the declared social and scene actions, or
- * any display text. Offers are empty during a fight, under a starting decision the engine cannot answer, and when the pinned
- * content cannot be loaded.
+ * reactions, conditions or portrayed NPC, the zone graph, cover, capacity or tags, or the declared social and scene actions. Its
+ * only display text is what the author says a defeat puts at stake ({@link EncounterOffers.Stakes}, P22.12-D). Offers are empty
+ * during a fight, under a starting decision the engine cannot answer, and when the pinned content cannot be loaded.
  *
  * <p><b>Replies (P12.4-C.2, ADR 0069).</b> During a fight the projection also carries the lines a runtime wrote for an addressed
  * participant ({@link Reply}), and the replies still being made for the present revision. They are presentation only. Why nobody
@@ -125,7 +125,9 @@ public class CombatPanels {
         var scope = new Scope(adventure, campaign, (UUID) row[2], (long) row[1]);
         var fight = EncounterWriter.active(jdbc, campaign);
         if (fight.isEmpty()) {
-            var offers = EncounterOffers.offered(jdbc, campaign, content).stream().map(CombatPanels::offer).toList();
+            var offered = EncounterOffers.offered(jdbc, campaign, content);
+            var stakes = EncounterOffers.stakes(jdbc, campaign, content, offered);
+            var offers = offered.stream().map(template -> offer(template, stakes.get(template.id()))).toList();
             return new CombatPanel(scope, (String) row[0], null, offers, List.of());
         }
         EncounterState state = EncounterWriter.state(jdbc, campaign)
@@ -155,9 +157,10 @@ public class CombatPanels {
      * accepts as an opening strike.
      *
      * @param template the fight as the player would enter it, authored or prepared
+     * @param defeat what losing it would bring, or null when its author says nothing or the caller does not tell
      * @return what the player may know of it before entering
      */
-    public static Offer offer(EncounterTemplate template) {
+    public static Offer offer(EncounterTemplate template, EncounterOffers.Stakes defeat) {
         var participants = new ArrayList<OfferParticipant>();
         var targets = new ArrayList<String>();
         for (EncounterTemplate.Participant participant : template.participants()) {
@@ -172,7 +175,7 @@ public class CombatPanels {
                     objective.kind() == EncounterObjective.Kind.SURVIVE ? objective.rounds() : null));
         }
         return new Offer(template.id(), template.playerZone(), List.copyOf(participants),
-                List.copyOf(template.escapeZones()), List.copyOf(stakes), template.opening().wire(), List.copyOf(targets));
+                List.copyOf(template.escapeZones()), List.copyOf(stakes), template.opening().wire(), List.copyOf(targets), defeat);
     }
 
     /**
@@ -318,9 +321,11 @@ public class CombatPanels {
      * @param objectives the objectives in authored order: what the fight is about
      * @param openingPolicy {@code initiative}, {@code first} or {@code forbidden}
      * @param openingTargets hostile participants an opening strike may name, in authored order; empty under {@code forbidden}
+     * @param defeat what losing the fight would bring (P22.12-D); null when its author says nothing, and for a prepared fight, which is
+     *        lost like the listed one with the same template
      */
     public record Offer(String templateId, String playerZone, List<OfferParticipant> participants, List<String> escapeZones,
-            List<Stake> objectives, String openingPolicy, List<String> openingTargets) {
+            List<Stake> objectives, String openingPolicy, List<String> openingTargets, EncounterOffers.Stakes defeat) {
     }
 
     /**

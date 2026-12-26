@@ -72,7 +72,7 @@ public class Book {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** Events that give the player an item, take one away or use one. */
     private static final String[] ITEM_EVENTS = {"ITEM_CREATED", "ITEM_TRANSFERRED", "GIFT_DECLINED", "ITEM_TRADED", "ITEM_USED",
-            "ITEM_SPENT", "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED"};
+            "ITEM_SPENT", "ITEM_TAKEN", "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED"};
     /** Whether the player's character, the next parameter, took part in such an event. */
     private static final String MINE = "? in (e.payload ->> 'actorId', e.payload ->> 'counterpartyActorId', "
             + "e.payload ->> 'recipientActorId', e.payload ->> 'fromActorId', e.payload ->> 'toActorId')";
@@ -80,7 +80,7 @@ public class Book {
     private static final String MET = "(? in (e.payload ->> 'actorId', e.payload ->> 'speakerActorId', e.payload ->> 'recipientActorId', "
             + "e.payload ->> 'fromActorId', e.payload ->> 'toActorId', e.payload ->> 'counterpartyActorId', e.payload ->> "
             + "'informantActorId', e.payload ->> 'debtorActorId', e.payload ->> 'creditorActorId', e.payload ->> 'subjectActorId', "
-            + "e.payload ->> 'personActorId'))";
+            + "e.payload ->> 'personActorId', e.payload ->> 'byActorId'))";
     /** The endings the story has reached, for a campaign, a revision and the player's character. */
     private static final String ENDINGS = "campaign_id = ? and event_type = 'ENDING_REACHED' and visibility = 'PUBLIC' and "
             + "state_revision <= ? and payload ->> 'actorId' = ?";

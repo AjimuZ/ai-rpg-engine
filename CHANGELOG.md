@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — When a fight is lost (P22.12, fourth part), 26 December 2026
+
+- A lost fight no longer has to end where it happened. If the adventure's author wrote it, you come to somewhere else, some time later, perhaps
+  without something you had, or a companion carries you out. The same follows when you surrender.
+- You read it before the fight: what is at stake in the author's words, where you would end up, how much time would pass and what could be taken
+  from you. It cannot become worse than that. Nothing you wear is taken, and no dice decide it.
+- Whoever stood by remembers the fight, and a companion remembers having carried you out.
+- For authors: `defeats` of an encounter ([details](docs/09-adventure-packs.md)). Without it a lost fight ends as before.
+- The included adventures have no `defeats` yet. The database does not change.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no browser showed the page and no model told a defeat.
+
 ## Unreleased — Spaces between words on the page, 26 December 2026
 
 - In the book, the saved library, the import of an adventure and a few other places two pieces of text could stick together, as in "Told

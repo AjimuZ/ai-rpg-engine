@@ -1,23 +1,24 @@
 /**
  * The fights the player may start here (P13.2-B, ADR 0042): renders the encounters the combat projection offers outside a fight,
  * each with only what entry reveals — the observable participants with their side and starting zone, the player's starting zone,
- * the escape zones, the stakes and the opening-action policy — and lets the player start one, plainly or with an opening attack.
+ * the escape zones, the stakes and the opening-action policy — and what losing it would bring (P22.12-D). It lets the player start one,
+ * plainly or with an opening attack.
  *
  * A button only opens a review; the single `confirmed` output fires from the review's confirm button, never from choosing, from a
  * newer projection or from anything else. A review is discarded as soon as the projection moves to another revision or no longer
  * offers the entry. The host validates and sends; this component sends nothing itself. A projection outside a fight with no offer
  * renders one sentence saying so, and no projection or a fight renders nothing.
- * Template, participant and zone identifiers are shown literally: an offer carries no display text.
+ * Template, participant and zone identifiers are shown literally: an offer carries no display text but the author's words on a defeat.
  *
  * Below the list, when the owner's setting allows it, the player may ask for one of these fights to be prepared to suit how they are
  * now (P13.2-C.7, ADR 0065). A ready one is shown like an offer and starts through the same review. The host asks and re-reads.
  */
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID, output, signal } from '@angular/core';
-import { CombatView, EncounterOffer, EncounterStake } from './campaign-protocol';
+import { CombatView, DefeatStakes, EncounterOffer, EncounterStake } from './campaign-protocol';
 import { EntryChoice, entryEntries, planEntry, resolveEntry } from './combat-entry';
 import {
-  entryLabels, entryMessage, objectiveMessage, openingPolicyMessage, planStartMessage, refusalMessage, sideMessage, startZoneMessage,
+  defeatTimeMessage, entryLabels, entryMessage, objectiveMessage, openingPolicyMessage, planStartMessage, refusalMessage, sideMessage, startZoneMessage,
 } from './combat-messages';
 import { PlanProgress } from './encounter-plan';
 import { EncounterPlan } from './encounter-plan-protocol';
@@ -55,6 +56,17 @@ import { EncounterPlan } from './encounter-plan-protocol';
         <h5>{{ t.stakes }}</h5>
         @if (offer.objectives.length === 0) { <p class="muted">{{ t.noStakes }}</p> }
         <ul data-offer-stakes>@for (stake of offer.objectives; track stake.objectiveId) { <li [attr.data-stake]="stake.objectiveId">{{ stakeText(stake) }}</li> }</ul>
+        <h5>{{ t.defeat }}</h5>
+        @if (defeatOf(offer, planned); as defeat) {
+          <p data-offer-defeat [attr.lang]="defeat.text.locale">{{ defeat.text.text }}</p>
+          @if (defeat.place !== null || defeat.seconds > 0 || defeat.risks.length > 0) {
+            <ul data-offer-defeat-facts>
+              @if (defeat.place; as place) { <li>{{ t.defeatPlace }}&ngsp;<span [attr.lang]="place.locale">{{ place.text }}</span></li> }
+              @if (defeat.seconds > 0) { <li>{{ timeText(defeat.seconds) }}</li> }
+              @for (risk of defeat.risks; track $index) { <li>{{ t.defeatLose }} {{ count(risk.quantity) }} ×&ngsp;<span [attr.lang]="risk.name.locale">{{ risk.name.text }}</span></li> }
+            </ul>
+          }
+        } @else { <p class="muted" data-offer-defeat>{{ t.noDefeat }}</p> }
         @if (!planned) { <p data-offer-opening>{{ policyText(offer.openingPolicy) }}</p> }
         <ul class="starts">
           @for (entry of entriesOf(offer, planned); track entry.key) {
@@ -118,7 +130,8 @@ export class EncounterOffers {
   readonly confirmed = output<EntryChoice>();
   /** The player started a new review or backed out, so the host forgets the last refusal. */
   readonly dismissed = output<void>();
-  private readonly numbers = new Intl.NumberFormat(inject(LOCALE_ID), { maximumFractionDigits: 0 });
+  private readonly locale = inject(LOCALE_ID);
+  private readonly numbers = new Intl.NumberFormat(this.locale, { maximumFractionDigits: 0 });
   readonly t = entryLabels();
   /** Offers of the shown revision; always empty during a fight. */
   readonly offers = computed(() => { const view = this.view(); return view === null || view.encounter !== null ? [] : view.offers; });
@@ -179,6 +192,13 @@ export class EncounterOffers {
     return choice.planId === undefined ? entryMessage(choice.templateId, choice.openingStrike) : planStartMessage(choice.templateId);
   }
   stakeText(stake: EncounterStake): string { return objectiveMessage(stake, this.numbers.format(stake.rounds ?? 0)); }
+  count(value: number): string { return this.numbers.format(value); }
+  timeText(seconds: number): string { return defeatTimeMessage(seconds, this.locale); }
+
+  /** What losing a fight would bring; a prepared one is lost like the listed one it was built from. */
+  defeatOf(offer: EncounterOffer, planned: boolean): DefeatStakes | null {
+    return (planned ? this.offers().find((listed) => listed.templateId === offer.templateId) : offer)?.defeat ?? null;
+  }
 
   /** Pass the player's ask on; the button stays focusable, so a press that makes no sense now is ignored here. */
   askPlan(): void { if (this.canAsk()) this.planRequested.emit(); }

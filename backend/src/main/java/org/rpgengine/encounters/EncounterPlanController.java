@@ -143,13 +143,13 @@ public class EncounterPlanController {
             case FAILED -> "failed";
         });
         body.put("planId", view.planId());
-        body.put("offer", view.encounter() == null ? null : withoutTargets(CombatPanels.offer(view.encounter())));
+        body.put("offer", view.encounter() == null ? null : withoutTargets(CombatPanels.offer(view.encounter(), null)));
         return body;
     }
 
     private static CombatPanels.Offer withoutTargets(CombatPanels.Offer offer) {
         return new CombatPanels.Offer(offer.templateId(), offer.playerZone(), offer.participants(), offer.escapeZones(),
-                offer.objectives(), offer.openingPolicy(), List.of());
+                offer.objectives(), offer.openingPolicy(), List.of(), null);
     }
 
     private static ResponseEntity<?> error(int status, String code) {

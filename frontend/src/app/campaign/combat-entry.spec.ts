@@ -32,6 +32,11 @@ describe('Offered encounters', /** Only what the projection offers can become an
     expect(view.offers.map((offer) => offer.templateId)).toEqual(['trail-ambush', 'toll-parley']);
     expect(view.offers[0].participants).toEqual([{ participantId: 'raider', side: 'hostile', zone: 'yard' }, { participantId: 'keeper', side: 'ally', zone: 'entry' }]);
     expect(view.offers[0].objectives[1]).toEqual({ objectiveId: 'hold', kind: 'survive', zone: null, participantId: null, rounds: 3 });
+    expect(view.offers[0].defeat).toEqual({ text: { text: 'The raiders strip you and leave you by the road.', locale: 'en' },
+      place: { text: 'Old Mill', locale: 'en' }, seconds: 5_400, risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }] });
+    expect(view.offers[1].defeat).toBeNull();
+    // So does an offer of a server that does not know the member yet.
+    expect(offered((body) => { delete body['offers'][0]['defeat']; }).offers[0].defeat).toBeNull();
     expect(entryEntries(view).map((entry) => entry.key)).toEqual(['engage:trail-ambush:', 'engage:trail-ambush:raider', 'engage:toll-parley:']);
     // A body without the member, as an older server would send, offers nothing.
     expect(offered((body) => { delete body['offers']; }).offers).toEqual([]);
@@ -45,6 +50,9 @@ describe('Offered encounters', /** Only what the projection offers can become an
     ['the player as an offered participant', (body) => { body['offers'][0]['participants'][0]['side'] = 'player'; }],
     ['a repeated template', (body) => { body['offers'][1] = body['offers'][0]; }],
     ['an unknown stake', (body) => { body['offers'][0]['objectives'][0]['kind'] = 'conquer'; }],
+    ['a defeat without words', (body) => { body['offers'][0]['defeat']['text']['text'] = ' '; }],
+    ['a defeat in an unknown language', (body) => { body['offers'][0]['defeat']['place']['locale'] = 'xx'; }],
+    ['a loss without a quantity', (body) => { delete body['offers'][0]['defeat']['risks'][0]['quantity']; }],
   ])('refuses %s', /** One broken field rejects the whole body. */ (_name, change) => {
     expect(() => offered(change)).toThrow(CampaignProtocolError);
   });
@@ -139,6 +147,13 @@ describe('Starting a fight in the playthrough view', /** Read on request, review
     expect(text(root, '[data-offer="trail-ambush"] [data-offer-escape]')).toBe('escape-route');
     expect([...root.querySelectorAll('[data-offer="trail-ambush"] [data-stake]')].map((stake) => stake.textContent!.trim()))
       .toEqual(['Defeat every hostile participant', 'Survive 3 rounds']);
+    // What a defeat would bring stands there before anything is confirmed (P22.12-D).
+    expect(text(root, '[data-offer="trail-ambush"] [data-offer-defeat]')).toBe('The raiders strip you and leave you by the road.');
+    expect([...root.querySelectorAll('[data-offer="trail-ambush"] [data-offer-defeat-facts] li')].map((fact) => fact.textContent!.replace(/\s+/g, ' ').trim()))
+      .toEqual(['You end up here: Old Mill', 'Time that would pass: 1 hour, 30 minutes', 'You can lose: 1,200 × Copper Coin']);
+    expect(text(root, '[data-offer="toll-parley"] [data-offer-defeat]'))
+      .toBe('You stay here and nothing is taken from you. If you have no strength left, you must recover before you can fight again.');
+    expect(root.querySelector('[data-offer="toll-parley"] [data-offer-defeat-facts]')).toBeNull();
     expect(text(root, '[data-offer="toll-parley"] [data-offer-opening]')).toBe('This fight cannot be started with an attack.');
     expect([...root.querySelectorAll('[data-entry]')].map((button) => button.textContent!.trim())).toEqual([
       'Start the fight trail-ambush', 'Start the fight trail-ambush by attacking raider', 'Start the fight toll-parley']);
@@ -257,6 +272,8 @@ describe('Starting a fight in the playthrough view', /** Read on request, review
     expect(text(root, '[data-offer="trail-ambush"] [data-participant="raider"]')).toBe('raider · Hostile · yard');
     expect(root.querySelectorAll('[data-plan-offer] [data-entry]')).toHaveLength(1);
     expect(root.querySelector('[data-plan-offer] [data-offer-opening]')).toBeNull();
+    // A prepared fight is lost like the listed one it was built from (P22.12-D).
+    expect(text(root, '[data-plan-offer] [data-offer-defeat]')).toBe('The raiders strip you and leave you by the road.');
     expect(server.commands).toEqual([]);
 
     let lost = true;

@@ -75,6 +75,8 @@ class InventoryModelTest {
         var model = new InventoryModel(List.of(stack(10, PLAYER, "torch", 2, 5), stack(11, PLAYER, "torch", 4, 5),
                 stack(12, PLAYER, "torch", 5, 5), stack(20, WARDEN, "torch", 5, 5)), ids());
         var worn = Set.of(new UUID(0, 12));
+        assertEquals(List.of(6L, 11L, 0L), List.of(model.spendable(PLAYER, "torch", worn), model.spendable(PLAYER, "torch", Set.of()),
+                model.spendable(PLAYER, "rope", worn)));
         assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "torch", 7, worn));
         assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "torch", 0, worn));
         assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "rope", 1, worn));
@@ -84,6 +86,20 @@ class InventoryModelTest {
         assertTrue(model.find(new UUID(0, 11)).isEmpty(), "the largest stack goes first");
         assertEquals(1, model.find(new UUID(0, 10)).orElseThrow().quantity());
         assertEquals(5, model.find(new UUID(0, 12)).orElseThrow().quantity(), "what is worn is not used up");
+    }
+
+    /** One use reaches a bounded number of stacks, the largest, so no more than those can be spent (P22.12-D). */
+    @Test
+    void countsOnlyTheStacksOneUseReaches() {
+        var stacks = new java.util.ArrayList<InventoryModel.Stack>();
+        for (int index = 0; index <= InventoryModel.MAX_SPENT_STACKS; index++) {
+            stacks.add(stack(100 + index, PLAYER, "coin", index == 0 ? 1 : 3, 5));
+        }
+        var model = new InventoryModel(stacks, ids());
+        long most = 3L * InventoryModel.MAX_SPENT_STACKS;
+        assertEquals(most, model.spendable(PLAYER, "coin", Set.of()));
+        model.spend(PLAYER, "coin", (int) most, Set.of());
+        assertEquals(1, model.total(PLAYER, "coin"));
     }
 
     /** A unique item keeps its identity when it changes hands: the stack itself is reassigned. */

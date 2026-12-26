@@ -9994,7 +9994,29 @@ old packs working unchanged, and ships in English and Italian.
       could be misread. ADR 0101 gave a wrong reason, and ADR 0100 was out of date. One more finding was refuted.
     - Not proven: every test, the query for the answers on a database, and the page in a browser.
     - **Left open.** The compiler looks only at what must be known first, so three ways that all wait for the same event pass. The included
-      adventures have no investigation yet. **Next.** P22.12-D, defeat policies.
+      adventures have no investigation yet.
+  - P22.12-D1, defeats, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An encounter can list up to four ways the story goes on when the player loses or surrenders
+      ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md), [docs/09](09-adventure-packs.md)): another place, time that passes, some Health,
+      things that are taken, a companion who carries the character out. The first that holds when the fight begins counts.
+    - The offer of a fight shows the author's words, the place, the time and what could be taken now. The event that starts the fight names the
+      way, and the settlement reads it back, so a loss is never worse than what was shown. There are no dice, nothing worn is taken, and
+      the settlement is never refused because of it.
+    - Who stood at the place of the fight remembers it and judges its deeds, and a companion who carried the character out remembers that. The
+      narrator is told what followed in the author's words; the policy label stays at version 18. There is no migration.
+    - Tests (new and changed, not executed): `DefeatPackTest`, `DefeatsInPlayTest`, `EventStatementsTest`, `EpisodesTest`, `InventoryModelTest`,
+      `ResolvedCommitTest`, `CombatPanelTest`; `combat-entry.spec.ts`, `campaign-messages.spec.ts`, `encounter-plan-protocol.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; every page message has its catalog entry (1536 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Review (26 December 2026).** Four separate readings of the change (engine, pack, page, tests and documents), each doubted by another one,
+      found these defects, all corrected: a lost fight after which time passes could never be settled, because the commit allowed no more time than
+      the fight took; somebody who died of the fight stopped the settlement; the narrator, the journal and the memory of a companion had no
+      name for who carried the character out; something taken off during the fight could be taken although the page had not said so; a
+      companion who was elsewhere counted; the compiler took a place for one that can be left when its link had no `accessible`; three tests
+      expected other words than the engine writes; an Italian receipt line and three sentences of the documents were wrong.
+    - Not proven: every test, the page in a browser, and whether a model tells a defeat as it was decided.
+    - **Left open.** A way that leaves a debt (P22.12-D2). Nothing holds a captured character. The included adventures have no `defeats` yet.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as

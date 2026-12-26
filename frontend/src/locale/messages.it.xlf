@@ -12918,5 +12918,59 @@
       <target>Hai scoperto:</target>
       </segment>
     </unit>
+    <unit id="combat.defeat">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:122</note>
+      </notes>
+      <segment>
+        <source>If you lose or surrender</source>
+      <target>Se perdi o ti arrendi</target>
+      </segment>
+    </unit>
+    <unit id="combat.defeatPlace">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:123</note>
+      </notes>
+      <segment>
+        <source>You end up here:</source>
+      <target>Ti ritrovi qui:</target>
+      </segment>
+    </unit>
+    <unit id="combat.defeatLose">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:124</note>
+      </notes>
+      <segment>
+        <source>You can lose:</source>
+      <target>Puoi perdere:</target>
+      </segment>
+    </unit>
+    <unit id="combat.noDefeat">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:125</note>
+      </notes>
+      <segment>
+        <source>You stay here and nothing is taken from you. If you have no strength left, you must recover before you can fight again.</source>
+      <target>Resti qui e non ti viene tolto nulla. Se non hai più forze, devi riprenderti prima di poter combattere di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="combat.defeatTime">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:156</note>
+      </notes>
+      <segment>
+        <source>Time that would pass: <ph id="0" equiv="duration" disp="duration"/></source>
+      <target>Tempo che passerebbe: <ph id="0" equiv="duration" disp="duration"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.lost">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:231</note>
+      </notes>
+      <segment>
+        <source>Taken from you: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
+      <target>Ti è stato tolto: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

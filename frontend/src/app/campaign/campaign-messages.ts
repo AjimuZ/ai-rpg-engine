@@ -228,6 +228,7 @@ function itemLine(line: ReceiptItem, format: (value: number) => string): string 
     case 'RECEIVED': return $localize`:@@campaign.receipt.received:Received: ${quantity}:quantity: × ${item}:item:.`;
     case 'GIVEN': return $localize`:@@campaign.receipt.given:Given: ${quantity}:quantity: × ${item}:item:.`;
     case 'CONSUMED': return $localize`:@@campaign.receipt.consumed:Used up: ${quantity}:quantity: × ${item}:item:.`;
+    case 'LOST': return $localize`:@@campaign.receipt.lost:Taken from you: ${quantity}:quantity: × ${item}:item:.`;
     case 'EQUIPPED': return $localize`:@@campaign.receipt.equipped:Equipped: ${item}:item:.`;
     case 'UNEQUIPPED': return $localize`:@@campaign.receipt.unequipped:Taken off: ${item}:item:.`;
   }

@@ -103,7 +103,8 @@ class ResolvedCommitTest {
                 progress);
         assertEquals(progress, plan.progress());
         for (var world : List.of(new ResolvedCommit.WorldChange(true, 8, CampaignMode.EXPLORATION, null),
-                new ResolvedCommit.WorldChange(true, 0, CampaignMode.ENCOUNTER, null))) {
+                new ResolvedCommit.WorldChange(true, 0, CampaignMode.ENCOUNTER, null),
+                new ResolvedCommit.WorldChange(true, 9, CampaignMode.ENCOUNTER, null))) {
             assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(),
                     List.of(event), List.of(), "{}", false, ResolvedCommit.Preparation.NONE, null, List.of(), List.of(),
                     org.rpgengine.inventory.ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null,
@@ -117,7 +118,8 @@ class ResolvedCommitTest {
 
     /**
      * A settlement's progress, which ends at {@code NARRATIVE_RESUME}, is the one tactical progress that returns the campaign
-     * to exploration, and it must; it still carries its own time (P11.5, ADR 0036).
+     * to exploration, and it must; it still carries its own time (P11.5, ADR 0036), and more when a lost fight goes on later
+     * (P22.12-D, ADR 0102).
      */
     @Test
     void onlyASettlementLeavesEncounterMode() {
@@ -136,6 +138,10 @@ class ResolvedCommitTest {
                 List.of(), org.rpgengine.inventory.ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null,
                 settlement);
         assertEquals(CampaignMode.EXPLORATION, plan.world().mode());
+        assertEquals(5_408, new ResolvedCommit(context, new ResolvedCommit.WorldChange(true, 5_408, CampaignMode.EXPLORATION, null),
+                List.of(), List.of(event), List.of(), "{}", false, ResolvedCommit.Preparation.NONE, null, List.of(),
+                List.of(), org.rpgengine.inventory.ItemPlan.NONE, org.rpgengine.quests.QuestChanges.NONE, List.of(), null,
+                settlement).world().elapsedSeconds(), "a lost fight can go on ninety minutes later");
         for (var world : List.of(new ResolvedCommit.WorldChange(true, 8, CampaignMode.ENCOUNTER, null),
                 new ResolvedCommit.WorldChange(true, 0, CampaignMode.EXPLORATION, null))) {
             assertThrows(IllegalArgumentException.class, () -> new ResolvedCommit(context, world, List.of(),

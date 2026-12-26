@@ -199,7 +199,8 @@ that can fail `/activities/<id>/check/success` and `/activities/<id>/check/failu
 `/activities/<id>/check/modifiers/<id>/why` (80), since P22.12-B the texts of an NPC's contests, all of them `secret`:
 `/contests/<id>/name` (80), `/contests/<id>/opening` (400), `/contests/<id>/success` and `/contests/<id>/failure` (300 each),
 `/contests/<id>/approaches/<id>/text` and `/contests/<id>/wants/<id>/text` (160 each), `/contests/<id>/approaches/<id>/offends/why` and
-`/contests/<id>/approaches/<id>/modifiers/<id>/why` (80 each), and since P22.11-A
+`/contests/<id>/approaches/<id>/modifiers/<id>/why` (80 each), since P22.12-D1 how a lost fight goes on, `/defeats/<id>/stakes` (300) and,
+`secret`, `/defeats/<id>/outcome` (400), and since P22.11-A
 the texts of a moment, `/name` (80), `/opening` (600), `/otherwise` (400), `/choices/<id>/text` (120) and
 `/choices/<id>/outcome` (400), since P22.11-B its `/brief` (400) and since P22.11-C
 `/ending/epilogue` (800), all of them `secret`;

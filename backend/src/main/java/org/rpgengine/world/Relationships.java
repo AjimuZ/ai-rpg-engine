@@ -32,7 +32,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       the acting player's {@code SPEECH_DELIVERED}, {@code ITEM_TRANSFERRED} and {@code ITEM_TRADED} events toward
  *       an NPC, and every commitment resolved FULFILLED or BROKEN at this revision whose creditor is an NPC, except a promise
  *       that is kept only because the player says so (P22.5-C). Since P22.7-A the end of a quest or of a fight is one too, for
- *       every NPC whose rules name it, and for those who stand where the player is when it is marked with a deed they judge. For
+ *       every NPC whose rules name it, and for those who stand where the player is when it is marked with a deed they judge; what comes
+ *       before a move in the same revision is judged where that move began (P22.12-D). For
  *       each cause the NPC's rules declare, the value of that dimension toward the other actor moves by the declared
  *       delta, paced and limited by {@link RelationshipRules#share} and clamped to its bounds. A change that leaves the value as it
  *       was is not recorded. Every recorded change is one immutable {@code relationship_change} row that cites its cause event (and,
@@ -104,6 +105,32 @@ public final class Relationships {
         }
     }
 
+    /** One move of the acting player in this revision. */
+    private record Move(long sequence, String from, String to) { }
+
+    /**
+     * Where the acting player went in this revision, and where everybody stood before anybody followed.
+     *
+     * @param moves the moves, in event-sequence order
+     * @param stood locations by NPC; whoever is nowhere is missing
+     */
+    private record Scene(List<Move> moves, Map<UUID, String> stood) {
+        /**
+         * @param sequence an event of this revision
+         * @param holder somebody who may have been there
+         * @param here where the player is after the commit's moves, or null
+         * @return whether that person stood where it happened: what comes before a move happened where the move began
+         */
+        private boolean saw(long sequence, Npc holder, String here) {
+            for (Move move : moves) {
+                if (sequence < move.sequence()) {
+                    return move.from() != null && move.from().equals(stood.get(holder.id));
+                }
+            }
+            return here != null && here.equals(holder.location);
+        }
+    }
+
     /** Relationship key: who holds it, toward whom, along which dimension. */
     private record Key(UUID holder, UUID subject, String dimension) { }
 
@@ -137,10 +164,10 @@ public final class Relationships {
         var scopes = new LinkedHashSet<String>();
         var values = new HashMap<Key, Integer>();
         var walking = companions(jdbc, campaign, npcs, actingPlayer, values);
-        if (!walking.isEmpty()) {
-            follow(jdbc, campaign, npcs, walking, actingPlayer, at, scopes);
-        }
-        record(jdbc, campaign, npcs, occurrences(jdbc, campaign, actingPlayer, at), values, at, scopes);
+        var scene = new Scene(actingPlayer == null ? List.of() : moves(jdbc, campaign, actingPlayer, at), npcs.values().stream()
+                .filter(npc -> npc.location != null).collect(java.util.stream.Collectors.toMap(npc -> npc.id, npc -> npc.location)));
+        follow(jdbc, campaign, npcs, walking, scene.moves(), scopes);
+        record(jdbc, campaign, npcs, occurrences(jdbc, campaign, actingPlayer, at), values, scene, at, scopes);
         return new Outcome(scopes, companions(jdbc, campaign, npcs, actingPlayer, values));
     }
 
@@ -338,7 +365,7 @@ public final class Relationships {
 
     /** Apply every declared cause of every occurrence, recording the changes that move a value. */
     private static void record(JdbcTemplate jdbc, UUID campaign, Map<UUID, Npc> npcs, List<Occurrence> occurrences,
-            Map<Key, Integer> values, KnowledgeLedger.Provenance at, Set<String> scopes) {
+            Map<Key, Integer> values, Scene scene, KnowledgeLedger.Provenance at, Set<String> scopes) {
         int ordinal = 0;
         String here = occurrences.stream().noneMatch(occurrence -> occurrence.holder() == null) ? null
                 : jdbc.queryForObject("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
@@ -357,7 +384,7 @@ public final class Relationships {
                 for (RelationshipRules.Cause cause : causes) {
                     // A deed is judged by who sees it; what the author names reaches the person wherever they are.
                     if (ordinal == MAX_CHANGES || cause.on() == RelationshipRules.Trigger.DEED
-                            && (here == null || !here.equals(holder.location))) {
+                            && !scene.saw(occurrence.sequence(), holder, here)) {
                         continue;
                     }
                     if (change(jdbc, campaign, holder, occurrence, cause, values, at, ordinal)) {
@@ -426,24 +453,28 @@ public final class Relationships {
         });
     }
 
+    /** The acting player's own moves of this revision, in event-sequence order. */
+    private static List<Move> moves(JdbcTemplate jdbc, UUID campaign, UUID player, KnowledgeLedger.Provenance at) {
+        return jdbc.query("select sequence, payload ->> 'from', payload ->> 'to' from campaign_event where campaign_id = ? "
+                + "and state_revision = ? and actor_id = ? and event_type = 'ACTOR_MOVED' and payload ->> 'actorId' = ? order by sequence",
+                (row, index) -> new Move(row.getLong(1), row.getString(2), row.getString(3)), campaign, at.revision(), player,
+                player.toString());
+    }
+
     /** Move each companion that stood at the start of one of the player's moves in this revision to its end. */
-    private static void follow(JdbcTemplate jdbc, UUID campaign, Map<UUID, Npc> npcs, Set<UUID> companions,
-            UUID player, KnowledgeLedger.Provenance at, Set<String> scopes) {
-        var moves = jdbc.query("select payload ->> 'from', payload ->> 'to' from campaign_event where campaign_id = ? "
-                + "and state_revision = ? and actor_id = ? and event_type = 'ACTOR_MOVED' "
-                + "and payload ->> 'actorId' = ? order by sequence", (row, index) -> new String[] {row.getString(1),
-                        row.getString(2)}, campaign, at.revision(), player, player.toString());
-        for (String[] move : moves) {
+    private static void follow(JdbcTemplate jdbc, UUID campaign, Map<UUID, Npc> npcs, Set<UUID> companions, List<Move> moves,
+            Set<String> scopes) {
+        for (Move move : moves) {
             for (UUID id : companions) {
                 Npc npc = npcs.get(id);
-                if (move[0] == null || move[1] == null || !move[0].equals(npc.location)) {
+                if (move.from() == null || move.to() == null || !move.from().equals(npc.location)) {
                     continue;
                 }
                 if (jdbc.update("update actor set location_id = ?, row_version = row_version + 1 where campaign_id = ? "
-                        + "and id = ? and row_version = ?", move[1], campaign, npc.id, npc.rowVersion) != 1) {
+                        + "and id = ? and row_version = ?", move.to(), campaign, npc.id, npc.rowVersion) != 1) {
                     throw new IllegalStateException("companion changed while it followed the player");
                 }
-                npc.location = move[1];
+                npc.location = move.to();
                 npc.rowVersion++;
                 scopes.add("actor:" + npc.id);
             }

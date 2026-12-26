@@ -51,6 +51,11 @@ public record EncounterOutcome(Kind kind, String objective, String terms, Map<St
         VICTORY, DEFEAT, ESCAPE, OBJECTIVE, PLAYER_SURRENDER, HOSTILE_SURRENDER, AGREEMENT, STALEMATE
     }
 
+    /** @return whether the player lost the fight, by falling or by giving up */
+    public boolean lost() {
+        return kind == Kind.DEFEAT || kind == Kind.PLAYER_SURRENDER;
+    }
+
     /** A verdict that names no accepted terms. */
     public EncounterOutcome(Kind kind, String objective, Map<String, EncounterObjective.Status> objectives) {
         this(kind, objective, null, objectives);

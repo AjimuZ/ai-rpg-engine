@@ -17,10 +17,10 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>always: committed revision and the event sequence range;</li>
  *   <li>committed draw ordinals, sides and values (never IDs, seeds or algorithms);</li>
  *   <li>only for receipts written by {@link LocalActionResolver}: command type, elapsed
- *       world seconds, turn advancement, destination of a move, the acting player's own
+ *       world seconds, turn advancement, destination of a move or of a lost fight, the acting player's own
  *       resource changes and the ability calculations, which read only the player's own
  *       state and draws, plus (since P10.2) the item lines of the player's own inventory: units
- *       created, consumed, given, received, equipped or taken off, and (since P10.3) the public quest
+ *       created, consumed, given, received, equipped, taken off or lost with a fight, and (since P10.3) the public quest
  *       transitions the operation caused: discovered, accepted, suspended, resumed, objective reached,
  *       completed or failed, and (since P10.4) the rest summary: policy, whether it was interrupted, the
  *       seconds it took and the conditions it ended, and (since P11.1) the encounter an entry started: its

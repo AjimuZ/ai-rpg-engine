@@ -82,10 +82,10 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
       .toEqual(['Improved fieldwork: 2 → 3.', 'Points to spend: 0 training, 1 attribute.']);
     expect(added({ advancement: { ...growth, gained: 0, fromLevel: 5, changes: [{ kind: 'ability', id: 'rally', from: 0, to: 1 }] } })[0]).toBe('Learned: rally.');
     // Every kind of item line has its sentence, in the order it happened (P17.1-D.5); a kind of a newer server stays silent.
-    const items = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'LATER', 'EQUIPPED', 'UNEQUIPPED']
+    const items = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'LATER', 'LOST', 'EQUIPPED', 'UNEQUIPPED']
       .map((kind) => ({ kind, definitionId: 'coin', itemInstanceId: 'x', quantity: 1200 }));
     expect(added({ items })).toEqual(['Obtained: 1,200 × coin.', 'Received: 1,200 × coin.', 'Given: 1,200 × coin.', 'Used up: 1,200 × coin.',
-      'Equipped: coin.', 'Taken off: coin.']);
+      'Taken from you: 1,200 × coin.', 'Equipped: coin.', 'Taken off: coin.']);
     expect(added({ items: [items[4]] })).toEqual([]);
     for (const broken of [{ advancement: null }, { advancement: { ...growth, level: -1 } }, { advancement: { ...growth, changes: [{ kind: 'talent', id: 'x', from: 0, to: 1 }] } },
       { items: [{ kind: 'CREATED', definitionId: 'coin' }] }, { items: {} }]) {

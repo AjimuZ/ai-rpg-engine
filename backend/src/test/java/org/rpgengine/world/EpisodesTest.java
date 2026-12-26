@@ -67,7 +67,8 @@ class EpisodesTest {
             "LIFE_CHANGED|{'subjectActorId':2,'before':'away','after':'active'}|CAME_BACK|2|true",
             "MOMENT_BEGAN|{'actorId':1,'open':false,'withActorIds':[2,3]}|SCENE|2 3|true",
             "MOMENT_ENDED|{'actorId':1,'over':true,'choiceId':'light','choice':'Light it','withActorIds':[2]}|CHOICE|2|true",
-            "ENCOUNTER_SETTLED|{'outcome':'victory'}|FIGHT||true"})
+            "ENCOUNTER_SETTLED|{'outcome':'victory'}|FIGHT||true",
+            "DEFEAT_SUFFERED|{'actorId':1,'byActorId':2,'seconds':0}|FIGHT|2|false"})
     void readsWhatThereIsToRemember(String type, String payload, Kind kind, String people, boolean open) {
         var named = people == null ? Set.<UUID>of() : Set.copyOf(List.of(people.split(" ")).stream()
                 .map(person -> id(Integer.parseInt(person))).toList());
@@ -95,6 +96,41 @@ class EpisodesTest {
         assertNull(read("MOMENT_BEGAN", "{'actorId':1,'withActorIds':[2]}"));
         assertNull(read("MOMENT_ENDED", "{'actorId':1,'over':false,'withActorIds':[2]}"));
         assertNull(read("MOMENT_ENDED", "{'actorId':1,'over':true,'choiceId':'otherwise','withActorIds':[2]}"));
+    }
+
+    /** How a lost fight went on is nobody's memory when nobody carried the character out (P22.12-D). */
+    @Test
+    void aDefeatWithoutHelpIsNoMemory() {
+        assertNull(read("DEFEAT_SUFFERED", "{'actorId':1,'seconds':0}"));
+    }
+
+    /**
+     * What came before a lost fight took the character away is remembered by who was there, and the rest by who is at the other place.
+     * Whoever carried the character out was at the first and is at the second (P22.12-D).
+     */
+    @Test
+    void everyPlaceRemembersItsOwn() {
+        var left = new Episodes.Left("trailhead", List.of(MARA, OSWIN), Set.of(MARA));
+        var moments = List.of(with(7, Kind.FIGHT), new Moment(8, Kind.FIGHT, Set.of(MARA), false), with(10, Kind.DIED, id(4)));
+        assertEquals(List.of(new Row(MARA, 8, Role.TARGET, Kind.FIGHT, true, false),
+                new Row(MARA, 7, Role.WITNESS, Kind.FIGHT, true, false),
+                new Row(OSWIN, 7, Role.WITNESS, Kind.FIGHT, false, false), new Row(MARA, 10, Role.WITNESS, Kind.DIED, true, true),
+                new Row(id(5), 10, Role.WITNESS, Kind.DIED, true, true)),
+                Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, id(5)), Set.of(MARA, id(5)), Map.of(), left, 9));
+        assertEquals(Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, id(5)), Set.of(MARA), Map.of()),
+                Episodes.rows(moments, Map.of(MARA, HERE), List.of(MARA, id(5)), Set.of(MARA), Map.of(), null, 0));
+    }
+
+    /** A fight that brings two together is their first meeting, once, and what it makes of a bond stays with its own place. */
+    @Test
+    void aBondBelongsToThePlaceOfItsCause() {
+        var left = new Episodes.Left("trailhead", List.of(MARA), Set.of(MARA));
+        var stranger = Map.of(MARA, new Known(true, false));
+        var moments = List.of(new Moment(8, Kind.FIGHT, Set.of(MARA), false), new Moment(10, Kind.SCENE, Set.of(MARA), true));
+        assertEquals(List.of(new Row(MARA, 8, Role.TARGET, Kind.FIGHT, true, true), new Row(MARA, 10, Role.TARGET, Kind.LEFT, true, true)),
+                Episodes.rows(moments, stranger, List.of(MARA), Set.of(MARA), Map.of(new Bond(MARA, 10), Kind.LEFT), left, 9));
+        assertEquals(List.of(true, false), Episodes.rows(moments, stranger, List.of(MARA), Set.of(MARA), Map.of(), left, 9).stream()
+                .map(Row::pinned).toList());
     }
 
     /** A payload that says nothing usable gives nothing to remember, and never refuses the commit. */

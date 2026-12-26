@@ -12,6 +12,7 @@ import {
   CombatEncounter, CombatObjective, CombatOptions, CombatParticipant, CombatReactionOption, CombatVerdict, COMBAT_PHASES,
 } from './campaign-protocol';
 import { TacticalChoice } from './combat-actions';
+import { durationMessage } from './exploration-messages';
 
 type Phase = (typeof COMBAT_PHASES)[number];
 
@@ -118,6 +119,10 @@ export function entryLabels() {
     noEscape: $localize`:@@combat.noEscape:This fight has no escape zones.`,
     stakes: $localize`:@@combat.stakes:What is at stake`,
     noStakes: $localize`:@@combat.noObjectives:This fight has no objectives.`,
+    defeat: $localize`:@@combat.defeat:If you lose or surrender`,
+    defeatPlace: $localize`:@@combat.defeatPlace:You end up here:`,
+    defeatLose: $localize`:@@combat.defeatLose:You can lose:`,
+    noDefeat: $localize`:@@combat.noDefeat:You stay here and nothing is taken from you. If you have no strength left, you must recover before you can fight again.`,
     previewTitle: $localize`:@@combat.previewTitle:Review before sending`,
     binds: $localize`:@@combat.entryBinds:Starting the fight cannot be taken back. The game decides every result.`,
     confirm: $localize`:@@combat.confirm:Confirm and send`,
@@ -143,6 +148,12 @@ export function planStartMessage(templateId: string): string {
 export function entryMessage(templateId: string, openingStrike: string | null): string {
   return openingStrike === null ? $localize`:@@combat.start:Start the fight ${templateId}:fight:`
     : $localize`:@@combat.startStrike:Start the fight ${templateId}:fight: by attacking ${participantName(openingStrike)}:target:`;
+}
+
+/** Return how much time would pass after a lost fight. */
+export function defeatTimeMessage(seconds: number, locale: string): string {
+  const duration = durationMessage(seconds, locale);
+  return $localize`:@@combat.defeatTime:Time that would pass: ${duration}:duration:`;
 }
 
 /** Return the zone the player starts an offered fight in. */

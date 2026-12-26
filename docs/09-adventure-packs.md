@@ -915,6 +915,45 @@ is the player's choice among the ways the author wrote, and the page shows how i
   with `/contests/<id>/name`, `/opening`, `/success`, `/failure`, `/approaches/<id>/text`, `/approaches/<id>/offends/why`,
   `/approaches/<id>/modifiers/<id>/why` and `/wants/<id>/text`.
 
+**Defeats (P22.12-D1; written, not built, not run).** An `encounter` may list 1..4 `defeats`, how the story goes on when the player loses it or
+surrenders ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)). The first way that holds **when the fight begins** counts, and the
+page shows it before the player confirms.
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `id` | A lowercase identifier of this encounter's own | Required |
+| `stakes` | What the player reads before the fight, at most 300 characters | Required |
+| `outcome` | What is told after a loss, at most 400 characters | Required |
+| `when` | A condition like that of a quest | The way always holds |
+| `by` | An NPC of this pack with a `companion` rule, who carries the character out. The way holds only while they travel along and are there | Nobody does |
+| `to` | A location of this pack where the character comes to | They stay at the place of the fight |
+| `minutes` | 0..1440, how much time passes until then | 0 |
+| `health` | 0..999, the Health the character has at least by then | As the fight left it |
+| `takes` | Up to 4 of `{item, quantity}`, what is taken from them; `quantity` is 1 when absent | Nothing |
+
+```json
+"defeats": [
+  {"id": "carried", "by": "ines", "stakes": "Ines would get you out of there.",
+   "outcome": "Ines drags you up the bank and does not let go before the mill.", "to": "mill", "minutes": 60, "health": 6},
+  {"id": "robbed", "stakes": "They want your purse, not your life.",
+   "outcome": "You wake up in the ditch. The purse is gone.", "to": "road", "minutes": 180, "health": 4,
+   "takes": [{"item": "coin", "quantity": 20}]}]
+```
+
+- Exactly the last way has neither `when` nor `by`; anything else is `CONSTRAINT_CONFLICT`. An `id` or an item named twice is `DUPLICATE`.
+- `to` is a location of this pack (`REFERENCE_UNKNOWN`; `SCHEMA` for one of a dependency). It is another one than the encounter's, not
+  `secret`, and has a link with `"accessible": true` to a place that is not secret (`CONSTRAINT_CONFLICT`). Nobody should wake up where they
+  cannot leave.
+- `by` is an NPC who can travel along (`CONSTRAINT_CONFLICT`). They count if they did so when the fight began.
+- `quantity` is at most 999, and at most sixteen stacks of the item (`RANGE`). Whoever has fewer loses what they have. Worn things are
+  never taken, nor what the page did not show as at stake, and the money of a pack is an item like any other.
+- Give `health` at least 1 when the character should be able to go on. Without Health above the minimum they cannot begin another fight.
+- The player reads `stakes` together with the place, the time and what could be taken now. Write what the character can guess, keep secrets for
+  `outcome`, and let the two agree: the compiler cannot compare them.
+- A surrender always comes from terms the player accepted. If those promise something else than a lost fight does, say so in both texts.
+- Without `defeats` the character stays where they are, nothing is taken, and Health stays as it is.
+- The texts are translated with `/defeats/<id>/stakes` and `/defeats/<id>/outcome`.
+
 **Moments (P22.11-A, B and C; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
 begins by itself when everything it needs is so, and that may ask the player for a choice ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). A pack
 has at most 64 (`LIMIT`).

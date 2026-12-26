@@ -277,7 +277,7 @@ class CombatPanelTest {
                 List.of(new CombatPanels.OfferParticipant("raider", "hostile", "yard")), List.of("escape-route"),
                 List.of(new CombatPanels.Stake("drive-off", "defeatHostiles", null, null, null),
                         new CombatPanels.Stake("slip-away", "escape", null, null, null)),
-                "initiative", List.of("raider")), offer(calm, "trail-ambush"));
+                "initiative", List.of("raider"), null), offer(calm, "trail-ambush"));
         var parley = offer(calm, "toll-parley");
         assertEquals(List.of(new CombatPanels.OfferParticipant("keeper", "ally", "gate"),
                 new CombatPanels.OfferParticipant("smuggler", "hostile", "booth")), parley.participants());
@@ -293,7 +293,7 @@ class CombatPanelTest {
         }
         for (JsonNode offer : JSON.readTree(body)) {
             assertEquals(Set.of("templateId", "playerZone", "participants", "escapeZones", "objectives", "openingPolicy",
-                    "openingTargets"), Set.copyOf(offer.propertyNames()));
+                    "openingTargets", "defeat"), Set.copyOf(offer.propertyNames()));
             for (JsonNode participant : offer.path("participants")) {
                 assertEquals(Set.of("participantId", "side", "zone"), Set.copyOf(participant.propertyNames()));
             }

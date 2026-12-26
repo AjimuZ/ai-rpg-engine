@@ -34,6 +34,7 @@ describe('Prepared fight replies', /** Everything the server sends is checked be
     ['an identity that is not a UUID', 'ready', (body) => { body['planId'] = '../plan'; }],
     ['a threat cost in the fight', 'ready', (body) => { body['offer']['threat'] = 12; }],
     ['an opening target', 'ready', (body) => { body['offer']['openingTargets'] = ['raider']; }],
+    ['words on a defeat', 'ready', (body) => { body['offer']['defeat'] = { text: { text: 'Lost', locale: 'en' }, place: null, seconds: 0, risks: [] }; }],
   ])('refuses %s', /** One broken field rejects the whole reply. */ (_name, state, change) => {
     expect(() => parsed(state, change)).toThrow(CampaignProtocolError);
   });

@@ -335,6 +335,12 @@ public final class PackLocalization {
                         }
                     }
                 }
+                // What a loss puts at stake is read before the fight, what comes of it once it is lost (P22.12-D).
+                for (var way : entries(data, "defeats")) {
+                    String at = "/defeats/" + way.get("id");
+                    add(definition.id(), at, way, definition.id(), visibility, definition.kind(), "stakes");
+                    add(definition.id(), at, way, definition.id(), "secret", definition.kind(), "outcome");
+                }
             }
         }
 
@@ -491,6 +497,8 @@ public final class PackLocalization {
                         : attempt.matches() ? attempt.group(1).endsWith("why") ? PackCompiler.ATTEMPT_WHY_MAX
                                 : PackCompiler.ATTEMPT_OUTCOME_MAX
                         : key.field().startsWith("/contests/") ? contestLimit(key.field())
+                        : key.field().startsWith("/defeats/") ? key.field().endsWith("/stakes") ? PackCompiler.DEFEAT_STAKES_MAX
+                                : PackCompiler.DEFEAT_OUTCOME_MAX
                         : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
                         : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX

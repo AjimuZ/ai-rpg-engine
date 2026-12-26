@@ -62,6 +62,12 @@ public final class EventStatements {
                 // The duration is stated only when the link took time; older events carry none.
                 String trip = seconds == null || seconds == 0 ? "" : it ? " Il viaggio dura " + span(true, seconds) + "."
                         : " The trip takes " + span(false, seconds) + ".";
+                if (payload.has("cause")) {
+                    // P22.12-D: nobody walked there. The time is told with the defeat.
+                    yield actor == null || from == null || to == null || !"defeat".equals(token(payload, "cause")) ? null
+                            : it ? "Dopo lo scontro perso " + actor + " si ritrova altrove: da " + from + " a " + to + "."
+                            : "After the lost fight " + actor + " is somewhere else: from " + from + " to " + to + ".";
+                }
                 yield actor == null || from == null || to == null ? null
                         : it ? "Spostamento di " + actor + ": da " + from + " a " + to + "." + trip
                         : actor + " moved from " + from + " to " + to + "." + trip;
@@ -136,6 +142,28 @@ public final class EventStatements {
                 String words = token(payload, "statement");
                 yield moment == null || words == null ? null
                         : (it ? "La storia arriva al finale \"" : "The story reaches the ending \"") + moment + "\": \"" + words + "\"";
+            }
+            case "DEFEAT_SUFFERED" -> {
+                // P22.12-D: how a lost fight goes on, in the author's words.
+                String actor = name(payload, "actorId", names);
+                String words = token(payload, "statement");
+                Long seconds = number(payload, "seconds");
+                boolean carried = payload.has("byActorId");
+                String by = name(payload, "byActorId", names);
+                yield actor == null || words == null || seconds == null || carried && by == null ? null
+                        : it ? "Lo scontro è perso per " + actor + "." + (carried ? " " + by + " porta " + actor + " via da lì." : "")
+                                + " Ecco che cosa ne segue: \"" + words + "\""
+                                + (seconds == 0 ? "" : " Tempo trascorso: " + span(true, seconds) + ".")
+                        : "The fight is lost for " + actor + "." + (carried ? " " + by + " carries " + actor + " away from there." : "")
+                                + " This is what follows: \"" + words + "\""
+                                + (seconds == 0 ? "" : " Time passed: " + span(false, seconds) + ".");
+            }
+            case "ITEM_TAKEN" -> {
+                String actor = name(payload, "actorId", names);
+                String item = token(payload, "definitionId");
+                Long quantity = number(payload, "quantity");
+                yield actor == null || item == null || quantity == null ? null
+                        : it ? actor + " perde " + quantity + " × " + item + "." : actor + " loses " + quantity + " × " + item + ".";
             }
             case "ITEM_SPENT" -> {
                 String actor = name(payload, "actorId", names);
@@ -1094,7 +1122,7 @@ public final class EventStatements {
     public static List<UUID> referencedActors(JsonNode payload) {
         var actors = new ArrayList<UUID>();
         for (String field : List.of("actorId", "speakerActorId", "recipientActorId", "fromActorId", "toActorId",
-                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId", "subjectActorId")) {
+                "counterpartyActorId", "informantActorId", "debtorActorId", "creditorActorId", "subjectActorId", "byActorId")) {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));

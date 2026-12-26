@@ -409,6 +409,10 @@ public class CommandExecutionService {
         var contest = command instanceof TypedCommand.ContestStep step ? Contests.open(jdbc, campaign, player, Contests.named(
                 catalog.contests().get(jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
                         campaign, step.personActorId())), step.contestId()), catalog, clock) : null;
+        // How a loss goes on is settled when the fight begins, and read back from there when it ends (P22.12-D).
+        var defeat = command instanceof TypedCommand.Engage entry ? Defeats.now(jdbc, campaign, player, entry.encounterId(), catalog)
+                : command instanceof TypedCommand.SettleEncounter ? EncounterWriter.active(jdbc, campaign).map(fight ->
+                        Defeats.begun(jdbc, campaign, fight.id(), fight.templateId(), catalog)).orElse(null) : null;
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
@@ -416,7 +420,7 @@ public class CommandExecutionService {
                 people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null,
                 command instanceof TypedCommand.Shopping deal ? catalog.merchants().get(jdbc.queryForObject("select definition_id "
                         + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null,
-                announced, moments, attempt, contest);
+                announced, moments, attempt, contest, defeat);
     }
 
     /**

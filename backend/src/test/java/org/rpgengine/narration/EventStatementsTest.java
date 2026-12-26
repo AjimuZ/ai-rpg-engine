@@ -423,6 +423,39 @@ class EventStatementsTest {
         }
     }
 
+    /** What comes of a lost fight is told in the author's words, then what is gone and where the character is now (P22.12-D). */
+    @Test
+    void statesWhatFollowsADefeat() {
+        String lost = "{\"actorId\":\"" + PLAYER + "\",\"encounterId\":\"" + UUID.randomUUID() + "\",\"defeatId\":\"left\","
+                + "\"statement\":\"You get up alone.\",\"locale\":\"en\",\"seconds\":0}";
+        assertEquals("The fight is lost for Mira. This is what follows: \"You get up alone.\"",
+                state(SupportedLocale.EN, "DEFEAT_SUFFERED", lost));
+        assertEquals("Lo scontro è perso per Mira. Ecco che cosa ne segue: \"You get up alone.\"",
+                state(SupportedLocale.IT, "DEFEAT_SUFFERED", lost));
+        String carried = lost.replace("\"seconds\":0", "\"seconds\":5400,\"byActorId\":\"" + WARDEN + "\"");
+        assertEquals("The fight is lost for Mira. Warden carries Mira away from there. This is what follows: \"You get up alone.\" "
+                + "Time passed: 90 minutes.", state(SupportedLocale.EN, "DEFEAT_SUFFERED", carried));
+        assertEquals("Lo scontro è perso per Mira. Warden porta Mira via da lì. Ecco che cosa ne segue: \"You get up alone.\" "
+                + "Tempo trascorso: 90 minuti.", state(SupportedLocale.IT, "DEFEAT_SUFFERED", carried));
+        assertEquals(null, state(SupportedLocale.EN, "DEFEAT_SUFFERED", carried.replace(WARDEN.toString(), "somebody")));
+        assertEquals(List.of(PLAYER, WARDEN), EventStatements.referencedActors(JSON.readTree(carried)), "whose names are looked up");
+        assertEquals(null, state(SupportedLocale.EN, "DEFEAT_SUFFERED", lost.replace("\"statement\"", "\"words\"")));
+        for (SupportedLocale locale : SupportedLocale.values()) {
+            assertTrue(state(locale, "DEFEAT_SUFFERED", carried.replace("You get up alone.", "o".repeat(400))).length() <= 1_000,
+                    "what the narrator can be given");
+        }
+
+        String taken = "{\"actorId\":\"" + PLAYER + "\",\"definitionId\":\"coin\",\"quantity\":5}";
+        assertEquals("Mira loses 5 × coin.", state(SupportedLocale.EN, "ITEM_TAKEN", taken));
+        assertEquals("Mira perde 5 × coin.", state(SupportedLocale.IT, "ITEM_TAKEN", taken));
+        String moved = "{\"actorId\":\"" + PLAYER + "\",\"from\":\"trailhead\",\"to\":\"grove\",\"cause\":\"defeat\"}";
+        assertEquals("After the lost fight Mira is somewhere else: from trailhead to grove.",
+                state(SupportedLocale.EN, "ACTOR_MOVED", moved));
+        assertEquals("Dopo lo scontro perso Mira si ritrova altrove: da trailhead a grove.",
+                state(SupportedLocale.IT, "ACTOR_MOVED", moved));
+        assertEquals(null, state(SupportedLocale.EN, "ACTOR_MOVED", moved.replace("\"defeat\"", "\"storm\"")), "an unknown cause");
+    }
+
     /** Encounter entry states the template and the player's zone, and a declared opening strike (P11.1). */
     @Test
     void statesEncounterEntry() {

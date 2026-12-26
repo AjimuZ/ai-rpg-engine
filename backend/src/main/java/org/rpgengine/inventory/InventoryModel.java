@@ -187,6 +187,19 @@ public final class InventoryModel {
         }
     }
 
+    /**
+     * Count the units of one definition that {@link #spend} can use up.
+     *
+     * @param owner holding actor
+     * @param definition canonical definition ID
+     * @param worn stacks that are left alone because they are worn
+     * @return units in the {@value #MAX_SPENT_STACKS} largest other stacks
+     */
+    public long spendable(UUID owner, String definition, Set<UUID> worn) {
+        return largest(owner, definition).stream().filter(work -> !worn.contains(work.id)).limit(MAX_SPENT_STACKS)
+                .mapToLong(work -> work.quantity).sum();
+    }
+
     /** The live stacks of one definition, the largest first. */
     private List<Work> largest(UUID owner, String definition) {
         return stacks.values().stream()

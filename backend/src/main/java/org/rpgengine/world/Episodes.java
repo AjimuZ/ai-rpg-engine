@@ -23,7 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
  * they can remember; the event alone says what happened. Somebody without a row for an event does not remember it, so they can
  * neither tell it nor be told to have been there. What happened before these rows existed has none, and nothing guesses it.
  *
- * <p><b>Who.</b> The people an event names, and everybody of the world who stands where the player's character is. Somebody hidden
+ * <p><b>Who.</b> The people an event names, and everybody of the world who stands where the player's character is. When a lost fight
+ * brings the character somewhere else ({@link Left}, P22.12-D), what came before that is remembered by who was at the place of the fight,
+ * and the rest by who is where the character came to. Somebody hidden
  * remembers too, and the row says that the player's character did not notice them. The dead remember nothing. Somebody a promise concerns learns how it ended wherever they are, as
  * the ledger lets both parties know it, and the row says that they were told.
  *
@@ -132,6 +134,22 @@ public final class Episodes {
     record Known(boolean here, boolean met) { }
 
     /**
+     * The place a commit takes the player's character away from after something happened there.
+     *
+     * @param place canonical location ID
+     * @param people everybody of the world who was there, in a fixed order; empty for a crowd nobody can be told apart in
+     * @param noticed those of them the player's character saw
+     */
+    public record Left(String place, List<UUID> people, Set<UUID> noticed) {
+        /** Freeze the people. */
+        public Left {
+            Objects.requireNonNull(place, "place");
+            people = List.copyOf(people);
+            noticed = Set.copyOf(noticed);
+        }
+    }
+
+    /**
      * Somebody who began or stopped travelling with the player's character.
      *
      * @param person who
@@ -155,6 +173,34 @@ public final class Episodes {
     private Episodes() { }
 
     /**
+     * Read who is where the player's character still is, before a commit takes it away from there.
+     *
+     * @param jdbc JDBC access joined to the caller's locked transaction
+     * @param campaign campaign whose row the caller has locked
+     * @param player the player whose intention commits
+     * @param perceived whom the player's character sees there
+     * @return the place and its people, or null when the character is nowhere
+     */
+    public static Left leaving(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> perceived) {
+        String place = place(jdbc, campaign, player);
+        return place == null ? null : new Left(place, standing(jdbc, campaign, place), perceived);
+    }
+
+    private static String place(JdbcTemplate jdbc, UUID campaign, UUID player) {
+        var located = jdbc.queryForList("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
+                player);
+        return located.isEmpty() ? null : located.getFirst();
+    }
+
+    /** Everybody of the world at a place. Like the player's own perception, a crowd beyond the bound records nobody who only stood by. */
+    private static List<UUID> standing(JdbcTemplate jdbc, UUID campaign, String place) {
+        List<UUID> present = place == null ? List.of() : jdbc.queryForList("select id from actor where campaign_id = ? and "
+                + "location_id = ? and kind = 'NPC' and life_status in ('ACTIVE', 'CAPTIVE') order by id limit ?", UUID.class,
+                campaign, place, KnowledgeLedger.MAX_OBSERVED + 1);
+        return present.size() > KnowledgeLedger.MAX_OBSERVED ? List.of() : present;
+    }
+
+    /**
      * Record what this commit gives people to remember.
      *
      * @param jdbc JDBC access joined to the caller's locked transaction, after the operation's events and every rule of the world, so
@@ -162,9 +208,11 @@ public final class Episodes {
      * @param campaign campaign whose row the caller has locked
      * @param player the player whose intention commits
      * @param perceived whom the player's character sees where it is now
+     * @param left the place this commit took the character away from after something happened there, read by {@link #leaving} before it
+     *        did, or null when everything happened where the character is now
      * @param at provenance of the committing operation
      */
-    public static void recordWithin(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> perceived,
+    public static void recordWithin(JdbcTemplate jdbc, UUID campaign, UUID player, Set<UUID> perceived, Left left,
             KnowledgeLedger.Provenance at) {
         Objects.requireNonNull(campaign, "campaign");
         Objects.requireNonNull(player, "player");
@@ -188,9 +236,7 @@ public final class Episodes {
         if (moments.isEmpty() && bonds.isEmpty()) {
             return;
         }
-        var located = jdbc.queryForList("select location_id from actor where campaign_id = ? and id = ?", String.class, campaign,
-                player);
-        String here = located.isEmpty() ? null : located.getFirst();
+        String here = place(jdbc, campaign, player);
         var named = Stream.concat(moments.stream().flatMap(moment -> moment.people().stream()), bonds.keySet().stream().map(Bond::person))
                 .distinct().map(UUID::toString).toArray(String[]::new);
         var people = new HashMap<UUID, Known>();
@@ -199,18 +245,56 @@ public final class Episodes {
                 + "and a.life_status <> 'DEAD' and a.id = any(cast(? as uuid[]))", row -> {
                     people.put(row.getObject(1, UUID.class), new Known(row.getBoolean(2), row.getBoolean(3)));
                 }, here, campaign, named);
-        List<UUID> present = here == null ? List.of() : jdbc.queryForList("select id from actor where campaign_id = ? and "
-                + "location_id = ? and kind = 'NPC' and life_status in ('ACTIVE', 'CAPTIVE') order by id limit ?", UUID.class,
-                campaign, here, KnowledgeLedger.MAX_OBSERVED + 1);
-        if (present.size() > KnowledgeLedger.MAX_OBSERVED) {
-            // Like the player's own perception, a crowd beyond the bound records nobody who only stood by.
-            present = List.of();
-        }
+        // Everything up to the move that ends a lost fight happened where it began.
+        var moved = left == null ? List.<Long>of() : jdbc.queryForList("select sequence from campaign_event where campaign_id = ? and "
+                + "state_revision = ? and event_type = 'ACTOR_MOVED' and payload ->> 'actorId' = ? order by sequence limit 1", Long.class,
+                campaign, at.revision(), player.toString());
+        long until = moved.isEmpty() ? 0 : moved.getFirst();
+        // Whoever died or went away in this very commit was there, and keeps no more of it than anybody else who does.
+        var before = left == null ? null : new Left(left.place(), jdbc.queryForList("select id from actor where campaign_id = ? and "
+                + "id = any(cast(? as uuid[])) and life_status in ('ACTIVE', 'CAPTIVE') order by id", UUID.class, campaign,
+                left.people().stream().map(UUID::toString).toArray(String[]::new)), left.noticed());
         jdbc.batchUpdate("insert into actor_episode (campaign_id, actor_id, event_sequence, role, kind, noticed, pinned, location_id, "
                 + "episode_revision, episode_world_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                rows(moments, people, present, perceived, bonds).stream().map(row -> new Object[] {campaign, row.person(),
-                        row.sequence(), row.role().name(), row.kind().name(), row.noticed(), row.pinned(),
-                        row.role() == Role.TOLD ? null : here, at.revision(), at.worldTime()}).toList());
+                rows(moments, people, standing(jdbc, campaign, here), perceived, bonds, before, until).stream().map(row -> new Object[] {
+                        campaign, row.person(), row.sequence(), row.role().name(), row.kind().name(), row.noticed(), row.pinned(),
+                        row.role() == Role.TOLD ? null : row.sequence() < until ? before.place() : here, at.revision(), at.worldTime()})
+                        .toList());
+    }
+
+    /**
+     * Decide who remembers what when the character may have been taken elsewhere in between.
+     *
+     * @param left where the character was at first, or null
+     * @param until sequence of the event that took it away; what comes before happened at that place
+     * @return the memories of both places, at most {@value #MAX_ROWS}, those of the first place before the others
+     */
+    static List<Row> rows(List<Moment> moments, Map<UUID, Known> people, List<UUID> present, Set<UUID> perceived,
+            Map<Bond, Kind> bonds, Left left, long until) {
+        if (left == null) {
+            return rows(moments, people, present, perceived, bonds);
+        }
+        var there = new HashMap<UUID, Known>();
+        people.forEach((person, known) -> there.put(person, new Known(left.people().contains(person), known.met())));
+        var before = rows(moments.stream().filter(moment -> moment.sequence() < until).toList(), there, left.people(), left.noticed(),
+                part(bonds, until, true));
+        // Whoever the fight was the first thing with has met the character by now.
+        var met = new HashMap<UUID, Known>();
+        people.forEach((person, known) -> met.put(person, new Known(known.here(), known.met() || before.stream()
+                .anyMatch(row -> row.person().equals(person) && row.role() == Role.TARGET))));
+        var after = rows(moments.stream().filter(moment -> moment.sequence() >= until).toList(), met, present, perceived,
+                part(bonds, until, false));
+        return Stream.concat(before.stream(), after.stream()).limit(MAX_ROWS).toList();
+    }
+
+    private static Map<Bond, Kind> part(Map<Bond, Kind> bonds, long until, boolean before) {
+        var part = new HashMap<Bond, Kind>();
+        bonds.forEach((bond, kind) -> {
+            if (bond.sequence() < until == before) {
+                part.put(bond, kind);
+            }
+        });
+        return part;
     }
 
     /**
@@ -257,6 +341,9 @@ public final class Episodes {
                 yield kind == null ? null : new Moment(sequence, kind, people(payload, "subjectActorId"), true);
             }
             case "ENCOUNTER_SETTLED" -> new Moment(sequence, Kind.FIGHT, Set.of(), true);
+            // Only whoever carried the character out knows how a lost fight went on; the others saw how it ended (P22.12-D).
+            case "DEFEAT_SUFFERED" -> payload.has("byActorId") ? new Moment(sequence, Kind.FIGHT, people(payload, "byActorId"), false)
+                    : null;
             default -> null;
         };
     }

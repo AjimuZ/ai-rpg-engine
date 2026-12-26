@@ -225,6 +225,11 @@ making something small. Each has a place, hours, a duration, a price and a resul
 
 Default extended recovery takes eight in-world hours in a safe place and restores supported recoverable resources; injuries or story conditions may need specific treatment. Ending combat does not automatically refill health. Defeat follows the pack's declared recovery, capture, retreat, or permanent-loss policy. Irreversible risks must be communicated through known stakes and rules.
 
+**Defeats (P22.12-D1; written, not built, not run).** The author of a fight says how the story goes on when the player loses or surrenders
+([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)): the character comes to somewhere else, time passes, something is taken from them, a
+companion carries them out. The way that counts is fixed when the fight begins, and the player reads it before. It has no dice, takes nothing the
+character wears and starts no other fight. A capture is a place and words; nothing holds the character there. Debts are not written yet.
+
 ## 9. Creative abilities module
 
 This module generalizes Rune without requiring its lore. A player describes a desired effect or edits a bounded symbolic recipe. Codex may translate intent into an effect graph using supported primitives. The backend validates target, magnitude, resources, complexity, duration, cooldown, prerequisites, and world constraints.

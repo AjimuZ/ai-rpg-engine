@@ -200,6 +200,15 @@ public final class PackCompiler {
     public static final int CONTEST_OPENING_MAX = 400;
     public static final int CONTEST_STEP_MAX = 160;
     public static final int CONTEST_OUTCOME_MAX = 300;
+    /**
+     * Most ways a lost fight goes on, and the longest texts of one: what the player reads before the fight and what is told after a loss
+     * (P22.12-D). Both have to fit one public fact of the narrator together with what the engine adds.
+     */
+    static final int DEFEATS_MAX = 4;
+    public static final int DEFEAT_STAKES_MAX = 300;
+    public static final int DEFEAT_OUTCOME_MAX = 400;
+    /** Most Health a character can be left with at least, the highest a fighting statistic has. */
+    static final int DEFEAT_HEALTH_MAX = 999;
     /** ID that stands for the default way out of a moment wherever a choice is named (P22.11). */
     public static final String OTHERWISE = "otherwise";
     /** Most moments of one pack, and the longest texts of one: its name, what opens it, a choice, and what follows from one. */
@@ -991,6 +1000,93 @@ public final class PackCompiler {
         }
 
         /**
+         * How the story goes on after this fight is lost (P22.12-D, ADR 0102): 1..{@value #DEFEATS_MAX} ways, of which the first that
+         * holds when the fight begins counts. Each says what is at stake, which the player reads before the fight, and what is told after
+         * a loss. It may bring the character to another place, let time pass, leave them with some Health and take things from them.
+         * Exactly the last way always holds, so a loss is never without one and no way is out of reach. A place has to be one the player
+         * may know of and can leave again.
+         *
+         * @param here the place of the fight
+         */
+        private void defeats(Fields f, String here) {
+            if (!f.has("defeats")) {
+                return;
+            }
+            var ids = new HashSet<String>();
+            boolean always = false;
+            for (Fields way : f.objects("defeats", 1, DEFEATS_MAX)) {
+                if (always) {
+                    throw way.fail("CONSTRAINT_CONFLICT", null, "The way before this one always holds, so this one is never reached");
+                }
+                if (!ids.add(way.id("id", true))) {
+                    throw way.fail("DUPLICATE", "id", "Defeat ID already defined in this encounter");
+                }
+                atMost(way, "stakes", way.text("stakes", true), DEFEAT_STAKES_MAX);
+                atMost(way, "outcome", way.text("outcome", true), DEFEAT_OUTCOME_MAX);
+                String person = way.ref("by", Set.of("npc"), false);
+                if (person != null && !travels(person)) {
+                    throw way.fail("CONSTRAINT_CONFLICT", "by", "Only an NPC of this pack with a companion rule can carry the player out");
+                }
+                always = person == null && !way.has("when");
+                when(way);
+                String to = way.ref("to", LOCATION, false);
+                if (to != null) {
+                    refuge(way, to, here);
+                }
+                way.integer("minutes", 0, WorldClock.MAX_MINUTES, 0);
+                way.integer("health", 0, DEFEAT_HEALTH_MAX, 0);
+                var taken = new HashSet<String>();
+                for (Fields loss : way.objects("takes", 0, ACTIVITY_ITEMS_MAX)) {
+                    String thing = loss.ref("item", ITEM, true);
+                    if (!taken.add(thing)) {
+                        throw loss.fail("DUPLICATE", "item", "An item that is taken is named once");
+                    }
+                    int most = spendable(thing);
+                    if (loss.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1) > most) {
+                        throw loss.fail("RANGE", "quantity", "A loss takes at most " + InventoryModel.MAX_SPENT_STACKS
+                                + " stacks of an item, which are " + most + " units of this one");
+                    }
+                    loss.close();
+                }
+                way.close();
+            }
+            if (!always) {
+                throw f.fail("CONSTRAINT_CONFLICT", "defeats", "The last way needs neither 'when' nor 'by', so that one always holds");
+            }
+        }
+
+        /** Whether an NPC of this pack can travel along; the relationship itself is checked with the NPC. */
+        private boolean travels(String person) {
+            var npc = byId.get(person);
+            return npc != null && npc.data().get("relationship") instanceof Map<?, ?> bond && bond.get("companion") instanceof Map<?, ?>;
+        }
+
+        /** Require a place a beaten character can come to: another one than the fight's, no secret, and with a way out. */
+        private void refuge(Fields way, String to, String here) {
+            var place = byId.get(to);
+            if (place == null) {
+                throw way.fail("to", "A defeat may only lead to a location defined in this pack");
+            }
+            if (to.equals(here)) {
+                throw way.fail("CONSTRAINT_CONFLICT", "to", "The character is there already; leave 'to' out");
+            }
+            if ("secret".equals(place.data().get("knowledge"))) {
+                throw way.fail("CONSTRAINT_CONFLICT", "to", "The player would be told of a secret location");
+            }
+            // The location itself is checked elsewhere, so its links are still what the author wrote.
+            if (!(place.data().get("links") instanceof List<?> links) || links.stream().noneMatch(this::leads)) {
+                throw way.fail("CONSTRAINT_CONFLICT", "to", "Location '" + to + "' has no link with \"accessible\": true to a place the "
+                        + "player may know, so nobody could leave it");
+            }
+        }
+
+        /** Whether the player can take a link, by the rule of play: it is marked accessible and leads to no secret place of this pack. */
+        private boolean leads(Object link) {
+            return link instanceof Map<?, ?> road && Boolean.TRUE.equals(road.get("accessible")) && !(road.get("to") instanceof String next
+                    && byId.get(next) != null && "secret".equals(byId.get(next).data().get("knowledge")));
+        }
+
+        /**
          * The fields a weapon and a template attack share (P11.3, docs/11 sections 8-9), every value bounded here so a
          * frozen attack never depends on an unchecked number: the ruleset role added to the score, the damage dice with
          * their attribute contribution ({@code none} for no attribute, the attack's own when omitted) and flat modifier,
@@ -1255,7 +1351,8 @@ public final class PackCompiler {
          * zone capacity, at least one hostile, at most party size plus two hostiles) is a
          * {@code CONSTRAINT_CONFLICT}. The pack must declare a combat rule, whose profile bounds armor and
          * the rounds of a survival objective. A hostile participant may carry item lots it leaves behind when it is
-         * defeated, and the encounter may name the challenge it settles (P13.6-A).
+         * defeated, and the encounter may name the challenge it settles (P13.6-A). It may also say how the story goes on when the
+         * player loses (P22.12-D).
          */
         private void encounter(Fields f) {
             if (combatProfile == null) {
@@ -1263,7 +1360,7 @@ public final class PackCompiler {
             }
             f.text("name", true);
             f.text("description", false);
-            f.ref("location", LOCATION, true);
+            String here = f.ref("location", LOCATION, true);
             var zones = new LinkedHashMap<String, ZoneGraph.Zone>();
             for (Fields zone : f.objects("zones", 1, ZoneGraph.MAX_ZONES)) {
                 String id = zone.id("id", true);
@@ -1397,6 +1494,7 @@ public final class PackCompiler {
                 reward(reward);
             }
             deeds(f);
+            defeats(f, here);
             int party = 1 + participants.size() - hostiles;
             if (hostiles == 0) {
                 throw f.fail("CONSTRAINT_CONFLICT", "participants", "An encounter needs at least one hostile participant");

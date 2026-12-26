@@ -375,7 +375,7 @@ stored status and receipt; they never re-execute. Both and GET return exactly
 `receipt`, relative `query` URL and, since P07.5, relative `stream` URL. `replayed` is
 false for GET. `receipt` is the player-safe projection of a committed operation:
 `stateRevision`, `firstEventSequence`, `lastEventSequence`, and for locally resolved
-commands `commandType`, `elapsedSeconds`, `turnAdvanced`, `destinationId` (moves only),
+commands `commandType`, `elapsedSeconds`, `turnAdvanced`, `destinationId` (moves, and since P22.12-D1 a lost fight that ends elsewhere),
 `resources` (the player's own net `resourceKey`/`before`/`after` changes), `calculations`
 (`path`, `kind`, `value`, `drawOrdinals`), since P22.12-A for an attempt `attempt` (`success`, `dice`, `bonus`,
 `score`; no dice when it was certain), since P22.12-B for a step to win somebody over also `contest` (`gained`, `pressed`,
@@ -674,7 +674,7 @@ the panels and renders each member that is present:
 - **Fight or pause.** Growth stays readable without buttons, and one sentence says when the choices return.
 
 The receipt gains sentences for `advancement` (experience, a new level, what was improved or learned, the points left) and for
-`items` of kind `CREATED`. P17.1-D.5 adds one for every other kind: received, given, used up, equipped and taken off. A receipt names
+`items` of kind `CREATED`. P17.1-D.5 adds one for every other kind: received, given, used up, equipped and taken off, and P22.12-D1 one for `LOST`, taken after a lost fight. A receipt names
 definitions by identifier.
 
 ### P22.9 in-game book
@@ -956,6 +956,11 @@ conversation, and narrator and per-command receipt lines as separate entries. Dr
   `zone`, `participantId`, `rounds`) and `openingPolicy` with `openingTargets` (the hostile participants; none under
   `forbidden`). It never holds statistics, threat tiers, attacks, reactions, conditions, the portrayed NPC, the zone graph, cover,
   capacity, tags, declared actions or display text (`CombatPanelTest`).
+- **What a defeat brings (P22.12-D1; written, not built, not run).** Each offer also has `defeat`, null when the pack says nothing
+  ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)): `text`, nullable `place`, `seconds` and `risks` (`name`, `quantity`: what could
+  be taken of what the character holds now). `text`, `place` and `name` are `{text, locale}`, the only display text of an offer. The page shows them
+  under "If you lose or surrender" and says without them that the player stays and loses nothing. A prepared fight has `defeat` null; the page
+  shows that of the listed fight with the same `templateId`.
 - **Page.** Outside a fight and unless the playthrough is paused, the resume card has "Look for fights you can start here", which
   reads the projection once (`CampaignPlaythrough.lookForFights`); the page never reads it by itself outside a fight. A projection
   showing a fight or another revision than the card's re-reads the whole view instead. `parseCombatView` refuses an offer during a

@@ -393,7 +393,9 @@ In encounter mode the common semantic gate refuses every exploration intention, 
 `MODE_ILLEGAL` before these rules run. The commit freezes the encounter (`FrozenEncounter`: canonical profile
 and definition with their SHA-256, one row per participant), moves the campaign to `ENCOUNTER` mode, advances
 the game turn and writes one public `ENCOUNTER_STARTED` event {actorId, encounterId, templateId, location, zone,
-openingPolicy, openingStrike?, participants: [{id, side, zone}]}. It takes no world time, reserves no draw and
+openingPolicy, openingStrike?, defeatId?, defeatRisks?, participants: [{id, side, zone}]}, whose `defeatId` names how the story goes on if the
+fight is lost and whose `defeatRisks` what can be taken then
+([P22.12-D1](#p2212-d1-defeats)). It takes no world time, reserves no draw and
 changes no pool or item. The receipt gains `encounter` {encounterId, templateId, phase, zone, openingPolicy,
 openingStrike} only for an entry. The opening strike is stored as `PENDING` and resolved once by P11.3.
 A plan that enters encounter mode without an encounter, or a second active encounter, rolls the commit back.
@@ -602,7 +604,8 @@ It costs nothing, draws nothing and is never prevented. The verdict is decided a
 phase runs for it), ends every combat effect and Guard stance still held, and writes the public `ENCOUNTER_SETTLED` {encounterId,
 round, seconds, the verdict's outcome, objectiveId?, termsId?, roundCap?, objectives, participants: [{participantId, side, zone,
 status}], effectsEnded: [{participantId, effectId, stacks}]}, attributed to the player. In the same commit the campaign returns to
-`EXPLORATION` with no pending decision; nothing is refilled, moved or converted to an exploration condition. Since
+`EXPLORATION` with no pending decision; nothing is refilled, moved or converted to an exploration condition, unless the player lost and the
+pack says [how the story goes on](#p2212-d1-defeats). Since
 P22.8 (written, not built and not run) the quests, the lives and the promises are looked at in this commit too, so its events and its
 receipt may also carry theirs; without a readable pinned pack that waits for the next command. Since P13.6-C the same commit pays the
 challenge the encounter's template names, once and only when the verdict earns it: a settlement under `challenge:<challengeSourceId>`, then
@@ -922,6 +925,36 @@ The narrator is told what was tried, whether it helped or helped a lot, why it o
 decided, without a figure. The instruction has it let the person give in or refuse for good only when the statement says so. The person
 remembers a step as talk (`TALK`) and the one that decides as `CONTEST`; whoever stands by has seen it. The condition `contest` and the cause
 `contest-ended` count with the command that decides.
+
+### P22.12-D1 defeats
+
+Decision: [ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md). Written, not built and not run.
+
+An encounter of the pinned pack may list how the story goes on when the player loses or surrenders ([format](09-adventure-packs.md)). `ENGAGE` takes
+the first way whose condition holds under the locks of the command, a companion who carries the character out being at the place, and names it
+in `ENCOUNTER_STARTED` as `defeatId`. `defeatRisks` [{definitionId, quantity}] lists what the way could take then: the units held and not worn, at
+most those the author wrote, without items of which there are none. No command payload is new, and nothing is refused because of it. A
+prepared fight reads the ways of the template its plan names.
+
+`SETTLE_ENCOUNTER` reads both back from that event. With the verdict `defeat` or `playerSurrender` it then writes, after `ENCOUNTER_SETTLED` and in
+this order:
+
+| Event (v1, `PUBLIC`) | Payload | Written |
+| --- | --- | --- |
+| `DEFEAT_SUFFERED` | `actorId`, `encounterId`, `defeatId`, `statement` and `locale` (the author's words), `seconds`, and `byActorId`, who carried the character out | Always |
+| `ITEM_TAKEN` | `actorId`, `definitionId`, `quantity` | For each kind of item of which something was taken |
+| `RESOURCE_RECOVERED` | `actorId`, `resourceKey`, `amount`, `before`, `after` | When the way leaves more Health than the character has |
+| `ACTOR_MOVED` | `actorId`, `from`, `to`, `cause` `defeat` | When the way leads to another place |
+
+Nothing here can fail. The time is cut to what one command and the clock still take; units are taken from what is held and not worn, largest
+stacks first, as many as there are and no more than `defeatRisks` says; Health is raised to the author's number or to the maximum of the pool, never lowered. The receipt shows the
+time, the place as `destinationId`, the change of Health and one line of the kind `LOST` for each item. Then dated events, quests, lives and
+promises follow as after any command, at the place the character came to, which counts as visited.
+
+What the deeds of the fight mean to somebody, and who remembers it, is decided by who stood at the place of the fight. Everything after
+`ACTOR_MOVED` belongs to the new place. Who carried the character out remembers `DEFEAT_SUFFERED` as `FIGHT`; without anybody it is nobody's memory.
+
+When the pinned pack cannot be read, or the fight began before this step, no way is known: the settlement is as described [above](#p115-settlement-and-the-return-to-narrative).
 
 ### P22.6-A lives
 

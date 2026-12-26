@@ -200,9 +200,9 @@ export interface PublicReceipt {
 
 /**
  * What a receipt says of the player's items: units that newly exist (a reward, a claimed lot), units that came from somebody or went to
- * somebody, units used up, and one item put on or taken off.
+ * somebody, units used up, units taken from the player by a lost fight (P22.12-D), and one item put on or taken off.
  */
-export const RECEIPT_ITEM_KINDS = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'EQUIPPED', 'UNEQUIPPED'] as const;
+export const RECEIPT_ITEM_KINDS = ['CREATED', 'RECEIVED', 'GIVEN', 'CONSUMED', 'LOST', 'EQUIPPED', 'UNEQUIPPED'] as const;
 /** One line about items; a purchase has one for the goods and one for the money. */
 export interface ReceiptItem { readonly kind: (typeof RECEIPT_ITEM_KINDS)[number]; readonly definitionId: string; readonly quantity: number }
 
@@ -1326,6 +1326,18 @@ export const COMBAT_OPENING_POLICIES = ['initiative', 'first', 'forbidden'] as c
 export interface EncounterOfferParticipant { readonly participantId: string; readonly side: 'ally' | 'hostile'; readonly zone: string }
 /** One objective of an offered encounter, before the fight gives it a status. */
 export type EncounterStake = Omit<CombatObjective, 'status'>;
+/** Words of the adventure with their language, which is its own where a translation is missing. */
+export interface StakeWords { readonly text: string; readonly locale: 'en' | 'it' }
+/**
+ * What losing an offered fight would bring (P22.12-D, ADR 0102): the author's words, the place the character would come to or null, the
+ * seconds that would pass, and the units that could be taken of what they hold now.
+ */
+export interface DefeatStakes {
+  readonly text: StakeWords;
+  readonly place: StakeWords | null;
+  readonly seconds: number;
+  readonly risks: readonly { readonly name: StakeWords; readonly quantity: number }[];
+}
 /**
  * One encounter the player may start now with `ENGAGE` (P13.2-B, ADR 0042), holding only what entry reveals: who is observably
  * there and where, where the player starts, the escape zones, the stakes and the opening policy with its lawful opening targets.
@@ -1338,6 +1350,8 @@ export interface EncounterOffer {
   readonly objectives: readonly EncounterStake[];
   readonly openingPolicy: (typeof COMBAT_OPENING_POLICIES)[number];
   readonly openingTargets: readonly string[];
+  /** Null when the adventure says nothing of a defeat, and always for a prepared fight: it is lost like the listed one it was built from. */
+  readonly defeat: DefeatStakes | null;
 }
 /**
  * One generated reply of an addressed participant (P12.4-C.2, ADR 0069), which agrees to nothing. `sequence` is the last event of the
@@ -1470,9 +1484,27 @@ export function parseEncounterOffers(value: unknown): EncounterOffer[] {
       objectives: rowsOf(row, 'objectives').map((stake) => ({
         objectiveId: token(stake, 'objectiveId', 200), kind: choice(stake, 'kind', COMBAT_OBJECTIVE_KINDS), zone: optionalToken(stake, 'zone', 200),
         participantId: optionalToken(stake, 'participantId', 200), rounds: optionalCount(stake, 'rounds') })),
-      openingPolicy, openingTargets,
+      openingPolicy, openingTargets, defeat: row['defeat'] === null || row['defeat'] === undefined ? null : defeatStakes(row['defeat']),
     };
   });
+}
+
+/** Longest words of an adventure about a defeat, in UTF-16 units; the server keeps them within 300 characters. */
+const MAX_STAKE_WORDS = 4_096;
+
+/** Read words with their language. */
+function stakeWords(value: unknown): StakeWords {
+  const row = record(value, 'defeat');
+  return { text: token(row, 'text', MAX_STAKE_WORDS), locale: choice(row, 'locale', ['en', 'it'] as const) };
+}
+
+/** Read what a defeat would bring. */
+function defeatStakes(value: unknown): DefeatStakes {
+  const row = record(value, 'defeat');
+  return {
+    text: stakeWords(row['text']), place: row['place'] === null || row['place'] === undefined ? null : stakeWords(row['place']),
+    seconds: count(row, 'seconds'), risks: rowsOf(row, 'risks').map((risk) => ({ name: stakeWords(risk['name']), quantity: count(risk, 'quantity') })),
+  };
 }
 
 /** Longest line of a reply in UTF-16 units; the server keeps each within 300 characters. */

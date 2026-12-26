@@ -64,6 +64,7 @@ In this order, because each step needs the one before:
 | Attempts | P22.12 | `CheckRulesTest`, `ActivityPackTest`, `ActivitiesTest`, `ClockCommandsTest`, `LocalActionResolverTest`, `EventStatementsTest`, `QuestPredicateTest`, `ActionsHttpTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `italian-variant.spec.ts` |
 | Contests | P22.12 | `ContestRulesTest`, `ContestPackTest`, `ContestsInPlayTest`, `LocalActionResolverTest`, `TypedCommandTest`, `EventStatementsTest`, `EpisodesTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `ActionsHttpTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts`; `test_backup.py` (V56) |
 | Investigations | P22.12 | `DiscoveryPackTest`, `InvestigationsInPlayTest`, `LocalActionResolverTest`, `ClockCommandsTest`, `EventStatementsTest`, `GuideKnowledgeTest`, `PackCompilerTest`, `ContestPackTest`; `campaign-actions.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts` |
+| Defeats | P22.12 | `DefeatPackTest`, `DefeatsInPlayTest`, `EventStatementsTest`, `EpisodesTest`, `InventoryModelTest`, `CombatPanelTest`, `SettlementCommandsTest`, `EncounterPlansTest`; `combat-entry.spec.ts`, `campaign-messages.spec.ts`, `encounter-plan-protocol.spec.ts`, `italian-variant.spec.ts` |
 
 A step written later adds its row in the same commit.
 
