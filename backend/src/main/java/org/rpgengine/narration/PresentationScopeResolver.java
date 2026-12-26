@@ -97,7 +97,7 @@ public class PresentationScopeResolver implements PresentationScopePort {
     private record Event(String type, JsonNode payload) {
         /** @return whether the people it names were together */
         private boolean faceToFace() {
-            return !type.equals("PROMISE_BROKEN")
+            return !type.equals("PROMISE_BROKEN") && !payload.path("cause").asString("").equals("absent")
                     && !(type.equals("PROMISE_KEPT") && payload.path("basis").asString("").equals("quest"));
         }
     }

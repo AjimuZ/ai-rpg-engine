@@ -79,12 +79,34 @@ class ComingTest {
                 .map(PlayPanels.Deadline::terms).toList());
     }
 
+    /** A meeting asks for the player when it begins, so it is sorted by that and says both moments; while it lasts it stays (P22.10-D). */
+    @Test
+    void countsAMeetingFromItsBeginning() {
+        var promises = List.of(promise(300L, "word", "a"), promise(200L, 900L, "meeting", "b"), promise(100L, "word", "c"));
+        var coming = PlayPanels.Coming.of(plain, 10, promises, SupportedLocale.EN).deadlines();
+        assertEquals(List.of("c", "b", "a"), coming.stream().map(PlayPanels.Deadline::terms).toList());
+        assertNull(coming.getFirst().starts());
+        assertEquals(new PlayPanels.Clock(200, 1, 0, 3, 20), coming.get(1).starts());
+        assertEquals(new PlayPanels.Clock(900, 1, 0, 15, 0), coming.get(1).clock());
+        var begun = PlayPanels.Coming.of(plain, 250, promises, SupportedLocale.EN).deadlines();
+        assertEquals(List.of("b", "a"), begun.stream().map(PlayPanels.Deadline::terms).toList());
+        assertNull(PlayPanels.Coming.of(plain, 901, promises, SupportedLocale.EN));
+        // The words are those of the beginning.
+        var night = List.of(promise(DAY + 64_800, 2 * DAY + 18_000, "meeting", "d"));
+        assertEquals("Market Day, evening", PlayPanels.Coming.of(dated, 10, night, SupportedLocale.EN).deadlines().getFirst().calendar()
+                .words());
+    }
+
     private static List<String> ids(PlayPanels.Coming coming) {
         return coming.events().stream().map(PlayPanels.Ahead::eventId).toList();
     }
 
     private static PlayPanels.Promise promise(Long due, String keptBy, String terms) {
+        return promise(null, due, keptBy, terms);
+    }
+
+    private static PlayPanels.Promise promise(Long from, Long due, String keptBy, String terms) {
         return new PlayPanels.Promise(UUID.randomUUID(), "PROMISE", keptBy == null ? "OWED_TO_YOU" : "YOU_OWE", "Player", "Warden", terms,
-                "en", due, false, 1, keptBy, null);
+                "en", from, due, false, 1, keptBy, null);
     }
 }

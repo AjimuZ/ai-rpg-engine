@@ -720,6 +720,7 @@ final class LocalActionResolver {
                     ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload());
                 }
                 case TypedCommand.AskRomance ask -> answered(ask.personActorId());
+                case TypedCommand.ArrangeMeeting ask -> arranged(ask.personActorId());
                 case TypedCommand.EndRomance end -> {
                     details.put("personActorId", end.personActorId().toString());
                     event("ROMANCE_ENDED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
@@ -857,10 +858,59 @@ final class LocalActionResolver {
         }
 
         /**
+         * What the person says to the meeting the player proposes (P22.10-D, ADR 0096). A yes is a promise of the player's character with
+         * the place, its beginning and its end; a no is only said, and changes nothing. Neither takes time.
+         */
+        private void arranged(UUID person) {
+            var proposal = Objects.requireNonNull(snapshot.promises().proposal(), "proposal");
+            String locale = snapshot.promises().locale();
+            String terms = proposal.terms(locale);
+            details.put("personActorId", person.toString());
+            if (!proposal.accepted()) {
+                event("MEETING_DECLINED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                        .put("counterpartyActorId", person.toString()).put("statement", terms).put("locale", locale));
+                return;
+            }
+            long from = proposal.slot().from();
+            long until = proposal.slot().until();
+            event("PROMISE_MADE", EventVisibility.PUBLIC, parties(snapshot.player(), person)
+                    .put("basis", TypedCommand.Promise.Kept.MEETING.wire()).put("fromWorldTime", from).put("dueWorldTime", until)
+                    .put("statement", terms).put("locale", locale));
+            knowledge.add(new KnowledgeChange.Commitment(UUID.nameUUIDFromBytes((snapshot.operationId() + "/promise")
+                    .getBytes(StandardCharsets.UTF_8)), KnowledgeChange.CommitmentKind.PROMISE, snapshot.player(), person,
+                    Meetings.subject(proposal.place().location()), terms, locale, false, KnowledgeChange.CommitmentDisclosure.PARTIES,
+                    until, events.size() - 1, from));
+        }
+
+        /**
+         * Settle a meeting. It is kept once the character was at the place while it lasted, and missed once it is over. When the character
+         * comes and the person cannot, nobody is to blame and the promise simply ends.
+         */
+        private void met(Promises.Open promise, TypedCommand command, long now) {
+            var meeting = promise.meeting();
+            if (meeting.attended(snapshot.location(), snapshot.worldTimeSeconds(), here(command), now)) {
+                boolean free = lives.stream().filter(turn -> turn.actorId().equals(promise.creditor())).findFirst()
+                        .map(turn -> turn.after() == org.rpgengine.world.LifeStatus.ACTIVE).orElse(meeting.free());
+                if (free) {
+                    kept(promise, TypedCommand.Promise.Kept.MEETING);
+                } else {
+                    ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload().put("cause", "absent"));
+                }
+            } else if (promise.late(now)) {
+                broken(promise, "missed");
+            }
+        }
+
+        /** Where the command leaves the player's character, or null. */
+        private String here(TypedCommand command) {
+            return command instanceof TypedCommand.Move move ? move.destinationId() : snapshot.location();
+        }
+
+        /**
          * End the promises of the player's character that this command settles, in the order they were made. The time decides first:
          * what is kept too late is broken. Then a promise to come back is kept by speaking with that person after a journey, and
          * one to complete a quest ends with the quest. A promise on the character's word waits for the player to say so, and what
-         * somebody else owes is never settled here.
+         * somebody else owes is never settled here. A meeting looks at the whole time of the command ({@link #met}).
          */
         private void promises(TypedCommand command, CommandRuleCatalog catalog) {
             long now = snapshot.worldTimeSeconds() + elapsed;
@@ -869,12 +919,16 @@ final class LocalActionResolver {
                 if (!promise.debtor().equals(snapshot.player()) || promise.id().equals(endedPromise)) {
                     continue;
                 }
+                if (promise.meeting() != null) {
+                    met(promise, command, now);
+                    continue;
+                }
                 if (promise.late(now)) {
                     broken(promise, "late");
                     continue;
                 }
                 switch (promise.kept(quests)) {
-                    case WORD -> { }
+                    case WORD, MEETING -> { }
                     case RETURN -> {
                         if (promise.travelled() && command instanceof TypedCommand.Speak speech
                                 && speech.recipientActorId().equals(promise.creditor())) {
@@ -915,7 +969,10 @@ final class LocalActionResolver {
             ended(promise, KnowledgeChange.CommitmentStatus.FULFILLED, "PROMISE_KEPT", payload().put("basis", basis.wire()));
         }
 
-        /** A promise can no longer be kept: its time is over ({@code late}) or its quest failed ({@code failed}). */
+        /**
+         * A promise can no longer be kept: its time is over ({@code late}), its quest failed ({@code failed}) or the character was not at
+         * the meeting ({@code missed}).
+         */
         private void broken(Promises.Open promise, String cause) {
             ended(promise, KnowledgeChange.CommitmentStatus.BROKEN, "PROMISE_BROKEN", payload().put("cause", cause));
         }
@@ -1400,6 +1457,9 @@ final class LocalActionResolver {
                     said.add(new SocialFacts.Stage(person, snapshot.bond().stageId()));
                 }
             }
+            if (snapshot.promises().proposal() != null && snapshot.promises().proposal().accepted()) {
+                said.add(new SocialFacts.Promise(snapshot.promises().proposal().person(), SocialFacts.PromiseState.OPEN));
+            }
             snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
                     : new SocialFacts.Learned(lesson.factRef())));
             if (progress != null && snapshot.society().settled() != null) {
@@ -1415,7 +1475,7 @@ final class LocalActionResolver {
          * change is an internal event: the player has to hear of it.
          */
         private void lives(TypedCommand command, QuestPredicate.Facts world) {
-            String here = command instanceof TypedCommand.Move move ? move.destinationId() : snapshot.location();
+            String here = here(command);
             for (Lives.Person person : snapshot.people()) {
                 var change = lives.size() == Lives.MAX_CHANGES ? null : person.next(world);
                 if (change == null) {

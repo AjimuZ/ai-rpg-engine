@@ -1,8 +1,10 @@
 package org.rpgengine.commands;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -21,7 +23,8 @@ import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, using an
+ * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, arranging a
+ * meeting, using an
  * ability or an item, wearing and giving items, taking up or setting aside a quest, and asking for or ending a romance. It says
  * what the player of one campaign could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks
  * the command's own gates —
@@ -32,7 +35,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * <p>A destination, person, rest or quest the gates refuse is never named: a blocked route, a secret location, a concealed
  * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
  * player holds are listed even when they cannot be used now, with the reason, because the player already knows them. So is an
- * activity of this place that the player may do at another hour or once they can pay for it (P22.10-C).
+ * activity of this place that the player may do at another hour or once they can pay for it (P22.10-C). A place where somebody could be
+ * met is listed even when that person would say no, because only asking tells (P22.10-D).
  *
  * <p>Nothing here writes, locks, draws or journals. Both methods run in the caller's transaction, which has already
  * authorized the campaign's scope, and describe the revision that transaction sees.
@@ -52,6 +56,8 @@ public final class ExplorationOptions {
     public static final int MAX_TOPICS = 64;
     /** Most open promises listed; a longer list holds the ones made first. */
     public static final int MAX_PROMISES = 64;
+    /** Most places for a meeting listed; a longer list holds the first ones by person and then in the author's order. */
+    public static final int MAX_MEETINGS = 64;
     /** Words of the probe that asks the gate about a promise; they are never said. */
     private static final String PROBE = "?";
 
@@ -111,6 +117,33 @@ public final class ExplorationOptions {
      * @param keepable whether the player can say now that it is kept
      */
     public record OpenPromise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
+
+    /**
+     * One part of one day a meeting can be proposed for (P22.10-D).
+     *
+     * @param day day of the campaign it begins on, from 1
+     * @param partOfDay the part of the day to name in the command
+     * @param name what the adventure calls that part
+     * @param weekday what it calls the day, or null when its days have no names
+     * @param startSeconds world time it begins at
+     * @param endSeconds world time it ends at
+     */
+    public record Slot(long day, String partOfDay, Words name, Words weekday, long startSeconds, long endSeconds) { }
+
+    /**
+     * A place where a listed person can be asked to meet the player (P22.10-D). Whether they agree is not said.
+     *
+     * @param actorId the person
+     * @param locationId canonical ID of the place
+     * @param place its name
+     * @param slots when, the next moment first; never empty
+     */
+    public record Meeting(UUID actorId, String locationId, Words place, List<Slot> slots) {
+        /** Freeze the moments. */
+        public Meeting {
+            slots = List.copyOf(slots);
+        }
+    }
 
     /**
      * An amount of one resource: what an ability charges, or what a rest restores.
@@ -304,6 +337,8 @@ public final class ExplorationOptions {
      * @param topics what those people can be asked about, in their order and the author's, at most {@link #MAX_TOPICS}
      * @param pledges what those people can be promised, in their order; somebody who can be promised nothing now is absent
      * @param promises open promises with those people, in the order they were made, at most {@link #MAX_PROMISES}
+     * @param meetings where and when those people can be asked to meet the player, in their order and the author's, at most
+     *        {@link #MAX_MEETINGS}
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
@@ -314,8 +349,8 @@ public final class ExplorationOptions {
      * @param romance what the player allows and can ask, or null when nobody in the content can be interested
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
-            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Ability> abilities, List<Item> items,
-            List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance) {
+            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Meeting> meetings, List<Ability> abilities,
+            List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
@@ -323,6 +358,7 @@ public final class ExplorationOptions {
             topics = List.copyOf(topics);
             pledges = List.copyOf(pledges);
             promises = List.copyOf(promises);
+            meetings = List.copyOf(meetings);
             abilities = List.copyOf(abilities);
             items = List.copyOf(items);
             quests = List.copyOf(quests);
@@ -387,7 +423,8 @@ public final class ExplorationOptions {
         return new Reading(new Options(new Person(player, row[0]), location,
                 destinations(jdbc, campaign, player, content, catalog, location), people,
                 topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
-                promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
+                promises(jdbc, campaign, player, content, people, open),
+                meetings(jdbc, campaign, player, content, catalog, people, now), abilities(jdbc, campaign, player, content, catalog),
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
                 activities(jdbc, campaign, player, content, catalog, location, now),
                 Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now)),
@@ -468,11 +505,7 @@ public final class ExplorationOptions {
         if (catalog.topics().isEmpty() || people.isEmpty()) {
             return List.of();
         }
-        var origins = new HashMap<UUID, String>();
-        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null",
-                row -> {
-                    origins.put(row.getObject(1, UUID.class), row.getString(2));
-                }, campaign, people.stream().map(Person::actorId).toArray(UUID[]::new));
+        var origins = origins(jdbc, campaign, people.stream().map(Person::actorId).toList());
         var facts = QuestFacts.read(jdbc, campaign, player, catalog.quests(), catalog.conditions(), catalog.relationships());
         var pending = Lives.pending(jdbc, campaign, catalog);
         record Asked(UUID person, TopicRules.Topic topic) { }
@@ -530,6 +563,48 @@ public final class ExplorationOptions {
     }
 
     /**
+     * Where and when the listed people can be asked to meet the player. The gate answers for the first moment of a place; the others
+     * differ from it only in the time, which {@link Meetings#slots} has already decided.
+     */
+    private static List<Meeting> meetings(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog, List<Person> people, long now) {
+        var listed = new ArrayList<Meeting>();
+        if (catalog.meetings().isEmpty() || people.isEmpty()) {
+            return listed;
+        }
+        String locale = Lessons.locale(jdbc, campaign);
+        var origins = origins(jdbc, campaign, people.stream().map(Person::actorId).toList());
+        for (Person person : people) {
+            var places = origins.containsKey(person.actorId()) ? catalog.meetings().get(origins.get(person.actorId())) : null;
+            if (places == null) {
+                continue;
+            }
+            for (Meetings.Place place : places) {
+                var slots = Meetings.slots(place.hours(), now);
+                if (listed.size() == MAX_MEETINGS || slots.isEmpty() || gate(jdbc, campaign, player, content,
+                        new TypedCommand.ArrangeMeeting(person.actorId(), place.location(), slots.getFirst().day(),
+                                slots.getFirst().part().id())).isPresent()) {
+                    continue;
+                }
+                listed.add(new Meeting(person.actorId(), place.location(), words(place.name().get(locale)), slots.stream()
+                        .map(slot -> new Slot(slot.day(), slot.part().id(), words(slot.part().name().in(locale)),
+                                slot.weekday() == null ? null : words(slot.weekday().name().in(locale)), slot.from(), slot.until()))
+                        .toList()));
+            }
+        }
+        return listed;
+    }
+
+    /** The definitions people of a campaign were made from, by actor; whoever has none is absent. */
+    private static Map<UUID, String> origins(JdbcTemplate jdbc, UUID campaign, Collection<UUID> people) {
+        var origins = new HashMap<UUID, String>();
+        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null", row -> {
+            origins.put(row.getObject(1, UUID.class), row.getString(2));
+        }, campaign, people.toArray(UUID[]::new));
+        return origins;
+    }
+
+    /**
      * Whom the player can ask for a step of a romance, among the listed people, and with whom they can end one, wherever that person is.
      * The gate answers both. Nothing is said about somebody the author wrote as not interested: until they are asked, the question is
      * offered like to anybody else.
@@ -553,10 +628,7 @@ public final class ExplorationOptions {
         if (known.isEmpty()) {
             return new Romance(settings, List.of());
         }
-        var origins = new HashMap<UUID, String>();
-        jdbc.query("select id, definition_id from actor where campaign_id = ? and id = any(?) and definition_id is not null", row -> {
-            origins.put(row.getObject(1, UUID.class), row.getString(2));
-        }, campaign, known.toArray(UUID[]::new));
+        var origins = origins(jdbc, campaign, known);
         var names = KnownNames.of(jdbc, campaign, player, known);
         var listed = new ArrayList<Courtship>();
         for (UUID person : known) {

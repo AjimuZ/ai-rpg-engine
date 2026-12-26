@@ -192,7 +192,12 @@ public final class OperationAdmissionFailure extends RuntimeException {
          * The activity belongs to this place and the player may do it, but not now: it begins at other hours or on other days, or it
          * was done as often as it can be (HTTP 422, P22.10-C).
          */
-        ACTIVITY_CLOSED;
+        ACTIVITY_CLOSED,
+        /**
+         * This meeting cannot be proposed: the person meets nobody there or not at that time, cannot go where they want or travels along
+         * already, or the player has a meeting with them or enough others ahead (HTTP 422, P22.10-D).
+         */
+        MEETING_UNAVAILABLE;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

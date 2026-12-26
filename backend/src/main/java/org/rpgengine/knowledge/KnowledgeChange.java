@@ -267,8 +267,15 @@ public sealed interface KnowledgeChange {
      */
     record Commitment(UUID commitmentId, CommitmentKind kind, UUID debtorId, UUID creditorId, String subjectRef,
             String terms, String termsLocale, boolean quoted, CommitmentDisclosure disclosure, Long dueWorldTime,
-            int sourceEvent) implements KnowledgeChange {
-        /** Reject missing parties, identical parties, unbounded terms and negative deadlines. */
+            int sourceEvent, Long fromWorldTime) implements KnowledgeChange {
+        /** A commitment that is no meeting, the shape used before P22.10-D. */
+        public Commitment(UUID commitmentId, CommitmentKind kind, UUID debtorId, UUID creditorId, String subjectRef, String terms,
+                String termsLocale, boolean quoted, CommitmentDisclosure disclosure, Long dueWorldTime, int sourceEvent) {
+            this(commitmentId, kind, debtorId, creditorId, subjectRef, terms, termsLocale, quoted, disclosure, dueWorldTime, sourceEvent,
+                    null);
+        }
+
+        /** Reject missing parties, identical parties, unbounded terms, negative deadlines and a meeting without a place or an end. */
         public Commitment {
             Objects.requireNonNull(commitmentId, "commitmentId");
             Objects.requireNonNull(kind, "kind");
@@ -285,6 +292,10 @@ public sealed interface KnowledgeChange {
             requireLocale(terms, termsLocale);
             if (dueWorldTime != null) {
                 CanonicalValues.requireNonNegative(dueWorldTime, "dueWorldTime");
+            }
+            if (fromWorldTime != null && (kind != CommitmentKind.PROMISE || subjectRef == null || !subjectRef.startsWith("location:")
+                    || dueWorldTime == null || fromWorldTime < 0 || fromWorldTime >= dueWorldTime)) {
+                throw new IllegalArgumentException("a meeting is a promise about a place with a beginning and an end");
             }
             requireEvent(sourceEvent);
         }

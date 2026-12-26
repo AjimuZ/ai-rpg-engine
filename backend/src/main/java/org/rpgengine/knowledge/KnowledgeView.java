@@ -115,7 +115,7 @@ public class KnowledgeView {
                         row.getLong(5), row.getLong(6), nullableLong(row, 7), nullableLong(row, 8)),
                 campaign, holder, MAX_ROWS + 1));
         var commitments = bounded(jdbc.query("select id, kind, debtor_actor_id, creditor_actor_id, subject_ref, "
-                + "terms, terms_locale, quoted, due_world_time, made_revision from actor_commitment "
+                + "terms, terms_locale, quoted, due_world_time, made_revision, from_world_time from actor_commitment "
                 + "where campaign_id = ? and status = 'OPEN' and (debtor_actor_id = ? or creditor_actor_id = ? "
                 + "or disclosure = 'COMMON') order by made_revision, id limit ?",
                 (row, index) -> {
@@ -123,7 +123,7 @@ public class KnowledgeView {
                     return new OpenCommitment(row.getObject(1, UUID.class),
                             KnowledgeChange.CommitmentKind.valueOf(row.getString(2)), row.getObject(3, UUID.class),
                             row.getObject(4, UUID.class), row.getString(5), row.getString(6), row.getString(7),
-                            row.getBoolean(8), due, due != null && worldTime > due, row.getLong(10));
+                            row.getBoolean(8), due, due != null && worldTime > due, row.getLong(10), nullableLong(row, 11));
                 }, campaign, holder, holder, MAX_ROWS + 1));
         return new Audience(campaign, holder, revision, worldTime, (String) self.getFirst()[0], beliefs, common,
                 lastKnown, commitments);
@@ -283,10 +283,13 @@ public class KnowledgeView {
             UUID informantId, long observedRevision, long observedWorldTime, Long absenceRevision,
             Long absenceWorldTime) { }
 
-    /** An unresolved commitment visible to the audience; overdue is derived from current world time. */
+    /**
+     * An unresolved commitment visible to the audience; overdue is derived from current world time. Only a meeting (P22.10-D) has a
+     * {@code fromWorldTime}, and its subject is the place.
+     */
     public record OpenCommitment(UUID commitmentId, KnowledgeChange.CommitmentKind kind, UUID debtorId,
             UUID creditorId, String subjectRef, String terms, String termsLocale, boolean quoted, Long dueWorldTime,
-            boolean overdue, long madeRevision) { }
+            boolean overdue, long madeRevision, Long fromWorldTime) { }
 
     /**
      * Complete audience view at one committed revision.

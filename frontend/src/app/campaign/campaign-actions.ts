@@ -4,8 +4,8 @@
  * is how the player speaks first to somebody. When the server offers it, the player can also have the draft read as one of these
  * actions ({@link CampaignInterpretation}, P08.8-F), which opens the same card.
  *
- * A row only opens a review card, where a use or a gift also asks for whom and how many, and a promise what keeps it and by when. The
- * single `confirmed` output fires from the card's confirm button and from nothing else, and the page sends it; this component only
+ * A row only opens a review card, where a use or a gift also asks for whom and how many, a promise what keeps it and by when, and a
+ * meeting when. The single `confirmed` output fires from the card's confirm button and from nothing else, and the page sends it; this component only
  * reads. The one exception is what the player allows in matters of love ({@link RomanceSettingsCard}, P22.7-D), which is no action of the
  * character and is stored by its own form. A card is discarded as soon as the playthrough moves to another revision, because the list it came from no longer describes
  * the world; the player is told, and a focus that was inside the card moves to the section title. A fight or a pause removes the whole
@@ -22,7 +22,7 @@ import { CampaignScope, CampaignTransport } from './campaign-session';
 import { TacticalCommand } from './combat-actions';
 import { ActionChoice, aimed, MAX_GIFT, requestKey, resolveAction, rowKey, targetsOf } from './exploration-actions';
 import {
-  actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, missingMessage, promiseConditions, PromiseTerm, promiseTimes,
+  actionGroups, actionLabels, actionProblemMessage, ActionRow, ActionWording, choiceFacts, choiceMessage, meetingTimes, missingMessage, promiseConditions, PromiseTerm, promiseTimes,
   quantityMessage, targetLimitMessage,
 } from './exploration-messages';
 import { intentLabels } from './interpretation-messages';
@@ -136,6 +136,12 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
                   @for (option of card.times; track option.seconds) { <option [selected]="option.chosen">{{ option.label }}</option> }
                 </select></p>
             }
+            @if (card.slots.length > 0) {
+              <p class="due"><label for="meeting-when">{{ t.meetWhen }}</label>
+                <select id="meeting-when" #when [disabled]="sending()" (change)="meetAt(card.slots[when.selectedIndex])" data-meeting-when>
+                  @for (option of card.slots; track $index) { <option [selected]="option.chosen">{{ option.label }}</option> }
+                </select></p>
+            }
             @if (card.units > 1) {
               <p class="quantity"><label for="action-quantity">{{ card.quantityLabel }}</label>
                 <input id="action-quantity" type="number" inputmode="numeric" min="1" [max]="card.units" step="1" [value]="card.quantity" [disabled]="sending()"
@@ -246,7 +252,7 @@ export class CampaignActions {
       choice, targets, units, chosen, gift: choice.kind === 'give', interpreted: mark.draft !== null,
       sentence: choiceMessage(listing, choice, this.locale),
       ...wordsOf(listing, choice),
-      conditions: promiseConditions(listing, choice), times: promiseTimes(listing, choice, this.locale),
+      conditions: promiseConditions(listing, choice), times: promiseTimes(listing, choice, this.locale), slots: meetingTimes(listing, choice, this.locale),
       targetLimit: targetLimitMessage(targets?.maximum ?? 1, this.locale),
       quantity: choice.kind === 'give' && !Number.isNaN(choice.quantity) ? String(choice.quantity) : '',
       quantityLabel: quantityMessage(units, this.locale),
@@ -348,6 +354,11 @@ export class CampaignActions {
 
   /** Choose the time the promise under review has to be kept in, or null for none. */
   keepWithin(seconds: number | null): void { this.change((choice) => choice.kind === 'promise' ? { ...choice, seconds } : choice); }
+
+  /** Choose the time of the meeting under review. */
+  meetAt(time: { readonly day: number; readonly partOfDay: string }): void {
+    this.change((choice) => choice.kind === 'meet' ? { ...choice, day: time.day, partOfDay: time.partOfDay } : choice);
+  }
 
   /** Back out of the review without sending anything; focus returns to the row it came from. */
   cancel(): void {

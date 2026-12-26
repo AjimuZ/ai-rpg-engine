@@ -67,7 +67,7 @@ final class Activities {
     }
 
     /**
-     * When an activity can begin, in the calendar its pack was written against.
+     * When an activity or a meeting (P22.10-D) can begin, in the calendar its pack was written against.
      *
      * @param calendar that calendar
      * @param parts parts of the day it can begin in, or none for all of them
@@ -202,7 +202,8 @@ final class Activities {
         return value instanceof List<?> list ? list.stream().<Map<?, ?>>map(entry -> (Map<?, ?>) entry).toList() : List.of();
     }
 
-    private static Set<String> words(Object value) {
+    /** A validated list of identifiers as a set; an absent one is empty. */
+    static Set<String> words(Object value) {
         return value instanceof List<?> list ? list.stream().map(String.class::cast).collect(java.util.stream.Collectors.toSet())
                 : Set.of();
     }

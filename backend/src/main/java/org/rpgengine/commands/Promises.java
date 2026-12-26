@@ -18,6 +18,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * <p>The condition is the subject of the stored commitment: the person for a promise to come back, the quest for a promise to finish
  * it, and none for a promise on the character's word. The engine ends the first two when the fact happens, and every promise the
  * character owes once its time is over. It never ends what somebody else owes.
+ *
+ * <p>A meeting is a promise too (P22.10-D, ADR 0096): its subject is the place, it has a beginning beside its end, and the engine keeps it
+ * when the character is there in between ({@link Meetings}).
  */
 public final class Promises {
     /** Longest wording of a promise, so that it can be repeated whole when the promise ends. */
@@ -46,10 +49,17 @@ public final class Promises {
      * @param locale their language
      * @param due world time it must be kept by, or null
      * @param travelled whether the player's character travelled since it was made
+     * @param meeting the place and the time of a meeting, or null for any other promise
      */
     record Open(UUID id, long rowVersion, UUID debtor, UUID creditor, String subjectRef, String terms, String locale, Long due,
-            boolean travelled) {
-        /** Require every part except the subject and the time. */
+            boolean travelled, Meetings.Arranged meeting) {
+        /** A promise that is no meeting, the shape used before P22.10-D. */
+        Open(UUID id, long rowVersion, UUID debtor, UUID creditor, String subjectRef, String terms, String locale, Long due,
+                boolean travelled) {
+            this(id, rowVersion, debtor, creditor, subjectRef, terms, locale, due, travelled, null);
+        }
+
+        /** Require every part except the subject, the time and the meeting. */
         Open {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(debtor, "debtor");
@@ -74,7 +84,7 @@ public final class Promises {
          * @param quests quests of the pinned packs, by canonical ID
          */
         Kept kept(Map<String, ?> quests) {
-            return Promises.kept(creditor, subjectRef, quests.keySet());
+            return Promises.kept(creditor, subjectRef, meeting != null, quests.keySet());
         }
 
         /** The other party of the promise. */
@@ -88,10 +98,16 @@ public final class Promises {
      *
      * @param open open promises the player is party to, in the order they were made
      * @param locale language the campaign is told in, which is the language of a new promise
+     * @param proposal the meeting this command proposes, with the answer (P22.10-D), or null
      */
-    record Ledger(List<Open> open, String locale) {
+    record Ledger(List<Open> open, String locale, Meetings.Proposal proposal) {
         /** No promise, for a calculation that cannot make or end one. */
         static final Ledger NONE = new Ledger(List.of(), "en");
+
+        /** What a command that proposes no meeting reads. */
+        Ledger(List<Open> open, String locale) {
+            this(open, locale, null);
+        }
 
         /** Freeze the list. */
         Ledger {
@@ -101,14 +117,18 @@ public final class Promises {
     }
 
     /**
-     * What keeps a stored promise. A subject the engine cannot watch, such as a place, leaves it to the character's word.
+     * What keeps a stored promise. A subject the engine cannot watch, such as a place without a time, leaves it to the character's word.
      *
      * @param creditor who was promised
      * @param subjectRef subject of the commitment, or null
+     * @param meeting whether it has a beginning, so that it is a meeting (P22.10-D)
      * @param quests canonical IDs of the quests of the pinned packs
      * @return the condition
      */
-    public static Kept kept(UUID creditor, String subjectRef, Collection<String> quests) {
+    public static Kept kept(UUID creditor, String subjectRef, boolean meeting, Collection<String> quests) {
+        if (meeting) {
+            return Kept.MEETING;
+        }
         String quest = questId(subjectRef);
         return KnowledgeRefs.actor(creditor).equals(subjectRef) ? Kept.RETURN
                 : quest != null && quests.contains(quest) ? Kept.QUEST : Kept.WORD;
@@ -161,6 +181,7 @@ public final class Promises {
             case WORD -> null;
             case RETURN -> KnowledgeRefs.actor(person);
             case QUEST -> KnowledgeRefs.require(DEFINITION + promise.questId(), "subjectRef");
+            case MEETING -> throw new IllegalArgumentException("a meeting is arranged and not said");
         };
     }
 
@@ -176,11 +197,14 @@ public final class Promises {
     static List<Open> open(JdbcTemplate jdbc, UUID campaign, UUID player) {
         return jdbc.query("select c.id, c.row_version, c.debtor_actor_id, c.creditor_actor_id, c.subject_ref, c.terms, c.terms_locale, "
                 + "c.due_world_time, exists(select 1 from campaign_event e where e.campaign_id = c.campaign_id and e.event_type = "
-                + "'ACTOR_MOVED' and e.actor_id = ? and e.sequence > c.made_event_sequence) from actor_commitment c where "
+                + "'ACTOR_MOVED' and e.actor_id = ? and e.sequence > c.made_event_sequence), c.from_world_time, (select a.life_status = "
+                + "'ACTIVE' from actor a where a.campaign_id = c.campaign_id and a.id = c.creditor_actor_id) from actor_commitment c where "
                 + "c.campaign_id = ? and c.status = 'OPEN' and c.kind = 'PROMISE' and (c.debtor_actor_id = ? or "
                 + "c.creditor_actor_id = ?) order by c.made_event_sequence, c.id", (row, index) -> new Open(
                         row.getObject(1, UUID.class), row.getLong(2), row.getObject(3, UUID.class), row.getObject(4, UUID.class),
-                        row.getString(5), row.getString(6), row.getString(7), row.getObject(8, Long.class), row.getBoolean(9)),
+                        row.getString(5), row.getString(6), row.getString(7), row.getObject(8, Long.class), row.getBoolean(9),
+                        row.getObject(10) == null ? null : new Meetings.Arranged(Meetings.location(row.getString(5)), row.getLong(10),
+                                row.getLong(8), row.getBoolean(11))),
                 player, campaign, player, player);
     }
 }

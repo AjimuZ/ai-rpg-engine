@@ -296,6 +296,37 @@ class TypedCommandTest {
         assertEquals(Map.of("activityId", "sweep"), new TypedCommand.DoActivity("sweep").payload());
     }
 
+    /** A meeting is whom, where and which part of which day; when that is and what the person says are not the player's (P22.10-D). */
+    @Test
+    void rejectsMalformedMeetingPayloads() {
+        String person = "00000000-0000-0000-0000-00000000000b";
+        var valid = Map.<String, Object>of("personActorId", person, "locationId", "grove", "day", 3, "partOfDay", "evening");
+        var ask = new TypedCommand.ArrangeMeeting(UUID.fromString(person), "grove", 3, "evening");
+        assertTrue(TypedCommand.registered("ARRANGE_MEETING"));
+        assertEquals(ask, TypedCommand.decode(CommandCanonicalForm.encode("ARRANGE_MEETING", 0, valid, 32_768)));
+        assertEquals("ARRANGE_MEETING", ask.type());
+        assertEquals(Map.of("personActorId", person, "locationId", "grove", "day", 3L, "partOfDay", "evening"), ask.payload());
+        for (String missing : valid.keySet()) {
+            var payload = new java.util.HashMap<>(valid);
+            payload.remove(missing);
+            assertInvalid("ARRANGE_MEETING", payload);
+        }
+        var wrongs = Map.<String, Object>of("personActorId", "warden", "locationId", " ", "partOfDay", 7, "accepted", true);
+        for (var wrong : wrongs.entrySet()) {
+            var payload = new java.util.HashMap<>(valid);
+            payload.put(wrong.getKey(), wrong.getValue());
+            assertInvalid("ARRANGE_MEETING", payload);
+        }
+        for (Object day : List.of(0, -1, "3", new BigDecimal("1.5"), Long.MAX_VALUE)) {
+            var payload = new java.util.HashMap<>(valid);
+            payload.put("day", day);
+            assertInvalid("ARRANGE_MEETING", payload);
+        }
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ArrangeMeeting(null, "grove", 3, "evening"));
+        // Nobody can say that a meeting keeps a promise.
+        assertInvalid("SPEAK", Map.of("recipientActorId", person, "text", "I will.", "promise", Map.of("kept", "meeting")));
+    }
+
     /**
      * A rest names one stable policy and nothing else: duration, recovery, interruption and condition removal
      * are pack rules, so none of them can be supplied, and blank, oversized or non-text identities fail.

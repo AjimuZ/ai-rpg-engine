@@ -183,6 +183,36 @@ class EventStatementsTest {
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(end + "}")).contains(WARDEN));
     }
 
+    /** A meeting is stated with its place and time, whatever comes of it, and never as words somebody said (P22.10-D, ADR 0096). */
+    @Test
+    void statesAMeetingAndItsEnd() {
+        String terms = ",\"statement\":\"Meeting: Grove.\",\"locale\":\"en\"";
+        String parties = "{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + WARDEN + "\"";
+        String made = parties + ",\"basis\":\"meeting\",\"fromWorldTime\":18000,\"dueWorldTime\":43200" + terms + "}";
+        assertEquals("Warden agrees to meet Mira: \"Meeting: Grove.\"", state(SupportedLocale.EN, "PROMISE_MADE", made));
+        assertEquals("Warden accetta di incontrare Mira: \"Meeting: Grove.\"", state(SupportedLocale.IT, "PROMISE_MADE", made));
+        assertNull(state(SupportedLocale.EN, "PROMISE_MADE", made.replace("\"statement\"", "\"other\"")));
+        String declined = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN + "\"" + terms + "}";
+        assertEquals("Warden does not agree to meet Mira: \"Meeting: Grove.\"", state(SupportedLocale.EN, "MEETING_DECLINED", declined));
+        assertEquals("Warden non accetta di incontrare Mira: \"Meeting: Grove.\"",
+                state(SupportedLocale.IT, "MEETING_DECLINED", declined));
+        assertNull(state(SupportedLocale.EN, "MEETING_DECLINED", declined.replace(WARDEN.toString(), new UUID(9, 9).toString())));
+
+        String end = parties + terms;
+        assertEquals("Mira and Warden meet as agreed: \"Meeting: Grove.\"",
+                state(SupportedLocale.EN, "PROMISE_KEPT", end + ",\"basis\":\"meeting\"}"));
+        assertEquals("Mira e Warden si incontrano come stabilito: \"Meeting: Grove.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", end + ",\"basis\":\"meeting\"}"));
+        assertEquals("The time is over and Mira has not come to the meeting with Warden: \"Meeting: Grove.\"",
+                state(SupportedLocale.EN, "PROMISE_BROKEN", end + ",\"cause\":\"missed\"}"));
+        assertEquals("Il tempo è scaduto e Mira manca all'incontro con Warden: \"Meeting: Grove.\"",
+                state(SupportedLocale.IT, "PROMISE_BROKEN", end + ",\"cause\":\"missed\"}"));
+        assertEquals("Warden does not come to the meeting with Mira, and the promise ends without blame: \"Meeting: Grove.\"",
+                state(SupportedLocale.EN, "PROMISE_RELEASED", end + ",\"cause\":\"absent\"}"));
+        assertEquals("Warden non viene all'incontro con Mira, e la promessa finisce senza colpa: \"Meeting: Grove.\"",
+                state(SupportedLocale.IT, "PROMISE_RELEASED", end + ",\"cause\":\"absent\"}"));
+    }
+
     /**
      * What becomes of somebody is stated as the rule has it and then in the author's words. A change nobody knows, a person without a
      * name or missing words leave no statement.

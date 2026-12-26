@@ -2655,6 +2655,15 @@
       <target>Dedica del tempo a qualcosa</target>
       </segment>
     </unit>
+    <unit id="campaign.command.arrangeMeeting">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:159</note>
+      </notes>
+      <segment>
+        <source>Ask someone to meet you</source>
+      <target>Proponi un incontro a qualcuno</target>
+      </segment>
+    </unit>
     <unit id="campaign.command.unequipItem">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:139</note>
@@ -3040,6 +3049,15 @@
       <segment>
         <source>That activity cannot begin now. Nothing was changed.</source>
       <target>Quell’attività non può cominciare ora. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.meetingUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:54</note>
+      </notes>
+      <segment>
+        <source>That meeting cannot be arranged. Nothing was changed.</source>
+      <target>Quell’incontro non si può fissare. Non è stato modificato nulla.</target>
       </segment>
     </unit>
     <unit id="campaign.error.encounterUnavailable">
@@ -3647,6 +3665,33 @@
       <segment>
         <source>What is coming</source>
       <target>Che cosa sta per arrivare</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.deadlineMeetingUnnamed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:371</note>
+      </notes>
+      <segment>
+        <source>You can arrive until <ph id="0" equiv="end" disp="end"/>. After that, you have missed the meeting.</source>
+      <target>Ultimo momento per arrivare: <ph id="0" equiv="end" disp="end"/>. Dopo avrai mancato l’incontro.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.deadlineMeeting">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:372</note>
+      </notes>
+      <segment>
+        <source>You can arrive until <ph id="0" equiv="end" disp="end"/>. After that, you have missed the meeting with <ph id="1" equiv="creditor" disp="creditor"/>.</source>
+      <target>Ultimo momento per arrivare: <ph id="0" equiv="end" disp="end"/>. Dopo avrai mancato l’incontro con <ph id="1" equiv="creditor" disp="creditor"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.keptByMeeting">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:476</note>
+      </notes>
+      <segment>
+        <source>Kept when you are there at the agreed time</source>
+      <target>È mantenuta quando ti trovi lì all’ora stabilita</target>
       </segment>
     </unit>
     <unit id="campaign.panels.keptByWord">
@@ -7164,6 +7209,69 @@
       <segment>
         <source>Make a promise</source>
       <target>Fai una promessa</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetWhen">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:49</note>
+      </notes>
+      <segment>
+        <source>When?</source>
+      <target>Quando?</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meet">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:195</note>
+      </notes>
+      <segment>
+        <source>Ask <ph id="0" equiv="name" disp="name"/> to meet you: <ph id="1" equiv="place" disp="place"/></source>
+      <target>Proponi un incontro a <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="place" disp="place"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:254</note>
+      </notes>
+      <segment>
+        <source>Arrange a meeting</source>
+      <target>Fissa un incontro</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:356</note>
+      </notes>
+      <segment>
+        <source>The answer is yes or no. Asking takes no time.</source>
+      <target>La risposta è sì oppure no. Chiedere non richiede tempo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetBinds">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:357</note>
+      </notes>
+      <segment>
+        <source>A yes is a promise: be there before that time is over, or it is broken.</source>
+      <target>Un sì è una promessa: arriva prima che quel momento finisca, altrimenti è infranta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetSlot">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:455</note>
+      </notes>
+      <segment>
+        <source>Day <ph id="0" equiv="day" disp="day"/>, <ph id="1" equiv="part" disp="part"/>, <ph id="2" equiv="hours" disp="hours"/></source>
+      <target>Giorno <ph id="0" equiv="day" disp="day"/>, <ph id="1" equiv="part" disp="part"/>, <ph id="2" equiv="hours" disp="hours"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.meetSlotNamed">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:457</note>
+      </notes>
+      <segment>
+        <source>Day <ph id="0" equiv="day" disp="day"/> (<ph id="1" equiv="weekday" disp="weekday"/>), <ph id="2" equiv="part" disp="part"/>, <ph id="3" equiv="hours" disp="hours"/></source>
+      <target>Giorno <ph id="0" equiv="day" disp="day"/> (<ph id="1" equiv="weekday" disp="weekday"/>), <ph id="2" equiv="part" disp="part"/>, <ph id="3" equiv="hours" disp="hours"/></target>
       </segment>
     </unit>
     <unit id="campaign.actions.promisesTitle">

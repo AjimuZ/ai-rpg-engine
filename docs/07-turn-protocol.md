@@ -364,6 +364,7 @@ advances it.
 | `MOVE` | `destinationId` | As before, plus the link's duration fits the clock (`TIME_ILLEGAL`) |
 | `REST` | `restId` (1..256 characters) | The pinned rest policy exists, the player's location carries its `locationTag` if it has one, a restoring policy uses the player's resource vocabulary, and the full duration fits the clock (`REST_UNAVAILABLE`, or `TIME_ILLEGAL` for the clock) |
 | `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `ACTIVITY_CLOSED`, `RESOURCE_INSUFFICIENT`, `EFFECT_UNSUPPORTED` or `TIME_ILLEGAL`) |
+| `ARRANGE_MEETING` (P22.10-D) | `personActorId`, `locationId` (1..256), `day` (integer from 1), `partOfDay` (1..256) | [Below](#p2210-d-meetings) (`ACTOR_UNAVAILABLE`, `MEETING_UNAVAILABLE`) |
 
 The rest policy, not the payload, decides the duration, the interruption chance, the restored amounts and
 the conditions removed. A policy with an interruption chance reserves one durable percentile draw: a draw
@@ -698,7 +699,8 @@ Decision: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md). Writte
 
 None of them takes world time. A promise becomes one open `actor_commitment` of the player to the person, `quoted`, `PARTIES`, with the
 exact words in the campaign's language. Its `subject_ref` is what keeps it: `actor:<person>` for `return`, `definition:<quest>` for
-`quest`, none for `word`. A commitment with any other subject counts as given on the character's word.
+`quest`, none for `word`. A commitment with any other subject counts as given on the character's word, except a
+[meeting](#p2210-d-meetings).
 
 After its own effects, its quests and its time, every exploration command settles the open promises the player owes, in the order they
 were made. Out of time is `BROKEN` first. Then a `return` is `FULFILLED` by speech to that person, when the player has moved since the
@@ -707,10 +709,10 @@ tactical commands and reads settle nothing, and what somebody else owes is never
 
 | Event (public, v1) | Payload beside `actorId`, `debtorActorId` and `creditorActorId` |
 | --- | --- |
-| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command |
-| `PROMISE_KEPT` | `statement`, `locale`, `basis` |
-| `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`) |
-| `PROMISE_RELEASED` | `statement`, `locale` |
+| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command. For the `basis` `meeting` (P22.10-D) also `fromWorldTime`, `statement` and `locale`, because nobody said them |
+| `PROMISE_KEPT` | `statement`, `locale`, `basis` (since P22.10-D also `meeting`) |
+| `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`, and since P22.10-D `missed`) |
+| `PROMISE_RELEASED` | `statement`, `locale`, and since P22.10-D the `cause` `absent` when the person could not come to a meeting |
 
 ### P22.7-D romance
 
@@ -775,6 +777,34 @@ The commit writes `ACTIVITY_DONE`, one `RESOURCE_SPENT` for each cost, one `ITEM
 and moves the clock by the authored minutes. After that it goes on like every command: dated events, quests, lives, promises that end.
 Quests and lives count this time already.
 
+### P22.10-D meetings
+
+Decision: [ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md). Written, not built and not run.
+
+`ARRANGE_MEETING` {`personActorId`, `locationId`, `day`, `partOfDay`} asks a person to meet the player at a place, in the part of the day that
+begins on that day of the campaign. The person must be perceived here (`ACTOR_UNAVAILABLE`). Everything else is one refusal,
+`MEETING_UNAVAILABLE`:
+
+- the person is free, does not travel along, and their definition names this place in `meetings`;
+- that part of the day suits the author's hours, begins later than now and at most seven days ahead, and ends within the clock;
+- the player has no open meeting with this person, fewer than three in all, and room for one more promise.
+
+Then the author's condition is the answer, read under the same locks. Neither answer takes world time. A yes writes `PROMISE_MADE` and one open
+`actor_commitment` of the player to the person: subject `location:<place>`, `from_world_time`, `due_world_time`, `PARTIES`, not `quoted`. A no
+writes `MEETING_DECLINED` {`actorId`, `counterpartyActorId`, `statement`, `locale`} and nothing else. `statement` holds the place and the hours in
+the campaign's language. The receipt names `personActorId`.
+
+Every later command settles the meeting with the other promises:
+
+| What the command does | End |
+| --- | --- |
+| It leaves the player at the place, not before the beginning, and the player arrived or was there not after the end | `FULFILLED`, `PROMISE_KEPT` with `basis` `meeting` |
+| The same, but the person is not `ACTIVE` | `RELEASED`, `PROMISE_RELEASED` with `cause` `absent` |
+| It ends after the meeting without that | `BROKEN`, `PROMISE_BROKEN` with `cause` `missed` |
+
+`RELEASE_PROMISE` calls a meeting off, face to face; `KEEP_PROMISE` refuses it. After the commit, people with a schedule are placed: whoever has
+an open or kept meeting that lasts at that moment is at its place, everybody else where the schedule says.
+
 ### P22.6-A lives
 
 Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
@@ -826,6 +856,7 @@ operation, never reused by another one and never re-rolled for it.
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
+| `ARRANGE_MEETING` | One open promise, or nothing after a no (P22.10-D) | 0 s | `PROMISE_MADE` or `MEETING_DECLINED` |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
 | `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |

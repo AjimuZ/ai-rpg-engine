@@ -9801,7 +9801,25 @@ old packs working unchanged, and ships in English and Italian.
       units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, the queries on a database, and the page in a browser.
     - **Left open.** Typed words do not propose an activity. Nobody remembers one. The included adventures have none yet.
-    - **Next.** P22.10-D, appointments: the person accepts or declines by rule, waits at the place, and a missed meeting is explained.
+  - P22.10-D, meetings, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A person with a schedule may have places where they agree to meet the player, with parts of the day, weekdays and a
+      condition ([ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md), [docs/09](09-adventure-packs.md)). The
+      command `ARRANGE_MEETING` asks for one part of one day within a week. A yes is a promise with a beginning (migration V52); the person is
+      at the place while it lasts and then goes home. Being there keeps the promise, a missed one is broken and says so with the place and the
+      time, and a person who cannot come releases the player.
+    - "What you can do here" lists the places, and the review card asks when. "What is coming" counts the days to the beginning of a meeting
+      and says until when one can still arrive.
+    - The database backup tool expects V52.
+    - Tests (new and changed, not executed): `MeetingPackTest`, `MeetingsTest`, `MeetingsInPlayTest`, `LocalActionResolverTest`,
+      `TypedCommandTest`, `ActionsHttpTest`, `ComingTest`, `EventStatementsTest`, `EpisodesTest`; `campaign-actions.spec.ts`,
+      `campaign-messages.spec.ts`, `campaign-panels.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files, and it does not read templates; every new page message has its catalog entry (1485
+      units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, V52 on a database, `test_backup.py`, and the page in a browser.
+    - **Left open.** Typed words do not propose a meeting, and nobody proposes one to the player. After one wait over a whole meeting the
+      person remembers it as something they were told. The included adventures have none yet.
+    - **Next.** P22.10-E: Lantern Ford begins at dusk and uses what this item added.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

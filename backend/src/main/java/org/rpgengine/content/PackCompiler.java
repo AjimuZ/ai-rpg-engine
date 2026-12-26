@@ -104,6 +104,8 @@ public final class PackCompiler {
     private static final int LIST_MAX = 64;
     /** Most entries of one NPC's daily schedule (P15.1-A): one per in-world hour. */
     static final int NPC_SCHEDULE_MAX = 24;
+    /** Most places where one NPC meets the player (P22.10-D). */
+    static final int NPC_MEETINGS_MAX = 4;
     /** Most report routes one witness NPC may declare (P15.1-A). */
     static final int NPC_REPORTS_MAX = 8;
     /**
@@ -2102,8 +2104,9 @@ public final class PackCompiler {
          * may also declare {@code relationship} rules. Its optional character card is described at {@link #card}.
          *
          * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
-         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}, and {@code life}
-         * what can become of it, described at {@link #life}.
+         * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}, {@code life}
+         * what can become of it, described at {@link #life}, and {@code meetings} where it agrees to meet the player, described at
+         * {@link #meetings}.
          *
          * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
          * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
@@ -2134,6 +2137,7 @@ public final class PackCompiler {
                 profile.close();
             }
             schedule(f, location);
+            meetings(f);
             boolean witness = f.bool("witness", false);
             Set<String> recipients = new HashSet<>();
             for (Fields report : f.objects("reports", 0, NPC_REPORTS_MAX)) {
@@ -2684,6 +2688,39 @@ public final class PackCompiler {
             if (!(atMidnight == null ? last : atMidnight).equals(location)) {
                 throw f.fail("CONSTRAINT_CONFLICT", "schedule",
                         "The schedule entry in force at 00:00 must place the NPC at its location");
+            }
+        }
+
+        /**
+         * Where and when an NPC agrees to meet the player (P22.10-D, ADR 0096): 1..{@value #NPC_MEETINGS_MAX} places, each once, with the
+         * parts of the day, the days of the week and a condition. Only an NPC with a schedule can be moved to a meeting, because the
+         * schedule is what it comes back to. A proposal names the place, so it cannot be a secret one.
+         */
+        private void meetings(Fields f) {
+            if (!f.has("meetings")) {
+                return;
+            }
+            if (!f.has("schedule")) {
+                throw f.fail("CONSTRAINT_CONFLICT", "meetings", "Only an NPC with a schedule can keep a meeting and come back from it");
+            }
+            var places = new HashSet<String>();
+            for (Fields meeting : f.objects("meetings", 1, NPC_MEETINGS_MAX)) {
+                String place = meeting.ref("place", LOCATION, true);
+                if (!places.add(place)) {
+                    throw meeting.fail("DUPLICATE", "place", "An NPC names a place for meetings once");
+                }
+                // A place of another pack is checked when the rules are compiled, which then leaves a secret one out.
+                Definition named = byId.get(place);
+                if (named != null && "secret".equals(named.data().get("knowledge"))) {
+                    throw meeting.fail("CONSTRAINT_CONFLICT", "place", "The player would be told of a secret location");
+                }
+                named(meeting, "partsOfDay", partsOfDay(), WorldCalendar.MAX_PARTS);
+                named(meeting, "weekdays", weekdays(), WorldCalendar.MAX_WEEKDAYS);
+                if (meeting.has("when")) {
+                    Expressions.analyze(meeting.document(), meeting.at("when"), meeting.value("when", true),
+                            Expressions.Scope.WORLD, Expressions.Type.BOOLEAN, this);
+                }
+                meeting.close();
             }
         }
 

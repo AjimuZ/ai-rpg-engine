@@ -54,6 +54,8 @@ class EpisodesTest {
             "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'return'}|PROMISE_KEPT|1 2|true",
             "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'quest'}|PROMISE_KEPT|1 2|false",
             "PROMISE_BROKEN|{'debtorActorId':1,'creditorActorId':2,'cause':'late'}|PROMISE_BROKEN|1 2|false",
+            "PROMISE_BROKEN|{'debtorActorId':1,'creditorActorId':2,'cause':'missed'}|PROMISE_BROKEN|1 2|false",
+            "MEETING_DECLINED|{'actorId':1,'counterpartyActorId':2}|TALK|2|true",
             "PROMISE_RELEASED|{'debtorActorId':2,'creditorActorId':1}|PROMISE_RELEASED|1 2|true",
             "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'dead'}|DIED|2|true",
             "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'captive'}|TAKEN|2|true",
@@ -72,6 +74,12 @@ class EpisodesTest {
     @ValueSource(strings = {"ACTOR_MOVED", "TIME_PASSED", "NAME_LEARNED", "QUEST_COMPLETED", "ITEM_EQUIPPED", "STRIKE_RESOLVED"})
     void leavesTheRestOut(String type) {
         assertNull(read(type, "{'actorId':2,'targetActorIds':[2]}"));
+    }
+
+    /** Whoever could not come to a meeting does not know who waited there (P22.10-D). */
+    @Test
+    void whoIsAbsentRemembersNoMeeting() {
+        assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'absent'}"));
     }
 
     /** A payload that says nothing usable gives nothing to remember, and never refuses the commit. */

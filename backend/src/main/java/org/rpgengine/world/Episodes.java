@@ -236,7 +236,10 @@ public final class Episodes {
             // Said or done before the person, unless a quest ended elsewhere keeps it.
             case "PROMISE_KEPT" -> promise(sequence, Kind.PROMISE_KEPT, payload, !"quest".equals(token(payload, "basis")));
             case "PROMISE_BROKEN" -> promise(sequence, Kind.PROMISE_BROKEN, payload, false);
-            case "PROMISE_RELEASED" -> promise(sequence, Kind.PROMISE_RELEASED, payload, true);
+            // Whoever could not come to a meeting does not know who was there (P22.10-D).
+            case "PROMISE_RELEASED" -> "absent".equals(token(payload, "cause")) ? null
+                    : promise(sequence, Kind.PROMISE_RELEASED, payload, true);
+            case "MEETING_DECLINED" -> new Moment(sequence, Kind.TALK, people(payload, "counterpartyActorId"), true);
             case "LIFE_CHANGED" -> {
                 var kind = life(token(payload, "before"), token(payload, "after"));
                 yield kind == null ? null : new Moment(sequence, kind, people(payload, "subjectActorId"), true);

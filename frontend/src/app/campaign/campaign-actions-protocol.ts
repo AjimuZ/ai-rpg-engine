@@ -39,6 +39,18 @@ export interface ActionPromise {
   readonly locale: 'en' | 'it';
   readonly keepable: boolean;
 }
+/** One part of one day a meeting can be proposed for; `day` and `partOfDay` name it in the command. */
+export interface ActionSlot {
+  readonly day: number;
+  readonly partOfDay: string;
+  readonly name: PanelText;
+  /** What the adventure calls the day, or null when its days have no names. */
+  readonly weekday: PanelText | null;
+  readonly startSeconds: number;
+  readonly endSeconds: number;
+}
+/** A place where a listed person can be asked to meet the player, with at least one time; whether they agree is not said (P22.10-D). */
+export interface ActionMeeting { readonly actorId: string; readonly locationId: string; readonly place: PanelText; readonly slots: readonly ActionSlot[] }
 export interface ActionDestination { readonly destinationId: string; readonly name: PanelText | null; readonly travelSeconds: number }
 /** An amount of one resource, which an ability charges or a rest restores. */
 export interface ActionAmount { readonly resourceKey: string; readonly amount: number }
@@ -127,6 +139,7 @@ export interface ActionListing {
   readonly topics: readonly ActionTopic[];
   readonly pledges: readonly ActionPledge[];
   readonly promises: readonly ActionPromise[];
+  readonly meetings: readonly ActionMeeting[];
   readonly abilities: readonly ActionAbility[];
   readonly items: readonly ActionItem[];
   readonly quests: readonly ActionQuest[];
@@ -139,13 +152,14 @@ export interface ActionListing {
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
-const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64,
-  activities: 64, courtships: 256 } as const;
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, meetings: 64, slots: 28, abilities: 64, items: 256, quests: 64,
+  rests: 64, activities: 64, courtships: 256 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
 /** Longest description of an activity in UTF-16 units: 400 characters of at most two units each. */
 const MAX_DESCRIPTION = 800;
+const DAY_SECONDS = 86_400;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */
 const DEFINITION = /^[^\s\u0000-\u001f]{1,256}$/;
@@ -236,6 +250,20 @@ function activity(value: unknown): ActionActivity {
     partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, blocked };
 }
 
+/** Read one place for a meeting; without a time, or with a time that does not begin on the day it names, it is refused. */
+function meeting(value: unknown): ActionMeeting {
+  const row = exact(value, ['actorId', 'locationId', 'place', 'slots'], 'meeting');
+  const slots = rows(row['slots'], MAX_ROWS.slots, 'slots', (entry): ActionSlot => {
+    const slot = exact(entry, ['day', 'partOfDay', 'name', 'weekday', 'startSeconds', 'endSeconds'], 'slots');
+    const startSeconds = integer(slot['startSeconds'], 0, Number.MAX_SAFE_INTEGER, 'startSeconds');
+    const day = Math.floor(startSeconds / DAY_SECONDS) + 1;
+    return { day: integer(slot['day'], day, day, 'day'), partOfDay: match(slot['partOfDay'], DEFINITION, 'partOfDay'), name: named(slot['name']) ?? invalid('name'),
+      weekday: named(slot['weekday']), startSeconds, endSeconds: integer(slot['endSeconds'], startSeconds + 1, Number.MAX_SAFE_INTEGER, 'endSeconds') };
+  });
+  return slots.length === 0 ? invalid('slots') : { actorId: match(row['actorId'], UUID, 'actorId'), locationId: match(row['locationId'], DEFINITION, 'locationId'),
+    place: named(row['place']) ?? invalid('place'), slots };
+}
+
 /** Read what can be asked and ended in matters of love; a row that contradicts itself or the player's own limits is refused. */
 function romance(value: unknown): ActionRomance {
   const source = exact(value, ['on', 'farthest', 'reserved', 'people'], 'romance');
@@ -259,12 +287,12 @@ function romance(value: unknown): ActionRomance {
  * Validate a listing against the route's scope.
  *
  * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
- *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge or a promise
- *   for somebody not listed, a pledge about a quest not listed, or a step of a romance to ask somebody not listed
+ *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge, a promise or
+ *   a meeting for somebody not listed, a pledge about a quest not listed, or a step of a romance to ask somebody not listed
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
   const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
-    'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance'], 'listing');
+    'meetings', 'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -298,6 +326,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
       return { commitmentId: match(row['commitmentId'], UUID, 'commitmentId'), actorId: match(row['actorId'], UUID, 'actorId'), owed: flag(row['owed'], 'owed'),
         words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable') };
     }),
+    meetings: rows(source['meetings'], MAX_ROWS.meetings, 'meetings', meeting),
     abilities: rows(source['abilities'], MAX_ROWS.abilities, 'abilities', (entry) => {
       const row = exact(entry, ['abilityId', 'name', 'targetPolicy', 'maxTargets', 'costs', 'blocked'], 'ability');
       return { ...aim(row), abilityId: match(row['abilityId'], DEFINITION, 'abilityId'), name: named(row['name']), costs: amounts(row['costs'], 'costs') };
@@ -321,6 +350,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
   if (listing.topics.some(stranger)) invalid('topics');
   if (listing.pledges.some((pledge) => stranger(pledge) || pledge.quests.some((id) => !listing.quests.some((quest) => quest.questId === id)))) invalid('pledges');
   if (listing.promises.some(stranger)) invalid('promises');
+  if (listing.meetings.some(stranger)) invalid('meetings');
   if (listing.romance?.people.some((who) => who.ask !== null && stranger(who))) invalid('romance');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.activities.length + listing.maxWaitSeconds;

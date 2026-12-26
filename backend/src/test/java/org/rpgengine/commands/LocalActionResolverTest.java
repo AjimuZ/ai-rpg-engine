@@ -497,6 +497,83 @@ class LocalActionResolverTest {
         }
     }
 
+    /**
+     * A meeting is kept by being there at any moment of it, by staying or by arriving, and missed only when it is over (P22.10-D, ADR
+     * 0096). A wait across the whole of it is being there; a way that ends after it is not.
+     */
+    @Test
+    void aMeetingLooksAtTheWholeTimeOfTheCommand() {
+        var here = meeting("trailhead", true);
+        var there = meeting("grove", true);
+        for (var told : Map.of(900L, List.of("TIME_PASSED"), 940L, List.of("TIME_PASSED", "PROMISE_KEPT"), 1_500L,
+                List.of("TIME_PASSED", "PROMISE_KEPT"), 2_000L, List.of("TIME_PASSED", "PROMISE_KEPT")).entrySet()) {
+            var result = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(told.getKey(), here), null, (o, s) -> 1);
+            assertEquals(told.getValue(), types(result), "from " + told.getKey());
+        }
+        var across = LocalActionResolver.resolve(new TypedCommand.Wait(3_600), owing(0, here, there), null, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "PROMISE_KEPT", "PROMISE_BROKEN"), types(across));
+        assertEquals("meeting", payload(across, 1).path("basis").asString());
+        assertEquals("missed", payload(across, 2).path("cause").asString());
+        assertEquals(List.of(new KnowledgeChange.Resolution(here.id(), 3, KnowledgeChange.CommitmentStatus.FULFILLED, 1),
+                new KnowledgeChange.Resolution(there.id(), 3, KnowledgeChange.CommitmentStatus.BROKEN, 2)), across.knowledge());
+        // The way takes ten minutes: too early, just in time, in the last moment, and a second too late.
+        for (var arrives : Map.of(399L, List.of("ACTOR_MOVED"), 400L, List.of("ACTOR_MOVED", "PROMISE_KEPT"), 1_400L,
+                List.of("ACTOR_MOVED", "PROMISE_KEPT"), 1_401L, List.of("ACTOR_MOVED", "PROMISE_BROKEN")).entrySet()) {
+            assertEquals(arrives.getValue(), types(LocalActionResolver.resolve(new TypedCommand.Move("grove"),
+                    owing(arrives.getKey(), there), places(10), (o, s) -> 1)), "from " + arrives.getKey());
+        }
+        // Leaving in time is not staying: the place counts where the command ends.
+        assertEquals(List.of("ACTOR_MOVED"), types(LocalActionResolver.resolve(new TypedCommand.Move("grove"), owing(900, here), places(10),
+                (o, s) -> 1)));
+    }
+
+    /** Somebody who cannot come leaves nobody to blame, but not to have come is missed whatever became of them, and says nothing of it. */
+    @Test
+    void whoeverCannotComeReleasesTheMeeting() {
+        var waited = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000, meeting("trailhead", false)), null, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "PROMISE_RELEASED"), types(waited));
+        assertEquals("absent", payload(waited, 1).path("cause").asString());
+        var missed = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_960, meeting("grove", false)), null, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "PROMISE_BROKEN"), types(missed));
+        assertFalse(missed.events().getLast().body().payload().contains("absent"));
+    }
+
+    /** The answer is public either way; only a yes is a promise, with the place, the beginning and the end. Asking takes no time. */
+    @Test
+    void theAnswerToAMeetingIsAPromiseOrOnlySaid() {
+        var evening = WorldCalendar.STANDARD.parts().get(2);
+        var radura = new TopicRules.Wording("Radura", "it");
+        var place = new Meetings.Place("grove", Map.of("en", radura, "it", radura),
+                new Activities.Hours(WorldCalendar.STANDARD, Set.of("evening"), Set.of()), null);
+        var slot = new Meetings.Slot(1, evening, null, 64_800, 79_200);
+        var ask = new TypedCommand.ArrangeMeeting(ALLY, "grove", 1, "evening");
+        for (boolean yes : new boolean[] {true, false}) {
+            var base = owing(1_000);
+            var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                    base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                    base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                    base.recipes(), List.of(), List.of(),
+                    new Promises.Ledger(List.of(), "it", new Meetings.Proposal("ally", place, slot, yes)));
+            var result = LocalActionResolver.resolve(ask, snapshot, null, (o, s) -> 1);
+            assertEquals(List.of(yes ? "PROMISE_MADE" : "MEETING_DECLINED"), types(result));
+            assertEquals(EventVisibility.PUBLIC, result.events().getFirst().visibility());
+            assertEquals("Incontro: Radura, giorno 1, sera, dalle 18:00 alle 22:00.", payload(result, 0).path("statement").asString());
+            assertEquals(ALLY.toString(), details(result).path("personActorId").asString());
+            assertEquals(0, result.world().elapsedSeconds());
+            if (yes) {
+                assertEquals("meeting", payload(result, 0).path("basis").asString());
+                assertEquals(List.of(64_800L, 79_200L), List.of(payload(result, 0).path("fromWorldTime").asLong(),
+                        payload(result, 0).path("dueWorldTime").asLong()));
+                var made = assertInstanceOf(KnowledgeChange.Commitment.class, result.knowledge().getFirst());
+                assertEquals(List.of(PLAYER, ALLY, "location:grove", 64_800L, 79_200L), List.of(made.debtorId(), made.creditorId(),
+                        made.subjectRef(), made.fromWorldTime(), made.dueWorldTime()));
+                assertFalse(made.quoted(), "nobody has said these words");
+            } else {
+                assertEquals(List.of(), result.knowledge());
+            }
+        }
+    }
+
     /** The two commands end exactly the promise they name, which is not settled a second time. */
     @Test
     void aPromiseIsEndedByCommand() {
@@ -663,6 +740,12 @@ class LocalActionResolverTest {
 
     private static List<String> types(LocalActionResolver.Resolution result) {
         return result.events().stream().map(event -> event.body().eventType()).toList();
+    }
+
+    /** A meeting of the player with the ally at this place, from 1,000 to 2,000. */
+    private static Promises.Open meeting(String place, boolean free) {
+        return new Promises.Open(UUID.randomUUID(), 3, PLAYER, ALLY, "location:" + place, "Incontro: Radura.", "it", 2_000L, false,
+                new Meetings.Arranged(place, 1_000, 2_000, free));
     }
 
     /** One open promise with the words {@code Parola mia.} */

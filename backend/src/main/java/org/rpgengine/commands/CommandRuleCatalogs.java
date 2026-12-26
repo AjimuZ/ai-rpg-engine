@@ -63,6 +63,8 @@ public class CommandRuleCatalogs {
             "ASK_ROMANCE", "END_ROMANCE",
             // Where, when and with what an activity can be done is a pinned rule (P22.10-C).
             "DO_ACTIVITY",
+            // So is whom the player can meet, where and when, and what they answer (P22.10-D).
+            "ARRANGE_MEETING",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

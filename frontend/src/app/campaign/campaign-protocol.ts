@@ -693,6 +693,8 @@ export const PROMISE_DIRECTIONS = ['YOU_OWE', 'OWED_TO_YOU', 'BETWEEN_OTHERS'] a
 /** What keeps a promise of the player: their word, coming back to the person after a journey, or completing one quest. */
 export const PROMISE_CONDITIONS = ['word', 'return', 'quest'] as const;
 export type PromiseCondition = (typeof PROMISE_CONDITIONS)[number];
+/** What can keep a promise the panels show: also being at the place of a meeting (P22.10-D), which is arranged and never said. */
+const KEPT_BY = [...PROMISE_CONDITIONS, 'meeting'] as const;
 
 /** Public pack text with its actual language and whether the source language replaced a missing overlay. */
 export interface PanelText { readonly text: string; readonly locale: 'en' | 'it'; readonly fallback: boolean }
@@ -718,8 +720,11 @@ export interface PanelDeadline {
   readonly creditor: string | null;
   readonly terms: string;
   readonly termsLocale: 'en' | 'it';
+  /** When a meeting begins, or null for any other promise. */
+  readonly starts: PanelClock | null;
+  /** The last moment it can be kept. */
   readonly clock: PanelClock;
-  /** The moment in the adventure's words, or null when it declares no calendar. */
+  /** `starts`, or else `clock`, in the adventure's words; null when it declares no calendar. */
   readonly calendar: PanelCalendar | null;
 }
 /** What is coming, the next first; at least one of the two lists has an entry. */
@@ -821,7 +826,7 @@ export interface PanelPromise {
   readonly dueWorldTime: number | null;
   readonly overdue: boolean;
   /** Null for everything but a promise the player owes, because the game ends nothing else by itself. */
-  readonly keptBy: PromiseCondition | null;
+  readonly keptBy: (typeof KEPT_BY)[number] | null;
   /** The quest of a promise kept by completing one, else null. */
   readonly questId: string | null;
 }
@@ -959,7 +964,8 @@ function panelComing(value: unknown): PanelComing {
     deadlines: list(source, 'deadlines', MAX_COMING_ROWS).map((entry): PanelDeadline => {
       const row = record(entry, 'deadlines');
       return { commitmentId: uuid(row, 'commitmentId'), creditor: optionalToken(row, 'creditor', 200), terms: statement(row, 'terms'),
-        termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), clock: panelClock(row['clock'], 'clock'),
+        termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const),
+        starts: row['starts'] === null || row['starts'] === undefined ? null : panelClock(row['starts'], 'starts'), clock: panelClock(row['clock'], 'clock'),
         calendar: row['calendar'] === null || row['calendar'] === undefined ? null : panelCalendar(row['calendar']) };
     }),
   };
@@ -1078,7 +1084,7 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
     const row = record(entry, 'promises');
     const due = row['dueWorldTime'];
     if (due !== null && due !== undefined && !(typeof due === 'number' && Number.isSafeInteger(due) && due >= 0)) invalid('dueWorldTime');
-    const keptBy = row['keptBy'] === null ? null : choice(row, 'keptBy', PROMISE_CONDITIONS);
+    const keptBy = row['keptBy'] === null ? null : choice(row, 'keptBy', KEPT_BY);
     const questId = optionalToken(row, 'questId', 256);
     if ((keptBy === 'quest') !== (questId !== null)) invalid('keptBy');
     return { commitmentId: uuid(row, 'commitmentId'), kind: choice(row, 'kind', PROMISE_KINDS), direction: choice(row, 'direction', PROMISE_DIRECTIONS),

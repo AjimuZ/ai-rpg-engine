@@ -6,10 +6,10 @@
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
  * result: only costs, times and limits the server listed are stated.
  */
-import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionPromise, ActionUnits, ActionUse } from './campaign-actions-protocol';
+import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionPromise, ActionSlot, ActionUnits, ActionUse } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
 import { PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
-import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
+import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, meetingOf, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
 import { Phrase, plain, within } from './phrase';
 
 /** One line of the list: a button when `choice` is present, otherwise something the player has but cannot do now. */
@@ -46,6 +46,7 @@ export function actionLabels() {
     you: $localize`:@@campaign.actions.you:You`,
     keptBy: $localize`:@@campaign.actions.keptBy:What keeps it?`,
     byWhen: $localize`:@@campaign.actions.byWhen:By when?`,
+    meetWhen: $localize`:@@campaign.actions.meetWhen:When?`,
   };
 }
 
@@ -192,6 +193,16 @@ function promiseRows(listing: ActionListing): ActionRow[] {
   });
 }
 
+/** The question for a meeting; the place comes last, because a pack's name takes no preposition. */
+function meetLabel(name: string, place: Phrase): Phrase { return within((where) => $localize`:@@campaign.actions.meet:Ask ${name}:name: to meet you: ${where}:place:`, place); }
+
+/** The rows of the places where somebody here can be met; each starts with the next time it offers. */
+function meetingRows(listing: ActionListing): ActionRow[] {
+  return listing.meetings.map((meeting) => row(
+    { kind: 'meet', personActorId: meeting.actorId, locationId: meeting.locationId, day: meeting.slots[0].day, partOfDay: meeting.slots[0].partOfDay },
+    meetLabel(personName(listing, meeting.actorId), [{ text: meeting.place.text, lang: meeting.place.locale }])));
+}
+
 function courtLabel(name: string, step: RomanceStep): string {
   switch (step) {
     case 'interested': return $localize`:@@campaign.actions.courtInterested:Tell ${name}:name: that you like them`;
@@ -215,8 +226,8 @@ function romanceRows(listing: ActionListing): ActionRow[] {
 }
 
 /**
- * The groups of the list, in the order the page shows them: scenes that deepen a bond, romance, questions, talking, promising, open promises, places, quests, abilities,
- * items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
+ * The groups of the list, in the order the page shows them: scenes that deepen a bond, romance, questions, talking, promising, meetings, open promises, places,
+ * quests, abilities, items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
  *   are none
@@ -233,6 +244,7 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
     { id: 'promise', title: $localize`:@@campaign.actions.promiseTitle:Make a promise`, note,
       rows: listing.pledges.map((pledge) => row({ kind: 'promise', recipientActorId: pledge.actorId, text: draft, kept: 'word', questId: null, seconds: null },
         plain(promiseLabel(personName(listing, pledge.actorId))))) },
+    { id: 'meetings', title: $localize`:@@campaign.actions.meetTitle:Arrange a meeting`, note: '', rows: meetingRows(listing) },
     { id: 'promises', title: $localize`:@@campaign.actions.promisesTitle:Promises with someone here`, note: '', rows: promiseRows(listing) },
     { id: 'travel', title: $localize`:@@campaign.actions.travelTitle:Go somewhere`, note: '',
       rows: listing.destinations.map((place) => row({ kind: 'travel', destinationId: place.destinationId },
@@ -284,6 +296,10 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
         : open?.owed ? $localize`:@@campaign.actions.askingRelease:You ask ${name}:name: to let you off this promise:`
           : $localize`:@@campaign.actions.givingRelease:You let ${name}:name: off this promise:`);
     }
+    case 'meet': {
+      const place = meetingOf(listing, choice)?.place;
+      return meetLabel(personName(listing, choice.personActorId), [{ text: place?.text ?? choice.locationId, lang: place?.locale ?? null }]);
+    }
     case 'court': return plain(courtLabel(courtedName(listing, choice.personActorId), choice.step));
     case 'part': return plain(partLabel(courtedName(listing, choice.personActorId)));
     case 'travel': return goLabel(nameOf(listing.destinations.find((place) => place.destinationId === choice.destinationId), choice.destinationId));
@@ -333,6 +349,9 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     facts.push(plain($localize`:@@campaign.actions.keepFact:The game takes your word for it.`));
   } else if (choice.kind === 'release') {
     facts.push(plain($localize`:@@campaign.actions.releaseFact:The promise ends without being kept or broken.`));
+  } else if (choice.kind === 'meet') {
+    facts.push(plain($localize`:@@campaign.actions.meetFact:The answer is yes or no. Asking takes no time.`),
+      plain($localize`:@@campaign.actions.meetBinds:A yes is a promise: be there before that time is over, or it is broken.`));
   } else if (choice.kind === 'court') {
     facts.push(plain($localize`:@@campaign.actions.courtFact:The answer is yes, not yet or no. Asking costs nothing.`),
       plain($localize`:@@campaign.actions.courtAgain:After “not yet” you can ask again from the next day. A no is final.`));
@@ -413,6 +432,27 @@ export function promiseTimes(listing: ActionListing, choice: ActionChoice, local
       const duration = durationMessage(seconds, locale);
       return { seconds, label: $localize`:@@campaign.actions.dueWithin:Within ${duration}:duration:`, chosen: choice.seconds === seconds };
     })];
+}
+
+/** One time the review card offers for a meeting; the label is plain, because a native option holds only text. */
+export interface MeetingTimeOption { readonly day: number; readonly partOfDay: string; readonly label: string; readonly chosen: boolean }
+
+/** The times of the meeting under review, the next one first; empty for any other choice. */
+export function meetingTimes(listing: ActionListing, choice: ActionChoice, locale: string): MeetingTimeOption[] {
+  if (choice.kind !== 'meet') return [];
+  return (meetingOf(listing, choice)?.slots ?? []).map((slot) => ({ day: slot.day, partOfDay: slot.partOfDay, label: slotMessage(slot, locale),
+    chosen: slot.day === choice.day && slot.partOfDay === choice.partOfDay }));
+}
+
+/** A time of a meeting as "Day 3 (Market Day), evening, 18:00–22:00"; the end can be on the next day. */
+function slotMessage(slot: ActionSlot, locale: string): string {
+  const time = (seconds: number) => [Math.floor(seconds / 3_600) % 24, Math.floor(seconds / 60) % 60].map((part) => String(part).padStart(2, '0')).join(':');
+  const day = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(slot.day);
+  const part = slot.name.text;
+  const hours = `${time(slot.startSeconds)}–${time(slot.endSeconds)}`;
+  if (slot.weekday === null) return $localize`:@@campaign.actions.meetSlot:Day ${day}:day:, ${part}:part:, ${hours}:hours:`;
+  const weekday = slot.weekday.text;
+  return $localize`:@@campaign.actions.meetSlotNamed:Day ${day}:day: (${weekday}:weekday:), ${part}:part:, ${hours}:hours:`;
 }
 
 /** What the player still has to choose or change before the choice can be sent, or null for a choice that is no longer offered. */

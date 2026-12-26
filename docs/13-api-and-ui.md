@@ -411,6 +411,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_REST_UNAVAILABLE` | P10.4: the rest policy is unknown, the location lacks its required tag, or it restores resources of another vocabulary than the player's |
 | 422 | `COMMAND_ACTIVITY_UNAVAILABLE` | P22.10-C: the activity is unknown, belongs to another place, or its condition does not hold; the three are not told apart |
 | 422 | `COMMAND_ACTIVITY_CLOSED` | P22.10-C: the activity cannot begin at this hour or on this day, or was done as often as it can be for now |
+| 422 | `COMMAND_MEETING_UNAVAILABLE` | P22.10-D: that person does not meet the player at that place and time, is not free, or there is no room for one more meeting; the reasons are not told apart. A person who says no is no refusal |
 | 422 | `COMMAND_ENCOUNTER_UNAVAILABLE` | P11.1: the encounter is unknown, belongs to another location or vocabulary, the player is defeated (Health at its minimum) or has a mapped role attribute that is missing, not an integer or outside the supported range 0..6, an encounter is already active, or the declared opening strike is forbidden by the template or names no hostile participant. P13.2-C.5: or the named prepared fight is not one of this campaign for that encounter at its present revision |
 | 422 | `COMMAND_TURN_UNAVAILABLE` | P11.2: the tactical intention is not legal now: initiative is already rolled, there is no active encounter, or it is not the player's own decision (another participant acts or the round has closed); nothing is queued |
 | 422 | `COMMAND_ACTION_POINTS_INSUFFICIENT` | P11.2: the move or declared action costs more action points than remain in the player's activation |
@@ -584,9 +585,10 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   after the clock: "Day 1, 18:30 · Market Day, Dusk, 3 Frost 412". The member is absent when no pack declares a calendar.
 - `coming` (P22.10-B, same decision; written, not built, not run): `events`, the next five dated events everybody knows of (`eventId`,
   `name`, nullable `place`, `clock`, `calendar`), and `deadlines`, the next three promises of the player that are broken when their time
-  passes (`commitmentId`, nullable `creditor`, `terms`, `termsLocale`, `clock`, nullable `calendar`). The page shows them under "What is
-  coming" with the days left, "In 3 days · Day 5, 18:00 · Market Day, Dusk", and says what happens to a promise that is missed. The member is
-  absent when nothing is coming.
+  passes (`commitmentId`, nullable `creditor`, `terms`, `termsLocale`, `starts`, `clock`, nullable `calendar`). Since P22.10-D `starts` is when
+  a meeting begins, and null for any other promise; a meeting is sorted by it, `calendar` names it, and `clock` is the end. The page shows
+  them under "What is coming" with the days left, "In 3 days · Day 5, 18:00 · Market Day, Dusk", and says what happens to a promise that is
+  missed. The member is absent when nothing is coming.
 - `character` (null for a legacy save without a player): `actorId`, `name`, `role`, `location` (`id`, nullable
   public `name`), `attributes` (`key`, `name`, stored `base` and `effective` value after active conditions),
   `skills`, and `derived` statistics recomputed from the pinned rules. `resources` (`key`, `name`, `minimum`,
@@ -601,8 +603,9 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
 - `knowledge`: `discoveries` (typed statements with `stance` KNOWS, BELIEVES, RUMORED, SUSPECTS, DOUBTS or COMMON,
   `acquisition`, `informant` (what the player calls whoever told it, or null), `learnedWorldTime`, `statement` and its language;
   never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
-  BETWEEN_OTHERS, party names, `terms`, `dueWorldTime`, `overdue`, and since P22.5-C `keptBy` and `questId`), newest first, at most
-  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return` or `quest` for a promise the player
+  BETWEEN_OTHERS, party names, `terms`, since P22.10-D `fromWorldTime` (when a meeting begins, or null), `dueWorldTime`, `overdue`, and
+  since P22.5-C `keptBy` and `questId`), newest first, at most
+  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return`, `quest` or `meeting` for a promise the player
   owes, with the quest in `questId`, and null for every other entry and while the pinned content cannot be loaded.
 - `bonds` (P22.7-C, [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md); written, not built, not run): the people the
   character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
@@ -1006,7 +1009,7 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, and since P22.10-C `DO_ACTIVITY`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, and since P22.10-D `ARRANGE_MEETING`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -1031,6 +1034,11 @@ this order:
 - `promises` (`commitmentId`, `actorId`, `owed`, `words`, `locale`, `keepable`): the open promises between the player and a listed
   person, at most 64, in the order they were made. Each can end by agreement now (`RELEASE_PROMISE`). `owed` is false for one the
   person owes, and `keepable` says whether the player can say that it is kept (`KEEP_PROMISE`);
+- `meetings` (`actorId`, `locationId`, `place`, `slots`; P22.10-D, [ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md);
+  written, not built, not run): where a listed person can be asked to meet the player, at most 64, by person and then in the author's order.
+  `slots` has 1..28 times, the next one first: `day`, `partOfDay` and its `name`, nullable `weekday`, `startSeconds`, `endSeconds`. The person
+  and place of a row with the `day` and `partOfDay` of one of its times are the payload of `ARRANGE_MEETING`. Whether the person would agree is
+  not said. Somebody the player has a meeting with already is absent;
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units

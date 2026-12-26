@@ -51,6 +51,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_REST_UNAVAILABLE: () => $localize`:@@campaign.error.restUnavailable:You cannot rest like that here. Nothing was changed.`,
   COMMAND_ACTIVITY_UNAVAILABLE: () => $localize`:@@campaign.error.activityUnavailable:You cannot do that activity here. Nothing was changed.`,
   COMMAND_ACTIVITY_CLOSED: () => $localize`:@@campaign.error.activityClosed:That activity cannot begin now. Nothing was changed.`,
+  COMMAND_MEETING_UNAVAILABLE: () => $localize`:@@campaign.error.meetingUnavailable:That meeting cannot be arranged. Nothing was changed.`,
   COMMAND_ENCOUNTER_UNAVAILABLE: () => $localize`:@@campaign.error.encounterUnavailable:That encounter cannot begin here and now. Nothing was changed.`,
   COMMAND_TURN_UNAVAILABLE: () => $localize`:@@campaign.error.turnUnavailable:It is not your turn to act. Nothing was changed.`,
   COMMAND_ACTION_POINTS_INSUFFICIENT: () => $localize`:@@campaign.error.actionPointsInsufficient:You do not have enough action points left. Nothing was changed.`,
@@ -155,6 +156,7 @@ export function commandTypeLabel(commandType: string): string {
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
     case 'REST': return $localize`:@@campaign.command.rest:Rest`;
     case 'DO_ACTIVITY': return $localize`:@@campaign.command.doActivity:Spend time on something`;
+    case 'ARRANGE_MEETING': return $localize`:@@campaign.command.arrangeMeeting:Ask someone to meet you`;
     case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
     case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
     case 'ASK_ROMANCE': return $localize`:@@campaign.command.askRomance:Ask about a romance`;
@@ -360,9 +362,14 @@ export function comingPhrase(now: PanelClock, moment: PanelClock, calendar: Pane
   return calendar === null ? clock : [...clock, ...plain(' · '), ...calendarPhrase(calendar)];
 }
 
-/** Say what happens to a promise once its time has passed. */
-export function deadlineMessage(deadline: PanelDeadline): string {
+/** Say what happens to a promise once its time has passed; a meeting also says until when the player can still arrive. */
+export function deadlineMessage(deadline: PanelDeadline, locale: string): string {
   const creditor = deadline.creditor;
+  if (deadline.starts !== null) {
+    const end = clockMessage(deadline.clock, locale);
+    return creditor === null ? $localize`:@@campaign.panels.deadlineMeetingUnnamed:You can arrive until ${end}:end:. After that, you have missed the meeting.`
+      : $localize`:@@campaign.panels.deadlineMeeting:You can arrive until ${end}:end:. After that, you have missed the meeting with ${creditor}:creditor:.`;
+  }
   return creditor === null ? $localize`:@@campaign.panels.deadlineUnnamed:After that, this promise is broken.`
     : $localize`:@@campaign.panels.deadline:After that, your promise to ${creditor}:creditor: is broken.`;
 }
@@ -464,6 +471,7 @@ export function promiseConditionMessage(promise: PanelPromise, quests: readonly 
     case null: return [];
     case 'word': return plain($localize`:@@campaign.panels.keptByWord:Kept when you tell ${creditor}:creditor: so in person`);
     case 'return': return plain($localize`:@@campaign.panels.keptByReturn:Kept when you speak with ${creditor}:creditor: again after a journey`);
+    case 'meeting': return plain($localize`:@@campaign.panels.keptByMeeting:Kept when you are there at the agreed time`);
     case 'quest': {
       const id = promise.questId ?? '?';
       const name = quests.find((quest) => quest.id === id)?.name ?? null;

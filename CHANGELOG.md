@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Meetings (P22.10, fourth part), 26 December 2026
+
+- You can ask somebody to meet you at a place, in a part of one of the next seven days. The person says yes or no; an adventure decides on what
+  that depends.
+- A yes is a promise. The person comes to the place and stays while that part of the day lasts. If you are there in that time, the promise is
+  kept; if not, it is broken and the story says which meeting you missed. If the person cannot come, nobody is to blame.
+- "What is coming" shows an arranged meeting with the days left and until when you can still arrive.
+- For authors: `meetings` of a person ([details](docs/09-adventure-packs.md)).
+- The database gets migration V52. The included adventures do not have meetings yet.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration and no browser
+  showed the page.
+
 ## Unreleased — Activities (P22.10, third part), 26 December 2026
 
 - An adventure can offer things to spend time on, such as helping at a stall or studying by a lamp. "What you can do here" lists those of the

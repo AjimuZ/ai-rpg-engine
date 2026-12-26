@@ -6,7 +6,7 @@
  * and no command, so nothing leaves the page for it. The server decides legality and every effect again; this module only keeps the
  * page from sending what the list already rules out.
  */
-import { ActionListing, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
+import { ActionListing, ActionMeeting, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
 import { PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ReplyRefusal, speakCommand } from './campaign-story-model';
 import { TacticalCommand } from './combat-actions';
@@ -26,6 +26,8 @@ export type ActionChoice =
   | { readonly kind: 'keep'; readonly commitmentId: string }
   /** End an open promise by agreement, whoever owes it. */
   | { readonly kind: 'release'; readonly commitmentId: string }
+  /** Ask somebody to meet the player at a place, in one part of one day of the listed times; the person answers by the rules of the pack. */
+  | { readonly kind: 'meet'; readonly personActorId: string; readonly locationId: string; readonly day: number; readonly partOfDay: string }
   /** Ask somebody for the next step of a romance, or tell them that one is over; the person answers a question by the rules of the pack. */
   | { readonly kind: 'court'; readonly personActorId: string; readonly step: RomanceStep }
   | { readonly kind: 'part'; readonly personActorId: string }
@@ -71,6 +73,7 @@ export function rowKey(choice: ActionChoice): string {
     case 'promise': return `promise:${choice.recipientActorId}`;
     case 'keep': return `keep:${choice.commitmentId}`;
     case 'release': return `release:${choice.commitmentId}`;
+    case 'meet': return `meet:${choice.personActorId}:${choice.locationId}`;
     case 'court': return `court:${choice.personActorId}`;
     case 'part': return `part:${choice.personActorId}`;
     case 'travel': return `travel:${choice.destinationId}`;
@@ -100,6 +103,8 @@ export function requestKey(choice: ActionChoice): string {
     // A content ID may contain the separator, so it is encoded before the player's words follow it.
     case 'ask': return `ask:${choice.recipientActorId}:${encodeURIComponent(choice.topicId)}:${choice.text}`;
     case 'promise': return `${rowKey(choice)}:${choice.kept}:${choice.seconds ?? ''}:${encodeURIComponent(choice.questId ?? '')}:${choice.text}`;
+    // As above: the place is a content ID too.
+    case 'meet': return `meet:${choice.personActorId}:${encodeURIComponent(choice.locationId)}:${choice.day}:${choice.partOfDay}`;
     case 'court':
     case 'quest': return `${rowKey(choice)}:${choice.step}`;
     case 'ability': return `use-ability:${choice.abilityId}:${choice.targetActorIds.join(',')}`;
@@ -123,6 +128,11 @@ export function firstRecipient(listing: ActionListing): string | null {
 /** What the person of a choice can be promised, or undefined when the choice is no promise or they can be promised nothing now. */
 export function pledgeOf(listing: ActionListing, choice: ActionChoice): ActionPledge | undefined {
   return choice.kind === 'promise' ? listing.pledges.find((pledge) => pledge.actorId === choice.recipientActorId) : undefined;
+}
+
+/** The listed place of a meeting, or undefined when the choice is no meeting or it is not offered now. */
+export function meetingOf(listing: ActionListing, choice: ActionChoice): ActionMeeting | undefined {
+  return choice.kind === 'meet' ? listing.meetings.find((known) => known.actorId === choice.personActorId && known.locationId === choice.locationId) : undefined;
 }
 
 /** Who the choice can be aimed at, or null when it names nobody or its person is already part of the row. */
@@ -172,7 +182,8 @@ function command(commandType: string, payload: Readonly<Record<string, unknown>>
  * Validate one choice against the list and build its command.
  *
  * Contract: a command is returned only for something the list offers now, with targets that fit its policy, 1 to all units of a
- * giveable stack, a wait within the limit, a promise under a condition and a time the pledge allows, or words the server can store.
+ * giveable stack, a wait within the limit, a promise under a condition and a time the pledge allows, a meeting at a listed time, or
+ * words the server can store.
  * Payloads hold exactly the members of the command type.
  */
 export function resolveAction(listing: ActionListing | null, choice: ActionChoice): ActionResolution {
@@ -198,6 +209,9 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
       ? command('KEEP_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
     case 'release': return listing.promises.some((open) => open.commitmentId === choice.commitmentId)
       ? command('RELEASE_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
+    case 'meet': return meetingOf(listing, choice)?.slots.some((slot) => slot.day === choice.day && slot.partOfDay === choice.partOfDay)
+      ? command('ARRANGE_MEETING', { personActorId: choice.personActorId, locationId: choice.locationId, day: choice.day, partOfDay: choice.partOfDay })
+      : refused('NOT_LISTED');
     case 'court': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.ask === choice.step)
       ? command('ASK_ROMANCE', { personActorId: choice.personActorId, step: choice.step }) : refused('NOT_LISTED');
     case 'part': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.endable)

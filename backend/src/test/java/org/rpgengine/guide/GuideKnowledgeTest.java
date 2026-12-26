@@ -87,7 +87,7 @@ class GuideKnowledgeTest {
         var coming = new PlayPanels.Coming(List.of(new PlayPanels.Ahead("feast", text("Lantern Feast"),
                 new PlayPanels.Place("grove", text("Lantern Grove")), feast, dusk),
                 new PlayPanels.Ahead("comet", text("The Comet"), null, feast, dusk)),
-                List.of(new PlayPanels.Deadline(PROMISE, "Warden", "Guard the gate.", "en", feast, null)));
+                List.of(new PlayPanels.Deadline(PROMISE, "Warden", "Guard the gate.", "en", null, feast, null)));
         var facts = GuideKnowledge.facts(HELP, new PlayPanels.Panels(null, "en", true, new PlayPanels.Clock(64_800, 1, 18, 0, 0), null,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), new PlayPanels.Knowledge(0, List.of(), 0, List.of()),
                 List.of(), new PlayPanels.Journal(List.of(), null), null, null, dusk, coming), SupportedLocale.EN);
@@ -213,7 +213,7 @@ class GuideKnowledgeTest {
                 new PlayPanels.Outcome("opened", "success", text("The gate is open."), List.of()));
         var knowledge = new PlayPanels.Knowledge(1, List.of(new PlayPanels.Discovery(CLAIM, "RUMORED", "TOLD",
                 "Warden", "The warden hides a key.", "en", 1, 60)), 1, List.of(new PlayPanels.Promise(PROMISE, "PROMISE", "YOU_OWE",
-                        "Player", "Warden", "Guard the gate.", "en", 3_600L, true, 1, null, null)));
+                        "Player", "Warden", "Guard the gate.", "en", null, 3_600L, true, 1, null, null)));
         return new PlayPanels.Panels(new PlayPanels.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 3), "en",
                 true, new PlayPanels.Clock(111_900, 2, 7, 5, 0), player,
                 List.of(new PlayPanels.Resource("vigor", text("Vigor"), 0, 3, 8)),

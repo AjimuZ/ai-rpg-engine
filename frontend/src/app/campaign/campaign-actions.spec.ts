@@ -26,10 +26,10 @@ const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destination
   const [first, ...others] = actionListing()[list] as Record<string, unknown>[];
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
-const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], abilities: [], items: [], quests: [],
-  rests: [], activities: [], wait: null };
+const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], meetings: [], abilities: [], items: [],
+  quests: [], rests: [], activities: [], wait: null };
 /** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
-const alone = { people: [], topics: [], pledges: [], promises: [] };
+const alone = { people: [], topics: [], pledges: [], promises: [], meetings: [] };
 
 /** Somebody who is elsewhere, whom only a romance row names. */
 const ABSENT = '00000000-0000-4000-8000-0000000000d3';
@@ -60,6 +60,16 @@ const ACTIVITIES = [SWEEP,
 /** The listing with the open activity changed. */
 const busy = (change: Record<string, unknown>) => actionListing({ activities: [{ ...SWEEP, ...change }] });
 
+/** Two times of one place: this evening, and the night of a named day, which ends on the next one. */
+const EVENING = { day: 1, partOfDay: 'evening', name: word('evening'), weekday: null, startSeconds: 64_800, endSeconds: 79_200 };
+const NIGHT = { day: 3, partOfDay: 'night', name: word('notte', 'it'), weekday: word('Market Day'), startSeconds: 252_000, endSeconds: 277_200 };
+/** Where two people here can be met. */
+const MEETINGS = [{ actorId: SPEAKER, locationId: 'grove', place: word('Quiet Grove'), slots: [EVENING, NIGHT] },
+  { actorId: NEIGHBOUR, locationId: 'far:pack#dock', place: word('Molo', 'it'), slots: [NIGHT] }];
+/** The listing with the first place changed, and with its first time changed. */
+const placed = (change: Record<string, unknown>) => actionListing({ meetings: [{ ...MEETINGS[0], ...change }] });
+const timed = (change: Record<string, unknown>) => placed({ slots: [{ ...EVENING, ...change }] });
+
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
 
@@ -80,6 +90,11 @@ describe('Action listing replies', /** Everything the server sends is checked be
     expect(parsed({ activities: ACTIVITIES }).activities).toEqual(ACTIVITIES);
     // A description may be as long as the pack format allows.
     expect(parsed({ activities: [{ ...SWEEP, description: word('d'.repeat(800)) }] }).activities).toHaveLength(1);
+  });
+
+  it('reads where and when somebody can be met', /** Whether they agree is not in it. */ () => {
+    expect(parsed().meetings).toEqual([]);
+    expect(parsed({ meetings: MEETINGS }).meetings).toEqual(MEETINGS);
   });
 
   it('reads what the player allows in matters of love and whom it concerns', /** Most adventures have none. */ () => {
@@ -128,6 +143,16 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a listing without the member for activities', actionListing({ activities: undefined })],
     ['an activity while nothing is available', actionListing({ ...nothing, activities: [SWEEP] })],
     ['more activities than the server lists', actionListing({ activities: Array.from({ length: 65 }, () => SWEEP) })],
+    ['a listing without the member for meetings', actionListing({ meetings: undefined })],
+    ['a meeting while nothing is available', actionListing({ ...nothing, meetings: MEETINGS })],
+    ['a meeting with somebody who is not listed', placed({ actorId: OP1 })],
+    ['a meeting that says what the person thinks', placed({ agrees: true })],
+    ['a meeting nowhere', placed({ place: null })],
+    ['a meeting at no time', placed({ slots: [] })],
+    ['more times than the server lists', placed({ slots: Array.from({ length: 29 }, () => EVENING) })],
+    ['a time on another day than it names', timed({ day: 2 })],
+    ['a time that ends as it begins', timed({ endSeconds: 64_800 })],
+    ['a time without a name', timed({ name: null })],
     ['a negative journey', changed('destinations', { travelSeconds: -1 })],
     ['a wait of nothing', actionListing({ wait: { maxSeconds: 0 } })],
     ['an available listing with a reason', actionListing({ reason: 'COMMAND_MODE_ILLEGAL' })],
@@ -234,6 +259,17 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     }
   });
 
+  it('asks for a meeting only at a listed place and time', /** The day and the part of the day name the time together. */ () => {
+    const listing = parsed({ meetings: MEETINGS });
+    const night: ActionChoice = { kind: 'meet', personActorId: NEIGHBOUR, locationId: 'far:pack#dock', day: 3, partOfDay: 'night' };
+    expect(resolveAction(listing, night)).toEqual({ ok: true, command: { commandType: 'ARRANGE_MEETING',
+      payload: { personActorId: NEIGHBOUR, locationId: 'far:pack#dock', day: 3, partOfDay: 'night' } } });
+    for (const other of [{ personActorId: SPEAKER }, { locationId: 'grove' }, { day: 1 }, { partOfDay: 'evening' }]) {
+      expect(resolveAction(listing, { ...night, ...other })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    }
+    expect(resolveAction(parsed(), night)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+  });
+
   it('offers nothing without a listing or while the player may not act', /** Fails closed. */ () => {
     expect(resolveAction(null, { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
     expect(resolveAction(parsed(nothing), { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
@@ -262,7 +298,9 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
         requestKey({ kind: 'promise', recipientActorId: SPEAKER, text: 'Hello', kept, questId, seconds })),
       requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW }),
       requestKey({ kind: 'court', personActorId: SPEAKER, step: 'interested' }), requestKey({ kind: 'court', personActorId: SPEAKER, step: 'courting' }),
-      requestKey({ kind: 'part', personActorId: SPEAKER }), requestKey({ kind: 'rest', restId: 'camp' }), requestKey({ kind: 'activity', activityId: 'camp' })];
+      requestKey({ kind: 'part', personActorId: SPEAKER }), requestKey({ kind: 'rest', restId: 'camp' }), requestKey({ kind: 'activity', activityId: 'camp' }),
+      ...([['grove', 1, 'evening'], ['grove', 1, 'night'], ['grove', 2, 'evening'], ['dock', 1, 'evening']] as const).map(([locationId, day, partOfDay]) =>
+        requestKey({ kind: 'meet', personActorId: SPEAKER, locationId, day, partOfDay }))];
     expect(new Set(keys).size).toBe(keys.length);
     // An ID that contains the separator does not run into the words.
     const vow = { kind: 'promise', recipientActorId: SPEAKER, kept: 'quest', seconds: null } as const;
@@ -722,6 +760,29 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     confirm().click();
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'DO_ACTIVITY', payload: { activityId: 'sweep' } });
+  });
+
+  it('asks somebody to meet at a chosen time', /** The card says that a yes binds, and starts with the next time. */ async () => {
+    server.actionsBody = () => actionListing({ meetings: MEETINGS });
+    await open();
+    expect(rowsOf('meetings')).toBe(2);
+    await review(`meet:${NEIGHBOUR}:far:pack#dock`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('Ask Ines to meet you: Molo');
+    expect(find('[data-action-sentence] [lang="it"]')!.textContent).toBe('Molo');
+    await review(`meet:${SPEAKER}:grove`);
+    const when = find<HTMLSelectElement>('[data-meeting-when]')!;
+    expect([...when.options].map((option) => option.text)).toEqual(['Day 1, evening, 18:00–22:00', 'Day 3 (Market Day), notte, 22:00–05:00']);
+    expect([when.selectedIndex, unavailable()]).toEqual([0, false]);
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['The answer is yes or no. Asking takes no time.',
+      'A yes is a promise: be there before that time is over, or it is broken.']);
+    when.selectedIndex = 1;
+    when.dispatchEvent(new Event('change'));
+    await until(() => find<HTMLSelectElement>('[data-meeting-when]')!.selectedIndex === 1);
+    server.commandReply = committed;
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'ARRANGE_MEETING',
+      payload: { personActorId: SPEAKER, locationId: 'grove', day: 3, partOfDay: 'night' } });
   });
 
   it('repeats a lost action with the same identity while the playthrough stands still', /** Idempotent retry. */ async () => {

@@ -122,7 +122,8 @@ recipes of the in-game book (P22.9-B) add 49 `campaign.book.*` messages, which m
 `campaign.book.*` and two `campaign.error.*` messages, which made 1424 units. Romance (P22.7-D) adds 19 `campaign.romance.*`, ten `campaign.actions.*`,
 two `campaign.command.*` and one `campaign.error.*` message, which made 1456 units. What is coming in the panels (P22.10-B) adds six
 `campaign.panels.*` messages, which made 1462 units. Activities (P22.10-C) add eight `campaign.actions.*`, two `campaign.error.*` and one
-`campaign.command.*` message, so the catalog now holds 1473 units, under the same terms.
+`campaign.command.*` message, which made 1473 units. Meetings (P22.10-D) add seven `campaign.actions.*`, three `campaign.panels.*`, one
+`campaign.error.*` and one `campaign.command.*` message, so the catalog now holds 1485 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

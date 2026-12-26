@@ -89,6 +89,10 @@ NPCs have stable identity, goals, personality constraints, current or last known
 - `witness: true`: the NPC remembers where it saw the player.
 - `reports`: up to 8 routes `{to: <npc>, minutes}`, allowed only on a witness.
 
+Since P22.10-D such an NPC may also list `meetings`, places where it agrees to meet the player at a chosen time (written, not built, not run;
+[ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md)). While an arranged meeting lasts, it takes the place of the
+schedule.
+
 Every committed command first places each scheduled NPC actor where its routine puts it at the committed world time. Then every witness beside the acting player records an OBSERVED sighting of the player. Then each report whose arrival (the witness's sighting time plus the route's minutes) has been reached is delivered to the recipient as a TOLD sighting, unless the recipient already learned something about the player at or after that sighting. A report is relayed only first-hand, and at most 64 arrive per commit. Reads never run any of this, so looking at the game moves no NPC and spreads no news. A schedule move bumps the NPC's row version and `actor:` scope, but no event announces it.
 
 Limits:

@@ -2,6 +2,7 @@ package org.rpgengine.world;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>In this order, after every commit that carries the pinned catalog:
  * <ol>
  *   <li><b>Schedules.</b> Every NPC actor whose definition has a schedule is placed where the schedule puts
- *       it at the committed world time. The row version steps, so plans that read the actor become stale;
+ *       it at the committed world time, or where it meets the player while an arranged meeting lasts (P22.10-D), also after the
+ *       player has come. The row version steps, so plans that read the actor become stale;
  *       the move is not announced by an event, because the public journal must not reveal where unseen NPCs
  *       walk.</li>
  *   <li><b>Witnesses.</b> Every witness NPC at the acting player's location after the commit records an
@@ -145,14 +147,15 @@ public final class NpcWorld {
         return actors;
     }
 
-    /** Place every scheduled NPC except companions where its routine puts it now; unchanged rows are not written. */
+    /** Place every scheduled NPC except companions where a meeting or its routine puts it now; unchanged rows are not written. */
     private static void follow(JdbcTemplate jdbc, UUID campaign, List<Npc> actors, long worldTime,
             Set<UUID> following, Set<String> scopes) {
+        var meetings = meetings(jdbc, campaign, worldTime);
         for (Npc npc : actors) {
             if (npc.rules.schedule() == null || !npc.free || following.contains(npc.id)) {
                 continue;
             }
-            String target = npc.rules.schedule().locationAt(worldTime);
+            String target = meetings.getOrDefault(npc.id, npc.rules.schedule().locationAt(worldTime));
             if (target.equals(npc.location)) {
                 continue;
             }
@@ -163,6 +166,20 @@ public final class NpcWorld {
             npc.location = target;
             scopes.add("actor:" + npc.id);
         }
+    }
+
+    /**
+     * Where people are expected at that moment, by actor (P22.10-D). A kept meeting still counts, because the person does not leave when
+     * the player arrives; one that ended in any other way does not. Of two that touch, the one that began last decides.
+     */
+    private static Map<UUID, String> meetings(JdbcTemplate jdbc, UUID campaign, long worldTime) {
+        var places = new HashMap<UUID, String>();
+        jdbc.query("select creditor_actor_id, substr(subject_ref, length('location:') + 1) from actor_commitment where campaign_id = ? "
+                + "and from_world_time <= ? and due_world_time >= ? and status in ('OPEN', 'FULFILLED') order by from_world_time, "
+                + "made_event_sequence", row -> {
+                    places.put(row.getObject(1, UUID.class), row.getString(2));
+                }, campaign, worldTime, worldTime);
+        return places;
     }
 
     /** Record what witnesses beside the acting player see. */

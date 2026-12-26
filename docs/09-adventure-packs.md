@@ -779,6 +779,27 @@ Name and description are translated (`/activities/<id>/name`, `/activities/<id>/
 listed with the reason: its hours, its limit, or what is missing. Conditions count it with `timesDone`, for example for a quest that ends when
 the player helped three times. Give anything that pays more than it costs a limit, because nothing else keeps it from being repeated.
 
+**Meetings (P22.10-D; written, not built, not run).** An NPC with a `schedule` may list 1..4 `meetings`, the places where it agrees to meet the
+player ([ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md)). Without a schedule the field is `CONSTRAINT_CONFLICT`,
+because the schedule is what the NPC goes back to.
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `place` | A location, named once for each NPC. It is never a secret one (`CONSTRAINT_CONFLICT`), because the player is told of it | Required |
+| `partsOfDay`, `weekdays` | Names of the pack's calendar (or the engine's parts of the day) the player can choose from | Every part of every day |
+| `when` | A condition like that of a quest. When it does not hold the NPC says no | The NPC always agrees |
+
+```json
+"schedule": [{"from": "00:00", "location": "mill"}, {"from": "08:00", "location": "market"}],
+"meetings": [{"place": "bridge", "partsOfDay": ["evening"], "when": {"spokenWith": "ines"}}]
+```
+
+The player is offered every matching part of a day of the next seven days, at most 28 for a place. A yes is a promise to be there while that
+part of the day lasts, and the NPC is there for as long, whatever its schedule says. Being there keeps the promise; when the time is over
+without it the promise is broken, which counts for the causes `promise-kept` and `promise-broken` of a bond and for the condition about
+promises. The player reads that the NPC said no, but not why: let a topic or a description hint at it. A part of the day that is long is easy to
+keep, a short one is not.
+
 **Quest semantics (P10.3).** The engine evaluates quest predicates over committed state ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). `initialStatus: undiscovered` becomes `available` in the first evaluation where `availableWhen` holds, and always when it is absent, so an author who wants a gated quest writes the predicate. `visibility: secret` makes the quest hidden background content: the engine starts it as soon as it is available, the player cannot address it, and only its ending is public. Objective `when` predicates are evaluated in authored order; outcomes in authored order, and the first that holds ends the quest (`success` and `alternative` complete it, `failure` fails it). `optional` on an objective is informational: it gates nothing unless a predicate names it. An outcome may reward at most 32 item units in total (the compiler reports `LIMIT`); rewards naming the same item are merged and granted once, to the protagonist, under the source key `quest:<id>:outcome`. `visited` is true for every location the player has been recorded at and for the current location; `possesses` counts units across all the player's stacks. Consequence texts are not yet shown by any screen.
 
 **Quest reputation (P15.2-A).** An outcome's `settlement` may also list up to 8 `reputation` entries `{faction, delta}`: one per faction reference, with a non-zero integer `delta` within -25..25. Violations are `SCHEMA`, `DUPLICATE`, `REFERENCE_UNKNOWN` or `REFERENCE_KIND`. The player's standing with a faction is the sum of the changes of the outcomes that ended quests, clamped once to -100..100. It starts at zero and has no storage of its own ([ADR 0051](adr/0051-faction-reputation-is-derived-from-quest-endings.md)). Only the outcome that ended a quest counts.

@@ -139,13 +139,13 @@ public final class KnowledgeLedger {
                         requireRow(jdbc, campaign, commitment.subjectRef());
                     }
                     jdbc.update("insert into actor_commitment (id, campaign_id, kind, debtor_actor_id, creditor_actor_id, "
-                            + "subject_ref, terms, terms_locale, quoted, disclosure, due_world_time, status, "
+                            + "subject_ref, terms, terms_locale, quoted, disclosure, due_world_time, from_world_time, status, "
                             + "made_revision, made_world_time, made_event_sequence) "
-                            + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)",
+                            + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)",
                             commitment.commitmentId(), campaign, commitment.kind().name(), commitment.debtorId(),
                             commitment.creditorId(), commitment.subjectRef(), commitment.terms(),
                             commitment.termsLocale(), commitment.quoted(), commitment.disclosure().name(),
-                            commitment.dueWorldTime(), at.revision(), at.worldTime(), sequence);
+                            commitment.dueWorldTime(), commitment.fromWorldTime(), at.revision(), at.worldTime(), sequence);
                     scopes.add(commitmentScope(commitment.debtorId()));
                     scopes.add(commitmentScope(commitment.creditorId()));
                 }

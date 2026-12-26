@@ -85,6 +85,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       free person perceived here whom the author declares an adult and gives an answer, and exactly the next step, not beyond what
  *       the player allows, not after a no and not twice in one world day. {@code END_ROMANCE} needs a romance that has not ended,
  *       wherever the person is. Every refusal is {@code PREREQUISITE_UNMET}, so none says how somebody feels.</li>
+ *   <li><b>Meetings (P22.10-D)</b> — {@code ARRANGE_MEETING} names a free person perceived here who does not travel along, one of the
+ *       places where the author lets them meet the player, and a part of a day that begins later and within a week ({@link Meetings}).
+ *       The player has no meeting with them yet and room for one more. Every refusal but the perception is {@code MEETING_UNAVAILABLE}.
+ *       A person who does not want to is no refusal: that is their answer.</li>
  *   <li><b>Time and rest (P10.4)</b> — a wait is at most four hours, and every duration (travel along an
  *       authored link, waiting, a rest policy's full length) must fit the bounded clock. {@code REST} names a
  *       pinned policy whose required location tag the player's location carries and whose resource vocabulary
@@ -224,6 +228,10 @@ final class CommandRules {
             case TypedCommand.EndRomance end -> {
                 check.endRomance(end.personActorId());
                 participants.add(end.personActorId());
+            }
+            case TypedCommand.ArrangeMeeting ask -> {
+                check.arrange(ask);
+                participants.add(ask.personActorId());
             }
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
@@ -1036,6 +1044,23 @@ final class CommandRules {
             if (rules == null || !Romances.settings(jdbc, campaign).on()
                     || Bonds.seen(jdbc, campaign, player, person, rules).step() == null) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+        }
+
+        /** The person meets the player at this place in this part of that day, if they agree; what they answer is not decided here. */
+        void arrange(TypedCommand.ArrangeMeeting ask) {
+            UUID person = ask.personActorId();
+            if (person.equals(player)) {
+                throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
+            }
+            perceivable(person);
+            // Read only after the person was perceived, so the row exists.
+            String origin = jdbc.queryForObject("select case when life_status = 'ACTIVE' then definition_id end from actor where "
+                    + "campaign_id = ? and id = ?", String.class, campaign, person);
+            var place = origin == null ? null : Meetings.place(catalog().meetings().get(origin), ask);
+            if (place == null || Meetings.slot(place, ask, now()) == null || travelsAlong(person)
+                    || !Meetings.room(Promises.open(jdbc, campaign, player), player, person)) {
+                throw fail(OperationAdmissionFailure.Kind.MEETING_UNAVAILABLE);
             }
         }
 

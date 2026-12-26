@@ -57,6 +57,7 @@ In this order, because each step needs the one before:
 | Calendar and start hour | P22.10 | `CalendarPackTest`, `WorldCalendarTest`, `CampaignCreationPersistenceTest`, `NpcPlacementTest`, `SceneCardTest`; `campaign-panels.spec.ts` |
 | Dated events and what is coming | P22.10 | `ComingTest`, `CalendarPackTest`, `LocalActionResolverTest`, `ClockCommandsTest`, `EventWordingTest`; `campaign-panels.spec.ts`; `test_backup.py` (V51) |
 | Activities | P22.10 | `ActivityPackTest`, `ActivitiesTest`, `ClockCommandsTest`, `ActionsHttpTest`, `InventoryModelTest`, `EventStatementsTest`; `campaign-actions.spec.ts` |
+| Meetings | P22.10 | `MeetingPackTest`, `MeetingsTest`, `MeetingsInPlayTest`, `LocalActionResolverTest`, `ActionsHttpTest`, `ComingTest`; `campaign-actions.spec.ts`, `campaign-panels.spec.ts`; `test_backup.py` (V52) |
 
 A step written later adds its row in the same commit.
 

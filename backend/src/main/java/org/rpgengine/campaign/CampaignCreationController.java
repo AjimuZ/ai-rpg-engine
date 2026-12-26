@@ -313,6 +313,7 @@ public class CampaignCreationController {
             case LOOT_UNAVAILABLE -> error(422, "COMMAND_LOOT_UNAVAILABLE");
             case ACTIVITY_UNAVAILABLE -> error(422, "COMMAND_ACTIVITY_UNAVAILABLE");
             case ACTIVITY_CLOSED -> error(422, "COMMAND_ACTIVITY_CLOSED");
+            case MEETING_UNAVAILABLE -> error(422, "COMMAND_MEETING_UNAVAILABLE");
         };
     }
 

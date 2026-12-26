@@ -15,6 +15,7 @@ import org.rpgengine.content.PackTextParser;
 import org.rpgengine.creative.AbilityDraft;
 import org.rpgengine.creative.DraftPreview;
 import org.rpgengine.progression.Advancement;
+import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.RomanceRules;
 
 /**
@@ -38,7 +39,7 @@ import org.rpgengine.world.RomanceRules;
  * {@link Promise}, and the player can say that a promise is kept ({@link KeepPromise}) or end it by agreement
  * ({@link ReleasePromise}). Since P22.7-D the player can ask somebody for the next step of a romance ({@link AskRomance}) and step
  * back from it ({@link EndRomance}), and since P22.10-C spend time on something the adventure offers at a place
- * ({@link DoActivity}). Unknown types fail closed.
+ * ({@link DoActivity}), and since P22.10-D propose a meeting to somebody ({@link ArrangeMeeting}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -54,7 +55,7 @@ public sealed interface TypedCommand
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
         TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
         TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot, TypedCommand.KeepPromise, TypedCommand.ReleasePromise,
-        TypedCommand.AskRomance, TypedCommand.EndRomance, TypedCommand.DoActivity {
+        TypedCommand.AskRomance, TypedCommand.EndRomance, TypedCommand.DoActivity, TypedCommand.ArrangeMeeting {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -312,6 +313,14 @@ public sealed interface TypedCommand
                     fields(payload, "activityId");
                     yield new DoActivity(text(payload.get("activityId"), 256));
                 }
+                case "ARRANGE_MEETING" -> {
+                    fields(payload, "personActorId", "locationId", "day", "partOfDay");
+                    if (!(payload.get("day") instanceof BigInteger day)) {
+                        throw invalid();
+                    }
+                    yield new ArrangeMeeting(CampaignCommandJson.uuid(payload.get("personActorId")),
+                            text(payload.get("locationId"), 256), day.longValueExact(), text(payload.get("partOfDay"), 256));
+                }
                 default -> throw invalid();
             };
         } catch (IllegalArgumentException | ArithmeticException failure) {
@@ -327,7 +336,8 @@ public sealed interface TypedCommand
                 "ROLL_INITIATIVE", "MOVE_ZONE", "END_ACTIVATION", "COMBAT_SPEAK", "INTERACT", "STRIKE", "GUARD",
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
                 "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER", "CLAIM_LOOT",
-                "KEEP_PROMISE", "RELEASE_PROMISE", "ASK_ROMANCE", "END_ROMANCE", "DO_ACTIVITY").contains(type);
+                "KEEP_PROMISE", "RELEASE_PROMISE", "ASK_ROMANCE", "END_ROMANCE", "DO_ACTIVITY",
+                "ARRANGE_MEETING").contains(type);
     }
 
     /**
@@ -566,7 +576,9 @@ public sealed interface TypedCommand
             /** Speaking with that person again after having travelled. */
             RETURN("return"),
             /** Completing one quest. */
-            QUEST("quest");
+            QUEST("quest"),
+            /** Being at the place while the meeting lasts (P22.10-D). A meeting is arranged with its own command and never said. */
+            MEETING("meeting");
 
             private final String wire;
 
@@ -583,7 +595,7 @@ public sealed interface TypedCommand
 
         /** Require a quest exactly when one keeps the promise, and a time of one minute to thirty days, if any. */
         public Promise {
-            if (kept == null || (kept == Kept.QUEST) != (questId != null)
+            if (kept == null || kept == Kept.MEETING || (kept == Kept.QUEST) != (questId != null)
                     || dueInSeconds != null && (dueInSeconds < Promises.MIN_DUE || dueInSeconds > Promises.MAX_DUE)) {
                 throw invalid();
             }
@@ -953,6 +965,32 @@ public sealed interface TypedCommand
         public String type() { return "DO_ACTIVITY"; }
         /** @return the single activity field */
         public Map<String, Object> payload() { return Map.of("activityId", activityId); }
+    }
+
+    /**
+     * Request to propose a meeting (P22.10-D). The intention names whom, where and which part of which day of the campaign; whether the
+     * person meets anybody there, when that part of the day is and what they answer are pinned rules.
+     *
+     * @param personActorId who is asked
+     * @param locationId canonical ID of the place
+     * @param day day of the campaign the part of the day begins on, from 1
+     * @param partOfDay the part of the day, by its ID in the calendar of the person's pack
+     */
+    record ArrangeMeeting(UUID personActorId, String locationId, long day, String partOfDay) implements TypedCommand {
+        /** Require bounded identities and a day of the clock. */
+        public ArrangeMeeting {
+            locationId = text(locationId, 256);
+            partOfDay = text(partOfDay, 256);
+            if (personActorId == null || day < 1 || day > WorldClock.END_SECONDS / WorldClock.DAY + 1) {
+                throw invalid();
+            }
+        }
+        /** @return the fixed identifier */
+        public String type() { return "ARRANGE_MEETING"; }
+        /** @return the person, the place and the time */
+        public Map<String, Object> payload() {
+            return Map.of("personActorId", personActorId.toString(), "locationId", locationId, "day", day, "partOfDay", partOfDay);
+        }
     }
 
     /**

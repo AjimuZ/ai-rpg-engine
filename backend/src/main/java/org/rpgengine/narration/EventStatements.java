@@ -180,12 +180,27 @@ public final class EventStatements {
                 // P22.5-C: the words are in the speech event of the same command.
                 String debtor = name(payload, "debtorActorId", names);
                 String creditor = name(payload, "creditorActorId", names);
+                if ("meeting".equals(token(payload, "basis"))) {
+                    // P22.10-D: nobody has said these words; they are the place and the time.
+                    String terms = token(payload, "statement");
+                    yield debtor == null || creditor == null || terms == null ? null
+                            : (it ? creditor + " accetta di incontrare " + debtor : creditor + " agrees to meet " + debtor)
+                                    + ": \"" + terms + "\"";
+                }
                 boolean timed = payload.has("dueWorldTime");
                 String due = timed ? moment(it, number(payload, "dueWorldTime")) : "";
                 yield debtor == null || creditor == null || due == null ? null
                         : it ? "Le parole di " + debtor + " sono una promessa a " + creditor + "."
                                 + (timed ? " Il termine è " + due + "." : "")
                         : "The words of " + debtor + " are a promise to " + creditor + "." + (timed ? " It is due by " + due + "." : "");
+            }
+            case "MEETING_DECLINED" -> {
+                String actor = name(payload, "actorId", names);
+                String person = name(payload, "counterpartyActorId", names);
+                String terms = token(payload, "statement");
+                yield actor == null || person == null || terms == null ? null
+                        : (it ? person + " non accetta di incontrare " + actor : person + " does not agree to meet " + actor)
+                                + ": \"" + terms + "\"";
             }
             case "PROMISE_KEPT", "PROMISE_BROKEN", "PROMISE_RELEASED" -> {
                 String debtor = name(payload, "debtorActorId", names);
@@ -800,6 +815,10 @@ public final class EventStatements {
     /** How a promise ended (P22.5-C), or null when the event does not say it in a known way. It never says more than was seen. */
     private static String promiseEnd(boolean it, String type, JsonNode payload, String debtor, String creditor) {
         if (type.equals("PROMISE_RELEASED")) {
+            if ("absent".equals(token(payload, "cause"))) {
+                return it ? creditor + " non viene all'incontro con " + debtor + ", e la promessa finisce senza colpa"
+                        : creditor + " does not come to the meeting with " + debtor + ", and the promise ends without blame";
+            }
             return it ? creditor + " scioglie " + debtor + " da questa promessa" : creditor + " lets " + debtor + " off this promise";
         }
         String how = token(payload, type.equals("PROMISE_KEPT") ? "basis" : "cause");
@@ -810,6 +829,10 @@ public final class EventStatements {
                     : debtor + " has come back to " + creditor + " and keeps this promise";
             case "PROMISE_KEPT:quest" -> it ? debtor + " mantiene questa promessa a " + creditor + ", perché la missione è completata"
                     : debtor + " keeps this promise to " + creditor + ", because the quest is completed";
+            case "PROMISE_KEPT:meeting" -> it ? debtor + " e " + creditor + " si incontrano come stabilito"
+                    : debtor + " and " + creditor + " meet as agreed";
+            case "PROMISE_BROKEN:missed" -> it ? "Il tempo è scaduto e " + debtor + " manca all'incontro con " + creditor
+                    : "The time is over and " + debtor + " has not come to the meeting with " + creditor;
             case "PROMISE_BROKEN:late" -> it ? "Il tempo è scaduto e " + debtor + " non mantiene questa promessa a " + creditor
                     : "The time is over and " + debtor + " breaks this promise to " + creditor;
             case "PROMISE_BROKEN:failed" -> it ? "La missione è fallita e " + debtor + " non può mantenere questa promessa a " + creditor

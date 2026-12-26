@@ -74,6 +74,29 @@ public class ActionLists {
     public record Promise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
 
     /**
+     * One part of one day a meeting can be proposed for (P22.10-D).
+     *
+     * @param day day of the campaign it begins on, from 1
+     * @param partOfDay the part of the day to name in the command
+     * @param name what the adventure calls that part
+     * @param weekday what it calls the day, or null when its days have no names
+     * @param startSeconds world time it begins at
+     * @param endSeconds world time it ends at
+     */
+    public record Slot(long day, String partOfDay, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName weekday,
+            long startSeconds, long endSeconds) { }
+
+    /**
+     * A place where a listed person can be asked to meet the player (P22.10-D); whether they agree is only told when they are asked.
+     *
+     * @param actorId the person
+     * @param locationId canonical location ID
+     * @param place its name
+     * @param slots when, the next moment first; never empty
+     */
+    public record Meeting(UUID actorId, String locationId, PackGlossaries.LocalizedName place, List<Slot> slots) { }
+
+    /**
      * A place one move reaches.
      *
      * @param destinationId canonical location ID
@@ -205,6 +228,7 @@ public class ActionLists {
      * @param topics what those people can be asked about, only while the answer is new to the player
      * @param pledges what those people can be promised
      * @param promises open promises with those people that can be ended now
+     * @param meetings where and when those people can be asked to meet the player
      * @param abilities learned abilities
      * @param items held stacks
      * @param quests known quests the player can take up or set aside
@@ -216,8 +240,8 @@ public class ActionLists {
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
-            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities,
-            @JsonProperty("wait") Wait waiting, Romance romance) { }
+            List<Meeting> meetings, List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests,
+            List<Activity> activities, @JsonProperty("wait") Wait waiting, Romance romance) { }
 
     /**
      * List the options of one owned campaign.
@@ -241,7 +265,8 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
+                    null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
@@ -253,6 +278,10 @@ public class ActionLists {
                         pledge.maxSeconds())).toList(),
                 options.promises().stream().map(open -> new Promise(open.commitmentId(), open.actorId(), open.owed(), open.words(),
                         open.locale(), open.keepable())).toList(),
+                options.meetings().stream().map(meeting -> new Meeting(meeting.actorId(), meeting.locationId(),
+                        words(meeting.place(), locale), meeting.slots().stream().map(slot -> new Slot(slot.day(), slot.partOfDay(),
+                                words(slot.name(), locale), words(slot.weekday(), locale), slot.startSeconds(), slot.endSeconds()))
+                                .toList())).toList(),
                 options.abilities().stream().map(ability -> new Ability(ability.abilityId(),
                         name(adventure, head, ability.abilityId()), ability.targetPolicy(), ability.maxTargets(),
                         costs(ability.costs()), code(ability.blocked()))).toList(),

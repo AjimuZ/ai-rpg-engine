@@ -16,7 +16,7 @@ const COMING: PanelComing = {
     place: { id: 'grove', name: { text: 'Quiet Grove', locale: 'en', fallback: false } }, clock: { seconds: 410_400, day: 5, hour: 18, minute: 0, second: 0 },
     calendar: { part: { text: 'Dusk', locale: 'en', fallback: false }, weekday: { text: 'Market Day', locale: 'en', fallback: false }, date: null } }],
   deadlines: [{ commitmentId: OP2, creditor: 'Warden', terms: 'Guard the gate.', termsLocale: 'en',
-    clock: { seconds: 100_000, day: 2, hour: 3, minute: 46, second: 40 }, calendar: null }],
+    starts: null, clock: { seconds: 100_000, day: 2, hour: 3, minute: 46, second: 40 }, calendar: null }],
 };
 
 /** Wait until the routed screen satisfies a predicate. */
@@ -135,8 +135,11 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text(at(2, 2), event.clock, event.calendar, 'en')).toBe('In 3 days · Day 5, 18:00 · Market Day, Dusk');
     expect(comingPhrase(at(2, 2), event.clock, event.calendar, 'en').at(-1)).toEqual({ text: 'Dusk', lang: 'en' });
     const [deadline] = parsePlayPanels(mutate((body) => { body['coming'] = COMING; }), ADVENTURE, CAMPAIGN).coming!.deadlines;
-    expect(deadlineMessage(deadline)).toBe('After that, your promise to Warden is broken.');
-    expect(deadlineMessage({ ...deadline, creditor: null })).toBe('After that, this promise is broken.');
+    expect(deadlineMessage(deadline, 'en')).toBe('After that, your promise to Warden is broken.');
+    expect(deadlineMessage({ ...deadline, creditor: null }, 'en')).toBe('After that, this promise is broken.');
+    const meeting = { ...deadline, starts: at(2, 1) };
+    expect(deadlineMessage(meeting, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting with Warden.');
+    expect(deadlineMessage({ ...meeting, creditor: null }, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting.');
   });
 
   it('describes conditions, stances and promises without claiming truth', /** Stances name how the player holds a statement. */ () => {
@@ -160,6 +163,7 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text({}, [])).toBe('Kept when you complete the quest: survey');
     expect(text({ keptBy: 'word', questId: null })).toBe('Kept when you tell Warden so in person');
     expect(text({ keptBy: 'return', questId: null })).toBe('Kept when you speak with Warden again after a journey');
+    expect(text({ keptBy: 'meeting', questId: null })).toBe('Kept when you are there at the agreed time');
     expect(text({ keptBy: null, questId: null })).toBe('');
   });
 

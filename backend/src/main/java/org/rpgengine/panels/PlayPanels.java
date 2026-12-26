@@ -371,10 +371,11 @@ public class PlayPanels {
             // The engine settles only a promise the player owes, and only the pinned rules say whether its subject is a quest.
             var kept = content == null || !direction.equals("YOU_OWE")
                     || commitment.kind() != KnowledgeChange.CommitmentKind.PROMISE ? null : Promises.kept(commitment.creditorId(),
-                            commitment.subjectRef(), content.quests().quests().keySet());
+                            commitment.subjectRef(), commitment.fromWorldTime() != null, content.quests().quests().keySet());
             promises.add(new Promise(commitment.commitmentId(), commitment.kind().name(), direction,
                     names.get(commitment.debtorId()), names.get(commitment.creditorId()), commitment.terms(),
-                    commitment.termsLocale(), commitment.dueWorldTime(), commitment.overdue(), commitment.madeRevision(),
+                    commitment.termsLocale(), commitment.fromWorldTime(), commitment.dueWorldTime(), commitment.overdue(),
+                    commitment.madeRevision(),
                     kept == null ? null : kept.wire(), kept == TypedCommand.Promise.Kept.QUEST
                             ? Promises.questId(commitment.subjectRef()) : null));
         }
@@ -500,11 +501,16 @@ public class PlayPanels {
                             : new Place(event.place(), definitionName(content, locale, event.place())), Clock.at(event.at()),
                             Calendar.of(calendar, event.at(), locale))).toList();
             var deadlines = promises.stream().filter(promise -> promise.keptBy() != null && promise.dueWorldTime() != null
-                    && promise.dueWorldTime() >= now).sorted(Comparator.comparing(Promise::dueWorldTime)).limit(MAX_DEADLINES)
+                    && promise.dueWorldTime() >= now).sorted(Comparator.comparing(Coming::next)).limit(MAX_DEADLINES)
                     .map(promise -> new Deadline(promise.commitmentId(), promise.creditor(), promise.terms(), promise.termsLocale(),
-                            Clock.at(promise.dueWorldTime()), calendar == null ? null
-                                    : Calendar.of(calendar, promise.dueWorldTime(), locale))).toList();
+                            promise.fromWorldTime() == null ? null : Clock.at(promise.fromWorldTime()), Clock.at(promise.dueWorldTime()),
+                            calendar == null ? null : Calendar.of(calendar, next(promise), locale))).toList();
             return events.isEmpty() && deadlines.isEmpty() ? null : new Coming(events, deadlines);
+        }
+
+        /** When a promise asks for the player: a meeting when it begins, any other when its time is over. */
+        private static long next(Promise promise) {
+            return promise.fromWorldTime() == null ? promise.dueWorldTime() : promise.fromWorldTime();
         }
     }
 
@@ -521,10 +527,12 @@ public class PlayPanels {
      * A promise of the player's character that is broken when its time passes.
      *
      * @param creditor what the player calls whoever was promised, or null
+     * @param starts when a meeting begins (P22.10-D), or null for any other promise
      * @param clock the last moment it can be kept
-     * @param calendar that moment in the adventure's words, or null when it has none
+     * @param calendar {@code starts}, or else {@code clock}, in the adventure's words; null when it has none
      */
-    public record Deadline(UUID commitmentId, String creditor, String terms, String termsLocale, Clock clock, Calendar calendar) { }
+    public record Deadline(UUID commitmentId, String creditor, String terms, String termsLocale, Clock starts, Clock clock,
+            Calendar calendar) { }
 
     /** A location by canonical identity with its public name when the pack has one. */
     public record Place(String id, Text name) { }
@@ -584,13 +592,14 @@ public class PlayPanels {
     /**
      * An open promise, obligation or agreement the player is party to or that is common knowledge.
      *
-     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return} or {@code quest}; null for every other
-     *        entry and while the pinned content is unavailable
+     * @param fromWorldTime when a meeting begins (P22.10-D), or null for any other entry
+     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return}, {@code quest} or {@code meeting}; null
+     *        for every other entry and while the pinned content is unavailable
      * @param questId the quest that keeps it, or null
      */
     public record Promise(UUID commitmentId, String kind, String direction, String debtor, String creditor,
-            String terms, String termsLocale, Long dueWorldTime, boolean overdue, long madeRevision, String keptBy,
-            String questId) { }
+            String terms, String termsLocale, Long fromWorldTime, Long dueWorldTime, boolean overdue, long madeRevision,
+            String keptBy, String questId) { }
 
     /** Typed knowledge, newest first; the totals count entries beyond the listed cap too. */
     public record Knowledge(int discoveriesTotal, List<Discovery> discoveries, int promisesTotal, List<Promise> promises) {

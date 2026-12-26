@@ -300,13 +300,13 @@ export class CampaignPanels {
   /** This moment in the adventure's own words. */
   calendar(named: PanelCalendar): Phrase { return calendarPhrase(named); }
 
-  /** How far away an announced moment is, with the clock and the adventure's own words. */
-  coming(now: { readonly clock: PanelClock }, moment: { readonly clock: PanelClock; readonly calendar: PanelCalendar | null }): Phrase {
-    return comingPhrase(now.clock, moment.clock, moment.calendar, this.locale);
+  /** How far away an announced moment is, with the clock and the adventure's own words; a meeting counts from its beginning. */
+  coming(now: { readonly clock: PanelClock }, moment: { readonly starts?: PanelClock | null; readonly clock: PanelClock; readonly calendar: PanelCalendar | null }): Phrase {
+    return comingPhrase(now.clock, moment.starts ?? moment.clock, moment.calendar, this.locale);
   }
 
   /** What becomes of a promise whose deadline passes. */
-  missed(deadline: PanelDeadline): string { return deadlineMessage(deadline); }
+  missed(deadline: PanelDeadline): string { return deadlineMessage(deadline, this.locale); }
 
   /** Localized attribute value with its base when a condition changed it. */
   attributeText(attribute: Parameters<typeof attributeMessage>[0]): string { return attributeMessage(attribute, this.locale); }
