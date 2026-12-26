@@ -24,6 +24,7 @@ import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.intent.ActionLists;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.ClockPack;
@@ -42,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  * authored duration of its link, waiting is bounded, a rest restores resources, ends conditions and can be
  * interrupted by a recorded draw, a clock-driven quest completes as time passes, the clock never passes its
  * end, and a refused or failed command leaves the clock untouched. With a calendar, a dated event is told once however the time passes
- * (P22.10-B).
+ * (P22.10-B), and an activity takes its time and its price where, when and as often as the pack allows (P22.10-C).
  */
 @SpringBootTest
 class ClockCommandsTest {
@@ -51,6 +52,7 @@ class ClockCommandsTest {
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
     @Autowired private PlayPanels panels;
+    @Autowired private ActionLists lists;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
@@ -349,6 +351,94 @@ class ClockCommandsTest {
                 + "(jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'sequence', e.sequence + 1000))).* from "
                 + "campaign_event e where e.campaign_id = ? and e.event_type = 'DATED_EVENT' order by e.sequence limit 1", campaign));
         assertTrue(String.valueOf(twice.getMessage()).contains("campaign_event_dated_uk"), twice.getMessage());
+    }
+
+    /**
+     * An activity takes its authored time, its cost and gives what comes of it in one commit; the quests that count it see it at once, and
+     * a dated event inside its time is told. It is offered only where it can be done, and closes at its limit.
+     */
+    @Test
+    void anActivityTakesItsTimeAndCounts() throws Exception {
+        begin(ClockPack.busy());
+        assertEquals(List.of(sweep(2, null)), options().activities());
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE, new TypedCommand.DoActivity("read-stars"));
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE, new TypedCommand.DoActivity("whistle"));
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE, new TypedCommand.DoActivity("nothing"));
+
+        var swept = execute(new TypedCommand.DoActivity("sweep"));
+        assertEquals(3_600L, swept.receipt().get("elapsedSeconds"));
+        assertEquals(19 * WorldClock.HOUR, clock());
+        assertEquals(6, vigor());
+        assertEquals(3, coins());
+        assertEquals(List.of("ACTIVITY_DONE", "RESOURCE_SPENT", "ITEM_CREATED", "QUEST_AVAILABLE"), eventTypes());
+        var told = JSON.readTree((String) events().getFirst().get("payload"));
+        assertEquals(List.of(player.toString(), "sweep", "Sweep the Yard", "en", "You sweep the yard by lantern light.", "3600", "1"),
+                List.of(told.get("actorId").asString(), told.get("activityId").asString(), told.get("name").asString(),
+                        told.get("locale").asString(), told.get("statement").asString(), told.get("seconds").toString(),
+                        told.get("day").toString()));
+        assertEquals(List.of(sweep(1, null)), options().activities());
+
+        execute(new TypedCommand.AcceptQuest("yard"));
+        execute(new TypedCommand.DoActivity("sweep"));
+        assertEquals("completed", questStatus("yard"), "the second time counts in its own commit");
+        assertEquals(List.of("bell"), told(), "the bell rings as the second hour ends");
+        var whistle = new ExplorationOptions.Activity("whistle", new ExplorationOptions.Words("Whistle a Tune", "en"), null, 600, List.of(),
+                List.of(), List.of(), List.of(), null, null);
+        assertEquals(List.of(sweep(0, OperationAdmissionFailure.Kind.ACTIVITY_CLOSED), whistle), options().activities());
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, new TypedCommand.DoActivity("sweep"));
+
+        // At the camp the stars take five of the six coins, once in the whole campaign.
+        execute(new TypedCommand.Move("camp"));
+        assertEquals(List.of(stars(1, null), whistle), options().activities());
+        execute(new TypedCommand.DoActivity("read-stars"));
+        assertEquals(List.of("ACTIVITY_DONE", "ITEM_SPENT"), eventTypes().subList(eventTypes().size() - 2, eventTypes().size()));
+        assertEquals(1, coins());
+        assertEquals(List.of(stars(0, OperationAdmissionFailure.Kind.ACTIVITY_CLOSED), whistle), options().activities());
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, new TypedCommand.DoActivity("read-stars"));
+
+        // After midnight the yard could be swept twice again, but not before the evening.
+        execute(new TypedCommand.Move("trailhead"));
+        assertEquals(List.of(sweep(2, OperationAdmissionFailure.Kind.ACTIVITY_CLOSED), whistle), options().activities());
+        rejects(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, new TypedCommand.DoActivity("sweep"));
+    }
+
+    /** What an activity takes must be there: it is listed with that reason, and a refusal changes nothing. */
+    @Test
+    void anActivityNeedsWhatItTakes() throws Exception {
+        begin(ClockPack.busy());
+        setVigor(1);
+        assertEquals(List.of(sweep(2, OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT)), options().activities());
+        rejects(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT, new TypedCommand.DoActivity("sweep"));
+        execute(new TypedCommand.Move("camp"));
+        assertEquals(List.of(stars(1, OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT)), options().activities());
+        rejects(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT, new TypedCommand.DoActivity("read-stars"));
+        assertEquals(JSON.readTree("[{\"activityId\":\"read-stars\","
+                + "\"name\":{\"text\":\"Read the Stars\",\"locale\":\"en\",\"fallback\":false},"
+                + "\"description\":null,\"seconds\":1800,\"costs\":[],\"items\":[{\"definitionId\":\"coin\",\"name\":{\"text\":\"Coin\","
+                + "\"locale\":\"en\",\"fallback\":false},\"quantity\":5}],\"partsOfDay\":[],\"weekdays\":[],\"limit\":{\"times\":1,"
+                + "\"every\":\"campaign\",\"left\":1},\"blocked\":\"COMMAND_RESOURCE_INSUFFICIENT\"}]"), JSON.readTree(
+                JSON.writeValueAsString(lists.read(owner, adventure, campaign, "disabled").activities())), "the page reads exactly this");
+    }
+
+    /** The listed yard, with the times left today. */
+    private static ExplorationOptions.Activity sweep(int left, OperationAdmissionFailure.Kind blocked) {
+        return new ExplorationOptions.Activity("sweep", new ExplorationOptions.Words("Sweep the Yard", "en"),
+                new ExplorationOptions.Words("You sweep the yard by lantern light.", "en"), 3_600,
+                List.of(new ExplorationOptions.Cost("vigor", 2)), List.of(), List.of(new ExplorationOptions.Words("evening", "en")),
+                List.of(),
+                new ExplorationOptions.Limit(2, "day", left), blocked);
+    }
+
+    /** The listed stars, with the times left at all. */
+    private static ExplorationOptions.Activity stars(int left, OperationAdmissionFailure.Kind blocked) {
+        return new ExplorationOptions.Activity("read-stars", new ExplorationOptions.Words("Read the Stars", "en"), null, 1_800, List.of(),
+                List.of(new ExplorationOptions.Units("coin", 5)), List.of(), List.of(), new ExplorationOptions.Limit(1, "campaign", left),
+                blocked);
+    }
+
+    private long coins() {
+        return jdbc.queryForObject("select coalesce(sum(quantity), 0) from item_instance where actor_id = ? and definition_id = 'coin'",
+                Long.class, player);
     }
 
     /** The dated events the player has been told, in the order it happened. */

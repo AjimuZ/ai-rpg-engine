@@ -70,6 +70,26 @@ export interface ActionRest {
   readonly interruptionPercent: number;
   readonly restores: readonly ActionAmount[];
 }
+/** Units of one item, named by its definition. */
+export interface ActionUnits { readonly definitionId: string; readonly name: PanelText | null; readonly quantity: number }
+/** How often an activity can be done, for each day or in the whole playthrough; `left` is how often it still can be for now. */
+export interface ActionLimit { readonly times: number; readonly every: 'day' | 'campaign'; readonly left: number }
+/** Something the player can spend time on here (P22.10-C), with the author's name for it. */
+export interface ActionActivity {
+  readonly activityId: string;
+  readonly name: PanelText;
+  readonly description: PanelText | null;
+  readonly seconds: number;
+  readonly costs: readonly ActionAmount[];
+  /** What it uses up. */
+  readonly items: readonly ActionUnits[];
+  /** The parts of the day it can begin in, none when it always can; {@link weekdays} are the days, in the same way. */
+  readonly partsOfDay: readonly PanelText[];
+  readonly weekdays: readonly PanelText[];
+  readonly limit: ActionLimit | null;
+  /** The server's code when it would be refused now: at another hour, done as often as it can be, or without what it takes. */
+  readonly blocked: string | null;
+}
 /**
  * What the player can ask or end with one person in matters of love (P22.7-D). `ask` is the step after `standing` while it can be asked
  * for now, else null; `endable` says that the player can step back. One of the two always holds, and only an ending is possible with
@@ -111,6 +131,7 @@ export interface ActionListing {
   readonly items: readonly ActionItem[];
   readonly quests: readonly ActionQuest[];
   readonly rests: readonly ActionRest[];
+  readonly activities: readonly ActionActivity[];
   /** Longest wait in seconds; 0 when no more time can pass. */
   readonly maxWaitSeconds: number;
   /** Null when nobody in the adventure can be interested, and while nothing is available. */
@@ -119,10 +140,12 @@ export interface ActionListing {
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
 const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, abilities: 64, items: 256, quests: 64, rests: 64,
-  courtships: 256 } as const;
+  activities: 64, courtships: 256 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
+/** Longest description of an activity in UTF-16 units: 400 characters of at most two units each. */
+const MAX_DESCRIPTION = 800;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */
 const DEFINITION = /^[^\s\u0000-\u001f]{1,256}$/;
@@ -160,10 +183,10 @@ function words(value: unknown, field: string, maximum = 500): string {
 }
 
 /** A public name with its language, or null when the pack has none. */
-function named(value: unknown): PanelText | null {
+function named(value: unknown, maximum?: number): PanelText | null {
   if (value === null) return null;
   const source = exact(value, ['text', 'locale', 'fallback'], 'name');
-  return { text: words(source['text'], 'name'), locale: choice(source['locale'], ['en', 'it'], 'locale'), fallback: flag(source['fallback'], 'fallback') };
+  return { text: words(source['text'], 'name', maximum), locale: choice(source['locale'], ['en', 'it'], 'locale'), fallback: flag(source['fallback'], 'fallback') };
 }
 
 function refusal(value: unknown, field: string): string | null { return value === null ? null : match(value, REFUSAL, field); }
@@ -195,6 +218,24 @@ function item(value: unknown): ActionItem {
     wear: wear === null ? null : { blocked: refusal(wear['blocked'], 'blocked') }, giveable: flag(row['giveable'], 'giveable') };
 }
 
+/** Read one activity; a limit without a place in it, or a row that is open although nothing is left of its limit, is refused. */
+function activity(value: unknown): ActionActivity {
+  const row = exact(value, ['activityId', 'name', 'description', 'seconds', 'costs', 'items', 'partsOfDay', 'weekdays', 'limit', 'blocked'], 'activity');
+  const texts = (field: 'partsOfDay' | 'weekdays') => rows(row[field], MAX_AMOUNTS, field, (entry) => named(entry) ?? invalid(field));
+  const bounds = row['limit'] === null ? null : exact(row['limit'], ['times', 'every', 'left'], 'limit');
+  const times = bounds === null ? 0 : integer(bounds['times'], 1, Number.MAX_SAFE_INTEGER, 'times');
+  const limit = bounds === null ? null : { times, every: choice(bounds['every'], ['day', 'campaign'], 'every'), left: integer(bounds['left'], 0, times, 'left') };
+  const blocked = refusal(row['blocked'], 'blocked');
+  if (limit?.left === 0 && blocked === null) invalid('limit');
+  return { activityId: match(row['activityId'], DEFINITION, 'activityId'), name: named(row['name']) ?? invalid('name'), description: named(row['description'], MAX_DESCRIPTION),
+    seconds: integer(row['seconds'], 1, Number.MAX_SAFE_INTEGER, 'seconds'), costs: amounts(row['costs'], 'costs'),
+    items: rows(row['items'], MAX_AMOUNTS, 'items', (entry) => {
+      const used = exact(entry, ['definitionId', 'name', 'quantity'], 'items');
+      return { definitionId: match(used['definitionId'], DEFINITION, 'definitionId'), name: named(used['name']), quantity: integer(used['quantity'], 1, 1_000_000, 'quantity') };
+    }),
+    partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, blocked };
+}
+
 /** Read what can be asked and ended in matters of love; a row that contradicts itself or the player's own limits is refused. */
 function romance(value: unknown): ActionRomance {
   const source = exact(value, ['on', 'farthest', 'reserved', 'people'], 'romance');
@@ -223,7 +264,7 @@ function romance(value: unknown): ActionRomance {
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
   const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
-    'abilities', 'items', 'quests', 'rests', 'wait', 'romance'], 'listing');
+    'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -271,6 +312,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
       return { restId: match(row['restId'], DEFINITION, 'restId'), name: named(row['name']), seconds: integer(row['seconds'], 0, Number.MAX_SAFE_INTEGER, 'seconds'),
         interruptionPercent: integer(row['interruptionPercent'], 0, 100, 'interruptionPercent'), restores: amounts(row['restores'], 'restores') };
     }),
+    activities: rows(source['activities'], MAX_ROWS.activities, 'activities', activity),
     maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
     romance: source['romance'] === null ? null : romance(source['romance']),
   };
@@ -281,7 +323,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
   if (listing.promises.some(stranger)) invalid('promises');
   if (listing.romance?.people.some((who) => who.ask !== null && stranger(who))) invalid('romance');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
-    + listing.rests.length + listing.maxWaitSeconds;
+    + listing.rests.length + listing.activities.length + listing.maxWaitSeconds;
   if (!listing.available && (offered > 0 || listing.romance !== null)) invalid('available');
   return listing;
 }

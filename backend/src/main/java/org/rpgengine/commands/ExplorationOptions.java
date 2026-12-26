@@ -13,6 +13,7 @@ import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.RestRules;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.Relationships;
 import org.rpgengine.world.RomanceRules;
@@ -30,7 +31,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * <p>A destination, person, rest or quest the gates refuse is never named: a blocked route, a secret location, a concealed
  * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
- * player holds are listed even when they cannot be used now, with the reason, because the player already knows them.
+ * player holds are listed even when they cannot be used now, with the reason, because the player already knows them. So is an
+ * activity of this place that the player may do at another hour or once they can pay for it (P22.10-C).
  *
  * <p>Nothing here writes, locks, draws or journals. Both methods run in the caller's transaction, which has already
  * authorized the campaign's scope, and describe the revision that transaction sees.
@@ -44,6 +46,8 @@ public final class ExplorationOptions {
     public static final int MAX_QUESTS = 64;
     /** Most rests listed; a longer list holds the first ones by ID. */
     public static final int MAX_RESTS = 64;
+    /** Most activities listed; a longer list holds the first ones by ID. */
+    public static final int MAX_ACTIVITIES = 64;
     /** Most topics listed; a longer list holds the first ones by person and then in the author's order. */
     public static final int MAX_TOPICS = 64;
     /** Most open promises listed; a longer list holds the ones made first. */
@@ -181,6 +185,56 @@ public final class ExplorationOptions {
         }
     }
 
+    /**
+     * Words of the author and their language, which is the pack's own where a translation is missing.
+     *
+     * @param text the words
+     * @param locale their language
+     */
+    public record Words(String text, String locale) { }
+
+    /**
+     * Units of one item.
+     *
+     * @param definitionId canonical item ID
+     * @param quantity units, at least one
+     */
+    public record Units(String definitionId, int quantity) { }
+
+    /**
+     * How often an activity can be done.
+     *
+     * @param times how often in all
+     * @param every {@code day} or {@code campaign}
+     * @param left times left for now, 0 when it was done as often as it can be
+     */
+    public record Limit(int times, String every, int left) { }
+
+    /**
+     * Something the player can spend time on here (P22.10-C).
+     *
+     * @param activityId canonical activity ID
+     * @param name what it is called
+     * @param description what the character does, or null
+     * @param seconds in-world seconds it lasts
+     * @param costs resource costs by key order
+     * @param items what it uses up, by item ID
+     * @param partsOfDay names of the parts of the day it can begin in, or none when it can always begin
+     * @param weekdays names of the days it can begin on, or none when it can begin on every day
+     * @param limit how often it can be done, or null without a limit
+     * @param blocked why it cannot be done now, or null when it can: {@code ACTIVITY_CLOSED} or {@code RESOURCE_INSUFFICIENT}
+     */
+    public record Activity(String activityId, Words name, Words description, long seconds, List<Cost> costs, List<Units> items,
+            List<Words> partsOfDay, List<Words> weekdays, Limit limit, OperationAdmissionFailure.Kind blocked) {
+        /** Freeze the lists. */
+        public Activity {
+            costs = List.copyOf(costs);
+            items = List.copyOf(items);
+            partsOfDay = List.copyOf(partsOfDay);
+            weekdays = List.copyOf(weekdays);
+        }
+    }
+
     /** What the player can do with a quest: exactly one step fits each status that has one. */
     public enum QuestStep {
         /** Take up an available quest. */
@@ -254,13 +308,14 @@ public final class ExplorationOptions {
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
      * @param rests rests that can be taken here, by ID, at most {@link #MAX_RESTS}
+     * @param activities what the player can spend time on here, by ID, at most {@link #MAX_ACTIVITIES}
      * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end; the wait rule's limit, shortened to what
      *        is left of the bounded clock
      * @param romance what the player allows and can ask, or null when nobody in the content can be interested
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
             List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Ability> abilities, List<Item> items,
-            List<Quest> quests, List<Rest> rests, long maxWaitSeconds, Romance romance) {
+            List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
@@ -272,6 +327,7 @@ public final class ExplorationOptions {
             items = List.copyOf(items);
             quests = List.copyOf(quests);
             rests = List.copyOf(rests);
+            activities = List.copyOf(activities);
         }
     }
 
@@ -333,6 +389,7 @@ public final class ExplorationOptions {
                 topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
                 promises(jdbc, campaign, player, content, people, open), abilities(jdbc, campaign, player, content, catalog),
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
+                activities(jdbc, campaign, player, content, catalog, location, now),
                 Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now)),
                 romance(jdbc, campaign, player, content, catalog, people, now)), null);
     }
@@ -639,6 +696,52 @@ public final class ExplorationOptions {
             }
         }
         return listed;
+    }
+
+    /**
+     * Activities of this place the player is offered. One that begins at other hours, was done as often as it can be or asks for more than
+     * the player has is listed with that reason; one whose condition is not met, or that the engine cannot carry out, is left out.
+     */
+    private static List<Activity> activities(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog, String location, long now) {
+        var listed = new ArrayList<Activity>();
+        if (location == null || catalog.activities().isEmpty()) {
+            return listed;
+        }
+        String locale = Lessons.locale(jdbc, campaign);
+        for (var entry : new TreeMap<>(catalog.activities()).entrySet()) {
+            var activity = entry.getValue();
+            if (!activity.at(location, catalog.locations().get(location))) {
+                continue;
+            }
+            var refusal = gate(jdbc, campaign, player, content, new TypedCommand.DoActivity(entry.getKey())).orElse(null);
+            if (refusal != null && refusal != OperationAdmissionFailure.Kind.ACTIVITY_CLOSED
+                    && refusal != OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT) {
+                continue;
+            }
+            var limit = activity.limit();
+            listed.add(new Activity(entry.getKey(), words(activity.name().get(locale)),
+                    activity.description().isEmpty() ? null : words(activity.description().get(locale)), activity.seconds(),
+                    new TreeMap<>(activity.contract().costs()).entrySet().stream()
+                            .map(cost -> new Cost(cost.getKey(), cost.getValue())).toList(),
+                    activity.items().entrySet().stream().map(item -> new Units(item.getKey(), item.getValue())).toList(),
+                    activity.hours().partNames().stream().map(name -> words(name.in(locale))).toList(),
+                    activity.hours().weekdayNames().stream().map(name -> words(name.in(locale))).toList(),
+                    limit == null ? null : new Limit(limit.times(), limit.every().token(),
+                            Activities.left(jdbc, campaign, player, entry.getKey(), limit, now)), refusal));
+            if (listed.size() == MAX_ACTIVITIES) {
+                break;
+            }
+        }
+        return listed;
+    }
+
+    private static Words words(TopicRules.Wording wording) {
+        return new Words(wording.text(), wording.locale());
+    }
+
+    private static Words words(WorldCalendar.Word word) {
+        return new Words(word.text(), word.locale());
     }
 
     /** The campaign's world time, on which the longest wait and the longest time of a promise depend. */

@@ -2646,6 +2646,15 @@
       <target>Riposo</target>
       </segment>
     </unit>
+    <unit id="campaign.command.doActivity">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:157</note>
+      </notes>
+      <segment>
+        <source>Spend time on something</source>
+      <target>Dedica del tempo a qualcosa</target>
+      </segment>
+    </unit>
     <unit id="campaign.command.unequipItem">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:139</note>
@@ -3013,6 +3022,24 @@
       <segment>
         <source>You cannot rest like that here. Nothing was changed.</source>
       <target>Qui non puoi riposare in questo modo. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.activityUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:52</note>
+      </notes>
+      <segment>
+        <source>You cannot do that activity here. Nothing was changed.</source>
+      <target>Qui non puoi svolgere quell’attività. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.activityClosed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:53</note>
+      </notes>
+      <segment>
+        <source>That activity cannot begin now. Nothing was changed.</source>
+      <target>Quell’attività non può cominciare ora. Non è stato modificato nulla.</target>
       </segment>
     </unit>
     <unit id="campaign.error.encounterUnavailable">
@@ -6941,6 +6968,51 @@
       <target>Al momento non è possibile.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.usesUp">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:114</note>
+      </notes>
+      <segment>
+        <source>Uses up <ph id="0" equiv="items" disp="items"/>.</source>
+      <target>Consuma <ph id="0" equiv="items" disp="items"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityDoneToday">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:125</note>
+      </notes>
+      <segment>
+        <source>You cannot do this again today.</source>
+      <target>Per oggi non puoi più farlo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityDone">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:126</note>
+      </notes>
+      <segment>
+        <source>You cannot do this again.</source>
+      <target>Non puoi più farlo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityParts">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>Time of day: <ph id="0" equiv="parts" disp="parts"/>.</source>
+      <target>Momento della giornata: <ph id="0" equiv="parts" disp="parts"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityDays">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:131</note>
+      </notes>
+      <segment>
+        <source>Days: <ph id="0" equiv="days" disp="days"/>.</source>
+      <target>Giorni: <ph id="0" equiv="days" disp="days"/>.</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.use">
       <notes>
         <note category="location">src/app/campaign/exploration-messages.ts:94</note>
@@ -7148,6 +7220,15 @@
       <target>I tuoi oggetti</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.activityTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:246</note>
+      </notes>
+      <segment>
+        <source>Spend time on something</source>
+      <target>Dedica del tempo a qualcosa</target>
+      </segment>
+    </unit>
     <unit id="campaign.actions.timeTitle">
       <notes>
         <note category="location">src/app/campaign/exploration-messages.ts:187</note>
@@ -7308,6 +7389,24 @@
       <segment>
         <source>Chance of being interrupted: <ph id="0" equiv="chance" disp="chance"/>. An interruption halves the rest.</source>
       <target>Probabilità di interruzione: <ph id="0" equiv="chance" disp="chance"/>. Un’interruzione dimezza il riposo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityLeftToday">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:357</note>
+      </notes>
+      <segment>
+        <source>Times you can still do this today: <ph id="0" equiv="count" disp="count"/>.</source>
+      <target>Volte in cui oggi puoi ancora farlo: <ph id="0" equiv="count" disp="count"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.activityLeft">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:358</note>
+      </notes>
+      <segment>
+        <source>Times you can still do this: <ph id="0" equiv="count" disp="count"/>.</source>
+      <target>Volte in cui puoi ancora farlo: <ph id="0" equiv="count" disp="count"/>.</target>
       </segment>
     </unit>
     <unit id="campaign.actions.keptByWord">

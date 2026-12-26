@@ -163,6 +163,30 @@ public class ActionLists {
     public record Rest(String restId, PackGlossaries.LocalizedName name, long seconds, int interruptionPercent,
             List<Cost> restores) { }
 
+    /** Units of one item; {@code name} is its public name, or null. */
+    public record Units(String definitionId, PackGlossaries.LocalizedName name, int quantity) { }
+
+    /** How often an activity can be done, {@code every} {@code day} or {@code campaign}, and how often it still can for now. */
+    public record Limit(int times, String every, int left) { }
+
+    /**
+     * Something the player can spend time on here (P22.10-C).
+     *
+     * @param activityId canonical activity ID
+     * @param name what the author calls it
+     * @param description what the character does, or null
+     * @param seconds in-world seconds it lasts
+     * @param costs resource costs by key order
+     * @param items what it uses up
+     * @param partsOfDay the parts of the day it can begin in, or none when it can always begin
+     * @param weekdays the days it can begin on, or none when it can begin on every day
+     * @param limit how often it can be done, or null without a limit
+     * @param blocked the {@code COMMAND_*} code it would be refused with now, or null
+     */
+    public record Activity(String activityId, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName description, long seconds,
+            List<Cost> costs, List<Units> items, List<PackGlossaries.LocalizedName> partsOfDay,
+            List<PackGlossaries.LocalizedName> weekdays, Limit limit, String blocked) { }
+
     /** The longest wait that is legal now, in in-world seconds. */
     public record Wait(long maxSeconds) { }
 
@@ -185,14 +209,15 @@ public class ActionLists {
      * @param items held stacks
      * @param quests known quests the player can take up or set aside
      * @param rests rests that can be taken here
+     * @param activities what the player can spend time on here
      * @param waiting the wait limit, or null when no time can pass or nothing is available; the wire calls it {@code wait}, a name
      *        that Java forbids for a record component
      * @param romance what the player allows and can ask, or null when nobody in the content can be interested or nothing is available
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
-            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, @JsonProperty("wait") Wait waiting,
-            Romance romance) { }
+            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities,
+            @JsonProperty("wait") Wait waiting, Romance romance) { }
 
     /**
      * List the options of one owned campaign.
@@ -216,7 +241,7 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
@@ -239,6 +264,14 @@ public class ActionLists {
                 options.rests().stream().map(rest -> new Rest(rest.restId(), names.restName(adventure,
                         head.contentRevisionId(), head.locale(), rest.restId()).orElse(null), rest.seconds(),
                         rest.interruptionPercent(), costs(rest.restores()))).toList(),
+                options.activities().stream().map(activity -> new Activity(activity.activityId(), words(activity.name(), locale),
+                        words(activity.description(), locale), activity.seconds(), costs(activity.costs()),
+                        activity.items().stream().map(item -> new Units(item.definitionId(), name(adventure, head, item.definitionId()),
+                                item.quantity())).toList(),
+                        activity.partsOfDay().stream().map(part -> words(part, locale)).toList(),
+                        activity.weekdays().stream().map(day -> words(day, locale)).toList(),
+                        activity.limit() == null ? null : new Limit(activity.limit().times(), activity.limit().every(),
+                                activity.limit().left()), code(activity.blocked()))).toList(),
                 options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()));
     }
 
@@ -257,6 +290,11 @@ public class ActionLists {
     /** Copy an actor's identity and name. */
     private static Person person(ExplorationOptions.Person person) {
         return new Person(person.actorId(), person.name());
+    }
+
+    /** Words of the author for a reader of the campaign's language, or null without any. */
+    private static PackGlossaries.LocalizedName words(ExplorationOptions.Words words, String locale) {
+        return words == null ? null : new PackGlossaries.LocalizedName(words.text(), words.locale(), !words.locale().equals(locale));
     }
 
     /** Copy resource amounts. */

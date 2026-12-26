@@ -182,7 +182,17 @@ public final class OperationAdmissionFailure extends RuntimeException {
          * No such unclaimed lot lies at the player's location: the fight or the lot is unknown, was fought elsewhere or lost,
          * its holder was not defeated, or the lot was already taken (HTTP 422, P13.6-E).
          */
-        LOOT_UNAVAILABLE;
+        LOOT_UNAVAILABLE,
+        /**
+         * The named activity does not exist, cannot be done at the player's location, or its condition is not met. One category, so a
+         * refusal does not tell what is possible elsewhere or later (HTTP 422, P22.10-C).
+         */
+        ACTIVITY_UNAVAILABLE,
+        /**
+         * The activity belongs to this place and the player may do it, but not now: it begins at other hours or on other days, or it
+         * was done as often as it can be (HTTP 422, P22.10-C).
+         */
+        ACTIVITY_CLOSED;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

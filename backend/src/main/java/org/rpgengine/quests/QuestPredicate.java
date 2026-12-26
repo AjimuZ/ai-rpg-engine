@@ -30,7 +30,7 @@ import org.rpgengine.world.RelationshipRules;
  * (the player's standing with a faction, derived from ended quests, P15.2-A), {@code clock} (segments filled
  * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
  * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
- * {@code encounterEnded}. No atom rolls dice
+ * {@code encounterEnded}, and {@code timesDone} (how often the player did an activity, P22.10-C). No atom rolls dice
  * or reads the wall clock, so evaluation is a pure function of the facts and never depends on randomness
  * or real time; the in-world clock moves only when a committed command resolves a duration.
  *
@@ -151,6 +151,8 @@ public sealed interface QuestPredicate {
             case "partOfDay" -> PartOfDay.of(CampaignCalendar.own(pack), (String) argument);
             case "weekday" -> Weekday.of(CampaignCalendar.own(pack), (String) argument);
             case "happened" -> Happened.of(CampaignCalendar.own(pack), (String) argument);
+            case "timesDone" -> new TimesDone(pack == snapshot.root() ? (String) argument
+                    : pack.parsed().manifest().id() + "#" + argument);
             case "reputation" -> new Standing(snapshot.resolve(pack, (String) argument, "faction").id());
             case "clock" -> {
                 var fields = (Map<?, ?>) argument;
@@ -430,6 +432,19 @@ public sealed interface QuestPredicate {
         public BondValue { Objects.requireNonNull(bond, "bond"); }
         @Override public boolean test(Facts facts) { throw boolean_(); }
         @Override public long value(Facts facts) { return facts.social().bond(bond); }
+    }
+
+    /**
+     * How often the player did an activity (P22.10-C). Numeric; combine it with a comparison, for example
+     * {@code {"ge": [{"timesDone": "help-stall"}, 3]}}.
+     *
+     * @param activity canonical activity ID
+     */
+    record TimesDone(String activity) implements QuestPredicate {
+        /** Require the reference. */
+        public TimesDone { Objects.requireNonNull(activity, "activity"); }
+        @Override public boolean test(Facts facts) { throw boolean_(); }
+        @Override public long value(Facts facts) { return facts.social().times(activity); }
     }
 
     /**

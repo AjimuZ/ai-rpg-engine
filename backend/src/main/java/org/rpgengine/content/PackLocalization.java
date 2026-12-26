@@ -21,6 +21,8 @@ public final class PackLocalization {
     private static final List<String> LOCALES = List.of("en", "it");
     /** The name or the description of a dated event (P22.10). */
     private static final Pattern EVENT = Pattern.compile("/events/[^/]+/(name|description)");
+    /** The name or the description of an activity (P22.10-C). */
+    private static final Pattern ACTIVITY = Pattern.compile("/activities/[^/]+/(name|description)");
     /** Fields of the names of a calendar, which are shown beside the time (P22.10). */
     private static final Pattern CALENDAR = Pattern.compile("/(?:partsOfDay|weekdays|months)/[^/]+/name");
     private final String sourceLocale;
@@ -255,7 +257,7 @@ public final class PackLocalization {
                         definition.id(), visibility, "item", "summary");
             }
             List<String> groups = switch (definition.kind()) {
-                case "rule" -> List.of("attributes", "resources", "tiers", "policies", "partsOfDay", "weekdays", "months");
+                case "rule" -> List.of("attributes", "resources", "tiers", "policies", "partsOfDay", "weekdays", "months", "activities");
                 case "creation" -> List.of("archetypes");
                 case "quest" -> List.of("objectives", "outcomes");
                 // Encounter zone, participant, objective and declared action names are public text like quest
@@ -406,7 +408,10 @@ public final class PackLocalization {
                 String text = entry.text("text", true);
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
                 var event = EVENT.matcher(key.field());
+                var activity = ACTIVITY.matcher(key.field());
                 int limit = event.matches() ? event.group(1).equals("name") ? WorldCalendar.EVENT_NAME_MAX : WorldCalendar.EVENT_TEXT_MAX
+                        : activity.matches() ? activity.group(1).equals("name") ? PackCompiler.ACTIVITY_NAME_MAX
+                                : PackCompiler.ACTIVITY_TEXT_MAX
                         : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
                         : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX

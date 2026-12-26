@@ -175,7 +175,23 @@ class QuestPredicateTest {
         var needs = SocialFacts.Needs.of(Stream.of(deep, QuestPredicate.Social.of(won, fled)));
         assertEquals(Set.of(met, won, fled), needs.facts());
         assertEquals(Set.of(trust), needs.bonds());
-        assertEquals(new SocialFacts.Needs(Set.of(), Set.of()), SocialFacts.Needs.of(Stream.of(new QuestPredicate.Visited("grove"))));
+        assertEquals(new SocialFacts.Needs(Set.of(), Set.of(), Set.of()),
+                SocialFacts.Needs.of(Stream.of(new QuestPredicate.Visited("grove"))));
+        assertEquals(new SocialFacts.Needs(Set.of(), Set.of(), Set.of("sweep")), SocialFacts.Needs.of(Stream.of(
+                new QuestPredicate.Operation("ge", List.of(new QuestPredicate.TimesDone("sweep"), new QuestPredicate.Constant(2))))));
+    }
+
+    /** How often the player did something is a number, zero before the first time; doing it now counts at once (P22.10-C). */
+    @Test
+    void activitiesAreCounted() {
+        assertEquals(0, SOCIAL.times("sweep"));
+        var once = SOCIAL.did("sweep");
+        assertEquals(1, once.times("sweep"));
+        assertEquals(2, once.did("sweep").times("sweep"));
+        assertEquals(0, once.times("read-stars"));
+        assertEquals(SOCIAL.bonds(), once.bonds());
+        assertTrue(once.has(new SocialFacts.Met("mara")));
+        assertEquals(1, once.with(List.of()).times("sweep"), "what a command adds does not forget what was done");
     }
 
     /** What a command makes so is added to what was, and changes no bond (P22.8). */

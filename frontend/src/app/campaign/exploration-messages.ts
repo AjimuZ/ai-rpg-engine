@@ -6,7 +6,7 @@
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
  * result: only costs, times and limits the server listed are stated.
  */
-import { ActionAmount, ActionItem, ActionListing, ActionPromise, ActionUse } from './campaign-actions-protocol';
+import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionPromise, ActionUnits, ActionUse } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
 import { PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
@@ -74,11 +74,25 @@ function named(name: PanelText | null, id: string): Phrase { return [{ text: dis
 /** Amounts of resources as "2 Vigor and 1 Focus", with the public name the panels show. */
 function amountsPhrase(amounts: readonly ActionAmount[], wording: ActionWording): Phrase {
   const numbers = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 });
-  const entries = amounts.map((entry): Phrase => [...plain(`${numbers.format(entry.amount)} `),
-    ...named(wording.resources.find((resource) => resource.key === entry.resourceKey)?.name ?? null, entry.resourceKey)]);
-  // The list is formatted over positions, so the separators follow the locale and no name is searched for in the text.
-  return new Intl.ListFormat(wording.locale, { type: 'conjunction' }).formatToParts(entries.map((_, index) => String(index)))
+  return listed(amounts.map((entry): Phrase => [...plain(`${numbers.format(entry.amount)} `),
+    ...named(wording.resources.find((resource) => resource.key === entry.resourceKey)?.name ?? null, entry.resourceKey)]), wording.locale);
+}
+
+/** Phrases as one list; it is formatted over positions, so the separators follow the locale and no name is searched for in the text. */
+function listed(entries: readonly Phrase[], locale: string, type: 'conjunction' | 'disjunction' = 'conjunction'): Phrase {
+  return new Intl.ListFormat(locale, { type }).formatToParts(entries.map((_, index) => String(index)))
     .flatMap((part) => part.type === 'element' ? entries[Number(part.value)] : plain(part.value));
+}
+
+/** Units of items as "2 × Firewood and 1 × Lamp Oil". */
+function unitsPhrase(items: readonly ActionUnits[], locale: string): Phrase {
+  const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  return listed(items.map((item): Phrase => [...plain(`${numbers.format(item.quantity)} × `), ...named(item.name, item.definitionId)]), locale);
+}
+
+/** Sentences one after the other; those without a word are left out. */
+function sentences(...parts: readonly Phrase[]): Phrase {
+  return parts.filter((part) => part.length > 0).flatMap((part, index) => index === 0 ? part : [...plain(' '), ...part]);
 }
 
 function costsMessage(costs: readonly ActionAmount[], wording: ActionWording): Phrase {
@@ -89,6 +103,29 @@ function costsMessage(costs: readonly ActionAmount[], wording: ActionWording): P
 function blockedMessage(code: string): string {
   return code === 'COMMAND_RESOURCE_INSUFFICIENT' || code === 'COMMAND_PREREQUISITE_UNMET' ? campaignErrorMessage(code)
     : $localize`:@@campaign.actions.blocked:Not possible right now.`;
+}
+
+/** What an activity takes from the player beside time, one sentence each. */
+function activityNeeds(activity: ActionActivity, wording: ActionWording): Phrase[] {
+  return [costsMessage(activity.costs, wording), activity.items.length === 0 ? []
+    : within((items) => $localize`:@@campaign.actions.usesUp:Uses up ${items}:items:.`, unitsPhrase(activity.items, wording.locale))];
+}
+
+/**
+ * The line beside an activity: how long it takes or, when it cannot begin now, why. The engine gives one code for another hour and for
+ * a limit that is reached, and the listing says which of the two it is.
+ */
+function activityDetail(activity: ActionActivity, wording: ActionWording): Phrase {
+  if (activity.blocked === null) return plain(takesMessage(activity.seconds, wording.locale));
+  if (activity.blocked !== 'COMMAND_ACTIVITY_CLOSED') return sentences(plain(blockedMessage(activity.blocked)), ...activityNeeds(activity, wording));
+  if (activity.limit?.left === 0) {
+    return plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityDoneToday:You cannot do this again today.`
+      : $localize`:@@campaign.actions.activityDone:You cannot do this again.`);
+  }
+  const names = (texts: readonly PanelText[]) => listed(texts.map((text): Phrase => [{ text: text.text, lang: text.locale }]), wording.locale, 'disjunction');
+  return sentences(plain(blockedMessage(activity.blocked)),
+    activity.partsOfDay.length === 0 ? [] : within((parts) => $localize`:@@campaign.actions.activityParts:Time of day: ${parts}:parts:.`, names(activity.partsOfDay)),
+    activity.weekdays.length === 0 ? [] : within((days) => $localize`:@@campaign.actions.activityDays:Days: ${days}:days:.`, names(activity.weekdays)));
 }
 
 function useLabel(ability: Phrase): Phrase { return within((name) => $localize`:@@campaign.actions.use:Use ${name}:name:`, ability); }
@@ -179,7 +216,7 @@ function romanceRows(listing: ActionListing): ActionRow[] {
 
 /**
  * The groups of the list, in the order the page shows them: scenes that deepen a bond, romance, questions, talking, promising, open promises, places, quests, abilities,
- * items, time. A group without a row is left out, so an empty result means nothing is possible here.
+ * items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
  *   are none
@@ -207,6 +244,11 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
       rows: listing.abilities.map((ability) => row({ kind: 'ability', abilityId: ability.abilityId, targetActorIds: firstTargets(ability, listing) },
         useLabel(named(ability.name, ability.abilityId)), costsMessage(ability.costs, wording), ability.blocked)) },
     { id: 'items', title: $localize`:@@campaign.actions.itemTitle:Your items`, note: '', rows: listing.items.flatMap((held) => itemRows(held, listing)) },
+    { id: 'activities', title: $localize`:@@campaign.actions.activityTitle:Spend time on something`, note: '',
+      rows: listing.activities.map((activity): ActionRow => {
+        const choice: ActionChoice = { kind: 'activity', activityId: activity.activityId };
+        return { key: rowKey(choice), label: named(activity.name, activity.activityId), detail: activityDetail(activity, wording), choice: activity.blocked === null ? choice : null };
+      }) },
     { id: 'time', title: $localize`:@@campaign.actions.timeTitle:Let time pass`, note: '',
       rows: [...WAIT_CHOICES.filter((seconds) => seconds <= listing.maxWaitSeconds).map((seconds) => row({ kind: 'wait', seconds }, plain(waitLabel(seconds, wording.locale)))),
         ...listing.rests.map((rest) => row({ kind: 'rest', restId: rest.restId }, restLabel(named(rest.name, rest.restId)),
@@ -257,6 +299,7 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
       return within((item) => $localize`:@@campaign.actions.giveTo:Give ${quantity}:quantity: × ${item}:item: to ${name}:name:`, held);
     }
     case 'rest': return restLabel(nameOf(listing.rests.find((rest) => rest.restId === choice.restId), choice.restId));
+    case 'activity': return nameOf(listing.activities.find((known) => known.activityId === choice.activityId), choice.activityId);
     case 'wait': return plain(waitLabel(choice.seconds, locale));
   }
 }
@@ -312,6 +355,17 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
       if (rest.interruptionPercent > 0) {
         const chance = new Intl.NumberFormat(wording.locale, { style: 'percent', maximumFractionDigits: 0 }).format(rest.interruptionPercent / 100);
         facts.push(plain($localize`:@@campaign.actions.interruption:Chance of being interrupted: ${chance}:chance:. An interruption halves the rest.`));
+      }
+    }
+  } else if (choice.kind === 'activity') {
+    const activity = listing.activities.find((known) => known.activityId === choice.activityId);
+    if (activity !== undefined) {
+      facts.push(activity.description === null ? [] : [{ text: activity.description.text, lang: activity.description.locale }],
+        plain(takesMessage(activity.seconds, wording.locale)), ...activityNeeds(activity, wording));
+      if (activity.limit !== null) {
+        const count = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(activity.limit.left);
+        facts.push(plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityLeftToday:Times you can still do this today: ${count}:count:.`
+          : $localize`:@@campaign.actions.activityLeft:Times you can still do this: ${count}:count:.`));
       }
     }
   }

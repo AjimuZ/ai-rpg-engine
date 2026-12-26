@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -66,6 +67,23 @@ class InventoryModelTest {
                 model.total(PLAYER, "gem")));
         assertEquals(2, model.find(new UUID(0, 10)).orElseThrow().quantity(), "the smallest stack is not touched");
         assertEquals(5, model.find(new UUID(0, 12)).orElseThrow().quantity());
+    }
+
+    /** What an activity uses up comes from the largest stacks that are not worn, and is taken as a whole or not at all (P22.10-C). */
+    @Test
+    void spendsUnwornUnitsOnly() {
+        var model = new InventoryModel(List.of(stack(10, PLAYER, "torch", 2, 5), stack(11, PLAYER, "torch", 4, 5),
+                stack(12, PLAYER, "torch", 5, 5), stack(20, WARDEN, "torch", 5, 5)), ids());
+        var worn = Set.of(new UUID(0, 12));
+        assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "torch", 7, worn));
+        assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "torch", 0, worn));
+        assertThrows(IllegalArgumentException.class, () -> model.spend(PLAYER, "rope", 1, worn));
+        assertEquals(List.of(), model.changes(), "a refused use takes nothing");
+        model.spend(PLAYER, "torch", 5, worn);
+        assertEquals(List.of(6L, 5L), List.of(model.total(PLAYER, "torch"), model.total(WARDEN, "torch")));
+        assertTrue(model.find(new UUID(0, 11)).isEmpty(), "the largest stack goes first");
+        assertEquals(1, model.find(new UUID(0, 10)).orElseThrow().quantity());
+        assertEquals(5, model.find(new UUID(0, 12)).orElseThrow().quantity(), "what is worn is not used up");
     }
 
     /** A unique item keeps its identity when it changes hands: the stack itself is reassigned. */

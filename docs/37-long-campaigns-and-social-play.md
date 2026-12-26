@@ -257,7 +257,8 @@ and arrange a meeting (the person accepts or declines by rule; missing it breaks
 five days to the festival" and at most three open deadlines, each with what happens if it is missed. The best structured
 example studied is a school world without fights [C1].
 *Written so far (26 December 2026, not run):* names for the hours, days and months, and the hour a playthrough begins at (P22.10-A); dated
-events that are told once, and the list of what is coming with the open deadlines (P22.10-B).
+events that are told once, and the list of what is coming with the open deadlines (P22.10-B); activities with a place, hours, a duration, a
+price, a result and a limit, and the condition that counts them (P22.10-C).
 
 **Moments (P22.11).** An authored scene says who must be there, where and when, its condition, a brief for the narrator, optional
 choices with closed effects, a limit of exchanges and a default way out [S1]. After a command code selects

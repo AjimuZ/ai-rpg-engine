@@ -27,7 +27,7 @@ const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destination
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
 const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], abilities: [], items: [], quests: [],
-  rests: [], wait: null };
+  rests: [], activities: [], wait: null };
 /** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
 const alone = { people: [], topics: [], pledges: [], promises: [] };
 
@@ -43,6 +43,23 @@ const courted = (change: Record<string, unknown>) => actionListing({ romance: ro
 /** What an adventure offers before the player has turned romance on. */
 const OFF = { on: false, farthest: 'committed', reserved: false, people: [] };
 
+/** A text of the pack; the listing is in English, so one in another language is a fallback. */
+const word = (text: string, locale = 'en') => ({ text, locale, fallback: locale !== 'en' });
+/** An open activity with everything one can have. */
+const SWEEP = { activityId: 'sweep', name: word('Sweep the Yard'), description: word('Spazzi il cortile.', 'it'), seconds: 3_600, costs: [{ resourceKey: 'vigor', amount: 2 }],
+  items: [{ definitionId: 'potion', name: word('Potion'), quantity: 1 }, { definitionId: 'far:pack#oil', name: null, quantity: 2 }],
+  partsOfDay: [word('evening')], weekdays: [], limit: { times: 2, every: 'day', left: 1 }, blocked: null };
+/** An activity that takes nothing but its time. */
+const FREE = { ...SWEEP, description: null, costs: [], items: [], partsOfDay: [], limit: null };
+/** What a place lets the player spend time on: open, begun at other hours only, done for good, done for today, and too expensive. */
+const ACTIVITIES = [SWEEP,
+  { ...FREE, activityId: 'fish', name: word('Fish'), partsOfDay: [word('morning'), word('sera', 'it')], weekdays: [word('Market Day')], blocked: 'COMMAND_ACTIVITY_CLOSED' },
+  { ...FREE, activityId: 'read', name: word('Read'), limit: { times: 1, every: 'campaign', left: 0 }, blocked: 'COMMAND_ACTIVITY_CLOSED' },
+  { ...FREE, activityId: 'rush', name: word('Rush'), limit: { times: 3, every: 'day', left: 0 }, blocked: 'COMMAND_ACTIVITY_CLOSED' },
+  { ...FREE, activityId: 'toil', name: word('Toil'), costs: [{ resourceKey: 'vigor', amount: 9 }], blocked: 'COMMAND_RESOURCE_INSUFFICIENT' }];
+/** The listing with the open activity changed. */
+const busy = (change: Record<string, unknown>) => actionListing({ activities: [{ ...SWEEP, ...change }] });
+
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
 
@@ -56,6 +73,13 @@ describe('Action listing replies', /** Everything the server sends is checked be
     expect(parsed(nothing)).toMatchObject({ available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, maxWaitSeconds: 0 });
     // One rule holds at most 16 rests, but several rules and packs add up to the server's own limit.
     expect(parsed({ rests: manyRests(64) }).rests).toHaveLength(64);
+  });
+
+  it('reads what the player can spend time on', /** Every part but the name and the time can be missing. */ () => {
+    expect(parsed().activities).toEqual([]);
+    expect(parsed({ activities: ACTIVITIES }).activities).toEqual(ACTIVITIES);
+    // A description may be as long as the pack format allows.
+    expect(parsed({ activities: [{ ...SWEEP, description: word('d'.repeat(800)) }] }).activities).toHaveLength(1);
   });
 
   it('reads what the player allows in matters of love and whom it concerns', /** Most adventures have none. */ () => {
@@ -92,6 +116,18 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a stack of nothing', changed('items', { quantity: 0 })],
     ['an unknown quest step', changed('quests', { step: 'complete' })],
     ['a chance above one', changed('rests', { interruptionPercent: 101 })],
+    ['an activity without a name', busy({ name: null })],
+    ['an activity that takes no time', busy({ seconds: 0 })],
+    ['an activity that says what comes of it', busy({ effects: [] })],
+    ['a description longer than a pack can hold', busy({ description: word('d'.repeat(801)) })],
+    ['an activity that uses up nothing of something', busy({ items: [{ definitionId: 'potion', name: null, quantity: 0 }] })],
+    ['more times left than a limit allows', busy({ limit: { times: 2, every: 'day', left: 3 } })],
+    ['a limit over an unknown span', busy({ limit: { times: 2, every: 'week', left: 1 } })],
+    ['an open activity with no time left of its limit', busy({ limit: { times: 2, every: 'day', left: 0 } })],
+    ['a part of the day without a name', busy({ partsOfDay: [null] })],
+    ['a listing without the member for activities', actionListing({ activities: undefined })],
+    ['an activity while nothing is available', actionListing({ ...nothing, activities: [SWEEP] })],
+    ['more activities than the server lists', actionListing({ activities: Array.from({ length: 65 }, () => SWEEP) })],
     ['a negative journey', changed('destinations', { travelSeconds: -1 })],
     ['a wait of nothing', actionListing({ wait: { maxSeconds: 0 } })],
     ['an available listing with a reason', actionListing({ reason: 'COMMAND_MODE_ILLEGAL' })],
@@ -190,6 +226,14 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     expect(resolveAction(parsed(), choice)).toEqual({ ok: false, refusal });
   });
 
+  it('spends time only on an activity that is open now', /** What it takes and gives is decided by the server. */ () => {
+    const listing = parsed({ activities: ACTIVITIES });
+    expect(resolveAction(listing, { kind: 'activity', activityId: 'sweep' })).toEqual({ ok: true, command: { commandType: 'DO_ACTIVITY', payload: { activityId: 'sweep' } } });
+    for (const activityId of ['fish', 'read', 'rush', 'toil', 'nothing']) {
+      expect(resolveAction(listing, { kind: 'activity', activityId })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    }
+  });
+
   it('offers nothing without a listing or while the player may not act', /** Fails closed. */ () => {
     expect(resolveAction(null, { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
     expect(resolveAction(parsed(nothing), { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
@@ -218,7 +262,7 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
         requestKey({ kind: 'promise', recipientActorId: SPEAKER, text: 'Hello', kept, questId, seconds })),
       requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW }),
       requestKey({ kind: 'court', personActorId: SPEAKER, step: 'interested' }), requestKey({ kind: 'court', personActorId: SPEAKER, step: 'courting' }),
-      requestKey({ kind: 'part', personActorId: SPEAKER })];
+      requestKey({ kind: 'part', personActorId: SPEAKER }), requestKey({ kind: 'rest', restId: 'camp' }), requestKey({ kind: 'activity', activityId: 'camp' })];
     expect(new Set(keys).size).toBe(keys.length);
     // An ID that contains the separator does not run into the words.
     const vow = { kind: 'promise', recipientActorId: SPEAKER, kept: 'quest', seconds: null } as const;
@@ -656,6 +700,28 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await review('rest:camp');
     expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['Takes 8 hours.', 'Restores up to 4 Vigor.',
       'Chance of being interrupted: 25%. An interruption halves the rest.']);
+  });
+
+  it('lists what one can spend time on, and says why something cannot begin now', /** The names keep their own language. */ async () => {
+    server.actionsBody = () => actionListing({ activities: ACTIVITIES });
+    await open();
+    const text = (key: string) => (action(key) ?? find(`[data-blocked="${key}"]`))!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(rowsOf('activities')).toBe(5);
+    expect(text('activity:sweep')).toBe('Sweep the Yard · Takes 1 hour.');
+    expect(text('activity:fish')).toContain('Not possible right now. Time of day: morning or sera. Days: Market Day.');
+    expect(find('[data-blocked="activity:fish"]')!.closest('li')!.querySelector('[lang="it"]')!.textContent).toBe('sera');
+    expect(text('activity:read')).toContain('You cannot do this again.');
+    expect(text('activity:rush')).toContain('You cannot do this again today.');
+    expect(text('activity:toil')).toContain('There are not enough resources for this action. Costs 9 Vigor.');
+    expect(['fish', 'read', 'rush', 'toil'].map((id) => action(`activity:${id}`))).toEqual([null, null, null, null]);
+
+    await review('activity:sweep');
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['Spazzi il cortile.', 'Takes 1 hour.', 'Costs 2 Vigor.',
+      'Uses up 1 × Potion and 2 × far:pack#oil.', 'Times you can still do this today: 1.']);
+    server.commandReply = committed;
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'DO_ACTIVITY', payload: { activityId: 'sweep' } });
   });
 
   it('repeats a lost action with the same identity while the playthrough stands still', /** Idempotent retry. */ async () => {
@@ -1129,7 +1195,7 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await refresh();
     await until(() => find('[data-actions-failed]') !== null);
     expect(find('[data-action]')).toBeNull();
-    server.actionsBody = () => actionListing({ ...alone, destinations: [], abilities: [], items: [], quests: [], rests: [], wait: null });
+    server.actionsBody = () => actionListing({ ...alone, destinations: [], abilities: [], items: [], quests: [], rests: [], activities: [], wait: null });
     await refresh();
     await until(() => find('[data-actions-nothing]') !== null);
     expect(find('[data-actions-failed]')).toBeNull();

@@ -139,6 +139,9 @@ final class Expressions {
 
         /** Identities of the dated events of this pack's calendar (P22.10); empty without any. */
         Set<String> datedEvents();
+
+        /** Identities of the activities this pack declares (P22.10-C). */
+        Set<String> activities();
     }
 
     /**
@@ -327,7 +330,7 @@ final class Expressions {
         private Interval atom(String name, Object argument, String at, boolean required) {
             boolean actor = Set.of("attribute", "resource", "skill", "dice").contains(name);
             boolean world = SOCIAL.contains(name) || Set.of("visited", "possesses", "questStatus", "objective", "worldTime",
-                    "partOfDay", "weekday", "happened", "reputation", "clock").contains(name);
+                    "partOfDay", "weekday", "happened", "timesDone", "reputation", "clock").contains(name);
             if (!actor && !world) {
                 throw error("SCHEMA", at, "Unknown operator or atom '" + name + "'");
             }
@@ -389,6 +392,14 @@ final class Expressions {
                                 : "Unknown " + what + " '" + argument + "'; this pack has " + new TreeSet<>(known));
                     }
                     return Interval.bool();
+                }
+                case "timesDone" -> {
+                    // How often the player did an activity of this pack (P22.10-C); each time takes at least a minute of the clock.
+                    if (!context.activities().contains(identifier(argument, at))) {
+                        throw error("REFERENCE_UNKNOWN", at, "Unknown activity '" + argument + "'; this pack has "
+                                + new TreeSet<>(context.activities()));
+                    }
+                    return new Interval(Type.NUMBER, 0, WorldClock.maxUnits("minutes"));
                 }
                 case "reputation" -> {
                     // The player's standing with a faction, derived from ended quests and clamped (P15.2-A).

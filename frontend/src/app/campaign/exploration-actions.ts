@@ -38,6 +38,7 @@ export type ActionChoice =
   /** `recipientActorId` is null while the player has chosen nobody. */
   | { readonly kind: 'give'; readonly itemId: string; readonly recipientActorId: string | null; readonly quantity: number }
   | { readonly kind: 'rest'; readonly restId: string }
+  | { readonly kind: 'activity'; readonly activityId: string }
   | { readonly kind: 'wait'; readonly seconds: number };
 
 /** Waiting times offered, in seconds; only those within the list's limit are shown. */
@@ -79,6 +80,7 @@ export function rowKey(choice: ActionChoice): string {
     case 'wear': return `wear:${choice.itemId}`;
     case 'give': return `give:${choice.itemId}`;
     case 'rest': return `rest:${choice.restId}`;
+    case 'activity': return `activity:${choice.activityId}`;
     case 'wait': return `wait:${choice.seconds}`;
   }
 }
@@ -230,6 +232,8 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
       return command('TRANSFER_ITEM', { itemInstanceId: choice.itemId, recipientActorId: choice.recipientActorId, quantity: choice.quantity });
     }
     case 'rest': return listing.rests.some((rest) => rest.restId === choice.restId) ? command('REST', { restId: choice.restId }) : refused('NOT_LISTED');
+    case 'activity': return listing.activities.some((known) => known.activityId === choice.activityId && known.blocked === null)
+      ? command('DO_ACTIVITY', { activityId: choice.activityId }) : refused('NOT_LISTED');
     case 'wait': return Number.isInteger(choice.seconds) && choice.seconds >= 1 && choice.seconds <= listing.maxWaitSeconds
       ? command('WAIT', { seconds: choice.seconds }) : refused('NOT_LISTED');
   }

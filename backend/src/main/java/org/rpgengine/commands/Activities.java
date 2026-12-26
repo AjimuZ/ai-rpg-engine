@@ -1,0 +1,209 @@
+package org.rpgengine.commands;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+
+import org.rpgengine.content.CampaignCalendar;
+import org.rpgengine.content.CampaignPackSnapshot;
+import org.rpgengine.content.CompiledPack;
+import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.rules.WorldCalendar;
+import org.rpgengine.rules.WorldClock;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * What the player can spend time on at a place (P22.10-C, ADR 0095), such as helping at a stall or studying by a lamp: where and when it
+ * can begin, how long it lasts, what it takes and what comes of it. Everything is authored; {@link CommandRules} decides whether an
+ * activity can begin and {@link LocalActionResolver} what it changes, with the effects of an item's use.
+ *
+ * <p>How often something was done is counted from the public event {@code ACTIVITY_DONE} of each time, so nothing else is stored.
+ */
+final class Activities {
+    /** Static reads only. */
+    private Activities() {
+    }
+
+    /** What a limit counts over. */
+    enum Every {
+        /** One day of the world, from midnight; an activity belongs to the day it began on. */
+        DAY,
+        /** The whole campaign. */
+        CAMPAIGN;
+
+        /** @return the authored spelling */
+        String token() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        /** @return the value with that spelling; an unknown one is a defect of the compiler */
+        static Every of(String token) {
+            return Arrays.stream(values()).filter(every -> every.token().equals(token)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("unknown limit"));
+        }
+    }
+
+    /**
+     * How often an activity can be done.
+     *
+     * @param times at least once
+     * @param every over what
+     */
+    record Limit(int times, Every every) {
+        /** Require at least one time. */
+        Limit {
+            Objects.requireNonNull(every, "every");
+            if (times < 1) {
+                throw new IllegalArgumentException("a limit allows an activity at least once");
+            }
+        }
+    }
+
+    /**
+     * When an activity can begin, in the calendar its pack was written against.
+     *
+     * @param calendar that calendar
+     * @param parts parts of the day it can begin in, or none for all of them
+     * @param weekdays days of the week it can begin on, or none for all of them
+     */
+    record Hours(WorldCalendar calendar, Set<String> parts, Set<String> weekdays) {
+        /** Freeze the sets. */
+        Hours {
+            Objects.requireNonNull(calendar, "calendar");
+            parts = Set.copyOf(parts);
+            weekdays = Set.copyOf(weekdays);
+        }
+
+        /**
+         * @param seconds world time
+         * @return whether the activity can begin then
+         */
+        boolean open(long seconds) {
+            return (parts.isEmpty() || parts.contains(calendar.part(seconds).id()))
+                    && (weekdays.isEmpty() || weekdays.contains(calendar.weekday(seconds).id()));
+        }
+
+        /** @return what its parts of the day are called, in the order of a day; empty when it can always begin */
+        List<WorldCalendar.Name> partNames() {
+            return calendar.parts().stream().filter(part -> parts.contains(part.id())).map(WorldCalendar.Part::name).toList();
+        }
+
+        /** @return what its days are called, in the order of a week; empty when it can begin on every day */
+        List<WorldCalendar.Name> weekdayNames() {
+            return calendar.weekdays().stream().filter(day -> weekdays.contains(day.id())).map(WorldCalendar.Weekday::name).toList();
+        }
+    }
+
+    /**
+     * One activity.
+     *
+     * @param name what it is called, by language
+     * @param description what the character does, by language; empty without one
+     * @param seconds how long it lasts
+     * @param place canonical ID of the only place where it can be done, or null
+     * @param tag tag a place needs for it, or null; never beside {@code place}
+     * @param hours when it can begin
+     * @param when condition over what the player did and has, or null
+     * @param items units it uses up by canonical item ID, in that order
+     * @param limit how often it can be done, or null without a limit
+     * @param contract what it costs and what comes of it, for the character alone, in the vocabulary of its pack
+     */
+    record Activity(Map<String, TopicRules.Wording> name, Map<String, TopicRules.Wording> description, long seconds, String place,
+            String tag, Hours hours, QuestPredicate when, Map<String, Integer> items, Limit limit,
+            CommandRuleCatalog.Ability contract) {
+        /** Require a name, a duration and a contract that aims at nobody else, and freeze the parts. */
+        Activity {
+            name = Map.copyOf(name);
+            description = Map.copyOf(description);
+            Objects.requireNonNull(hours, "hours");
+            items = Collections.unmodifiableMap(new TreeMap<>(items));
+            if (name.isEmpty() || seconds < WorldClock.MINUTE || seconds > WorldClock.MAX_STEP_SECONDS || place != null && tag != null
+                    || !contract.targetPolicy().equals("self")) {
+                throw new IllegalArgumentException("an activity is out of bounds");
+            }
+        }
+
+        /**
+         * @param location canonical ID of a place
+         * @param facts its rules, or null when the content does not know it
+         * @return whether the activity can be done there
+         */
+        boolean at(String location, CommandRuleCatalog.Location facts) {
+            return place != null ? place.equals(location) : tag == null || facts != null && facts.tags().contains(tag);
+        }
+    }
+
+    /**
+     * Read the validated activities of one rule.
+     *
+     * @param snapshot compiled closure, for canonical identities
+     * @param pack pack that declares the rule
+     * @param rule local definition ID of the rule, which owns the texts
+     * @param declared its {@code activities} list
+     * @return the activities by the ID they have in the pack, in the author's order
+     */
+    static Map<String, Activity> compile(CampaignPackSnapshot snapshot, CompiledPack pack, String rule, List<Map<?, ?>> declared) {
+        var calendar = CampaignCalendar.own(pack);
+        var activities = new java.util.LinkedHashMap<String, Activity>();
+        for (Map<?, ?> activity : declared) {
+            String id = (String) activity.get("id");
+            String field = "/activities/" + id;
+            var costs = new HashMap<String, Integer>();
+            for (Map<?, ?> cost : entries(activity.get("costs"))) {
+                costs.put((String) cost.get("resource"), ((Number) cost.get("amount")).intValue());
+            }
+            var items = new HashMap<String, Integer>();
+            for (Map<?, ?> item : entries(activity.get("items"))) {
+                items.put(snapshot.resolve(pack, (String) item.get("item"), "item").id(),
+                        item.get("quantity") instanceof Number units ? units.intValue() : 1);
+            }
+            var limit = activity.get("limit") instanceof Map<?, ?> bound
+                    ? new Limit(((Number) bound.get("times")).intValue(), Every.of((String) bound.get("every"))) : null;
+            activities.put(id, new Activity(TopicRules.wordings(pack.localization(), rule, field + "/name"),
+                    activity.get("description") == null ? Map.of()
+                            : TopicRules.wordings(pack.localization(), rule, field + "/description"),
+                    WorldClock.seconds(((Number) activity.get("minutes")).intValue()),
+                    activity.get("place") instanceof String place ? snapshot.resolve(pack, place, "location").id() : null,
+                    (String) activity.get("locationTag"), new Hours(calendar, words(activity.get("partsOfDay")),
+                            words(activity.get("weekdays"))),
+                    activity.get("when") == null ? null : QuestPredicate.compile(activity.get("when"), snapshot, pack), items, limit,
+                    new CommandRuleCatalog.Ability(pack.parsed().manifest().id(), List.of(), Set.of(), costs, "self", 1,
+                            EffectProgram.compile(activity.get("effects"), snapshot, pack, null))));
+        }
+        return activities;
+    }
+
+    /**
+     * How often the player can still do a limited activity.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction, which gives one consistent view
+     * @param campaign campaign already authorized by the caller
+     * @param player the player's actor
+     * @param id canonical activity ID
+     * @param limit its limit
+     * @param now world time
+     * @return the times left, 0 when it cannot be done again for now
+     */
+    static int left(JdbcTemplate jdbc, UUID campaign, UUID player, String id, Limit limit, long now) {
+        long done = Objects.requireNonNull(jdbc.queryForObject("select count(*) from campaign_event where campaign_id = ? and actor_id = ? "
+                + "and event_type = 'ACTIVITY_DONE' and payload ->> 'activityId' = ? and (? or payload ->> 'day' = ?)", Long.class,
+                campaign, player, id, limit.every() == Every.CAMPAIGN, String.valueOf(WorldClock.read(now).day())));
+        return (int) Math.max(0, limit.times() - done);
+    }
+
+    private static List<Map<?, ?>> entries(Object value) {
+        return value instanceof List<?> list ? list.stream().<Map<?, ?>>map(entry -> (Map<?, ?>) entry).toList() : List.of();
+    }
+
+    private static Set<String> words(Object value) {
+        return value instanceof List<?> list ? list.stream().map(String.class::cast).collect(java.util.stream.Collectors.toSet())
+                : Set.of();
+    }
+}

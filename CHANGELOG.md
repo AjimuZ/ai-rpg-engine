@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Activities (P22.10, third part), 26 December 2026
+
+- An adventure can offer things to spend time on, such as helping at a stall or studying by a lamp. "What you can do here" lists those of the
+  place you are at. Before you confirm you see how long one takes, what it costs and uses up, and how often you can still do it.
+- One that is closed now is listed too, with its hours or what you are missing.
+- For authors: the rule type `activities` and the condition `timesDone` ([details](docs/09-adventure-packs.md)).
+- The included adventures do not have activities yet.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — Dated events and what is coming (P22.10, second part), 26 December 2026
 
 - An adventure can say what happens on a given day, such as a market on the evening of day 3. You are told once when it happens, also when

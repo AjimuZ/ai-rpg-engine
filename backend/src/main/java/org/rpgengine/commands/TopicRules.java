@@ -156,7 +156,7 @@ record TopicRules(List<Topic> topics) {
     }
 
     /** One text in both languages of the game. */
-    private static Map<String, Wording> wordings(PackLocalization texts, String definition, String field) {
+    static Map<String, Wording> wordings(PackLocalization texts, String definition, String field) {
         var english = texts.resolve(definition, field, "en");
         var italian = texts.resolve(definition, field, "it");
         return Map.of("en", new Wording(english.text(), english.locale()), "it", new Wording(italian.text(), italian.locale()));

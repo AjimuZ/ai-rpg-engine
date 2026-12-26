@@ -49,6 +49,8 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_QUEST_UNAVAILABLE: () => $localize`:@@campaign.error.questUnavailable:That quest is not available for this action. Nothing was changed.`,
   COMMAND_TIME_ILLEGAL: () => $localize`:@@campaign.error.timeIllegal:That much time cannot pass at once. Nothing was changed.`,
   COMMAND_REST_UNAVAILABLE: () => $localize`:@@campaign.error.restUnavailable:You cannot rest like that here. Nothing was changed.`,
+  COMMAND_ACTIVITY_UNAVAILABLE: () => $localize`:@@campaign.error.activityUnavailable:You cannot do that activity here. Nothing was changed.`,
+  COMMAND_ACTIVITY_CLOSED: () => $localize`:@@campaign.error.activityClosed:That activity cannot begin now. Nothing was changed.`,
   COMMAND_ENCOUNTER_UNAVAILABLE: () => $localize`:@@campaign.error.encounterUnavailable:That encounter cannot begin here and now. Nothing was changed.`,
   COMMAND_TURN_UNAVAILABLE: () => $localize`:@@campaign.error.turnUnavailable:It is not your turn to act. Nothing was changed.`,
   COMMAND_ACTION_POINTS_INSUFFICIENT: () => $localize`:@@campaign.error.actionPointsInsufficient:You do not have enough action points left. Nothing was changed.`,
@@ -152,6 +154,7 @@ export function commandTypeLabel(commandType: string): string {
     case 'SUSPEND_QUEST': return $localize`:@@campaign.command.suspendQuest:Set a quest aside`;
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
     case 'REST': return $localize`:@@campaign.command.rest:Rest`;
+    case 'DO_ACTIVITY': return $localize`:@@campaign.command.doActivity:Spend time on something`;
     case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
     case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
     case 'ASK_ROMANCE': return $localize`:@@campaign.command.askRomance:Ask about a romance`;

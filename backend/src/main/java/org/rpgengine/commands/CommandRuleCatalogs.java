@@ -61,6 +61,8 @@ public class CommandRuleCatalogs {
             "KEEP_PROMISE", "RELEASE_PROMISE",
             // How somebody answers a romance is a pinned rule (P22.7-D).
             "ASK_ROMANCE", "END_ROMANCE",
+            // Where, when and with what an activity can be done is a pinned rule (P22.10-C).
+            "DO_ACTIVITY",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

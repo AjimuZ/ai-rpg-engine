@@ -409,6 +409,8 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_QUEST_UNAVAILABLE` | P10.3: the quest is unknown, undiscovered, hidden background content, ended, or not in the status the request needs (accept needs `available`, suspend `active`, resume `suspended`) |
 | 422 | `COMMAND_TIME_ILLEGAL` | P10.4: a wait longer than four hours, or a duration (waiting, travel or rest) that would carry the bounded world clock past its end |
 | 422 | `COMMAND_REST_UNAVAILABLE` | P10.4: the rest policy is unknown, the location lacks its required tag, or it restores resources of another vocabulary than the player's |
+| 422 | `COMMAND_ACTIVITY_UNAVAILABLE` | P22.10-C: the activity is unknown, belongs to another place, or its condition does not hold; the three are not told apart |
+| 422 | `COMMAND_ACTIVITY_CLOSED` | P22.10-C: the activity cannot begin at this hour or on this day, or was done as often as it can be for now |
 | 422 | `COMMAND_ENCOUNTER_UNAVAILABLE` | P11.1: the encounter is unknown, belongs to another location or vocabulary, the player is defeated (Health at its minimum) or has a mapped role attribute that is missing, not an integer or outside the supported range 0..6, an encounter is already active, or the declared opening strike is forbidden by the template or names no hostile participant. P13.2-C.5: or the named prepared fight is not one of this campaign for that encounter at its present revision |
 | 422 | `COMMAND_TURN_UNAVAILABLE` | P11.2: the tactical intention is not legal now: initiative is already rolled, there is no active encounter, or it is not the player's own decision (another participant acts or the round has closed); nothing is queued |
 | 422 | `COMMAND_ACTION_POINTS_INSUFFICIENT` | P11.2: the move or declared action costs more action points than remain in the player's activation |
@@ -1004,7 +1006,7 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, and since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, and since P22.10-C `DO_ACTIVITY`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -1041,6 +1043,11 @@ this order:
 - `quests` (`questId`, `name`, `step`): the known quests the player can `accept`, `suspend` or `resume`, at most 64;
 - `rests` (`restId`, `name`, `seconds`, `interruptionPercent`, `restores` of `resourceKey` and `amount`): the rests that can be
   taken here now, at most 64. An interruption halves the length and the amounts;
+- `activities` (P22.10-C, [ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md); written, not built, not run): what the player can
+  spend time on at this place, at most 64, by ID: `activityId`, `name`, nullable `description`, `seconds`, `costs` as above, `items` used up
+  (`definitionId`, `name`, `quantity`), `partsOfDay` and `weekdays` in which it can begin (names, empty when they do not matter), `limit`
+  (`times`, `every` `day` or `campaign`, `left`) or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED` or
+  `COMMAND_RESOURCE_INSUFFICIENT`. Its texts are the author's and never null. An activity whose condition does not hold is absent;
 - `wait` (`maxSeconds`), or null when no more time can pass;
 - `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance)).
 

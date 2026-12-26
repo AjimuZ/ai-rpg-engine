@@ -52,6 +52,8 @@ class EventWordingTest {
         assertEquals("Mira trades with Warden: gives 1 × Shield, receives 20 × Coin.", state(quests, SupportedLocale.EN, "ITEM_TRADED",
                 "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN + "\",\"offered\":[{\"definitionId\":\"shield\","
                         + "\"quantity\":1}],\"requested\":[{\"definitionId\":\"coin\",\"quantity\":20}]}"));
+        assertEquals("Mira uses up 2 × Lamp Oil.", state(quests, SupportedLocale.EN, "ITEM_SPENT",
+                "{\"actorId\":\"" + PLAYER + "\",\"definitionId\":\"lamp-oil\",\"quantity\":2}"));
         assertEquals("Mira accepts the quest Find the Waystone.", state(quests, SupportedLocale.EN, "QUEST_ACCEPTED",
                 "{\"actorId\":\"" + PLAYER + "\",\"questId\":\"survey\"}"));
     }

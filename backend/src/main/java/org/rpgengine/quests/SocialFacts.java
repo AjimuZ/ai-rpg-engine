@@ -27,8 +27,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * @param facts what is so
  * @param bonds current value of every bond a condition reads, the one it began with included
+ * @param done how often the character did every activity a condition counts, by canonical ID (P22.10-C); one never done may be absent
  */
-public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
+public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String, Integer> done) {
     /** Nothing asked for, or nothing so. */
     public static final SocialFacts NONE = new SocialFacts(Set.of(), Map.of());
 
@@ -36,6 +37,12 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
     public SocialFacts {
         facts = Set.copyOf(facts);
         bonds = Map.copyOf(bonds);
+        done = Map.copyOf(done);
+    }
+
+    /** Facts without activities, the shape used before P22.10-C. */
+    public SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
+        this(facts, bonds, Map.of());
     }
 
     /** One thing that is so or not. People, places, facts and fights are named by their canonical definition. */
@@ -103,12 +110,14 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
      *
      * @param facts every fact named
      * @param bonds every bond value named
+     * @param activities every activity counted, by canonical ID
      */
-    public record Needs(Set<Fact> facts, Set<Bond> bonds) {
+    public record Needs(Set<Fact> facts, Set<Bond> bonds, Set<String> activities) {
         /** Freeze the parts. */
         public Needs {
             facts = Set.copyOf(facts);
             bonds = Set.copyOf(bonds);
+            activities = Set.copyOf(activities);
         }
 
         /**
@@ -118,14 +127,17 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
         public static Needs of(Stream<QuestPredicate> conditions) {
             var facts = new HashSet<Fact>();
             var bonds = new HashSet<Bond>();
+            var activities = new HashSet<String>();
             conditions.flatMap(QuestPredicate::nodes).forEach(node -> {
                 if (node instanceof QuestPredicate.Social social) {
                     facts.addAll(social.any());
                 } else if (node instanceof QuestPredicate.BondValue value) {
                     bonds.add(value.bond());
+                } else if (node instanceof QuestPredicate.TimesDone times) {
+                    activities.add(times.activity());
                 }
             });
-            return new Needs(facts, bonds);
+            return new Needs(facts, bonds, activities);
         }
 
         /** The people named by one kind of fact. */
@@ -154,7 +166,22 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
         }
         var all = new HashSet<>(facts);
         all.addAll(more);
-        return new SocialFacts(all, bonds);
+        return new SocialFacts(all, bonds, done);
+    }
+
+    /** @return how often that activity was done, zero for one no condition asked for */
+    public int times(String activity) {
+        return done.getOrDefault(activity, 0);
+    }
+
+    /**
+     * @param activity canonical ID of an activity a command itself does
+     * @return these facts with that activity done once more
+     */
+    public SocialFacts did(String activity) {
+        var all = new HashMap<>(done);
+        all.merge(activity, 1, Integer::sum);
+        return new SocialFacts(facts, bonds, all);
     }
 
     /**
@@ -168,7 +195,7 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
      * @return the facts
      */
     public static SocialFacts read(JdbcTemplate jdbc, UUID campaign, UUID player, Needs needs, Map<String, RelationshipRules> rules) {
-        if (needs.facts().isEmpty() && needs.bonds().isEmpty()) {
+        if (needs.facts().isEmpty() && needs.bonds().isEmpty() && needs.activities().isEmpty()) {
             return NONE;
         }
         var found = new HashSet<Fact>();
@@ -235,7 +262,14 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds) {
                         found.addAll(Fight.settled(row.getString(1), row.getString(2)));
                     }, campaign, player, fights.toArray(new String[0]));
         }
-        return new SocialFacts(found, bonds(jdbc, campaign, player, needs.bonds(), actors, rules));
+        var done = new HashMap<String, Integer>();
+        if (!needs.activities().isEmpty()) {
+            jdbc.query("select payload ->> 'activityId', count(*) from campaign_event where campaign_id = ? and actor_id = ? and "
+                    + "event_type = 'ACTIVITY_DONE' and payload ->> 'activityId' = any(cast(? as text[])) group by 1", row -> {
+                        done.put(row.getString(1), row.getInt(2));
+                    }, campaign, player, needs.activities().toArray(new String[0]));
+        }
+        return new SocialFacts(found, bonds(jdbc, campaign, player, needs.bonds(), actors, rules), done);
     }
 
     /** The people of the campaign with these definitions, each definition once. */

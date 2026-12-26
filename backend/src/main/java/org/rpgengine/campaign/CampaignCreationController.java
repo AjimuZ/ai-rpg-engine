@@ -311,6 +311,8 @@ public class CampaignCreationController {
             case OFFER_UNAVAILABLE -> error(422, "COMMAND_OFFER_UNAVAILABLE");
             case ADVANCEMENT_UNAVAILABLE -> error(422, "COMMAND_ADVANCEMENT_UNAVAILABLE");
             case LOOT_UNAVAILABLE -> error(422, "COMMAND_LOOT_UNAVAILABLE");
+            case ACTIVITY_UNAVAILABLE -> error(422, "COMMAND_ACTIVITY_UNAVAILABLE");
+            case ACTIVITY_CLOSED -> error(422, "COMMAND_ACTIVITY_CLOSED");
         };
     }
 

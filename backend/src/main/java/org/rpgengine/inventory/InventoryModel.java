@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -32,6 +33,8 @@ import java.util.function.Supplier;
  * </ul>
  */
 public final class InventoryModel {
+    /** Most stacks one {@link #spend} takes from, so a command changes a bounded number of rows. */
+    public static final int MAX_SPENT_STACKS = 16;
     private final Map<UUID, Work> stacks = new LinkedHashMap<>();
     private final Supplier<UUID> identities;
 
@@ -150,10 +153,7 @@ public final class InventoryModel {
             throw new IllegalArgumentException("the payer holds fewer units than the price");
         }
         // The moves below change the stacks, so the order is fixed before the first one.
-        var held = stacks.values().stream()
-                .filter(work -> work.owner.equals(from) && work.definition.equals(definition) && work.quantity > 0)
-                .sorted(Comparator.comparingInt((Work work) -> -work.quantity).thenComparing(work -> work.id.toString()))
-                .toList();
+        var held = largest(from, definition);
         int left = quantity;
         for (Work work : held) {
             int moved = Math.min(left, work.quantity);
@@ -163,6 +163,36 @@ public final class InventoryModel {
                 return;
             }
         }
+    }
+
+    /**
+     * Use up units of one definition, whichever stacks hold them, the largest first.
+     *
+     * @param owner holding actor
+     * @param definition canonical definition ID
+     * @param quantity units, at least one
+     * @param worn stacks that are left alone because they are worn
+     * @throws IllegalArgumentException if the {@value #MAX_SPENT_STACKS} largest other stacks hold fewer units
+     */
+    public void spend(UUID owner, String definition, int quantity, Set<UUID> worn) {
+        var held = largest(owner, definition).stream().filter(work -> !worn.contains(work.id)).limit(MAX_SPENT_STACKS).toList();
+        if (quantity < 1 || held.stream().mapToLong(work -> work.quantity).sum() < quantity) {
+            throw new IllegalArgumentException("the actor holds fewer units than are used up");
+        }
+        int left = quantity;
+        for (Work work : held) {
+            int used = Math.min(left, work.quantity);
+            work.quantity -= used;
+            left -= used;
+        }
+    }
+
+    /** The live stacks of one definition, the largest first. */
+    private List<Work> largest(UUID owner, String definition) {
+        return stacks.values().stream()
+                .filter(work -> work.owner.equals(owner) && work.definition.equals(definition) && work.quantity > 0)
+                .sorted(Comparator.comparingInt((Work work) -> -work.quantity).thenComparing(work -> work.id.toString()))
+                .toList();
     }
 
     /**

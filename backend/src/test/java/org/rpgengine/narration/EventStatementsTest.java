@@ -259,6 +259,27 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "RESOURCE_RECOVERED", "{\"actorId\":\"" + PLAYER + "\",\"resourceKey\":\"vigor\"}"));
     }
 
+    /** An activity is told with the author's name and words for it, and what it used up is told like any item (P22.10-C). */
+    @Test
+    void statesActivitiesInBothLocales() {
+        String plain = "{\"actorId\":\"" + PLAYER + "\",\"activityId\":\"sweep\",\"name\":\"Sweep the Yard\",\"locale\":\"en\","
+                + "\"seconds\":3600,\"day\":1}";
+        assertEquals("Mira spends 60 minutes on this activity: \"Sweep the Yard\".", state(SupportedLocale.EN, "ACTIVITY_DONE", plain));
+        assertEquals("Mira si dedica per 60 minuti a questa attività: \"Sweep the Yard\".",
+                state(SupportedLocale.IT, "ACTIVITY_DONE", plain));
+        String told = plain.replace("\"day\":1", "\"day\":1,\"statement\":\"You sweep by lantern light.\"");
+        assertEquals("Mira spends 60 minutes on this activity: \"Sweep the Yard\". In detail: \"You sweep by lantern light.\"",
+                state(SupportedLocale.EN, "ACTIVITY_DONE", told));
+        assertEquals("Mira si dedica per 60 minuti a questa attività: \"Sweep the Yard\". Nel dettaglio: \"You sweep by lantern light.\"",
+                state(SupportedLocale.IT, "ACTIVITY_DONE", told));
+        String spent = "{\"actorId\":\"" + PLAYER + "\",\"definitionId\":\"coin\",\"quantity\":5}";
+        assertEquals("Mira uses up 5 × coin.", state(SupportedLocale.EN, "ITEM_SPENT", spent));
+        assertEquals("Mira consuma 5 × coin.", state(SupportedLocale.IT, "ITEM_SPENT", spent));
+        assertEquals(null, state(SupportedLocale.EN, "ACTIVITY_DONE", plain.replace("\"seconds\":3600,", "")));
+        assertEquals(null, state(SupportedLocale.EN, "ACTIVITY_DONE", plain.replace("\"day\":1", "\"day\":1,\"statement\":7")));
+        assertEquals(null, state(SupportedLocale.EN, "ITEM_SPENT", "{\"actorId\":\"" + PLAYER + "\",\"definitionId\":\"coin\"}"));
+    }
+
     /** Encounter entry states the template and the player's zone, and a declared opening strike (P11.1). */
     @Test
     void statesEncounterEntry() {

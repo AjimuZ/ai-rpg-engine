@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Real PostgreSQL proof that the listed exploration options are the admission gate's own answer: what is listed is admitted on
  * the same state, what is refused is either absent (places, people, quests and rests) or carries the refusal's category
  * (learned abilities), and reading them works in a read-only snapshot and changes nothing. What can be done with held items is
- * proven by {@code ItemCommandsTest}, and rests and quests over time by {@code ClockCommandsTest}.
+ * proven by {@code ItemCommandsTest}, and rests, activities and quests over time by {@code ClockCommandsTest}.
  */
 @SpringBootTest
 class ExplorationOptionsTest {
@@ -106,6 +106,7 @@ class ExplorationOptionsTest {
         assertEquals(List.of(), options.promises());
         // The dependency's rest restores a resource of its own vocabulary, which the player does not have.
         assertEquals(List.of(new Rest("breath", 600, 0, List.of(new Cost("vigor", 2)))), options.rests());
+        assertEquals(List.of(), options.activities(), "this pack has nothing to spend time on");
         assertEquals(WorldClock.MAX_WAIT_SECONDS, options.maxWaitSeconds());
         assertEquals(before, snapshot());
     }

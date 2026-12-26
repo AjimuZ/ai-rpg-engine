@@ -363,6 +363,7 @@ advances it.
 | `WAIT` | `seconds` (exact integer 1..86,400 on the wire) | At most 14,400 and the step fits the clock (`TIME_ILLEGAL`) |
 | `MOVE` | `destinationId` | As before, plus the link's duration fits the clock (`TIME_ILLEGAL`) |
 | `REST` | `restId` (1..256 characters) | The pinned rest policy exists, the player's location carries its `locationTag` if it has one, a restoring policy uses the player's resource vocabulary, and the full duration fits the clock (`REST_UNAVAILABLE`, or `TIME_ILLEGAL` for the clock) |
+| `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `ACTIVITY_CLOSED`, `RESOURCE_INSUFFICIENT`, `EFFECT_UNSUPPORTED` or `TIME_ILLEGAL`) |
 
 The rest policy, not the payload, decides the duration, the interruption chance, the restored amounts and
 the conditions removed. A policy with an interruption chance reserves one durable percentile draw: a draw
@@ -757,6 +758,23 @@ told, oldest first, at most eight. The others follow with the next command. An e
 The order of a command is therefore: its own effects, dated events, quests, lives, promises that end. The condition `happened` reads the
 clock after the command, so a quest that waits for the event can open in the same command, right after it is told.
 
+### P22.10-C activities
+
+Decision: [ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md). Written, not built and not run.
+
+`DO_ACTIVITY` {`activityId`} does one activity of the pinned content. The gate asks in this order, and the first answer that fails is the
+refusal:
+
+1. it exists, belongs to the player's place and its condition holds (`ACTIVITY_UNAVAILABLE`, one answer for all three);
+2. the engine can carry out what comes of it (`EFFECT_UNSUPPORTED`);
+3. it can begin at this hour and on this day, and its limit is not reached (`ACTIVITY_CLOSED`);
+4. the player can pay its costs and holds, unworn, the items it uses up (`RESOURCE_INSUFFICIENT`);
+5. its duration fits the clock (`TIME_ILLEGAL`).
+
+The commit writes `ACTIVITY_DONE`, one `RESOURCE_SPENT` for each cost, one `ITEM_SPENT` for each kind of item, then the events of its effects,
+and moves the clock by the authored minutes. After that it goes on like every command: dated events, quests, lives, promises that end.
+Quests and lives count this time already.
+
 ### P22.6-A lives
 
 Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
@@ -807,6 +825,7 @@ operation, never reused by another one and never re-rolled for it.
 | `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor. With a promise, `PROMISE_MADE` instead of the last two ([below](#p225-c-promises)). With a topic that begins a stage of a bond, `BOND_DEEPENED` {actorId, counterpartyActorId, stageId, name, locale} last (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
+| `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
 | `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |
@@ -815,8 +834,8 @@ operation, never reused by another one and never re-rolled for it.
 Every action advances the game turn once and resolves to **no pending decision** (`null`),
 which also clears the creation `STARTING_SITUATION` marker: the player may then submit any
 registered exploration intention. Typed clarification, choice and encounter decisions arrive
-with P08.2, P10.3 and P11. Durations follow the P10.4 world clock: only travel, waiting and rest
-take world time; abilities, speech and item commands take none. Every
+with P08.2, P10.3 and P11. Durations follow the P10.4 world clock: only travel, waiting, rest
+and activities take world time; abilities, speech and item commands take none. Every
 commit requires narration (`NARRATION_REQUIRED` outbox intent); narration itself is P08.
 
 **Effect programs.** The rule catalog compiles each ability's validated effect tree into

@@ -79,7 +79,8 @@ class ActionsHttpTest {
     void listsTheOptionsInAFixedShape() throws Exception {
         JsonNode body = listing(world.campaign());
         assertEquals(List.of("scope", "locale", "available", "reason", "interpretation", "self", "destinations", "people",
-                "topics", "pledges", "promises", "abilities", "items", "quests", "rests", "wait", "romance"), names(body));
+                "topics", "pledges", "promises", "abilities", "items", "quests", "rests", "activities", "wait", "romance"),
+                names(body));
         assertEquals(JSON.readTree("{\"adventureId\":\"" + world.adventure() + "\",\"campaignId\":\"" + world.campaign()
                 + "\",\"contentRevisionId\":\"" + world.revision() + "\",\"stateRevision\":0}"), body.get("scope"));
         assertEquals(List.of("adventureId", "campaignId", "contentRevisionId", "stateRevision"), names(body.get("scope")));
@@ -108,6 +109,7 @@ class ActionsHttpTest {
         assertEquals("[{\"restId\":\"breath\",\"name\":{\"text\":\"Rest\",\"locale\":\"en\",\"fallback\":false},\"seconds\":600,"
                 + "\"interruptionPercent\":0,\"restores\":[{\"resourceKey\":\"vigor\",\"amount\":2}]}]",
                 body.get("rests").toString());
+        assertEquals("[]", body.get("activities").toString());
         assertEquals("{\"maxSeconds\":14400}", body.get("wait").toString());
         assertTrue(body.get("romance").isNull(), "nobody in this pack can be interested");
     }
@@ -190,7 +192,7 @@ class ActionsHttpTest {
         assertEquals(code, body.get("reason").asText());
         assertTrue(body.get("self").isNull() && body.get("wait").isNull() && body.get("romance").isNull());
         for (String list : List.of("destinations", "people", "topics", "pledges", "promises", "abilities", "items", "quests",
-                "rests")) {
+                "rests", "activities")) {
             assertEquals("[]", body.get(list).toString(), list);
         }
     }

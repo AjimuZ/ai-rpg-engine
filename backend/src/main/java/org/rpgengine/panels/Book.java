@@ -72,7 +72,7 @@ public class Book {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** Events that give the player an item, take one away or use one. */
     private static final String[] ITEM_EVENTS = {"ITEM_CREATED", "ITEM_TRANSFERRED", "GIFT_DECLINED", "ITEM_TRADED", "ITEM_USED",
-            "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED"};
+            "ITEM_SPENT", "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED"};
     /** Whether the player's character, the next parameter, took part in such an event. */
     private static final String MINE = "? in (e.payload ->> 'actorId', e.payload ->> 'counterpartyActorId', "
             + "e.payload ->> 'recipientActorId', e.payload ->> 'fromActorId', e.payload ->> 'toActorId')";

@@ -161,6 +161,18 @@ public final class PackCompiler {
     /** Authored spellings of where a faction clock's time ticks are counted from (P15.2-B). */
     private static final Set<String> CLOCK_ORIGINS = java.util.Arrays.stream(FactionClockRules.Origin.values())
             .map(FactionClockRules.Origin::token).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    /** Rule type that declares activities, and the list that holds them (P22.10-C). */
+    private static final String ACTIVITIES = "activities";
+    /** Most activities of one rule, and the longest name and description of one. */
+    static final int ACTIVITIES_MAX = 32;
+    public static final int ACTIVITY_NAME_MAX = 80;
+    public static final int ACTIVITY_TEXT_MAX = 400;
+    /** Most kinds of item one activity uses up, most units of one, and most times a limit allows. */
+    static final int ACTIVITY_ITEMS_MAX = 4;
+    static final int ACTIVITY_UNITS_MAX = 999;
+    static final int ACTIVITY_TIMES_MAX = 99;
+    /** What can come of an activity: the effects that work outside a fight and are aimed at nobody else. */
+    private static final Set<String> ACTIVITY_EFFECTS = Set.of("heal", "modifyResource", "createItem", "conditional");
     /** A time of day on the 24-hour clock, {@code HH:MM}. */
     private static final java.util.regex.Pattern DAY_TIME = java.util.regex.Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
     /** When a pack may tell of a dated event. */
@@ -274,6 +286,10 @@ public final class PackCompiler {
         private final List<PackWarning> warnings = new ArrayList<>();
         /** Effect nodes counted so far in the current ability effect list or condition tick list. */
         private int effectNodes;
+        /** Effect types the current list may use. */
+        private Set<String> effectTypes = EFFECT_TYPES;
+        /** Activity IDs, unique within the pack (P22.10-C). */
+        private final Set<String> activityIds = new HashSet<>();
 
         /** Deeds that the endings of this pack's quests and fights show, and the relationship causes that name one (P22.7-A). */
         private final Set<String> deeds = new HashSet<>();
@@ -618,7 +634,7 @@ public final class PackCompiler {
          */
         private static int rulePass(Definition definition) {
             Object type = definition.data().get("ruleType");
-            return "creative".equals(type) ? 2 : Set.of("derivedStats", "rest", "combat").contains(type) ? 1 : 0;
+            return "creative".equals(type) ? 2 : Set.of("derivedStats", "rest", "combat", ACTIVITIES).contains(type) ? 1 : 0;
         }
 
         /** Dispatch one definition to its kind-specific validator. */
@@ -647,7 +663,7 @@ public final class PackCompiler {
         /** Register the rule vocabularies; unknown rule types fail closed rather than being ignored. */
         private void rule(Fields f) {
             String type = f.choice("ruleType", Set.of("attributes", "resources", "rarityTiers",
-                    "derivedStats", "equipment", "rest", "combat", "creative", CampaignCalendar.RULE_TYPE), null);
+                    "derivedStats", "equipment", "rest", "combat", "creative", CampaignCalendar.RULE_TYPE, ACTIVITIES), null);
             switch (type) {
                 case "attributes" -> {
                     for (Fields a : f.objects("attributes", 1, 16)) {
@@ -681,6 +697,7 @@ public final class PackCompiler {
                 case "combat" -> combat(f);
                 case "creative" -> creative(f);
                 case CampaignCalendar.RULE_TYPE -> calendar(f);
+                case ACTIVITIES -> activities(f);
                 default -> {
                     for (Fields t : f.objects("tiers", 1, 16)) {
                         String id = t.id("id", true);
@@ -1473,10 +1490,66 @@ public final class PackCompiler {
         }
 
         /**
+         * What the player can spend time on (P22.10-C, ADR 0095): where and when it can begin, how long it lasts, what it costs and uses
+         * up, what comes of it and how often it can be done. An activity that changes nothing is legal: the time it takes is what it
+         * costs, and a condition can count it.
+         */
+        private void activities(Fields f) {
+            for (Fields activity : f.objects(ACTIVITIES, 1, ACTIVITIES_MAX)) {
+                if (!activityIds.add(activity.id("id", true))) {
+                    throw activity.fail("DUPLICATE", "id", "Activity ID already defined");
+                }
+                atMost(activity, "name", activity.text("name", true), ACTIVITY_NAME_MAX);
+                atMost(activity, "description", activity.text("description", false), ACTIVITY_TEXT_MAX);
+                activity.integer("minutes", 1, WorldClock.MAX_MINUTES, null);
+                if (activity.ref("place", LOCATION, false) != null && activity.has("locationTag")) {
+                    throw activity.fail("CONSTRAINT_CONFLICT", "locationTag", "An activity has either one place or a tag of its places");
+                }
+                activity.id("locationTag", false);
+                named(activity, "partsOfDay", partsOfDay(), WorldCalendar.MAX_PARTS);
+                named(activity, "weekdays", weekdays(), WorldCalendar.MAX_WEEKDAYS);
+                if (activity.has("when")) {
+                    Expressions.analyze(activity.document(), activity.at("when"), activity.value("when", true),
+                            Expressions.Scope.WORLD, Expressions.Type.BOOLEAN, this);
+                }
+                costs(activity, 1);
+                Set<String> used = new HashSet<>();
+                for (Fields item : activity.objects("items", 0, ACTIVITY_ITEMS_MAX)) {
+                    if (!used.add(item.ref("item", ITEM, true))) {
+                        throw item.fail("DUPLICATE", "item", "An activity names an item it uses up once");
+                    }
+                    item.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1);
+                    item.close();
+                }
+                effectNodes = 0;
+                effectTypes = ACTIVITY_EFFECTS;
+                effects(activity, "effects", 0, null, 1, null);
+                effectTypes = EFFECT_TYPES;
+                Fields limit = activity.object("limit", false);
+                if (limit != null) {
+                    limit.integer("times", 1, ACTIVITY_TIMES_MAX, null);
+                    limit.choice("every", Set.of("day", "campaign"), null);
+                    limit.close();
+                }
+                activity.close();
+            }
+        }
+
+        /** Read a list of names of the calendar; an absent or empty one names none. */
+        private static void named(Fields f, String key, Set<String> known, int max) {
+            for (String id : f.ids(key, max)) {
+                if (!known.contains(id)) {
+                    throw f.fail("REFERENCE_UNKNOWN", key, known.isEmpty() ? "This pack's calendar names no " + key
+                            : "Unknown entry '" + id + "'; the calendar's " + key + ": " + new TreeSet<>(known));
+                }
+            }
+        }
+
+        /**
          * The pack's calendar (P22.10, ADR 0094): the parts of a day, the days of a week, the months, when a playthrough begins, and what
-         * happens on a date. It
-         * only names the moments of the one world clock. What it leaves out keeps the engine's own reading, and {@code start} may only
-         * name a day the calendar has. A pack has at most one, and an empty one is refused because it would say nothing.
+         * happens on a date. It only names the moments of the one world clock. What it leaves out keeps the engine's own reading, and
+         * {@code start} may only name a day the calendar has. A pack has at most one, and an empty one is refused because it would say
+         * nothing.
          */
         private void calendar(Fields f) {
             if (calendarDeclared) {
@@ -1595,10 +1668,21 @@ public final class PackCompiler {
             return calendarIds("events");
         }
 
-        /** Identities of one list of the pack's calendar; a malformed entry is read as missing here and reported at the calendar. */
+        /** Activities of this pack read from raw data (P22.10-C). */
+        @Override
+        public Set<String> activities() {
+            return ids(rule -> rule.kind().equals("rule") && ACTIVITIES.equals(rule.data().get("ruleType")), ACTIVITIES);
+        }
+
+        /** Identities of one list of the pack's calendar. */
         private Set<String> calendarIds(String list) {
+            return ids(CampaignCalendar::declares, list);
+        }
+
+        /** Identities of one list of some rules; a malformed entry is read as missing here and reported where it is declared. */
+        private Set<String> ids(java.util.function.Predicate<Definition> rules, String list) {
             var ids = new HashSet<String>();
-            byId.values().stream().filter(CampaignCalendar::declares).forEach(rule -> {
+            byId.values().stream().filter(rules).forEach(rule -> {
                 if (rule.data().get(list) instanceof List<?> entries) {
                     for (Object entry : entries) {
                         if (entry instanceof Map<?, ?> map && map.get("id") instanceof String id) {
@@ -2770,19 +2854,7 @@ public final class PackCompiler {
                 }
                 prerequisites.close();
             }
-            Set<String> costed = new HashSet<>();
-            for (Fields cost : f.objects("costs", 0, 8)) {
-                String resource = cost.id("resource", true);
-                if (!resources.containsKey(resource)) {
-                    throw cost.fail("REFERENCE_UNKNOWN", "resource", "Unknown resource '" + resource
-                            + "'; defined resources: " + new TreeSet<>(resources.keySet()));
-                }
-                if (!costed.add(resource)) {
-                    throw cost.fail("resource", "Duplicate cost for one resource");
-                }
-                cost.integer("amount", 0, VALUE_MAX, null);
-                cost.close();
-            }
+            costs(f, 0);
             Fields target = f.object("target", true);
             target.choice("policy", TARGET_POLICIES, null);
             // Eight targets per normal action (docs/09 section 7).
@@ -2793,6 +2865,23 @@ public final class PackCompiler {
             Fields combat = f.object("combat", false);
             if (combat != null) {
                 abilityCombat(combat);
+            }
+        }
+
+        /** Validate what a use costs the acting character, each resource once. */
+        private void costs(Fields f, int least) {
+            Set<String> costed = new HashSet<>();
+            for (Fields cost : f.objects("costs", 0, 8)) {
+                String resource = cost.id("resource", true);
+                if (!resources.containsKey(resource)) {
+                    throw cost.fail("REFERENCE_UNKNOWN", "resource", "Unknown resource '" + resource
+                            + "'; defined resources: " + new TreeSet<>(resources.keySet()));
+                }
+                if (!costed.add(resource)) {
+                    throw cost.fail("resource", "Duplicate cost for one resource");
+                }
+                cost.integer("amount", least, VALUE_MAX, null);
+                cost.close();
             }
         }
 
@@ -2823,7 +2912,7 @@ public final class PackCompiler {
             if (++effectNodes > EFFECT_NODES) {
                 throw e.fail("LIMIT", null, "More than " + EFFECT_NODES + " effect nodes in one list");
             }
-            String type = e.choice("type", EFFECT_TYPES, null);
+            String type = e.choice("type", effectTypes, null);
             String timing = e.choice("timing", Set.of("pre", "post"), parentTiming == null ? "post" : parentTiming);
             if (parentTiming != null && !timing.equals(parentTiming)) {
                 throw e.fail("timing", "A nested effect must use its conditional's timing '" + parentTiming + "'");

@@ -89,6 +89,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       authored link, waiting, a rest policy's full length) must fit the bounded clock. {@code REST} names a
  *       pinned policy whose required location tag the player's location carries and whose resource vocabulary
  *       is the player's, otherwise the one {@code REST_UNAVAILABLE} category applies.</li>
+ *   <li><b>Activities (P22.10-C)</b> — {@code DO_ACTIVITY} names a pinned activity of the player's location whose condition is met,
+ *       otherwise {@code ACTIVITY_UNAVAILABLE}. It can begin at this hour and on this day and is not at its limit
+ *       ({@code ACTIVITY_CLOSED}), the player can pay what it costs and holds, unworn, what it uses up
+ *       ({@code RESOURCE_INSUFFICIENT}), the engine can execute what comes of it ({@code EFFECT_UNSUPPORTED}) and it fits the clock.</li>
  *   <li><b>Encounter entry (P11.1)</b> — {@code ENGAGE} names a pinned encounter template whose location is the
  *       player's current location and whose pack is the player's vocabulary (its combat profile maps the player's own
  *       attributes and Health pool); the player has every mapped role attribute as an integer in the supported role
@@ -177,6 +181,7 @@ final class CommandRules {
             case TypedCommand.Move move -> check.reachable(move.destinationId());
             case TypedCommand.Wait wait -> check.waitable(wait.seconds());
             case TypedCommand.Rest rest -> check.rest(rest.restId());
+            case TypedCommand.DoActivity activity -> check.activity(activity.activityId());
             case TypedCommand.Engage engage -> check.engage(engage);
             case TypedCommand.Tactical tactical -> check.tactical(tactical);
             case TypedCommand.Speak speech -> {
@@ -653,6 +658,38 @@ final class CommandRules {
         }
 
         /**
+         * An activity is offered at a place, on a condition; then it has hours and a limit; then it takes something. The first group
+         * shares one refusal, so nobody learns of an activity they are not offered.
+         */
+        void activity(String activityId) {
+            var activity = catalog().activities().get(activityId);
+            String current = here();
+            if (activity == null || current == null || !activity.at(current, catalog().locations().get(current))
+                    || activity.when() != null && !activity.when().test(QuestFacts.read(jdbc, campaign, player, catalog().quests(),
+                            catalog().conditions(), catalog().relationships()))) {
+                throw fail(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE);
+            }
+            runnable(activity.contract(), 0);
+            if (!activity.hours().open(now()) || activity.limit() != null
+                    && Activities.left(jdbc, campaign, player, activityId, activity.limit(), now()) == 0) {
+                throw fail(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED);
+            }
+            payable(activity.contract());
+            for (var item : activity.items().entrySet()) {
+                // Only the largest stacks count, the ones InventoryModel#spend takes, so one command changes a bounded number of rows.
+                Long units = jdbc.queryForObject("select coalesce(sum(held.quantity), 0) from (select i.quantity from item_instance i "
+                        + "where i.campaign_id = ? and i.actor_id = ? and i.definition_id = ? and not exists (select 1 from "
+                        + "equipment_assignment e where e.campaign_id = i.campaign_id and e.item_instance_id = i.id) order by "
+                        + "i.quantity desc limit ?) held", Long.class, campaign, player, item.getKey(),
+                        org.rpgengine.inventory.InventoryModel.MAX_SPENT_STACKS);
+                if (units == null || units < item.getValue()) {
+                    throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
+                }
+            }
+            timeFits(activity.seconds());
+        }
+
+        /**
          * Entry needs the named template here, a profile over the player's own vocabulary, a standing player and no
          * active encounter; an opening strike also needs a policy that allows one and a hostile target, and a prepared
          * fight must be enterable now and belong to the named template. Template existence, location, vocabulary, target
@@ -1062,8 +1099,15 @@ final class CommandRules {
                 }
             }
             targets(ability.targetPolicy(), ability.maxTargets(), use.targetActorIds());
+            payable(ability);
+            runnable(ability, use.targetActorIds().size());
+            return use.targetActorIds();
+        }
+
+        /** The player can pay every cost of a contract, an ability's or an activity's, from what lies above each minimum. */
+        private void payable(CommandRuleCatalog.Ability contract) {
             // Sorted keys give a deterministic first failure when several costs are unaffordable.
-            for (var cost : new TreeMap<>(ability.costs()).entrySet()) {
+            for (var cost : new TreeMap<>(contract.costs()).entrySet()) {
                 if (cost.getValue() == 0) {
                     continue;
                 }
@@ -1071,7 +1115,7 @@ final class CommandRules {
                 // share a key with the player's resource while meaning something else, so the
                 // player cannot pay it. Cost-free dependency abilities remain usable. A player
                 // without a resolvable creation origin has no provable vocabulary and cannot pay.
-                if (!ability.pack().equals(vocabulary())) {
+                if (!contract.pack().equals(vocabulary())) {
                     throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
                 }
                 List<Long> headroom = jdbc.query("select current_value - minimum_value from actor_resource "
@@ -1081,8 +1125,6 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
                 }
             }
-            runnable(ability, use.targetActorIds().size());
-            return use.targetActorIds();
         }
 
         /**

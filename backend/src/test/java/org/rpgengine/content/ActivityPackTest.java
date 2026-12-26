@@ -1,0 +1,134 @@
+package org.rpgengine.content;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The activities a pack declares and the condition that counts them (P22.10-C, ADR 0095). */
+class ActivityPackTest {
+    private static final String NETS = "{\"id\":\"sort-nets\",\"name\":\"Sort the Nets\",\"description\":\"You sort nets by lamplight.\","
+            + "\"minutes\":90,\"place\":\"harbor\",\"partsOfDay\":[\"evening\"],\"costs\":[{\"resource\":\"stamina\",\"amount\":2}],"
+            + "\"items\":[{\"item\":\"rope\"}],\"effects\":[{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":2}],"
+            + "\"limit\":{\"times\":1,\"every\":\"day\"}}";
+    private static final String WALK = "{\"id\":\"walk\",\"name\":\"Walk the Pier\",\"minutes\":1}";
+
+    /** Construct the stateless fixture. */
+    ActivityPackTest() { }
+
+    /** The reference pack with these activities and, when they are given, other rules, a condition of a quest and an Italian overlay. */
+    private static CompiledPack compile(String activities, String rules, String condition, String overlay) {
+        var files = new LinkedHashMap<>(PackCompilerTest.sources());
+        String declared = files.get("rules.json");
+        files.put("rules.json", declared.substring(0, declared.lastIndexOf("]}")) + (rules == null ? "" : "," + rules)
+                + ",{\"id\":\"rules.activities\",\"kind\":\"rule\",\"data\":{\"ruleType\":\"activities\",\"activities\":[" + activities
+                + "]}}]}");
+        String added = "";
+        if (condition != null) {
+            added += "{\"path\":\"quests.json\",\"category\":\"quests\"},";
+            files.put("quests.json", PackCompilerTest.envelope("""
+                    {"id":"ferry","kind":"quest","data":{"name":"Ferry","summary":"Cross the bay.","issuer":"keeper",
+                    "availableWhen":%s,"objectives":[{"id":"rope","description":"Get rope.","when":{"possesses":{"item":"rope"}}}],
+                    "outcomes":[{"id":"done","kind":"success","when":{"objective":{"quest":"ferry","id":"rope"}}}]}}"""
+                    .formatted(condition)));
+        }
+        String manifest = files.get("adventure.json");
+        if (overlay != null) {
+            added += "{\"path\":\"it.json\",\"category\":\"localization\"},";
+            files.put("it.json", "{\"schemaVersion\":1,\"entries\":[" + overlay + "]}");
+            manifest = manifest.replace("\"modules\":[]", "\"modules\":[],\"localizations\":{\"it\":[\"it.json\"]}");
+        }
+        files.put("adventure.json", manifest.replace("{\"path\":\"generation.json\"", added + "{\"path\":\"generation.json\""));
+        var bytes = new LinkedHashMap<String, byte[]>();
+        files.forEach((path, text) -> bytes.put(path, text.replace("__DEPENDENCIES__", "").getBytes(StandardCharsets.UTF_8)));
+        return new PackCompiler().compile(new PackParser().parse(bytes));
+    }
+
+    /** The code this change of the nets is refused with; the text to change must be there. */
+    private static String refused(String from, String to) {
+        assertTrue(NETS.contains(from), from);
+        return assertThrows(PackException.class, () -> compile(NETS.replace(from, to), null, null, null), to).code();
+    }
+
+    private static String translated(String field, String text) {
+        return "{\"id\":\"rules.activities\",\"field\":\"/activities/sort-nets/" + field + "\",\"text\":\"" + text + "\"}";
+    }
+
+    /** A name and a duration are enough; everything else is optional, and both texts can be translated. */
+    @Test
+    void acceptsActivities() {
+        assertNotNull(compile(WALK, null, null, null));
+        var pack = compile(NETS + "," + WALK, null, null,
+                translated("name", "Riordina le reti") + "," + translated("description", "Alla luce."));
+        for (var text : Map.of("name", "Riordina le reti", "description", "Alla luce.").entrySet()) {
+            var words = pack.localization().resolve("rules.activities", "/activities/sort-nets/" + text.getKey(), "it");
+            assertEquals(List.of(text.getValue(), "it", "public"), List.of(words.text(), words.locale(), words.visibility()));
+        }
+        assertTrue(pack.localization().resolve("rules.activities", "/activities/walk/name", "it").fallback());
+        assertNotNull(compile(NETS.replace("\"place\":\"harbor\"", "\"locationTag\":\"quay\""), null, null, null));
+    }
+
+    /** An activity stays within its bounds and says each thing once. */
+    @Test
+    void refusesActivitiesThatDoNotHold() {
+        assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile("", null, null, null)).code());
+        assertEquals("SCHEMA", refused("\"minutes\":90,", ""));
+        assertEquals("SCHEMA", refused("\"minutes\":90", "\"minutes\":0"));
+        assertEquals("SCHEMA", refused("\"minutes\":90", "\"minutes\":1441"));
+        assertEquals("SCHEMA", refused("\"name\":\"Sort the Nets\",", ""));
+        assertEquals("SCHEMA", refused("Sort the Nets", "n".repeat(PackCompiler.ACTIVITY_NAME_MAX + 1)));
+        assertEquals("SCHEMA", refused("You sort nets by lamplight.", "n".repeat(PackCompiler.ACTIVITY_TEXT_MAX + 1)));
+        assertEquals("SCHEMA", refused("\"amount\":2", "\"amount\":0"));
+        assertEquals("SCHEMA", refused("{\"item\":\"rope\"}", "{\"item\":\"rope\",\"quantity\":0}"));
+        assertEquals("SCHEMA", refused("\"times\":1", "\"times\":0"));
+        assertEquals("SCHEMA", refused("\"times\":1", "\"times\":" + (PackCompiler.ACTIVITY_TIMES_MAX + 1)));
+        assertEquals("SCHEMA", refused("\"every\":\"day\"", "\"every\":\"week\""));
+        assertEquals("SCHEMA", refused("\"minutes\":90", "\"minutes\":90,\"danger\":1"));
+        assertEquals("CONSTRAINT_CONFLICT", refused("\"place\":\"harbor\"", "\"place\":\"harbor\",\"locationTag\":\"quay\""));
+        assertEquals("DUPLICATE", refused("{\"item\":\"rope\"}", "{\"item\":\"rope\"},{\"item\":\"rope\"}"));
+        assertEquals("DUPLICATE", assertThrows(PackException.class, () -> compile(NETS + "," + NETS, null, null, null)).code());
+        for (var field : Map.of("name", PackCompiler.ACTIVITY_NAME_MAX, "description", PackCompiler.ACTIVITY_TEXT_MAX).entrySet()) {
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(NETS, null, null, translated(field.getKey(),
+                    "n".repeat(field.getValue() + 1))), field.getKey()).code());
+        }
+    }
+
+    /** What comes of it is what works outside a fight and concerns the character alone. */
+    @Test
+    void refusesEffectsOfAFight() {
+        String made = "{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":2}";
+        assertEquals("SCHEMA", refused(made, "{\"type\":\"damage\",\"amount\":1}"));
+        assertEquals("SCHEMA", refused(made, "{\"type\":\"applyCondition\",\"condition\":\"dazed\"}"));
+    }
+
+    /** Places, things, resources, hours and days are those of the pack; without a week there is no day to name. */
+    @Test
+    void refusesWhatThePackDoesNotHave() {
+        assertEquals("REFERENCE_UNKNOWN", refused("\"harbor\"", "\"lagoon\""));
+        assertEquals("REFERENCE_UNKNOWN", refused("{\"item\":\"rope\"}", "{\"item\":\"net\"}"));
+        assertEquals("REFERENCE_UNKNOWN", refused("\"stamina\"", "\"mana\""));
+        assertEquals("REFERENCE_UNKNOWN", refused("\"evening\"", "\"dusk\""));
+        String days = NETS.replace("\"minutes\":90", "\"minutes\":90,\"weekdays\":[\"toil\"]");
+        assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(days, null, null, null)).code());
+        assertNotNull(compile(days, "{\"id\":\"rules.calendar\",\"kind\":\"rule\",\"data\":{\"ruleType\":\"calendar\",\"weekdays\":["
+                + "{\"id\":\"toil\",\"name\":\"Toil\"},{\"id\":\"rest-day\",\"name\":\"Rest Day\"}]}}", null, null));
+    }
+
+    /** A condition counts an activity of the pack, wherever the rule stands in it; an activity can wait for another one. */
+    @Test
+    void conditionsCountActivities() {
+        assertNotNull(compile(NETS, null, "{\"ge\":[{\"timesDone\":\"sort-nets\"},3]}", null));
+        String later = WALK.replace("\"minutes\":1", "\"minutes\":1,\"when\":{\"ge\":[{\"timesDone\":\"sort-nets\"},1]}");
+        assertNotNull(compile(later + "," + NETS, null, null, null));
+        assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(NETS, null,
+                "{\"ge\":[{\"timesDone\":\"mend-nets\"},3]}", null)).code());
+        assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(NETS, null, "{\"timesDone\":\"sort-nets\"}", null)).code());
+    }
+}

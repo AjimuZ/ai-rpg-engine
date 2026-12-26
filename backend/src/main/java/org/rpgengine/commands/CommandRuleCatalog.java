@@ -39,9 +39,10 @@ import org.rpgengine.world.RelationshipRules;
  * faction clocks (P15.2-B), and ability contracts
  * including their compiled effect programs. It is
  * derived only from a sealed, recompiled {@link CampaignPackSnapshot}. The only authored prose it retains is the questions
- * and answers of conversation topics ({@link TopicRules}), the rumors ({@link Rumors}) and what becomes of people
- * ({@link Lives}), which are bounded and which a resolver or the list of actions reads one at a time; no other secret text,
- * display name or localization is held, so caching it costs little memory and cannot leak content. Effect programs hold only types, targets, resource keys and
+ * and answers of conversation topics ({@link TopicRules}), the rumors ({@link Rumors}), what becomes of people
+ * ({@link Lives}) and the names and descriptions of activities ({@link Activities}), which are bounded and which a resolver or
+ * the list of actions reads one at a time; no other secret text, display name or localization is held, so caching it costs
+ * little memory and cannot leak content. Effect programs hold only types, targets, resource keys and
  * bounded expressions ({@link EffectProgram}). Every identity is canonical: root definitions keep their local
  * ID and dependency definitions use {@code pack#id}, exactly as campaign creation stores
  * actor locations, skills and learned abilities. Pinned content never changes for a
@@ -86,6 +87,7 @@ import org.rpgengine.world.RelationshipRules;
  * @param merchants the prices of every NPC definition that trades, keyed by canonical ID (P17.1-D.3); a merchant whose items the
  *        closure cannot price is absent and trades nothing, although no campaign can be created with one
  * @param calendar what the closure calls the moments of the clock and what it writes on a date (P22.10)
+ * @param activities what the player can spend time on, keyed by canonical ID (P22.10-C)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -93,7 +95,21 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
         ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
-        Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar) {
+        Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar,
+        Map<String, Activities.Activity> activities) {
+    /** Catalog without activities, the shape used before P22.10-C. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
+            Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, topics, rumors, lives, merchants,
+                calendar, Map.of());
+    }
+
     /** Catalog without a calendar, the shape used before P22.10-B. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -184,24 +200,26 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         lives = Map.copyOf(lives);
         merchants = Map.copyOf(merchants);
         Objects.requireNonNull(calendar, "calendar");
+        activities = Map.copyOf(activities);
     }
 
     /**
-     * Whether anything in this content depends on what the player did: a quest, or a condition of a topic, a rumor or a change of a
-     * life. Only then are visited places recorded and quest facts read.
+     * Whether anything in this content depends on what the player did: a quest, or a condition of a topic, a rumor, an activity or a
+     * change of a life. Only then are visited places recorded and quest facts read.
      *
      * @return true when deeds matter
      */
     boolean remembersDeeds() {
         return !quests.quests().isEmpty() || !lives.isEmpty() || rumors.stream().anyMatch(rumor -> rumor.when() != null)
-                || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null);
+                || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null)
+                || activities.values().stream().anyMatch(activity -> activity.when() != null);
     }
 
     /** @return what the conditions of this content ask of the social world (P22.8) */
     SocialFacts.Needs conditions() {
         return SocialFacts.Needs.of(Stream.of(quests.conditions(),
                 topics.values().stream().flatMap(asked -> asked.topics().stream()).map(TopicRules.Topic::when),
-                rumors.stream().map(Rumors.Rumor::when),
+                rumors.stream().map(Rumors.Rumor::when), activities.values().stream().map(Activities.Activity::when),
                 lives.values().stream().flatMap(life -> life.changes().stream()).map(Lives.Change::when))
                 .flatMap(part -> part).filter(Objects::nonNull));
     }
@@ -292,6 +310,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var rumors = new ArrayList<Rumors.Rumor>();
         var lives = new HashMap<String, Lives.Rules>();
         var merchants = new HashMap<String, MerchantRules>();
+        var activities = new HashMap<String, Activities.Activity>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
@@ -327,6 +346,11 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                                         : packId + "#" + policy.get("id");
                                 rests.put(policyId, rest(snapshot, pack, policy));
                             }
+                        }
+                        if ("activities".equals(data.get("ruleType"))) {
+                            Activities.compile(snapshot, pack, definition.id(), objects(data.get("activities")))
+                                    .forEach((local, activity) -> activities.put(pack == snapshot.root() ? local
+                                            : packId + "#" + local, activity));
                         }
                         if ("creative".equals(data.get("ruleType"))) {
                             creative.put(packId, creative(snapshot, pack, id, data));
@@ -381,7 +405,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
                 relationships, new FactionClockRules(clocks, calendar.start()), creative, ProgressionRules.from(snapshot), topics,
-                rumors, lives, merchants, calendar);
+                rumors, lives, merchants, calendar, activities);
     }
 
     /**

@@ -690,6 +690,7 @@ final class LocalActionResolver {
                     }
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.DoActivity activity -> activity(activity, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Tactical tactical -> tactical(tactical, catalog);
                 case TypedCommand.UseAbility use -> ability(use, Objects.requireNonNull(catalog, "catalog"));
@@ -1308,7 +1309,9 @@ final class LocalActionResolver {
                 }
                 visited.add(move.destinationId());
             }
-            var social = snapshot.society().facts().with(said(command));
+            var said = snapshot.society().facts().with(said(command));
+            // The activity this command does counts at once.
+            var social = command instanceof TypedCommand.DoActivity activity ? said.did(activity.activityId()) : said;
             var world = new QuestPlan.World() {
                 @Override public SocialFacts social() { return social; }
 
@@ -1652,6 +1655,37 @@ final class LocalActionResolver {
         }
 
         /**
+         * An activity (P22.10-C): it is told with the author's words, then what it costs and uses up, then what comes of it. The time it
+         * takes becomes the command's elapsed world time, and the event keeps the day it began on, which a daily limit counts.
+         */
+        private void activity(TypedCommand.DoActivity command, CommandRuleCatalog catalog) {
+            var activity = catalog.activities().get(command.activityId());
+            if (activity == null) {
+                throw new IllegalStateException("validated activity is missing from the pinned catalog");
+            }
+            elapsed = activity.seconds();
+            details.put("activityId", command.activityId());
+            String locale = snapshot.promises().locale();
+            var name = activity.name().get(locale);
+            var done = payload().put("actorId", snapshot.player().toString()).put("activityId", command.activityId())
+                    .put("name", name.text()).put("locale", name.locale()).put("seconds", elapsed)
+                    .put("day", WorldClock.read(snapshot.worldTimeSeconds()).day());
+            if (!activity.description().isEmpty()) {
+                done.put("statement", activity.description().get(locale).text());
+            }
+            event("ACTIVITY_DONE", EventVisibility.PUBLIC, done);
+            pay(activity.contract());
+            activity.items().forEach((item, units) -> {
+                inventory.spend(snapshot.player(), item, units, snapshot.wornInstances());
+                consumptions.add(new ItemPlan.Consumption(item, units));
+                line("CONSUMED", item, null, units);
+                event("ITEM_SPENT", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
+                        .put("definitionId", item).put("quantity", units));
+            });
+            runEffects(activity.contract(), List.of(), catalog);
+        }
+
+        /**
          * Ability use: announce, pay every nonzero cost exactly, then run top-level {@code pre}
          * nodes before {@code post} nodes, each group in authored order.
          */
@@ -1666,6 +1700,12 @@ final class LocalActionResolver {
             var announced = payload().put("actorId", snapshot.player().toString()).put("abilityId", use.abilityId());
             announced.set("targetActorIds", targets.deepCopy());
             event("ABILITY_USED", EventVisibility.PUBLIC, announced);
+            pay(ability);
+            runEffects(ability, use.targetActorIds(), catalog);
+        }
+
+        /** Pay every nonzero cost of a contract exactly, in the order of its resource keys. */
+        private void pay(CommandRuleCatalog.Ability ability) {
             for (var cost : new TreeMap<>(ability.costs()).entrySet()) {
                 if (cost.getValue() == 0) {
                     continue;
@@ -1685,7 +1725,6 @@ final class LocalActionResolver {
                         .put("actorId", snapshot.player().toString()).put("resourceKey", cost.getKey())
                         .put("amount", cost.getValue()).put("before", before).put("after", after));
             }
-            runEffects(ability, use.targetActorIds(), catalog);
         }
 
         /**

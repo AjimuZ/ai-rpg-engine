@@ -65,6 +65,25 @@ public final class ClockPack {
               "objectives":[{"id":"cross","description":"Reach the far pass.","when":{"visited":"far-pass"}}],
               "outcomes":[{"id":"crossed","kind":"success","when":{"objective":{"quest":"walk","id":"cross"}}}]}}""";
 
+    /**
+     * Sweeping takes an hour of the evening at the trailhead, costs vigor, pays three coins and can be done twice a day. Reading the stars
+     * needs a wild place and uses up five coins, once in a campaign. Whistling is open to whoever swept twice, anywhere and at any time.
+     */
+    private static final String ACTIVITY_RULE = """
+            {"id":"rules.activities","kind":"rule","data":{"ruleType":"activities","activities":[
+              {"id":"sweep","name":"Sweep the Yard","description":"You sweep the yard by lantern light.","minutes":60,"place":"trailhead",
+                "partsOfDay":["evening"],"costs":[{"resource":"vigor","amount":2}],
+                "effects":[{"type":"createItem","item":"coin","quantity":3}],"limit":{"times":2,"every":"day"}},
+              {"id":"read-stars","name":"Read the Stars","minutes":30,"locationTag":"wild","items":[{"item":"coin","quantity":5}],
+                "limit":{"times":1,"every":"campaign"}},
+              {"id":"whistle","name":"Whistle a Tune","minutes":10,"when":{"ge":[{"timesDone":"sweep"},2]}}]}}""";
+
+    private static final String YARD_QUEST = """
+            {"id":"yard","kind":"quest","data":{"name":"A Clean Yard","summary":"Keep the yard clean.",
+              "initialStatus":"undiscovered","availableWhen":{"ge":[{"timesDone":"sweep"},1]},
+              "objectives":[{"id":"clean","description":"Sweep the yard twice.","when":{"ge":[{"timesDone":"sweep"},2]}}],
+              "outcomes":[{"id":"done","kind":"success","when":{"objective":{"quest":"yard","id":"clean"}}}]}}""";
+
     private ClockPack() {
     }
 
@@ -91,6 +110,19 @@ public final class ClockPack {
         var files = files();
         append(files, "rules.json", CALENDAR_RULE);
         append(files, "quests.json", TIDE_QUEST);
+        return files;
+    }
+
+    /**
+     * Build the variant with dated events and activities (P22.10-C): three activities, and the quest {@code yard}, which becomes known by
+     * sweeping once and is completed by sweeping twice.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> busy() throws URISyntaxException {
+        var files = dated();
+        append(files, "rules.json", ACTIVITY_RULE);
+        append(files, "quests.json", YARD_QUEST);
         return files;
     }
 

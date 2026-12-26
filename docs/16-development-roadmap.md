@@ -9785,7 +9785,23 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, V51 on a database, `test_backup.py`, what a model makes of an event that a long wait left behind, and the page
       in a browser. No test covers an event that comes due during a fight.
     - **Left open.** The included adventures have no dated event yet. Nobody but the player remembers one.
-    - **Next.** P22.10-C, activities: something to do at a place in a part of the day, with its duration, cost and result.
+  - P22.10-C, activities, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The rule type `activities`: something to spend time on at a place, in parts of the day or on weekdays, with a condition,
+      a duration, costs, items used up, effects that work outside a fight, and a limit by day or campaign
+      ([ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md), [docs/09](09-adventure-packs.md)). The command
+      `DO_ACTIVITY` and the condition `timesDone`. How often something was done is counted from the event `ACTIVITY_DONE`, so there is no
+      migration.
+    - "What you can do here" lists them in a group of their own, with the time they take and, when one is closed, its hours, its limit or what
+      is missing. The review card shows the author's words, the price and the times left.
+    - Tests (new and changed, not executed): `ActivityPackTest`, `ActivitiesTest`, `ClockCommandsTest`, `TypedCommandTest`,
+      `ExplorationOptionsTest`, `ActionsHttpTest`, `InventoryModelTest`, `QuestPredicateTest`, `EventStatementsTest`, `EventWordingTest`;
+      `campaign-actions.spec.ts`, `campaign-messages.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files, and it does not read templates; every new page message has its catalog entry (1473
+      units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the queries on a database, and the page in a browser.
+    - **Left open.** Typed words do not propose an activity. Nobody remembers one. The included adventures have none yet.
+    - **Next.** P22.10-D, appointments: the person accepts or declines by rule, waits at the place, and a missed meeting is explained.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

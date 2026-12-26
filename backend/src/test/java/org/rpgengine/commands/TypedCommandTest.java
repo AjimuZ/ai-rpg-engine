@@ -44,6 +44,7 @@ class TypedCommandTest {
                 new TypedCommand.SellItems(UUID.randomUUID(), List.of(new TypedCommand.TradeItems.Line(UUID.randomUUID(), 9999))),
                 new TypedCommand.AcceptQuest("survey"), new TypedCommand.SuspendQuest("dep#survey"),
                 new TypedCommand.ResumeQuest("quest.main:1"), new TypedCommand.Rest("night"),
+                new TypedCommand.DoActivity("sweep"), new TypedCommand.DoActivity("dep#sweep"),
                 new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"),
                 new TypedCommand.Engage("dep#ambush", null, UUID.randomUUID()))) {
             byte[] canonical = CommandCanonicalForm.encode(command.type(), 3, command.payload(), 32_768);
@@ -278,6 +279,21 @@ class TypedCommandTest {
         assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.SuspendQuest("\ud800"));
         assertEquals("ACCEPT_QUEST", new TypedCommand.AcceptQuest("survey").type());
         assertEquals(Map.of("questId", "survey"), new TypedCommand.ResumeQuest("survey").payload());
+    }
+
+    /** An activity is named and nothing else: how long it takes, what it uses up and what comes of it are rules of the pack (P22.10-C). */
+    @Test
+    void rejectsMalformedActivityPayloads() {
+        assertTrue(TypedCommand.registered("DO_ACTIVITY"));
+        assertInvalid("DO_ACTIVITY", Map.of());
+        assertInvalid("DO_ACTIVITY", Map.of("activityId", 7));
+        assertInvalid("DO_ACTIVITY", Map.of("activityId", " "));
+        assertInvalid("DO_ACTIVITY", Map.of("activityId", "x".repeat(257)));
+        assertInvalid("DO_ACTIVITY", Map.of("activityId", "sweep", "minutes", 5));
+        assertInvalid("DO_ACTIVITY", Map.of("activity", "sweep"));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.DoActivity(null));
+        assertEquals("DO_ACTIVITY", new TypedCommand.DoActivity("sweep").type());
+        assertEquals(Map.of("activityId", "sweep"), new TypedCommand.DoActivity("sweep").payload());
     }
 
     /**
