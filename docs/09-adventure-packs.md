@@ -301,7 +301,7 @@ P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarit
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody. Since P22.6-A it counts everybody at their `location`, also those who start somewhere else.
 - `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
 
-The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B). Since P13.6-H the files of `sample-adventure/` are also an example of a merchant, a `progression` definition, an encounter `reward`, a carried item and quest experience, and since P22.10-E of a calendar with a dated event, activities and a meeting.
+The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B). Since P13.6-H the files of `sample-adventure/` are also an example of a merchant, a `progression` definition, an encounter `reward`, a carried item and quest experience, since P22.10-E of a calendar with a dated event, activities and a meeting, and since P22.11-D, in `moments.json`, of a moment that only tells, one with choices and two endings of one route, and, in `npcs.json`, of a topic that opens after a choice.
 
 **NPC world rules (P15.1-A).** [ADR 0049](adr/0049-npc-schedules-witnesses-and-first-hand-reports.md) adds three optional, closed NPC fields:
 

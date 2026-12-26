@@ -273,7 +273,8 @@ continue after them.
 [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)), and the choices on the page, the brief, the narrator who leaves the decision to the
 player, and the memory of those present (P22.11-B). The default way out has no effects, so silence costs nothing by itself.
 Endings are written too (P22.11-C, [ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)): a moment without choices, an
-epilogue, a route that ends once, and a section of the book. Open: the included adventure uses none of this yet (P22.11-D).
+epilogue, a route that ends once, and a section of the book. Lantern Ford asks one question and has two
+endings (P22.11-D), so it can be played to an ending without a fight.
 
 **Attempts, contests and investigations (P22.12).** The 2d10 check of [gameplay modules](10-gameplay-modules.md) section 2 becomes
 a command outside fights, with the difficulty shown first. A contest is a short race: goal 4 against pressure 3, where a

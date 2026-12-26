@@ -2,8 +2,8 @@
 
 - Status: Accepted (owner decision, 21 November 2026); implemented in P17.2-D (21 November 2026). Superseded in part by
   [ADR 0071](0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md) (24 December 2026): a sample workspace also
-  receives a newer bundled version. Both samples were 1.1.0 from then on, and Lantern Ford is 1.2.0 since P13.6-H
-  and 1.3.0 since P22.10-E.
+  receives a newer bundled version. Both samples were 1.1.0 from then on, and Lantern Ford is 1.2.0 since P13.6-H,
+  1.3.0 since P22.10-E and 1.4.0 since P22.11-D.
 - Date: 21 November 2026
 - Supersedes in part: [ADR 0046](0046-automatic-first-start-provisioning-of-the-owner-and-a-sample-adventure.md),
   decision 4 (one bundled sample) and the sample part of decision 3. Its owner, launcher, idempotence and refusal rules

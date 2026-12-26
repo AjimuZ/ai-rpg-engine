@@ -9908,7 +9908,24 @@ old packs working unchanged, and ships in English and Italian.
     - **Review (26 December 2026).** Separate readings of the engine, the page, the tests and the documents, whose findings were then
       doubted, found one defect, older than this step and now corrected: the test in `italian-variant.spec.ts` that shows the book in Italian
       used replies without the members added by P22.9-C and P22.7-D, so it could only have failed. Nothing was run.
-    - **Next.** P22.11-D: Lantern Ford uses moments and an ending.
+  - P22.11-D, Lantern Ford has a question and two endings, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** Four moments in `moments.json`. On the first night the ferry keeper trims the lamp for somebody who has spoken with her,
+      which only tells. Once the lanterns have been on the water she asks up to three times, each on a later day of the calendar, who should
+      mind the lamp: take it, pay four ford marks for oil, or decline. Taking it leads to the ending at the ford with the answer itself; every other way out, silence
+      included, leads to the ending on the far bank. Both close the same route. After taking the lamp a new question to her opens.
+    - The adventure can so be played to an ending without a fight, and goes on after it.
+    - **Version.** Lantern Ford is 1.4.0 ([ADR 0071](adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md)). Playthroughs of 1.3.0
+      stay as they are.
+    - Tests (new and changed, not executed): `SampleBalanceTest` reads what the pack declares; `FirstStartProvisioningTest` plays both endings.
+    - Verification (26 December 2026): read; the pack's files are valid JSON; the static analysis of the backend sources reports no error, and
+      it does not read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: that the pack compiles, every test, and an ending in a browser.
+    - **Review (26 December 2026).** Separate readings of the pack and of the tests and documents, whose findings were then doubted, found
+      four defects, now corrected. `RuntimeImageRequestsTest` puts other people into Lantern Ford, so the new moments would have named
+      somebody who is not there; since P22.10-E it could no longer pass anyway, because it also took away a fact that an activity waits for.
+      Two choices gave back a lamp that the player had not taken. Two sentences of the documents did not match the pack. Nothing was run.
+    - **Left open for P22.11.** Its exit needs `MomentsInPlayTest`, `EndingsInPlayTest` and `LocalActionResolverTest` to run
+      ([checks still to run](38-checks-still-to-run.md)). The sample is in English only; the Italian one is P22.17.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
   dice, difficulty shown first, and a compile check for three ways to each required discovery.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.

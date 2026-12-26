@@ -111,7 +111,7 @@ class FirstStartProvisioningTest {
         assertEquals(Set.of(fantasy, city), Set.copyOf(
                 jdbc.queryForList("select id from adventure_workspace where owner_id = ?", UUID.class, OWNER)));
         assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.1.0"),
-                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.3.0")),
+                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.4.0")),
                 jdbc.queryForList("select adventure_id, pack_id, pack_version from content_revision order by pack_id"));
         assertEquals(2, jdbc.queryForObject("select count(*) from content_revision_report", Integer.class),
                 "both revisions are sealed");
@@ -223,7 +223,7 @@ class FirstStartProvisioningTest {
                 .campaignId();
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, true)),
                 fantasy), provisioning.provision(OWNER));
-        assertEquals(List.of("0.9.0", "1.3.0"), jdbc.queryForList("select pack_version from content_revision where "
+        assertEquals(List.of("0.9.0", "1.4.0"), jdbc.queryForList("select pack_version from content_revision where "
                 + "adventure_id = ? order by pack_version", String.class, fantasy));
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
                 fantasy), provisioning.provision(OWNER));
@@ -236,7 +236,7 @@ class FirstStartProvisioningTest {
     /** An earlier image started on a newer installation adds nothing, and neither does the same version with other bytes. */
     @Test
     void anEqualOrLowerSampleIsNeverAdded() throws Exception {
-        for (String version : List.of("9.0.0", "1.3.0")) {
+        for (String version : List.of("9.0.0", "1.4.0")) {
             clear();
             UUID held = installed(version);
             var result = provisioning.provision(OWNER);
@@ -307,7 +307,7 @@ class FirstStartProvisioningTest {
         var pack = listing.packs().getFirst();
         assertEquals(jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
                 provisioned.workspaceId()), pack.contentRevisionId());
-        assertEquals(List.of("sample:lantern-ford", "1.3.0", "Lantern Ford", "en", "MIT"),
+        assertEquals(List.of("sample:lantern-ford", "1.4.0", "Lantern Ford", "en", "MIT"),
                 List.of(pack.packId(), pack.packVersion(), pack.title(), pack.sourceLocale(), pack.license()));
         assertEquals(List.of("Project contributors"), pack.authors());
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
@@ -473,6 +473,40 @@ class FirstStartProvisioningTest {
     }
 
     /**
+     * The first sample can be played to an ending without a fight (P22.11-D). The ferry keeper trims the lamp on the first night for
+     * somebody who has spoken with her, and asks who should mind it as soon as the night of the lanterns has begun. Whoever takes the lamp
+     * comes to the ending at the ford with the answer itself, and can still ask her how it is done; the other ending is then out of reach.
+     */
+    @Test
+    void theFirstSampleCanBePlayedToAnEnding() {
+        UUID campaign = playthrough(provisioning.provision(OWNER).workspaceId(), "Who minds the lamp");
+        UUID keeper = CreatedNpcs.id(jdbc, campaign, "ferry-keeper");
+        long revision = untilTheOffer(campaign, keeper);
+        assertEquals(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, refusal(campaign, revision,
+                new TypedCommand.Speak(keeper, "How do you trim the wick?", "wick")), "the lamp is not the player's to mind");
+        revision = after(send(campaign, revision, new TypedCommand.ChooseMoment("lamp-offer", "take")));
+        var ended = List.of("MOMENT_BEGAN evening-lamp", "MOMENT_BEGAN lamp-offer", "MOMENT_ENDED lamp-offer", "MOMENT_BEGAN light-kept",
+                "ENDING_REACHED light-kept");
+        assertEquals(ended, moments(campaign));
+        revision = after(send(campaign, revision, new TypedCommand.Speak(keeper, "How do you trim the wick?", "wick")));
+        send(campaign, revision, new TypedCommand.Move("far-bank"));
+        assertEquals(ended, moments(campaign), "the route of the ford has ended");
+    }
+
+    /** Whoever pays for the oil instead has four marks less, and comes to the other ending on the far bank (P22.11-D). */
+    @Test
+    void theFirstSampleHasAnotherEndingOnTheOtherBank() {
+        UUID campaign = playthrough(provisioning.provision(OWNER).workspaceId(), "Oil for the lamp");
+        long revision = untilTheOffer(campaign, CreatedNpcs.id(jdbc, campaign, "ferry-keeper"));
+        revision = after(send(campaign, revision, new TypedCommand.ChooseMoment("lamp-offer", "oil")));
+        assertEquals(16, held(campaign, player(campaign), "ford-mark"));
+        assertEquals("MOMENT_ENDED lamp-offer", moments(campaign).getLast(), "nothing more happens at the camp");
+        send(campaign, revision, new TypedCommand.Move("far-bank"));
+        assertEquals(List.of("MOMENT_BEGAN evening-lamp", "MOMENT_BEGAN lamp-offer", "MOMENT_ENDED lamp-offer", "MOMENT_BEGAN other-bank",
+                "ENDING_REACHED other-bank"), moments(campaign));
+    }
+
+    /**
      * The first sample alone reaches level two (P13.6-H): the agreement at the ford, the crossing and the night beside the lantern
      * pay 35 experience each. The raider still stands after an agreement, so it leaves nothing. The point of the new level buys
      * the ability the sample offers, which works at once.
@@ -581,6 +615,27 @@ class FirstStartProvisioningTest {
         assertEquals(List.of("challenge:ford-ambush"), jdbc.queryForList("select source_key from reward_settlement "
                 + "where campaign_id = ?", String.class, campaign));
         assertEquals(new Advancement.Standing(35, 1, 0, 0), standing(campaign, player(campaign)));
+    }
+
+    /** Speak with the ferry keeper on the first evening and wait at the camp until the lanterns are on the water at 18:00 of day 2. */
+    private long untilTheOffer(UUID campaign, UUID keeper) {
+        long revision = after(send(campaign, 0, new TypedCommand.Speak(keeper, "Good evening.")));
+        assertEquals(List.of(), moments(campaign), "she trims the lamp at night");
+        revision = after(send(campaign, revision, new TypedCommand.Wait(4 * 3600)));
+        assertEquals(List.of("MOMENT_BEGAN evening-lamp"), moments(campaign));
+        for (int wait = 0; wait < 4; wait++) {
+            revision = after(send(campaign, revision, new TypedCommand.Wait(4 * 3600)));
+        }
+        assertEquals(List.of("MOMENT_BEGAN evening-lamp"), moments(campaign), "it is half past two in the afternoon");
+        revision = after(send(campaign, revision, new TypedCommand.Wait(7 * 1800)));
+        assertEquals(List.of("MOMENT_BEGAN evening-lamp", "MOMENT_BEGAN lamp-offer"), moments(campaign));
+        return revision;
+    }
+
+    /** @return the events of authored moments and endings in their order, each with its moment */
+    private List<String> moments(UUID campaign) {
+        return jdbc.queryForList("select event_type || ' ' || (payload ->> 'momentId') from campaign_event where campaign_id = ? "
+                + "and event_type in ('MOMENT_BEGAN', 'MOMENT_ENDED', 'ENDING_REACHED') order by sequence", String.class, campaign);
     }
 
     /** A playthrough that stands at the player's first decision of the ford ambush. */

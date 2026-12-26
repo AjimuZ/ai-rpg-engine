@@ -99,6 +99,26 @@ class SampleBalanceTest {
     }
 
     /**
+     * The fantasy sample asks one question and has two endings of one route (P22.11-D). Every way out of the question leads to one of them,
+     * and only one answer costs anything.
+     */
+    @Test
+    void theFordSampleDeclaresAQuestionAndTwoEndings() throws Exception {
+        var moments = CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(compile("/sample-adventure"))).moments();
+        assertEquals(Set.of("evening-lamp", "lamp-offer", "light-kept", "other-bank"), moments.keySet());
+        var offer = moments.get("lamp-offer");
+        assertEquals(List.of("take", "oil", "decline"), offer.choices().stream().map(Moments.Choice::id).toList());
+        assertEquals(List.of(Map.of(), Map.of("ford-mark", 4), Map.of()), offer.choices().stream().map(Moments.Choice::items).toList());
+        assertEquals(List.of(3, 5), List.of(offer.offers(), offer.exchanges()));
+        assertEquals(Set.of("ferry-keeper"), offer.with());
+        assertFalse(offer.otherwise().isEmpty());
+        assertEquals(Set.of("light-kept", "other-bank"), moments.entrySet().stream().filter(moment -> moment.getValue().ending() != null)
+                .map(Map.Entry::getKey).collect(Collectors.toSet()));
+        assertEquals(List.of("ford", "ford"), List.of(moments.get("light-kept").ending().route(),
+                moments.get("other-bank").ending().route()));
+    }
+
+    /**
      * The cyberpunk sample and its test copy declare the same with their own vocabulary. Its roles no longer leave Tech out of
      * the attack, Guard and initiative values, and the rest has an Italian name.
      */

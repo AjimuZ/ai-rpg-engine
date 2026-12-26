@@ -1,12 +1,21 @@
 # Changelog
 
+## Unreleased — Who minds the lamp (P22.11, fourth part), 26 December 2026
+
+- The included adventure "Lantern Ford" can be played to an ending without a fight. Speak with the ferry keeper, and be at the camp on the
+  evening the lanterns are set on the water: she has a question for you. There are different ways to answer, and the playthrough goes on.
+- Lantern Ford is now version 1.4.0. The next start adds it beside the version you have. Playthroughs that already exist stay as they are;
+  start a new one to see this. "Neon Alley" does not change.
+- Checked: read; the adventure's files are valid JSON, the static analysis of the backend sources reports no error, and the repository checks
+  pass. Not checked: the adventure was not compiled by the engine, and the new tests were not executed.
+
 ## Unreleased — Endings (P22.11, third part), 26 December 2026
 
 - A story can come to a named ending, with an epilogue in the author's words. The playthrough goes on afterwards: nothing is closed or locked.
 - The book has a new section, "Endings", with the endings your story has reached. It does not say whether there are others.
 - For authors: a moment without choices can be an ending of a `route`. Of the endings of one route only the first that comes is told
   ([details](docs/09-adventure-packs.md)).
-- The included adventures have no endings yet. The database gets migration V55.
+- "Lantern Ford" has endings since the fourth part, above. The database gets migration V55.
 - Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
   repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration, no browser showed
   the page and no model told an ending.
@@ -19,7 +28,7 @@
 - The page no longer says that no decision is waiting as soon as the opening situation is over.
 - For authors: a moment can have a `brief`, up to 400 characters that tell the narrator how to tell it. The player does not read it
   ([details](docs/09-adventure-packs.md)).
-- The included adventures have no moments yet. The database gets migration V54.
+- The database gets migration V54.
 - Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
   repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration, no browser showed
   the page and no model told a moment.
@@ -32,7 +41,7 @@
   ([details](docs/09-adventure-packs.md)).
 - At most one moment begins after a command, and never during a fight. If you do not choose, it passes without a penalty and can come back
   on a later day; after the last time the story takes the author's default way out.
-- The page offers the choices since the second part, above. The included adventures have no moments yet.
+- The page offers the choices since the second part, above, and "Lantern Ford" has moments since the fourth.
 - The database gets migration V53.
 - Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
   repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration and no browser

@@ -362,8 +362,8 @@ class RuntimeImageRequestsTest {
     }
 
     /**
-     * The bundled sample with its people replaced by a public ferry keeper and a hidden watcher, both at the ford camp. The facts
-     * of its places go too, because their rumors name the people that are no longer there.
+     * The bundled sample with its people replaced by a public ferry keeper and a hidden watcher, both at the ford camp. The rumors of
+     * its places and its moments go too, because they name the people that are no longer there.
      */
     private static Map<String, byte[]> pack() throws Exception {
         var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
@@ -376,9 +376,12 @@ class RuntimeImageRequestsTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> places = JSON.readValue(files.get("locations.json"), Map.class);
         for (Object place : (List<?>) places.get("definitions")) {
-            ((Map<?, ?>) ((Map<?, ?>) place).get("data")).remove("facts");
+            if (((Map<?, ?>) ((Map<?, ?>) place).get("data")).get("facts") instanceof List<?> facts) {
+                facts.forEach(fact -> ((Map<?, ?>) fact).remove("rumor"));
+            }
         }
         files.put("locations.json", JSON.writeValueAsBytes(places));
+        files.put("moments.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", List.of())));
         return files;
     }
 

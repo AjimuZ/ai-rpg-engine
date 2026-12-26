@@ -49,4 +49,4 @@ campaign pins the revision it was created from.
 `PackDiagnosticsTest#tellsAnUpdateFromTheRegisteredVersions`. Written, not executed; no installation was updated.
 
 Since P13.6-H (25 December 2026) Lantern Ford is 1.2.0, the first change that follows decision 4 after 1.1.0. Since P22.10-E
-(26 December 2026) it is 1.3.0.
+(26 December 2026) it is 1.3.0, and since P22.11-D (the same day) 1.4.0.
