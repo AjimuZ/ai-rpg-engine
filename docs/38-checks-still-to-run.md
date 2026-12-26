@@ -1,0 +1,76 @@
+# Checks Still to Run
+
+Everything after commit `4bda4dd` (22 November 2026) was **written without being built or run**: the owner's development computer cannot
+run the game, and the owner decided on 26 December 2026 to go on writing and to test later. This page is the reminder and the order of
+work for that day. It replaces no roadmap entry: each entry keeps its own list of tests and of what is not proven.
+
+What was done instead, for every step: reading, a static analysis of the Java sources that does not read SQL, a type check of the page
+that does not read templates, and the repository checks. None of them proves behavior.
+
+## 1. Rules for the day of the tests
+
+- Use a computer with Docker Engine 29.0+ and Compose 5.0+, JDK 21 and Node 24.22.1, or let the
+  [workflow](../.github/workflows/ci.yml) do sections 2 to 4 after a push. A push is the owner's decision.
+- Never test on a database with real playthroughs. Make a [backup](../tools/database_backup/README.md) first.
+- Expect a first round of plain errors: about a hundred commits have never been compiled. Repair these before judging behavior.
+- Write the exact result of each run into the roadmap entry it proves, and only then tick its box.
+
+## 2. Build and automatic tests
+
+In this order, because each step needs the one before:
+
+1. `python -B tools/repository_checks/checks.py all`
+2. In `frontend/`: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:i18n`, `npm run build:locales`.
+   The templates are compiled here for the first time.
+3. In `backend/`, with a disposable PostgreSQL 18 as in the workflow: `./mvnw -B -ntp verify`. The first start applies
+   migrations V39 and later, which no database has ever seen.
+4. `python -B -m unittest discover -s tools/repository_checks`, then the same for `tools/database_backup`, `tools/gpu_contention`,
+   `tools/runtime_probe` and, with Docker, `tools/container_packaging`.
+
+`git diff --name-only 4bda4dd -- "*Test.java" "*.spec.ts" "tools/**/test_*.py"` lists every test file that is new or changed since the last run.
+
+## 3. The database
+
+- Migrations V39 and later on an empty database, and on a copy that stopped at V38 and holds playthroughs.
+- `CanonicalMigrationUpgradeTest` covers versions 1 to 32 only; the upgrade from 38 needs a case.
+- A backup taken before the upgrade, restored after it, and a playthrough continued from it.
+- The time of a page of the book, and of a command, on a playthrough of 500 turns.
+
+## 4. Suites that prove each part
+
+| Part | Roadmap | Look first at |
+| --- | --- | --- |
+| Actions outside a fight, chosen or typed | P08.8 | `ExplorationOptionsTest`, `ActionsHttpTest`, `FreeTextActionsTest`, `InterpretationHttpTest`; `campaign-actions.spec.ts`, `campaign-interpretation.spec.ts` |
+| Prepared fights and assisted fights | P12, P22.16 | `EncounterPlansTest`, `EncounterPlanningTest`, `TacticAdvisorTest`, `AssistedCombatCommandsTest`, `CombatReplyServiceTest` |
+| Growth, loot, shops | P13.6, P13 | `AdvancementCommandsTest`, `LootCommandsTest`, `ProgressionStoreTest`, `ShopCommandsTest`; `shop-trade.spec.ts` |
+| Guide | P15.3 | `GuideServiceTest`, `GuideHttpTest`, `GuideKnowledgeTest`; `campaign-guide.spec.ts` |
+| People from the packs, new sample versions | P15.7 | `NpcPlacementTest`, `SampleBalanceTest` |
+| Sharing and importing adventures | P16.2 | `PackImportsTest`, `PackImportHttpTest`; `pack-import.spec.ts` |
+| Narration runtimes, model choices, API keys, downloads | P17, P20, P21 | `SelectedRuntimeTest`, `ClaudePortContractTest`, `CodexPortContractTest`, `HostedTaskAdapterTest`, `ModelBackendsControllerTest`; `test_claude_runtime.py`, `test_gateway_key_launcher.py`, `test_model_downloads.py` |
+| Balance of the samples | P22.1 | `SampleFightsTest` |
+| What the narrator is told | P22.2, P22.3 | `SceneCardTest`, `NarrationSceneTest`, `RecallTest`, `NarrationRecallTest` |
+| Characters, names, topics, rumors, promises | P22.4, P22.5 | `NamesLearnedInPlayTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest` |
+| Lives, memories, replies | P22.6 | `LivesInPlayTest`, `EpisodesInPlayTest`, `CharacterReplyInPlayTest` |
+| Bonds and romance | P22.7 | `RelationshipRulesTest`, `BondViewTest`, `RomanceRulesTest`, `RomanceInPlayTest` |
+| Conditions over the social world | P22.8 | `SocialConditionsTest` |
+| The in-game book | P22.9 | `BookTest`, `BookOfPeopleTest`, `BookMarksTest`; `campaign-book.spec.ts` |
+
+A step written later adds its row in the same commit.
+
+## 5. The game started for real
+
+- `./start.sh` from a fresh clone: first start, stop, start again, playthroughs kept.
+- The journeys of `frontend/tools` in a browser, in English and Italian: `browser-smoke.mjs`, `reading-journey.mjs`, `artwork-journey.mjs`,
+  `media-fallback-journey.mjs`, `music-journey.mjs`, `live-screen-check.mjs`, `accessibility-check.mjs`.
+- One playthrough of each sample by hand: talk, ask about a topic, make and keep a promise, trade, a fight, loot, growth, the book.
+- Keyboard only, reduced motion and a screen reader, with the [review kit](36-italian-and-screen-reader-review-kit.md).
+
+## 6. Checks that need an account, a key, a graphics card or a person
+
+These cost money, time or hardware, so each needs the owner's word first.
+
+- **Narration:** a signed-in Codex, then Claude, on the instructions that changed: scene, recall, voices, memories, opinions.
+- **Hosted services:** one key with a low limit, `--with-api`, one text and one image, and what happens at the limit.
+- **Local images:** both recommended checkpoints on the reference graphics card, on a computer meant for it.
+- **Combat help and encounter preparation:** off by default; compare with them on before proposing another default.
+- **People:** a second reader for the Italian texts, a player for the balance, the owner for the terms of the Claude runtime.

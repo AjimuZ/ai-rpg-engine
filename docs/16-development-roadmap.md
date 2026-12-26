@@ -43,6 +43,10 @@ and combat balance, with campaigns that need no fight. The [design](37-long-camp
 the measurements. Seventeen new unchecked tasks (P22.1–P22.17, section 27) bring the queue from 133 to 150. This is
 documentation-only work: no rule, pack, prompt or page changes with it, and no balance claim is made.
 
+**Checks postponed (26 December 2026):** the owner cannot test on the present computer and asks to go on writing and to note that the
+tests must be run. [Checks still to run](38-checks-still-to-run.md) lists them in order. Until then a finished step is recorded as
+"written, not built and not run" and its box stays unchecked.
+
 ## 2. Milestones
 
 | Milestone | Work packages | Demonstrable outcome |

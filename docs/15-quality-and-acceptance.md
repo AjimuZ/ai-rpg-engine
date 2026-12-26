@@ -1637,6 +1637,9 @@ does not validate its `data` mechanics. No complete pack-import acceptance is cl
 
 ## 2. Verification layers
 
+What was written after 22 November 2026 has passed none of these layers yet; [checks still to run](38-checks-still-to-run.md) gives the
+order.
+
 | Layer | Purpose | Proposed tools |
 | --- | --- | --- |
 | Domain unit/property tests | Invariants, formulas, turn/effect ordering, budgets, progression | JUnit and a suitable property-testing library |
