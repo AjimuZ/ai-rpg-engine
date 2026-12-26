@@ -62,16 +62,18 @@ public class ActionLists {
     public record Pledge(UUID actorId, boolean comingBack, List<String> quests, long maxSeconds) { }
 
     /**
-     * An open promise with a listed person, which the two can end by agreement now (P22.5-C).
+     * An open promise with a listed person, which the two can end by agreement now (P22.5-C), or a debt the player can pay now
+     * (P22.12-D2).
      *
      * @param commitmentId the promise, as the panels name it
      * @param actorId the other person
      * @param owed whether the player owes it; otherwise the person does
      * @param words the exact words
      * @param locale their language tag
-     * @param keepable whether the player can say now that it is kept
+     * @param keepable whether the player can say now that it is kept, or pay it when it is a debt
+     * @param debt whether it is a debt, which is paid and which nobody lets the player off
      */
-    public record Promise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
+    public record Promise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable, boolean debt) { }
 
     /**
      * One part of one day a meeting can be proposed for (P22.10-D).
@@ -354,7 +356,7 @@ public class ActionLists {
                 options.pledges().stream().map(pledge -> new Pledge(pledge.actorId(), pledge.comingBack(), pledge.quests(),
                         pledge.maxSeconds())).toList(),
                 options.promises().stream().map(open -> new Promise(open.commitmentId(), open.actorId(), open.owed(), open.words(),
-                        open.locale(), open.keepable())).toList(),
+                        open.locale(), open.keepable(), open.debt())).toList(),
                 options.meetings().stream().map(meeting -> new Meeting(meeting.actorId(), meeting.locationId(),
                         words(meeting.place(), locale), meeting.slots().stream().map(slot -> new Slot(slot.day(), slot.partOfDay(),
                                 words(slot.name(), locale), words(slot.weekday(), locale), slot.startSeconds(), slot.endSeconds()))

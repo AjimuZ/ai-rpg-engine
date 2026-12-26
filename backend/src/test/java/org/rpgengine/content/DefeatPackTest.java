@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * How a pack lets the story go on after a lost fight (P22.12-D, ADR 0102). The fight is {@code close-rush} at the trailhead of the
  * encounter fixture, whose warden travels along from some trust on. Beside the grove there are a secret cellar and a pit that nobody can
- * leave.
+ * leave, and beside its clerk a spy nobody may know of.
  */
 class DefeatPackTest {
     private static final String CARRIED = "{\"id\":\"carried\",\"by\":\"warden\",\"stakes\":\"The warden brings you out.\","
@@ -30,7 +30,9 @@ class DefeatPackTest {
             + "\"outcome\":\"Nobody looks back.\",\"takes\":[{\"item\":\"coin\",\"quantity\":20},{\"item\":\"kit\"}]}";
     /** The least a way can say. */
     private static final String LEFT = "{\"id\":\"left\",\"stakes\":\"They leave you there.\",\"outcome\":\"You get up alone.\"}";
-    private static final String WAYS = CARRIED + "," + ROBBED + "," + LEFT;
+    private static final String SPARED = "{\"id\":\"spared\",\"stakes\":\"They want coins.\",\"outcome\":\"You give your word.\","
+            + "\"owes\":{\"to\":\"warden\",\"item\":\"coin\",\"quantity\":15,\"days\":10}}";
+    private static final String WAYS = CARRIED + "," + ROBBED + "," + SPARED + "," + LEFT;
 
     /** Construct the stateless fixture. */
     DefeatPackTest() { }
@@ -49,7 +51,8 @@ class DefeatPackTest {
                     + "{\"id\":\"trust\",\"min\":0,\"max\":5}],\"causes\":[{\"on\":\"spoken-to\",\"dimension\":\"trust\",\"delta\":1}],"
                     + "\"companion\":{\"dimension\":\"trust\",\"atLeast\":3}},");
             replace(files, "npcs.json", "\"definitions\":[", "\"definitions\":[{\"id\":\"clerk\",\"kind\":\"npc\",\"data\":{"
-                    + "\"name\":\"Clerk\",\"role\":\"Counts coins\",\"location\":\"grove\"}},");
+                    + "\"name\":\"Clerk\",\"role\":\"Counts coins\",\"location\":\"grove\"}},{\"id\":\"spy\",\"kind\":\"npc\",\"data\":{"
+                    + "\"name\":\"Spy\",\"role\":\"Listens\",\"location\":\"grove\",\"knowledge\":\"secret\"}},");
             replace(files, "locations.json", "\"definitions\": [", "\"definitions\": [" + place("cellar", "\"knowledge\":\"secret\",", true)
                     + "," + place("pit", "", false) + "," + place("shed", "", false).replace(",\"accessible\":false", "") + ","
                     + place("burrow", "", true).replace("\"to\":\"trailhead\"", "\"to\":\"cellar\"") + ",");
@@ -131,6 +134,10 @@ class DefeatPackTest {
     void onlyTheLastWayAlwaysHolds() {
         assertEquals("CONSTRAINT_CONFLICT", alone(CARRIED));
         assertEquals("CONSTRAINT_CONFLICT", alone(ROBBED));
+        assertEquals("CONSTRAINT_CONFLICT", alone(SPARED), "the person who is owed something can be gone");
+        String nothing = SPARED.replaceAll("\"owes\":.*", "\"owes\":null}");
+        assertNotNull(compile(nothing, null), "an empty debt is none");
+        assertEquals("CONSTRAINT_CONFLICT", alone(nothing + "," + LEFT));
         assertEquals("CONSTRAINT_CONFLICT", alone(LEFT + "," + ROBBED));
         assertEquals("CONSTRAINT_CONFLICT", alone(LEFT + "," + LEFT.replace("\"left\"", "\"alone\"")));
         assertEquals("SCHEMA", alone(""));
@@ -157,6 +164,27 @@ class DefeatPackTest {
         assertEquals("CONSTRAINT_CONFLICT", refused("\"by\":\"warden\"", "\"by\":\"clerk\""));
         assertEquals("REFERENCE_UNKNOWN", refused("\"by\":\"warden\"", "\"by\":\"captain\""));
         assertEquals("REFERENCE_KIND", refused("\"by\":\"warden\"", "\"by\":\"grove\""));
+    }
+
+    /** A debt names somebody the player may know, an item, no more than one payment can hold, and a time as long as a promise can run. */
+    @Test
+    void refusesDebtsNobodyCanPay() {
+        assertNotNull(compile(SPARED.replace("\"quantity\":15,", "") + "," + LEFT, null));
+        assertEquals("CONSTRAINT_CONFLICT", refused("\"to\":\"warden\"", "\"to\":\"spy\""));
+        assertEquals("REFERENCE_UNKNOWN", refused("\"to\":\"warden\"", "\"to\":\"captain\""));
+        assertEquals("REFERENCE_KIND", refused("\"to\":\"warden\"", "\"to\":\"grove\""));
+        assertEquals("REFERENCE_KIND", refused("\"to\":\"warden\",\"item\":\"coin\"", "\"to\":\"warden\",\"item\":\"clerk\""));
+        for (String days : List.of("0", "31", "1.5", "\"10\"")) {
+            assertEquals("SCHEMA", refused("\"days\":10", "\"days\":" + days), days);
+        }
+        for (String needed : List.of("\"to\":\"warden\",", ",\"days\":10")) {
+            assertEquals("SCHEMA", refused(needed, ""), needed);
+        }
+        assertEquals("SCHEMA", refused("\"days\":10", "\"days\":10,\"interest\":2"));
+        assertEquals("SCHEMA", refused("\"quantity\":15", "\"quantity\":0"));
+        String kits = "\"item\":\"kit\",\"quantity\":";
+        assertNotNull(compile(WAYS.replace("\"item\":\"coin\",\"quantity\":15", kits + InventoryModel.MAX_SPENT_STACKS), null));
+        assertEquals("RANGE", refused("\"item\":\"coin\",\"quantity\":15", kits + (InventoryModel.MAX_SPENT_STACKS + 1)));
     }
 
     /** Texts are needed, numbers have bounds, and no more is taken than one settlement can take. */

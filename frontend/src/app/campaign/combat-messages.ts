@@ -156,6 +156,17 @@ export function defeatTimeMessage(seconds: number, locale: string): string {
   return $localize`:@@combat.defeatTime:Time that would pass: ${duration}:duration:`;
 }
 
+/** Return whom the player would owe something after a lost fight; the units and the item follow it. */
+export function defeatOweMessage(person: string): string {
+  return $localize`:@@combat.defeatOwe:You would owe ${person}:person::`;
+}
+
+/** Return how long the player would have to pay it. */
+export function defeatPayMessage(seconds: number, locale: string): string {
+  const duration = durationMessage(seconds, locale);
+  return $localize`:@@combat.defeatPay:Time to pay it: ${duration}:duration:`;
+}
+
 /** Return the zone the player starts an offered fight in. */
 export function startZoneMessage(zone: string): string {
   return $localize`:@@combat.startZone:You start in ${zone}:zone:`;

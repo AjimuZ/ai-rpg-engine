@@ -674,6 +674,8 @@ final class LocalActionResolver {
         private final List<Lives.Turn> lives = new ArrayList<>();
         /** The promise this command itself ends, so it is not looked at again. */
         private UUID endedPromise;
+        /** Canonical ID of who this lost fight leaves the player owing something, or null (P22.12-D2). */
+        private String incurred;
         /** The moment that ended with this command (P22.11), how, or null when nothing was decided, and whether it is over for good. */
         private String endedMoment;
         private String endedChoice;
@@ -780,7 +782,11 @@ final class LocalActionResolver {
                 case TypedCommand.KeepPromise keep -> {
                     var promise = promise(keep.commitmentId());
                     endedPromise = promise.id();
-                    kept(promise, TypedCommand.Promise.Kept.WORD);
+                    if (promise.debt() == null) {
+                        kept(promise, TypedCommand.Promise.Kept.WORD);
+                    } else {
+                        paid(promise);
+                    }
                 }
                 case TypedCommand.ReleasePromise release -> {
                     var promise = promise(release.commitmentId());
@@ -935,6 +941,29 @@ final class LocalActionResolver {
         }
 
         /**
+         * A lost fight leaves the character owing what was shown before it (P22.12-D2, ADR 0103). It is a promise of theirs like any
+         * other, with what has to be done for its words, and nobody has said them. Its time begins where the loss ends. Nothing is owed
+         * when the clock has no time left to pay it in.
+         */
+        private void owed(Defeats.Counted counted) {
+            long now = snapshot.worldTimeSeconds() + elapsed;
+            var debt = counted.way().owes();
+            if (debt == null || counted.creditor() == null || Promises.longestTime(now) == 0) {
+                return;
+            }
+            long due = now + Math.min(debt.seconds(), Promises.longestTime(now));
+            String locale = snapshot.promises().locale();
+            String terms = debt.terms(locale);
+            event("PROMISE_MADE", EventVisibility.PUBLIC, parties(snapshot.player(), counted.creditor())
+                    .put("basis", TypedCommand.Promise.Kept.DEBT.wire()).put("definitionId", debt.item()).put("quantity", debt.quantity())
+                    .put("dueWorldTime", due).put("statement", terms).put("locale", locale));
+            knowledge.add(new KnowledgeChange.Commitment(UUID.nameUUIDFromBytes((snapshot.operationId() + "/promise")
+                    .getBytes(StandardCharsets.UTF_8)), KnowledgeChange.CommitmentKind.PROMISE, snapshot.player(), counted.creditor(),
+                    debt.subject(), terms, locale, false, KnowledgeChange.CommitmentDisclosure.PARTIES, due, events.size() - 1));
+            incurred = debt.to();
+        }
+
+        /**
          * What the person says to the meeting the player proposes (P22.10-D, ADR 0096). A yes is a promise of the player's character with
          * the place, its beginning and its end; a no is only said, and changes nothing. Neither takes time.
          */
@@ -967,9 +996,7 @@ final class LocalActionResolver {
         private void met(Promises.Open promise, TypedCommand command, long now) {
             var meeting = promise.meeting();
             if (meeting.attended(snapshot.location(), snapshot.worldTimeSeconds(), here(command), now)) {
-                boolean free = lives.stream().filter(turn -> turn.actorId().equals(promise.creditor())).findFirst()
-                        .map(turn -> turn.after() == org.rpgengine.world.LifeStatus.ACTIVE).orElse(meeting.free());
-                if (free) {
+                if (free(promise.creditor(), meeting.free())) {
                     kept(promise, TypedCommand.Promise.Kept.MEETING);
                 } else {
                     ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload().put("cause", "absent"));
@@ -983,6 +1010,12 @@ final class LocalActionResolver {
             }
         }
 
+        /** Whether somebody is alive, not away and nobody's captive after this command, which may just have changed it. */
+        private boolean free(UUID person, boolean before) {
+            return lives.stream().filter(turn -> turn.actorId().equals(person)).findFirst()
+                    .map(turn -> turn.after() == org.rpgengine.world.LifeStatus.ACTIVE).orElse(before);
+        }
+
         /** Where the command leaves the player's character, or null. */
         private String here(TypedCommand command) {
             return command instanceof TypedCommand.Move move ? move.destinationId() : carriedTo == null ? snapshot.location() : carriedTo;
@@ -991,8 +1024,8 @@ final class LocalActionResolver {
         /**
          * End the promises of the player's character that this command settles, in the order they were made. The time decides first:
          * what is kept too late is broken. Then a promise to come back is kept by speaking with that person after a journey, and
-         * one to complete a quest ends with the quest. A promise on the character's word waits for the player to say so, and what
-         * somebody else owes is never settled here. A meeting looks at the whole time of the command ({@link #met}).
+         * one to complete a quest ends with the quest. A promise on the character's word waits for the player to say so, a debt until it is
+         * paid, and what somebody else owes is never settled here. A meeting looks at the whole time of the command ({@link #met}).
          */
         private void promises(TypedCommand command, CommandRuleCatalog catalog) {
             long now = snapshot.worldTimeSeconds() + elapsed;
@@ -1006,11 +1039,16 @@ final class LocalActionResolver {
                     continue;
                 }
                 if (promise.late(now)) {
-                    broken(promise, "late");
+                    if (promise.debt() != null && !free(promise.creditor(), promise.debt().free())) {
+                        // Nobody could take the money, so nobody is to blame (P22.12-D2).
+                        ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload().put("cause", "gone"));
+                    } else {
+                        broken(promise, "late");
+                    }
                     continue;
                 }
                 switch (promise.kept(quests)) {
-                    case WORD, MEETING -> { }
+                    case WORD, MEETING, DEBT -> { }
                     case RETURN -> {
                         if (promise.travelled() && command instanceof TypedCommand.Speak speech
                                 && speech.recipientActorId().equals(promise.creditor())) {
@@ -1049,6 +1087,16 @@ final class LocalActionResolver {
         /** A promise is kept, and the event says how: only the last basis is somebody's word. */
         private void kept(Promises.Open promise, TypedCommand.Promise.Kept basis) {
             ended(promise, KnowledgeChange.CommitmentStatus.FULFILLED, "PROMISE_KEPT", payload().put("basis", basis.wire()));
+        }
+
+        /** Hand over what a debt asks for, unworn units of the largest stacks first, and end it (P22.12-D2). */
+        private void paid(Promises.Open promise) {
+            var debt = promise.debt();
+            inventory.pay(snapshot.player(), debt.item(), debt.quantity(), promise.creditor(), snapshot.wornInstances());
+            // The units may come from several stacks, so the line names no instance.
+            line("GIVEN", debt.item(), null, debt.quantity());
+            ended(promise, KnowledgeChange.CommitmentStatus.FULFILLED, "PROMISE_KEPT", payload().put("basis",
+                    TypedCommand.Promise.Kept.DEBT.wire()).put("definitionId", debt.item()).put("quantity", debt.quantity()));
         }
 
         /**
@@ -1163,6 +1211,7 @@ final class LocalActionResolver {
                 fightReward(state, catalog);
                 if (snapshot.defeat() != null && EncounterOutcome.decide(state).lost()) {
                     defeated(state, snapshot.defeat());
+                    owed(snapshot.defeat());
                 }
             }
         }
@@ -1602,6 +1651,9 @@ final class LocalActionResolver {
             }
             if (snapshot.promises().proposal() != null && snapshot.promises().proposal().accepted()) {
                 said.add(new SocialFacts.Promise(snapshot.promises().proposal().person(), SocialFacts.PromiseState.OPEN));
+            }
+            if (incurred != null) {
+                said.add(new SocialFacts.Promise(incurred, SocialFacts.PromiseState.OPEN));
             }
             if (contestOver != null) {
                 said.add(contestOver);

@@ -412,7 +412,7 @@ public class CommandExecutionService {
         // How a loss goes on is settled when the fight begins, and read back from there when it ends (P22.12-D).
         var defeat = command instanceof TypedCommand.Engage entry ? Defeats.now(jdbc, campaign, player, entry.encounterId(), catalog)
                 : command instanceof TypedCommand.SettleEncounter ? EncounterWriter.active(jdbc, campaign).map(fight ->
-                        Defeats.begun(jdbc, campaign, fight.id(), fight.templateId(), catalog)).orElse(null) : null;
+                        Defeats.begun(jdbc, campaign, player, fight.id(), fight.templateId(), catalog)).orElse(null) : null;
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,

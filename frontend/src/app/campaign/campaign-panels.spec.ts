@@ -136,8 +136,8 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text(at(2, 2), event.clock, event.calendar, 'en')).toBe('In 3 days · Day 5, 18:00 · Market Day, Dusk');
     expect(comingPhrase(at(2, 2), event.clock, event.calendar, 'en').at(-1)).toEqual({ text: 'Dusk', lang: 'en' });
     const [deadline] = parsePlayPanels(mutate((body) => { body['coming'] = COMING; }), ADVENTURE, CAMPAIGN).coming!.deadlines;
-    expect(deadlineMessage(deadline, 'en')).toBe('After that, your promise to Warden is broken.');
-    expect(deadlineMessage({ ...deadline, creditor: null }, 'en')).toBe('After that, this promise is broken.');
+    expect(deadlineMessage(deadline, 'en')).toBe('After that, you can no longer keep your promise to Warden.');
+    expect(deadlineMessage({ ...deadline, creditor: null }, 'en')).toBe('After that, this promise can no longer be kept.');
     const meeting = { ...deadline, starts: at(2, 1) };
     expect(deadlineMessage(meeting, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting with Warden.');
     expect(deadlineMessage({ ...meeting, creditor: null }, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting.');
@@ -169,6 +169,7 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text({ keptBy: 'word', questId: null })).toBe('Kept when you tell Warden so in person');
     expect(text({ keptBy: 'return', questId: null })).toBe('Kept when you speak with Warden again after a journey');
     expect(text({ keptBy: 'meeting', questId: null })).toBe('Kept when you are there at the agreed time');
+    expect(text({ keptBy: 'debt', questId: null })).toBe('Kept when you give Warden what you owe in person');
     expect(text({ keptBy: null, questId: null })).toBe('');
   });
 
@@ -248,7 +249,7 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     expect([...event.querySelectorAll('p')].map(text)).toEqual(['Mercato notturno · Quiet Grove', 'In 3 days · Day 5, 18:00 · Market Day, Dusk']);
     expect(event.querySelector('strong')!.getAttribute('lang')).toBe('it');
     const deadline = coming.querySelector(`[data-deadline="${OP2}"]`)!;
-    expect([...deadline.querySelectorAll('p')].map(text)).toEqual(['Guard the gate.', 'Today · Day 2, 03:46', 'After that, your promise to Warden is broken.']);
+    expect([...deadline.querySelectorAll('p')].map(text)).toEqual(['Guard the gate.', 'Today · Day 2, 03:46', 'After that, you can no longer keep your promise to Warden.']);
   });
 
   it('has no section for what is coming while nothing is', /** Most adventures declare no dates. */ async () => {

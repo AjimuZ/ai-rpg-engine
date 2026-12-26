@@ -264,6 +264,13 @@ public final class EventStatements {
                 }
                 boolean timed = payload.has("dueWorldTime");
                 String due = timed ? moment(it, number(payload, "dueWorldTime")) : "";
+                if ("debt".equals(token(payload, "basis"))) {
+                    // P22.12-D2: a lost fight leaves it, and nobody has said it either.
+                    String terms = token(payload, "statement");
+                    yield debtor == null || creditor == null || terms == null || due == null || !timed ? null
+                            : (it ? debtor + " ora deve a " + creditor + ", entro " + due
+                                    : debtor + " now owes " + creditor + ", by " + due) + ": \"" + terms + "\"";
+                }
                 yield debtor == null || creditor == null || due == null ? null
                         : it ? "Le parole di " + debtor + " sono una promessa a " + creditor + "."
                                 + (timed ? " Il termine è " + due + "." : "")
@@ -929,6 +936,10 @@ public final class EventStatements {
                 return it ? creditor + " è già in viaggio con " + debtor + ", e la promessa finisce senza colpa"
                         : creditor + " already travels with " + debtor + ", and the promise ends without blame";
             }
+            if ("gone".equals(token(payload, "cause"))) {
+                return it ? "Nessuno chiede più a " + debtor + " ciò che doveva a " + creditor + ", e il debito finisce senza colpa"
+                        : "Nobody asks " + debtor + " any more for what was owed to " + creditor + ", and the debt ends without blame";
+            }
             return it ? creditor + " scioglie " + debtor + " da questa promessa" : creditor + " lets " + debtor + " off this promise";
         }
         String how = token(payload, type.equals("PROMISE_KEPT") ? "basis" : "cause");
@@ -941,6 +952,8 @@ public final class EventStatements {
                     : debtor + " keeps this promise to " + creditor + ", because the quest is completed";
             case "PROMISE_KEPT:meeting" -> it ? debtor + " e " + creditor + " si incontrano come stabilito"
                     : debtor + " and " + creditor + " meet as agreed";
+            case "PROMISE_KEPT:debt" -> it ? debtor + " dà a " + creditor + " quanto doveva"
+                    : debtor + " gives " + creditor + " what was owed";
             case "PROMISE_BROKEN:missed" -> it ? "Il tempo è scaduto e " + debtor + " manca all'incontro con " + creditor
                     : "The time is over and " + debtor + " has not come to the meeting with " + creditor;
             case "PROMISE_BROKEN:late" -> it ? "Il tempo è scaduto e " + debtor + " non mantiene questa promessa a " + creditor

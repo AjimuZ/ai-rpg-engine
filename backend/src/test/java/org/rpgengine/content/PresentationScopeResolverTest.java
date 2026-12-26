@@ -128,6 +128,9 @@ class PresentationScopeResolverTest {
         String ended = "{\"debtorActorId\":\"" + player + "\",\"creditorActorId\":\"" + promised + "\",\"basis\":\"quest\"}";
         event(operation, "PROMISE_BROKEN", "PUBLIC", ended);
         event(operation, "PROMISE_KEPT", "PUBLIC", ended);
+        // Neither is whoever is owed something after a lost fight, or cannot take it any more.
+        event(operation, "PROMISE_MADE", "PUBLIC", ended.replace("quest", "debt"));
+        event(operation, "PROMISE_RELEASED", "PUBLIC", ended.replace("\"basis\":\"quest\"", "\"cause\":\"gone\""));
         event(operation(), "PUBLIC", "{\"actorId\":\"" + elsewhere + "\"}");
         String before = world();
 

@@ -29,7 +29,10 @@ export interface ActionTopic {
  * the listed `quests`. `maxSeconds` is the longest time the promise may set, 0 when it can have none.
  */
 export interface ActionPledge { readonly actorId: string; readonly comingBack: boolean; readonly quests: readonly string[]; readonly maxSeconds: number }
-/** An open promise with a listed person that the two can end by agreement; `keepable` when the player can say that it is kept. */
+/**
+ * An open promise with a listed person that the two can end by agreement; `keepable` when the player can say that it is kept. A `debt`
+ * (P22.12-D2) is listed only while the player can pay it, and paying is all that ends it.
+ */
 export interface ActionPromise {
   readonly commitmentId: string;
   readonly actorId: string;
@@ -38,6 +41,7 @@ export interface ActionPromise {
   readonly words: string;
   readonly locale: 'en' | 'it';
   readonly keepable: boolean;
+  readonly debt: boolean;
 }
 /** One part of one day a meeting can be proposed for; `day` and `partOfDay` name it in the command. */
 export interface ActionSlot {
@@ -482,9 +486,11 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
         maxSeconds: integer(row['maxSeconds'], 0, Number.MAX_SAFE_INTEGER, 'maxSeconds') };
     }),
     promises: rows(source['promises'], MAX_ROWS.promises, 'promises', (entry) => {
-      const row = exact(entry, ['commitmentId', 'actorId', 'owed', 'words', 'locale', 'keepable'], 'promise');
+      const row = exact(entry, ['commitmentId', 'actorId', 'owed', 'words', 'locale', 'keepable', 'debt'], 'promise');
+      const debt = flag(row['debt'], 'debt');
+      if (debt && !(row['owed'] === true && row['keepable'] === true)) invalid('debt');
       return { commitmentId: match(row['commitmentId'], UUID, 'commitmentId'), actorId: match(row['actorId'], UUID, 'actorId'), owed: flag(row['owed'], 'owed'),
-        words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable') };
+        words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable'), debt };
     }),
     meetings: rows(source['meetings'], MAX_ROWS.meetings, 'meetings', meeting),
     contests: rows(source['contests'], MAX_ROWS.contests, 'contests', contest),

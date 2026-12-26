@@ -388,12 +388,14 @@ public class PlayPanels {
         found.sort(Comparator.comparingLong(Discovery::learnedRevision).reversed()
                 .thenComparing(Discovery::claimId));
         var promises = new ArrayList<Promise>();
+        var debts = content == null || audience.commitments().isEmpty() ? Set.<UUID>of() : Promises.debts(jdbc, campaign, player);
         for (var commitment : audience.commitments()) {
             String direction = commitment.debtorId().equals(player) ? "YOU_OWE"
                     : commitment.creditorId().equals(player) ? "OWED_TO_YOU" : "BETWEEN_OTHERS";
             // The engine settles only a promise the player owes, and only the pinned rules say whether its subject is a quest.
             var kept = content == null || !direction.equals("YOU_OWE")
-                    || commitment.kind() != KnowledgeChange.CommitmentKind.PROMISE ? null : Promises.kept(commitment.creditorId(),
+                    || commitment.kind() != KnowledgeChange.CommitmentKind.PROMISE ? null
+                    : debts.contains(commitment.commitmentId()) ? TypedCommand.Promise.Kept.DEBT : Promises.kept(commitment.creditorId(),
                             commitment.subjectRef(), commitment.fromWorldTime() != null, content.quests().quests().keySet());
             promises.add(new Promise(commitment.commitmentId(), commitment.kind().name(), direction,
                     names.get(commitment.debtorId()), names.get(commitment.creditorId()), commitment.terms(),
@@ -547,7 +549,7 @@ public class PlayPanels {
     public record Ahead(String eventId, Text name, Place place, Clock clock, Calendar calendar) { }
 
     /**
-     * A promise of the player's character that is broken when its time passes.
+     * A promise of the player's character that can no longer be kept when its time has passed.
      *
      * @param creditor what the player calls whoever was promised, or null
      * @param starts when a meeting begins (P22.10-D), or null for any other promise
@@ -621,8 +623,8 @@ public class PlayPanels {
      * An open promise, obligation or agreement the player is party to or that is common knowledge.
      *
      * @param fromWorldTime when a meeting begins (P22.10-D), or null for any other entry
-     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return}, {@code quest} or {@code meeting}; null
-     *        for every other entry and while the pinned content is unavailable
+     * @param keptBy what keeps a promise the player owes (P22.5-C): {@code word}, {@code return}, {@code quest}, {@code meeting} or
+     *        {@code debt} (P22.12-D2); null for every other entry and while the pinned content is unavailable
      * @param questId the quest that keeps it, or null
      */
     public record Promise(UUID commitmentId, String kind, String direction, String debtor, String creditor,

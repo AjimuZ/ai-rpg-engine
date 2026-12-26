@@ -228,7 +228,12 @@ Default extended recovery takes eight in-world hours in a safe place and restore
 **Defeats (P22.12-D1; written, not built, not run).** The author of a fight says how the story goes on when the player loses or surrenders
 ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)): the character comes to somewhere else, time passes, something is taken from them, a
 companion carries them out. The way that counts is fixed when the fight begins, and the player reads it before. It has no dice, takes nothing the
-character wears and starts no other fight. A capture is a place and words; nothing holds the character there. Debts are not written yet.
+character wears and starts no other fight. A capture is a place and words; nothing holds the character there.
+
+**Debts (P22.12-D2; written, not built, not run).** A lost fight may also leave the character owing somebody something
+([ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md)): some units of one item, to be handed over in person within some days. It is shown before the
+fight like everything else, stands among the promises, and cannot be talked away. It does not grow: whoever is owed something is not owed
+it twice. A debt that is not paid in time is a broken promise.
 
 ## 9. Creative abilities module
 

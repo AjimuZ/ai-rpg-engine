@@ -46,7 +46,9 @@ documentation-only work: no rule, pack, prompt or page changes with it, and no b
 **Checks postponed (26 December 2026):** the owner cannot test on the present computer and asks to go on writing and to note that the
 tests must be run. [Checks still to run](38-checks-still-to-run.md) lists them in order. Until then a finished step is recorded as
 "written, not built and not run" and its box stays unchecked. Since the same day every commit is pushed to `main`, where the hosted
-workflow builds it and runs the automatic tests; that page keeps the results.
+workflow builds it and runs the automatic tests; that page keeps the results. On the same day the run for commit `eb33eae` was the first in
+which everything passed, so the automatic tests of the steps up to P22.12-D1 have been executed. Their boxes stay unchecked where the exit also
+asks for a browser, a model or a person.
 
 ## 2. Milestones
 
@@ -10017,7 +10019,30 @@ old packs working unchanged, and ships in English and Italian.
       companion who was elsewhere counted; the compiler took a place for one that can be left when its link had no `accessible`; three tests
       expected other words than the engine writes; an Italian receipt line and three sentences of the documents were wrong.
     - Not proven: every test, the page in a browser, and whether a model tells a defeat as it was decided.
-    - **Left open.** A way that leaves a debt (P22.12-D2). Nothing holds a captured character. The included adventures have no `defeats` yet.
+    - **Left open.** Nothing holds a captured character. The included adventures have no `defeats` yet.
+  - P22.12-D2, debts, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A way a lost fight goes on can leave the character owing somebody units of an item, to be paid within 1 to 30 days
+      ([ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md), [docs/09](09-adventure-packs.md)). It holds only while that person is alive and free and is not owed
+      the same item already, so a second loss never grows a debt.
+    - The offer of a fight shows who would be owed, how much and how long there would be to pay. The debt is a promise the settlement makes.
+      The character pays it whole and in person with the command that keeps a promise, and nobody lets them off.
+    - A debt that is not paid in time is a broken promise; one whose creditor is gone by then ends without blame. The panels, the book, the
+      narrator's statements, the memories of people and a copy of the playthrough treat it like the other promises. The policy label of the
+      narrator stays at version 18. There is no migration.
+    - Tests (new and changed, not executed): `DefeatPackTest`, `DefeatsTest`, `DefeatsInPlayTest`, `LocalActionResolverTest`, `TypedCommandTest`, `EventStatementsTest`,
+      `EpisodesTest`, `PresentationScopeResolverTest`, `InventoryModelTest`, `ActionsHttpTest`; `combat-entry.spec.ts`, `campaign-actions.spec.ts`,
+      `campaign-panels.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; every page message has its catalog entry (1542 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Review (26 December 2026).** Four separate readings of the change (engine, pack, page, tests and documents), each doubted by another one,
+      found these defects, all corrected: a debt in an item of another pack could ask for more than one payment can hold, so it could never be
+      paid; a very long name of an item would have kept a lost fight from being settled; an empty `owes` counted as a debt for the compiler
+      and as none in play; a paid debt did not mark the item as new in the book; the page said that a promise is broken after its time, which
+      is not so for a debt to somebody who is gone; an Italian sentence could be misread; and two comments and two passages of docs/13 were out
+      of date.
+    - Not proven: every test, the queries for a debt on a database, and the page in a browser.
+    - **Left open.** The compiler does not check that the person can be reached or the item earned. The included adventures have no debt yet.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as

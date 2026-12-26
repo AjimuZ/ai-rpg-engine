@@ -102,6 +102,21 @@ class InventoryModelTest {
         assertEquals(1, model.total(PLAYER, "coin"));
     }
 
+    /** A debt is paid like that: worn stacks stay, and what is handed over fills the other's open stack (P22.12-D2). */
+    @Test
+    void paysADebtWithoutWhatIsWorn() {
+        var model = new InventoryModel(List.of(stack(10, PLAYER, "torch", 2, 5), stack(11, PLAYER, "torch", 4, 5),
+                stack(12, PLAYER, "torch", 5, 5), stack(20, WARDEN, "torch", 3, 5)), ids());
+        var worn = Set.of(new UUID(0, 12));
+        assertThrows(IllegalArgumentException.class, () -> model.pay(PLAYER, "torch", 7, WARDEN, worn));
+        assertThrows(IllegalArgumentException.class, () -> model.pay(PLAYER, "torch", 0, WARDEN, worn));
+        assertEquals(List.of(), model.changes(), "a refused payment moves nothing");
+        model.pay(PLAYER, "torch", 5, WARDEN, worn);
+        assertEquals(List.of(6L, 8L), List.of(model.total(PLAYER, "torch"), model.total(WARDEN, "torch")));
+        assertEquals(5, model.find(new UUID(0, 12)).orElseThrow().quantity(), "what is worn is not handed over");
+        assertEquals(5, model.find(new UUID(0, 20)).orElseThrow().quantity());
+    }
+
     /** A unique item keeps its identity when it changes hands: the stack itself is reassigned. */
     @Test
     void reassignsUniqueItemWithoutNewIdentity() {

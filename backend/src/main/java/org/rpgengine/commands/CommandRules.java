@@ -81,7 +81,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *   <li><b>Promises (P22.5-C)</b> — a {@code SPEAK} that promises needs room for one more open promise, no open one to that
  *       person about the same thing, a quest the player knows and has not ended ({@code QUEST_UNAVAILABLE}) and a time inside the
  *       clock ({@code TIME_ILLEGAL}); a companion who travels along cannot be promised a return. {@code KEEP_PROMISE} needs an
- *       open promise of the player on their word, {@code RELEASE_PROMISE} any open promise between the two, both the other person
+ *       open promise of the player on their word, or a debt (P22.12-D2) whose units the player holds unworn
+ *       ({@code RESOURCE_INSUFFICIENT}), {@code RELEASE_PROMISE} any open promise between the two that is no debt, both the other person
  *       perceived here and what the player owes still in time. The other refusals are {@code PREREQUISITE_UNMET}.</li>
  *   <li><b>Romance (P22.7-D)</b> — {@code ASK_ROMANCE} needs the player's own consent for this campaign with an adult protagonist, a
  *       free person perceived here whom the author declares an adult and gives an answer, and exactly the next step, not beyond what
@@ -197,7 +198,13 @@ final class CommandRules {
             case TypedCommand.DoActivity activity -> check.activity(activity.activityId());
             case TypedCommand.ChooseMoment chosen -> check.moment(chosen.momentId(), chosen.choiceId());
             case TypedCommand.Engage engage -> check.engage(engage);
-            case TypedCommand.Tactical tactical -> check.tactical(tactical);
+            case TypedCommand.Tactical tactical -> {
+                check.tactical(tactical);
+                if (tactical instanceof TypedCommand.SettleEncounter) {
+                    // Whoever a lost fight leaves the player owing something is party to the debt, wherever they are (P22.12-D2).
+                    participants.addAll(check.creditor());
+                }
+            }
             case TypedCommand.Speak speech -> {
                 if (speech.recipientActorId().equals(player)) {
                     throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
@@ -736,16 +743,19 @@ final class CommandRules {
         /** The player can pay what an activity or a choice costs and holds, unworn, what it uses up. */
         private void affordable(CommandRuleCatalog.Ability contract, Map<String, Integer> items) {
             payable(contract);
-            for (var item : items.entrySet()) {
-                // Only the largest stacks count, the ones InventoryModel#spend takes, so one command changes a bounded number of rows.
-                Long units = jdbc.queryForObject("select coalesce(sum(held.quantity), 0) from (select i.quantity from item_instance i "
-                        + "where i.campaign_id = ? and i.actor_id = ? and i.definition_id = ? and not exists (select 1 from "
-                        + "equipment_assignment e where e.campaign_id = i.campaign_id and e.item_instance_id = i.id) order by "
-                        + "i.quantity desc limit ?) held", Long.class, campaign, player, item.getKey(),
-                        org.rpgengine.inventory.InventoryModel.MAX_SPENT_STACKS);
-                if (units == null || units < item.getValue()) {
-                    throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
-                }
+            items.forEach(this::carries);
+        }
+
+        /** The player holds these units, unworn, in stacks one command can take them from. */
+        private void carries(String item, int quantity) {
+            // Only the largest stacks count, the ones InventoryModel#spend takes, so one command changes a bounded number of rows.
+            Long units = jdbc.queryForObject("select coalesce(sum(held.quantity), 0) from (select i.quantity from item_instance i "
+                    + "where i.campaign_id = ? and i.actor_id = ? and i.definition_id = ? and not exists (select 1 from "
+                    + "equipment_assignment e where e.campaign_id = i.campaign_id and e.item_instance_id = i.id) order by "
+                    + "i.quantity desc limit ?) held", Long.class, campaign, player, item,
+                    org.rpgengine.inventory.InventoryModel.MAX_SPENT_STACKS);
+            if (units == null || units < quantity) {
+                throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
             }
         }
 
@@ -1020,27 +1030,44 @@ final class CommandRules {
             return origin != null && Relationships.accompanies(jdbc, campaign, catalog().relationships().get(origin), person, player);
         }
 
+        /** Who the player would owe something if the fight that is settled now is lost; empty when nobody. */
+        Set<UUID> creditor() {
+            var fight = EncounterWriter.active(jdbc, campaign).orElse(null);
+            var counted = fight == null ? null : Defeats.begun(jdbc, campaign, player, fight.id(), fight.templateId(), content.catalog());
+            return counted == null || counted.creditor() == null ? Set.of() : Set.of(counted.creditor());
+        }
+
         /**
-         * Only what the player owes on their word can be said to be kept, to the person it was promised to, before its time is over.
+         * Only what the player owes on their word can be said to be kept, to the person it was promised to, before its time is over. A
+         * debt is paid the same way (P22.12-D2), with all its units at once, of which none is worn.
          *
          * @return the person
          */
         UUID keepPromise(UUID commitment) {
             var promise = openPromise(commitment);
-            if (!promise.debtor().equals(player) || promise.kept(catalog().quests().quests()) != Kept.WORD) {
+            if (!promise.debtor().equals(player) || promise.debt() == null
+                    && promise.kept(catalog().quests().quests()) != Kept.WORD) {
                 throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
             perceivable(promise.creditor());
+            if (promise.debt() != null) {
+                carries(promise.debt().item(), promise.debt().quantity());
+            }
             return promise.creditor();
         }
 
         /**
-         * A promise ends by agreement between the two people, face to face.
+         * A promise ends by agreement between the two people, face to face. Nobody lets the player off a debt (P22.12-D2): what a lost
+         * fight costs would be nothing if asking were enough.
          *
          * @return the other person
          */
         UUID releasePromise(UUID commitment) {
-            UUID other = openPromise(commitment).other(player);
+            var promise = openPromise(commitment);
+            if (promise.debt() != null) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
+            }
+            UUID other = promise.other(player);
             perceivable(other);
             return other;
         }

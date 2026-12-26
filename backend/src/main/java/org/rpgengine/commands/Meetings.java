@@ -60,10 +60,14 @@ final class Meetings {
          */
         TopicRules.Wording label(String locale) {
             var wording = name.get(locale);
-            String line = wording.text().strip().replaceAll("\\s+", " ");
-            return new TopicRules.Wording(line.codePointCount(0, line.length()) > MAX_NAME
-                    ? line.substring(0, line.offsetByCodePoints(0, MAX_NAME)) : line, wording.locale());
+            return new TopicRules.Wording(line(wording.text()), wording.locale());
         }
+    }
+
+    /** @return a name as it can stand in the terms of a promise: one line of at most {@value #MAX_NAME} characters */
+    static String line(String name) {
+        String line = name.strip().replaceAll("\\s+", " ");
+        return line.codePointCount(0, line.length()) > MAX_NAME ? line.substring(0, line.offsetByCodePoints(0, MAX_NAME)) : line;
     }
 
     /**

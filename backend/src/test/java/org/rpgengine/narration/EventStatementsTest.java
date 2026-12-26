@@ -187,6 +187,28 @@ class EventStatementsTest {
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(end + "}")).contains(WARDEN));
     }
 
+    /** A debt is stated with what is owed and until when, and never as words somebody said (P22.12-D2, ADR 0103). */
+    @Test
+    void statesADebtAndItsEnd() {
+        String debt = "{\"actorId\":\"" + PLAYER + "\",\"debtorActorId\":\"" + PLAYER + "\",\"creditorActorId\":\"" + WARDEN
+                + "\",\"definitionId\":\"coin\",\"quantity\":20,\"statement\":\"Hand over 20 × Coin.\",\"locale\":\"en\"";
+        String made = debt + ",\"basis\":\"debt\",\"dueWorldTime\":151500}";
+        assertEquals("Mira now owes Warden, by 18:05 on day 2: \"Hand over 20 × Coin.\"", state(SupportedLocale.EN, "PROMISE_MADE", made));
+        assertEquals("Mira ora deve a Warden, entro il giorno 2 alle 18:05: \"Hand over 20 × Coin.\"",
+                state(SupportedLocale.IT, "PROMISE_MADE", made));
+        for (String lost : List.of("statement", "dueWorldTime", "creditorActorId")) {
+            assertNull(state(SupportedLocale.EN, "PROMISE_MADE", made.replace("\"" + lost + "\"", "\"other\"")), lost);
+        }
+        assertEquals("Mira gives Warden what was owed: \"Hand over 20 × Coin.\"",
+                state(SupportedLocale.EN, "PROMISE_KEPT", debt + ",\"basis\":\"debt\"}"));
+        assertEquals("Mira dà a Warden quanto doveva: \"Hand over 20 × Coin.\"",
+                state(SupportedLocale.IT, "PROMISE_KEPT", debt + ",\"basis\":\"debt\"}"));
+        assertEquals("Nobody asks Mira any more for what was owed to Warden, and the debt ends without blame: \"Hand over 20 × Coin.\"",
+                state(SupportedLocale.EN, "PROMISE_RELEASED", debt + ",\"cause\":\"gone\"}"));
+        assertEquals("Nessuno chiede più a Mira ciò che doveva a Warden, e il debito finisce senza colpa: \"Hand over 20 × Coin.\"",
+                state(SupportedLocale.IT, "PROMISE_RELEASED", debt + ",\"cause\":\"gone\"}"));
+    }
+
     /** A meeting is stated with its place and time, whatever comes of it, and never as words somebody said (P22.10-D, ADR 0096). */
     @Test
     void statesAMeetingAndItsEnd() {

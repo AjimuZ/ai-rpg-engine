@@ -127,7 +127,7 @@ class ActionsHttpTest {
                 UUID.randomUUID().toString(), 0, promising.type(), promising.payload()));
         UUID promise = jdbc.queryForObject("select id from actor_commitment where campaign_id = ?", UUID.class, world.campaign());
         assertEquals("[{\"commitmentId\":\"" + promise + "\",\"actorId\":\"" + world.warden() + "\",\"owed\":true,"
-                + "\"words\":\"I will guard the gate.\",\"locale\":\"en\",\"keepable\":true}]",
+                + "\"words\":\"I will guard the gate.\",\"locale\":\"en\",\"keepable\":true,\"debt\":false}]",
                 listing(world.campaign()).get("promises").toString());
     }
 

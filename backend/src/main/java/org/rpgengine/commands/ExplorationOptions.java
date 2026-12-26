@@ -110,16 +110,19 @@ public final class ExplorationOptions {
     }
 
     /**
-     * An open promise between the player and a listed person, which the two can end by agreement now (P22.5-C).
+     * An open promise between the player and a listed person, which the two can end by agreement now (P22.5-C), or a debt the player
+     * can pay now (P22.12-D2).
      *
      * @param commitmentId the promise
      * @param actorId the other person
      * @param owed whether the player owes it; otherwise the person does
      * @param words the exact words
      * @param locale their language
-     * @param keepable whether the player can say now that it is kept
+     * @param keepable whether the player can say now that it is kept, or pay it when it is a debt
+     * @param debt whether it is a debt, which is paid and which nobody lets the player off
      */
-    public record OpenPromise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable) { }
+    public record OpenPromise(UUID commitmentId, UUID actorId, boolean owed, String words, String locale, boolean keepable, boolean debt) {
+    }
 
     /**
      * One part of one day a meeting can be proposed for (P22.10-D).
@@ -658,15 +661,20 @@ public final class ExplorationOptions {
                         Promises.longestTime(now))).toList();
     }
 
-    /** Open promises with the listed people that the gate lets them end; one whose time is over is left out until it is settled. */
+    /**
+     * Open promises with the listed people that the gate lets them end, and debts it lets the player pay. One whose time is over is left
+     * out until it is settled, and so is a debt while the player holds too little.
+     */
     private static List<OpenPromise> promises(JdbcTemplate jdbc, UUID campaign, UUID player,
             CommandRuleCatalogs.Content content, List<Person> people, List<Promises.Open> open) {
         var here = people.stream().map(Person::actorId).toList();
         return open.stream().filter(promise -> here.contains(promise.other(player))).limit(MAX_PROMISES)
-                .filter(promise -> gate(jdbc, campaign, player, content, new TypedCommand.ReleasePromise(promise.id())).isEmpty())
+                .filter(promise -> promise.debt() != null
+                        || gate(jdbc, campaign, player, content, new TypedCommand.ReleasePromise(promise.id())).isEmpty())
                 .map(promise -> new OpenPromise(promise.id(), promise.other(player), promise.debtor().equals(player),
                         promise.terms(), promise.locale(), gate(jdbc, campaign, player, content,
-                                new TypedCommand.KeepPromise(promise.id())).isEmpty())).toList();
+                                new TypedCommand.KeepPromise(promise.id())).isEmpty(), promise.debt() != null))
+                .filter(promise -> promise.keepable() || !promise.debt()).toList();
     }
 
     /**

@@ -590,7 +590,9 @@ public sealed interface TypedCommand
             /** Completing one quest. */
             QUEST("quest"),
             /** Being at the place while the meeting lasts (P22.10-D). A meeting is arranged with its own command and never said. */
-            MEETING("meeting");
+            MEETING("meeting"),
+            /** Handing over what a lost fight left the character owing (P22.12-D2). Nobody says a debt. */
+            DEBT("debt");
 
             private final String wire;
 
@@ -607,7 +609,7 @@ public sealed interface TypedCommand
 
         /** Require a quest exactly when one keeps the promise, and a time of one minute to thirty days, if any. */
         public Promise {
-            if (kept == null || kept == Kept.MEETING || (kept == Kept.QUEST) != (questId != null)
+            if (kept == null || kept == Kept.MEETING || kept == Kept.DEBT || (kept == Kept.QUEST) != (questId != null)
                     || dueInSeconds != null && (dueInSeconds < Promises.MIN_DUE || dueInSeconds > Promises.MAX_DUE)) {
                 throw invalid();
             }
@@ -628,8 +630,8 @@ public sealed interface TypedCommand
     }
 
     /**
-     * The character tells the person that a promise to them is kept (P22.5-C). Only a promise on the character's word needs it: the
-     * engine sees by itself that the character came back or completed a quest.
+     * The character tells the person that a promise to them is kept (P22.5-C), or hands over what they owe them (P22.12-D2). Only a
+     * promise on the character's word and a debt need it: the engine sees by itself that the character came back or completed a quest.
      *
      * @param commitmentId the open promise
      */

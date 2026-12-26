@@ -209,6 +209,8 @@ public final class PackCompiler {
     public static final int DEFEAT_OUTCOME_MAX = 400;
     /** Most Health a character can be left with at least, the highest a fighting statistic has. */
     static final int DEFEAT_HEALTH_MAX = 999;
+    /** Most days a debt after a lost fight can be paid in, which is the longest time a promise may set (P22.12-D2). */
+    static final int DEBT_DAYS_MAX = 30;
     /** ID that stands for the default way out of a moment wherever a choice is named (P22.11). */
     public static final String OTHERWISE = "otherwise";
     /** Most moments of one pack, and the longest texts of one: its name, what opens it, a choice, and what follows from one. */
@@ -1002,9 +1004,9 @@ public final class PackCompiler {
         /**
          * How the story goes on after this fight is lost (P22.12-D, ADR 0102): 1..{@value #DEFEATS_MAX} ways, of which the first that
          * holds when the fight begins counts. Each says what is at stake, which the player reads before the fight, and what is told after
-         * a loss. It may bring the character to another place, let time pass, leave them with some Health and take things from them.
-         * Exactly the last way always holds, so a loss is never without one and no way is out of reach. A place has to be one the player
-         * may know of and can leave again.
+         * a loss. It may bring the character to another place, let time pass, leave them with some Health, take things from them and leave
+         * them owing something ({@link #owes}). Exactly the last way always holds, so a loss is never without one and no way is out of
+         * reach. A place has to be one the player may know of and can leave again.
          *
          * @param here the place of the fight
          */
@@ -1027,7 +1029,8 @@ public final class PackCompiler {
                 if (person != null && !travels(person)) {
                     throw way.fail("CONSTRAINT_CONFLICT", "by", "Only an NPC of this pack with a companion rule can carry the player out");
                 }
-                always = person == null && !way.has("when");
+                // An empty field is an absent one, as for every optional part; an empty condition is refused below.
+                always = person == null && !way.has("when") && way.value("owes", false) == null;
                 when(way);
                 String to = way.ref("to", LOCATION, false);
                 if (to != null) {
@@ -1048,11 +1051,39 @@ public final class PackCompiler {
                     }
                     loss.close();
                 }
+                owes(way);
                 way.close();
             }
             if (!always) {
-                throw f.fail("CONSTRAINT_CONFLICT", "defeats", "The last way needs neither 'when' nor 'by', so that one always holds");
+                throw f.fail("CONSTRAINT_CONFLICT", "defeats", "The last way has neither 'when' nor 'by' nor 'owes', so that one always "
+                        + "holds");
             }
+        }
+
+        /**
+         * What the character owes after a lost fight (P22.12-D2, ADR 0103): some units of one item, to a person of this pack whom the
+         * player may know of, within some days. It has to fit one payment. A way that leaves a debt does not always hold, because the
+         * person can be gone and because one person is never owed the same thing twice.
+         */
+        private void owes(Fields way) {
+            Fields debt = way.object("owes", false);
+            if (debt == null) {
+                return;
+            }
+            Definition creditor = byId.get(debt.ref("to", Set.of("npc"), true));
+            if (creditor == null) {
+                throw debt.fail("to", "A debt may only be owed to people defined in this pack");
+            }
+            if ("secret".equals(creditor.data().get("knowledge"))) {
+                throw debt.fail("CONSTRAINT_CONFLICT", "to", "The player would be told of a secret person");
+            }
+            int most = spendable(debt.ref("item", ITEM, true));
+            if (debt.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1) > most) {
+                throw debt.fail("RANGE", "quantity", "A debt is paid with at most " + InventoryModel.MAX_SPENT_STACKS
+                        + " stacks of an item, which are " + most + " units of this one");
+            }
+            debt.integer("days", 1, DEBT_DAYS_MAX, null);
+            debt.close();
         }
 
         /** Whether an NPC of this pack can travel along; the relationship itself is checked with the NPC. */

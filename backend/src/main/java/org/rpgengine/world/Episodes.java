@@ -324,13 +324,14 @@ public final class Episodes {
                     : new Moment(sequence, Kind.SCENE, listed(payload, "withActorIds"), true);
             case "MOMENT_ENDED" -> token(payload, "choice") == null ? null
                     : new Moment(sequence, Kind.CHOICE, listed(payload, "withActorIds"), true);
-            case "PROMISE_MADE" -> promise(sequence, Kind.PROMISE_MADE, payload, true);
+            // A debt is owed to whoever the author says, also when they are elsewhere (P22.12-D2).
+            case "PROMISE_MADE" -> promise(sequence, Kind.PROMISE_MADE, payload, !"debt".equals(token(payload, "basis")));
             // Said or done before the person, unless a quest ended elsewhere keeps it.
             case "PROMISE_KEPT" -> promise(sequence, Kind.PROMISE_KEPT, payload, !"quest".equals(token(payload, "basis")));
             case "PROMISE_BROKEN" -> promise(sequence, Kind.PROMISE_BROKEN, payload, false);
             // Whoever could not come to a meeting does not know who was there, and two who travel together have nothing to remember of it
-            // (P22.10-D).
-            case "PROMISE_RELEASED" -> "absent".equals(token(payload, "cause")) || "together".equals(token(payload, "cause")) ? null
+            // (P22.10-D). Whoever could not take what they were owed was not asked (P22.12-D2).
+            case "PROMISE_RELEASED" -> Set.of("absent", "together", "gone").contains(String.valueOf(token(payload, "cause"))) ? null
                     : promise(sequence, Kind.PROMISE_RELEASED, payload, true);
             case "MEETING_DECLINED" -> new Moment(sequence, Kind.TALK, people(payload, "counterpartyActorId"), true);
             // Until it is decided a contest is talk between the two.
@@ -375,8 +376,8 @@ public final class Episodes {
                 continue;
             }
             for (UUID person : named) {
-                // Only the end of a promise, or of what a bond hangs on, reaches somebody elsewhere; the rest happened face to face.
-                boolean there = people.get(person).here() || !ends(moment.kind());
+                // Only the end of a promise, of what a bond hangs on, and a debt reach somebody elsewhere; the rest happened face to face.
+                boolean there = people.get(person).here() || !(ends(moment.kind()) || moment.kind() == Kind.PROMISE_MADE && !moment.open());
                 var role = there ? Role.TARGET : Role.TOLD;
                 var kind = bonds.getOrDefault(new Bond(person, moment.sequence()), moment.kind());
                 // What happens openly is dealt with face to face; the rest is noticed only in somebody who is seen (P22.7-C).

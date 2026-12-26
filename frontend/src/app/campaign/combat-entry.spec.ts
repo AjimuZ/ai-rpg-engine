@@ -33,7 +33,9 @@ describe('Offered encounters', /** Only what the projection offers can become an
     expect(view.offers[0].participants).toEqual([{ participantId: 'raider', side: 'hostile', zone: 'yard' }, { participantId: 'keeper', side: 'ally', zone: 'entry' }]);
     expect(view.offers[0].objectives[1]).toEqual({ objectiveId: 'hold', kind: 'survive', zone: null, participantId: null, rounds: 3 });
     expect(view.offers[0].defeat).toEqual({ text: { text: 'The raiders strip you and leave you by the road.', locale: 'en' },
-      place: { text: 'Old Mill', locale: 'en' }, seconds: 5_400, risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }] });
+      place: { text: 'Old Mill', locale: 'en' }, seconds: 5_400, risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }],
+      debt: { person: 'Old miller', name: { text: 'Sacco', locale: 'it' }, quantity: 3, seconds: 864_000 } });
+    expect(offered((body) => { delete body['offers'][0]['defeat']['debt']; }).offers[0].defeat!.debt).toBeNull();
     expect(view.offers[1].defeat).toBeNull();
     // So does an offer of a server that does not know the member yet.
     expect(offered((body) => { delete body['offers'][0]['defeat']; }).offers[0].defeat).toBeNull();
@@ -53,6 +55,8 @@ describe('Offered encounters', /** Only what the projection offers can become an
     ['a defeat without words', (body) => { body['offers'][0]['defeat']['text']['text'] = ' '; }],
     ['a defeat in an unknown language', (body) => { body['offers'][0]['defeat']['place']['locale'] = 'xx'; }],
     ['a loss without a quantity', (body) => { delete body['offers'][0]['defeat']['risks'][0]['quantity']; }],
+    ['a debt to nobody', (body) => { delete body['offers'][0]['defeat']['debt']['person']; }],
+    ['a debt without a time', (body) => { delete body['offers'][0]['defeat']['debt']['seconds']; }],
   ])('refuses %s', /** One broken field rejects the whole body. */ (_name, change) => {
     expect(() => offered(change)).toThrow(CampaignProtocolError);
   });
@@ -150,7 +154,9 @@ describe('Starting a fight in the playthrough view', /** Read on request, review
     // What a defeat would bring stands there before anything is confirmed (P22.12-D).
     expect(text(root, '[data-offer="trail-ambush"] [data-offer-defeat]')).toBe('The raiders strip you and leave you by the road.');
     expect([...root.querySelectorAll('[data-offer="trail-ambush"] [data-offer-defeat-facts] li')].map((fact) => fact.textContent!.replace(/\s+/g, ' ').trim()))
-      .toEqual(['You end up here: Old Mill', 'Time that would pass: 1 hour, 30 minutes', 'You can lose: 1,200 × Copper Coin']);
+      .toEqual(['You end up here: Old Mill', 'Time that would pass: 1 hour, 30 minutes', 'You can lose: 1,200 × Copper Coin', 'You would owe Old miller: 3 × Sacco',
+        'Time to pay it: 10 days']);
+    expect([...root.querySelectorAll('[data-offer="trail-ambush"] [data-offer-defeat-facts] [lang]')].map((words) => words.getAttribute('lang'))).toEqual(['en', 'en', 'it']);
     expect(text(root, '[data-offer="toll-parley"] [data-offer-defeat]'))
       .toBe('You stay here and nothing is taken from you. If you have no strength left, you must recover before you can fight again.');
     expect(root.querySelector('[data-offer="toll-parley"] [data-offer-defeat-facts]')).toBeNull();

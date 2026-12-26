@@ -3654,8 +3654,8 @@
         <note category="location">src/app/campaign/campaign-messages.ts:364</note>
       </notes>
       <segment>
-        <source>After that, this promise is broken.</source>
-      <target>Dopo quel momento, questa promessa è infranta.</target>
+        <source>After that, this promise can no longer be kept.</source>
+      <target>Dopo quel momento questa promessa non può più essere mantenuta.</target>
       </segment>
     </unit>
     <unit id="campaign.panels.deadline">
@@ -3663,8 +3663,8 @@
         <note category="location">src/app/campaign/campaign-messages.ts:365</note>
       </notes>
       <segment>
-        <source>After that, your promise to <ph id="0" equiv="creditor" disp="creditor" /> is broken.</source>
-      <target>Dopo quel momento, la tua promessa a <ph id="0" equiv="creditor" disp="creditor" /> è infranta.</target>
+        <source>After that, you can no longer keep your promise to <ph id="0" equiv="creditor" disp="creditor" />.</source>
+      <target>Dopo quel momento non potrai più mantenere la tua promessa a <ph id="0" equiv="creditor" disp="creditor" />.</target>
       </segment>
     </unit>
     <unit id="campaign.panels.coming">
@@ -12970,6 +12970,60 @@
       <segment>
         <source>Taken from you: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</source>
       <target>Ti è stato tolto: <ph id="0" equiv="quantity" disp="quantity"/> × <ph id="1" equiv="item" disp="item"/>.</target>
+      </segment>
+    </unit>
+    <unit id="combat.defeatOwe">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>You would owe <ph id="0" equiv="person" disp="person"/>:</source>
+      <target>Dovresti a <ph id="0" equiv="person" disp="person"/>:</target>
+      </segment>
+    </unit>
+    <unit id="combat.defeatPay">
+      <notes>
+        <note category="location">src/app/campaign/combat-messages.ts:167</note>
+      </notes>
+      <segment>
+        <source>Time to pay it: <ph id="0" equiv="duration" disp="duration"/></source>
+      <target>Tempo per pagare: <ph id="0" equiv="duration" disp="duration"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.pay">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:225</note>
+      </notes>
+      <segment>
+        <source>Give <ph id="0" equiv="name" disp="name"/> what you owe: “<ph id="1" equiv="words" disp="words"/>”</source>
+      <target>Dai a <ph id="0" equiv="name" disp="name"/> quanto devi: “<ph id="1" equiv="words" disp="words"/>”</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.paying">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:422</note>
+      </notes>
+      <segment>
+        <source>You give <ph id="0" equiv="name" disp="name"/> what you owe:</source>
+      <target>Dai a <ph id="0" equiv="name" disp="name"/> quanto devi:</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.payFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:486</note>
+      </notes>
+      <segment>
+        <source>This pays the whole debt and cannot be taken back.</source>
+      <target>Salda tutto il debito e non si può annullare.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.keptByDebt">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:508</note>
+      </notes>
+      <segment>
+        <source>Kept when you give <ph id="0" equiv="creditor" disp="creditor"/> what you owe in person</source>
+      <target>È mantenuta quando dai di persona a <ph id="0" equiv="creditor" disp="creditor"/> quanto devi</target>
       </segment>
     </unit>
   </file>

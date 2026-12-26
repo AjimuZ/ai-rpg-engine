@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.rpgengine.combat.EncounterTemplate;
+import org.rpgengine.knowledge.KnownNames;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -50,8 +51,14 @@ public final class EncounterOffers {
      * @param place public name of the place the character would come to, or null when they would stay
      * @param seconds world time that would pass until then
      * @param risks what could be taken, by what the character holds now, in the author's order
+     * @param debt what the character would owe from then on (P22.12-D2), or null
      */
-    public record Stakes(ExplorationOptions.Words text, ExplorationOptions.Words place, long seconds, List<Risk> risks) {
+    public record Stakes(ExplorationOptions.Words text, ExplorationOptions.Words place, long seconds, List<Risk> risks, Debt debt) {
+        /** Stakes without a debt, the shape used before P22.12-D2. */
+        public Stakes(ExplorationOptions.Words text, ExplorationOptions.Words place, long seconds, List<Risk> risks) {
+            this(text, place, seconds, risks, null);
+        }
+
         /** Freeze the risks. */
         public Stakes {
             Objects.requireNonNull(text, "text");
@@ -66,6 +73,16 @@ public final class EncounterOffers {
      * @param quantity units that would be taken if the fight were lost with what the character holds now
      */
     public record Risk(ExplorationOptions.Words name, int quantity) { }
+
+    /**
+     * Something that would be owed.
+     *
+     * @param person what the player calls whoever it would be owed to
+     * @param name public name of the item
+     * @param quantity units
+     * @param seconds world time to pay it in, counted from the end of the loss
+     */
+    public record Debt(String person, ExplorationOptions.Words name, int quantity, long seconds) { }
 
     /**
      * Say what losing each offered fight would bring.
@@ -91,7 +108,9 @@ public final class EncounterOffers {
                 var way = counted.way();
                 stakes.put(fight.id(), new Stakes(words(way.stakes(), locale), way.to() == null ? null : words(way.place(), locale),
                         way.seconds(), way.losses().stream().filter(loss -> counted.risks().containsKey(loss.item()))
-                                .map(loss -> new Risk(words(loss.name(), locale), counted.risks().get(loss.item()))).toList()));
+                                .map(loss -> new Risk(words(loss.name(), locale), counted.risks().get(loss.item()))).toList(),
+                        counted.creditor() == null ? null : new Debt(KnownNames.of(jdbc, campaign, player, List.of(counted.creditor()))
+                                .get(counted.creditor()), words(way.owes().name(), locale), way.owes().quantity(), way.owes().seconds())));
             }
         }
         return stakes;

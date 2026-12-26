@@ -735,8 +735,11 @@ export const PROMISE_DIRECTIONS = ['YOU_OWE', 'OWED_TO_YOU', 'BETWEEN_OTHERS'] a
 /** What keeps a promise of the player: their word, coming back to the person after a journey, or completing one quest. */
 export const PROMISE_CONDITIONS = ['word', 'return', 'quest'] as const;
 export type PromiseCondition = (typeof PROMISE_CONDITIONS)[number];
-/** What can keep a promise the panels show: also being at the place of a meeting (P22.10-D), which is arranged and never said. */
-const KEPT_BY = [...PROMISE_CONDITIONS, 'meeting'] as const;
+/**
+ * What can keep a promise the panels show: also being at the place of a meeting (P22.10-D), which is arranged and never said, and handing
+ * over what a lost fight left the player owing (P22.12-D2).
+ */
+const KEPT_BY = [...PROMISE_CONDITIONS, 'meeting', 'debt'] as const;
 
 /** Public pack text with its actual language and whether the source language replaced a missing overlay. */
 export interface PanelText { readonly text: string; readonly locale: 'en' | 'it'; readonly fallback: boolean }
@@ -756,7 +759,7 @@ export interface PanelAhead {
   readonly clock: PanelClock;
   readonly calendar: PanelCalendar;
 }
-/** A promise of the player that is broken once this moment has passed. */
+/** A promise of the player that can no longer be kept once this moment has passed. */
 export interface PanelDeadline {
   readonly commitmentId: string;
   readonly creditor: string | null;
@@ -1330,14 +1333,17 @@ export type EncounterStake = Omit<CombatObjective, 'status'>;
 export interface StakeWords { readonly text: string; readonly locale: 'en' | 'it' }
 /**
  * What losing an offered fight would bring (P22.12-D, ADR 0102): the author's words, the place the character would come to or null, the
- * seconds that would pass, and the units that could be taken of what they hold now.
+ * seconds that would pass, the units that could be taken of what they hold now, and what they would owe from then on or null.
  */
 export interface DefeatStakes {
   readonly text: StakeWords;
   readonly place: StakeWords | null;
   readonly seconds: number;
   readonly risks: readonly { readonly name: StakeWords; readonly quantity: number }[];
+  readonly debt: DefeatDebt | null;
 }
+/** Units of an item the player would owe a person after a lost fight, and the seconds they would have to pay (P22.12-D2). */
+export interface DefeatDebt { readonly person: string; readonly name: StakeWords; readonly quantity: number; readonly seconds: number }
 /**
  * One encounter the player may start now with `ENGAGE` (P13.2-B, ADR 0042), holding only what entry reveals: who is observably
  * there and where, where the player starts, the escape zones, the stakes and the opening policy with its lawful opening targets.
@@ -1504,7 +1510,14 @@ function defeatStakes(value: unknown): DefeatStakes {
   return {
     text: stakeWords(row['text']), place: row['place'] === null || row['place'] === undefined ? null : stakeWords(row['place']),
     seconds: count(row, 'seconds'), risks: rowsOf(row, 'risks').map((risk) => ({ name: stakeWords(risk['name']), quantity: count(risk, 'quantity') })),
+    debt: row['debt'] === null || row['debt'] === undefined ? null : defeatDebt(row['debt']),
   };
+}
+
+/** Read what would be owed after a defeat. */
+function defeatDebt(value: unknown): DefeatDebt {
+  const row = record(value, 'debt');
+  return { person: token(row, 'person', 200), name: stakeWords(row['name']), quantity: count(row, 'quantity'), seconds: count(row, 'seconds') };
 }
 
 /** Longest line of a reply in UTF-16 units; the server keeps each within 300 characters. */

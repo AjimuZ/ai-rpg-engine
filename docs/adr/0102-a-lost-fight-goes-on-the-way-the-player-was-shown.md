@@ -52,4 +52,4 @@ warns of a spiral in which one lost fight brings the next.
 - A prepared fight has the ways of the encounter it was built from; the page shows them from the listed one.
 - Without readable content of the pack nothing follows, and the fight is still settled.
 - There is no migration. The way, its words and what was taken are read from the events.
-- Debts are not written yet: a way that leaves the character owing something is P22.12-D2.
+- A way that leaves the character owing something was added in P22.12-D2 ([ADR 0103](0103-what-a-lost-fight-costs-can-be-owed.md)).

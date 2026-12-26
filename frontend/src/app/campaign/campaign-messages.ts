@@ -403,8 +403,8 @@ export function deadlineMessage(deadline: PanelDeadline, locale: string): string
     return creditor === null ? $localize`:@@campaign.panels.deadlineMeetingUnnamed:You can arrive until ${end}:end:. After that, you have missed the meeting.`
       : $localize`:@@campaign.panels.deadlineMeeting:You can arrive until ${end}:end:. After that, you have missed the meeting with ${creditor}:creditor:.`;
   }
-  return creditor === null ? $localize`:@@campaign.panels.deadlineUnnamed:After that, this promise is broken.`
-    : $localize`:@@campaign.panels.deadline:After that, your promise to ${creditor}:creditor: is broken.`;
+  return creditor === null ? $localize`:@@campaign.panels.deadlineUnnamed:After that, this promise can no longer be kept.`
+    : $localize`:@@campaign.panels.deadline:After that, you can no longer keep your promise to ${creditor}:creditor:.`;
 }
 
 /** Return the localized status of a discovered quest. */
@@ -505,6 +505,7 @@ export function promiseConditionMessage(promise: PanelPromise, quests: readonly 
     case 'word': return plain($localize`:@@campaign.panels.keptByWord:Kept when you tell ${creditor}:creditor: so in person`);
     case 'return': return plain($localize`:@@campaign.panels.keptByReturn:Kept when you speak with ${creditor}:creditor: again after a journey`);
     case 'meeting': return plain($localize`:@@campaign.panels.keptByMeeting:Kept when you are there at the agreed time`);
+    case 'debt': return plain($localize`:@@campaign.panels.keptByDebt:Kept when you give ${creditor}:creditor: what you owe in person`);
     case 'quest': {
       const id = promise.questId ?? '?';
       const name = quests.find((quest) => quest.id === id)?.name ?? null;

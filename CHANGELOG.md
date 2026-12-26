@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Owing something after a lost fight (P22.12, fifth part), 26 December 2026
+
+- A lost fight can leave you owing somebody something, if the adventure's author wrote it. You read it before the fight: to whom, what, and how
+  long you would have to pay.
+- The debt stands among your promises. You pay it when you meet that person and carry everything it asks for. Nobody lets you off it, and it
+  never grows: you do not owe the same person the same thing twice.
+- A debt you do not pay in time is a broken promise. If the person is dead or gone by then, it ends and nobody blames you.
+- "What is coming" now says of every promise with a time that you can no longer keep it afterwards, instead of that it is broken.
+- For authors: `owes` in `defeats` of an encounter ([details](docs/09-adventure-packs.md)).
+- The included adventures have no debts yet. The database does not change.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed when this was written, no browser showed the page and no model told a debt.
+
 ## Unreleased — Replies cut off at the time limit, 26 December 2026
 
 - With services reached over the network, a reply that was cut off at the time limit could be taken for a complete one when the game runs in its

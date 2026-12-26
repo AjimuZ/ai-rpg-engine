@@ -1025,6 +1025,20 @@ class LocalActionResolverTest {
                 owing(0, word), null, (o, s) -> 1));
     }
 
+    /** A debt waits until it is paid. When its time is over it is broken, unless nobody could have taken it (P22.12-D2). */
+    @Test
+    void aDebtRunsOutLikeAPromise() {
+        for (var told : Map.of(true, List.of("PROMISE_BROKEN", "late"), false, List.of("PROMISE_RELEASED", "gone")).entrySet()) {
+            var debt = new Promises.Open(UUID.randomUUID(), 3, PLAYER, ALLY, "definition:coin", "Consegnare 2 × Moneta.", "it", 1_060L,
+                    true, null, new Promises.Debt("coin", 2, told.getKey()));
+            assertEquals(TypedCommand.Promise.Kept.DEBT, debt.kept(Map.of()));
+            assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000, debt), null,
+                    (o, s) -> 1)));
+            var over = LocalActionResolver.resolve(new TypedCommand.Wait(61), owing(1_000, debt), null, (o, s) -> 1);
+            assertEquals(told.getValue(), List.of(over.events().getLast().body().eventType(), payload(over, 1).path("cause").asString()));
+        }
+    }
+
     /**
      * What becomes of a person the player perceives where the command leaves them is public and becomes something seen. Anywhere else,
      * or when the person is hidden, it is internal and teaches nothing. Places visited count without any quest.

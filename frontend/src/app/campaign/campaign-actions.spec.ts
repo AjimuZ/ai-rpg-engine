@@ -149,6 +149,8 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a pledge that says what the person thinks', changed('pledges', { trust: 5 })],
     ['a promise with somebody who is not listed', changed('promises', { actorId: OP1 })],
     ['a promise without words', changed('promises', { words: ' ' })],
+    ['a debt the player cannot pay', changed('promises', { debt: true, keepable: false })],
+    ['a promise that does not say whether it is a debt', changed('promises', { debt: undefined })],
     ['a listing without the member for romance', actionListing({ romance: undefined })],
     ['somebody to court while romance is off', actionListing({ romance: romance({ on: false }) })],
     ['a romance while nothing is available', actionListing({ ...nothing, romance: OFF })],
@@ -702,6 +704,20 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
     expect(server.commands[0].body).toMatchObject({ commandType: 'RELEASE_PROMISE', payload: { commitmentId: RETURN_VOW } });
     expect(find<HTMLTextAreaElement>('#campaign-input')!.value).toBe('Something else entirely.');
+  });
+
+  it('pays a debt and offers no way out of it', /** Asking somebody to forget a debt is not offered, and paying says what it means (P22.12-D2). */ async () => {
+    const debt = { commitmentId: VOW, actorId: SPEAKER, owed: true, words: 'Hand over 20 × Coin.', locale: 'en', keepable: true, debt: true };
+    server.actionsBody = () => actionListing({ promises: [debt] });
+    await open();
+    expect([...root.querySelectorAll('[data-action-group="promises"] button')].map((button) => button.textContent!.trim())).toEqual([
+      'Give Trail keeper what you owe: “Hand over 20 × Coin.”']);
+    await review(`keep:${VOW}`);
+    expect(find('[data-action-sentence]')!.textContent).toBe('You give Trail keeper what you owe:');
+    expect(find('[data-action-fact]')!.textContent).toBe('This pays the whole debt and cannot be taken back.');
+    confirm().click();
+    await until(() => server.commands.length === 1 && find('[data-action-review]') === null);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'KEEP_PROMISE', payload: { commitmentId: VOW } });
   });
 
   it('asks for a step of a romance or ends one from a card that says what it means', /** A no costs nothing, and nobody is asked by accident. */ async () => {

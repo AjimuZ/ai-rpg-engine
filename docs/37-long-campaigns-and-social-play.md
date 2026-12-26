@@ -293,8 +293,9 @@ fact answers, and a pack whose quest needs a discovery with fewer than three way
 **Losing continues the story.** Defeat policies become pack data: wakes elsewhere, captured, something taken, owes a debt, carried
 out by a companion. The stakes are shown before the fight. Encounters must not become more frequent after a loss, a death spiral
 found in one source [D1].
-*Written so far (26 December 2026, not run):* all of these but the debt (P22.12-D1,
-[ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)). A capture is another place and the author's words. A fight begins only when the
+*Written so far (26 December 2026, not run):* all of these (P22.12-D1,
+[ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md), and for the debt P22.12-D2,
+[ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md)). A capture is another place and the author's words. A debt is a promise that is paid in person. A fight begins only when the
 player starts it, so a loss brings no other one.
 
 ## 11. Memory for hundreds of turns

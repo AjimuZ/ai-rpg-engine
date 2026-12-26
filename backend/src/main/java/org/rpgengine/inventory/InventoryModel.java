@@ -153,7 +153,29 @@ public final class InventoryModel {
             throw new IllegalArgumentException("the payer holds fewer units than the price");
         }
         // The moves below change the stacks, so the order is fixed before the first one.
-        var held = largest(from, definition);
+        hand(largest(from, definition), quantity, to);
+    }
+
+    /**
+     * Move units of one definition from one actor to another and leave worn stacks alone, the largest of the others first. It takes
+     * exactly what {@link #spendable} counts.
+     *
+     * @param from paying actor
+     * @param definition canonical definition ID
+     * @param quantity units, at least one
+     * @param to receiving actor, different from the payer
+     * @param worn stacks that are left alone because they are worn
+     * @throws IllegalArgumentException if the {@value #MAX_SPENT_STACKS} largest other stacks hold fewer units
+     */
+    public void pay(UUID from, String definition, int quantity, UUID to, Set<UUID> worn) {
+        if (quantity < 1 || spendable(from, definition, worn) < quantity) {
+            throw new IllegalArgumentException("the payer holds fewer units than are handed over");
+        }
+        hand(largest(from, definition).stream().filter(work -> !worn.contains(work.id)).limit(MAX_SPENT_STACKS).toList(), quantity, to);
+    }
+
+    /** Move units out of these stacks in their order; together they hold enough. */
+    private void hand(List<Work> held, int quantity, UUID to) {
         int left = quantity;
         for (Work work : held) {
             int moved = Math.min(left, work.quantity);

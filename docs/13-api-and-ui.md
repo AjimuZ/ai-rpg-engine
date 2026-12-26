@@ -589,8 +589,8 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   moment in the adventure's words, `part`, nullable `weekday` and nullable `date` (`day`, `month`, nullable `year`). The page shows it
   after the clock: "Day 1, 18:30 · Market Day, Dusk, 3 Frost 412". The member is absent when no pack declares a calendar.
 - `coming` (P22.10-B, same decision; written, not built, not run): `events`, the next five dated events everybody knows of (`eventId`,
-  `name`, nullable `place`, `clock`, `calendar`), and `deadlines`, the next three promises of the player that are broken when their time
-  passes (`commitmentId`, nullable `creditor`, `terms`, `termsLocale`, `starts`, `clock`, nullable `calendar`). Since P22.10-D `starts` is when
+  `name`, nullable `place`, `clock`, `calendar`), and `deadlines`, the next three promises of the player that can no longer be kept when their time
+  has passed (`commitmentId`, nullable `creditor`, `terms`, `termsLocale`, `starts`, `clock`, nullable `calendar`). Since P22.10-D `starts` is when
   a meeting begins, and null for any other promise; a meeting is sorted by it, `calendar` names it, and `clock` is the end. The page shows
   them under "What is coming" with the days left, "In 3 days · Day 5, 18:00 · Market Day, Dusk", and says what happens to a promise that is
   missed. The member is absent when nothing is coming.
@@ -611,7 +611,7 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   never truth) and `promises` (`kind`, `direction` YOU_OWE, OWED_TO_YOU or
   BETWEEN_OTHERS, party names, `terms`, since P22.10-D `fromWorldTime` (when a meeting begins, or null), `dueWorldTime`, `overdue`, and
   since P22.5-C `keptBy` and `questId`), newest first, at most
-  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return`, `quest` or `meeting` for a promise the player
+  100 each, with the full `discoveriesTotal` and `promisesTotal`. `keptBy` is `word`, `return`, `quest`, `meeting` or, since P22.12-D2, `debt` for a promise the player
   owes, with the quest in `questId`, and null for every other entry and while the pinned content cannot be loaded.
 - `bonds` (P22.7-C, [ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md); written, not built, not run): the people the
   character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
@@ -958,9 +958,11 @@ conversation, and narrator and per-command receipt lines as separate entries. Dr
   capacity, tags, declared actions or display text (`CombatPanelTest`).
 - **What a defeat brings (P22.12-D1; written, not built, not run).** Each offer also has `defeat`, null when the pack says nothing
   ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)): `text`, nullable `place`, `seconds` and `risks` (`name`, `quantity`: what could
-  be taken of what the character holds now). `text`, `place` and `name` are `{text, locale}`, the only display text of an offer. The page shows them
+  be taken of what the character holds now). `text`, `place` and `name` are `{text, locale}`; with the `person` of a debt they are the only display text of an offer. The page shows them
   under "If you lose or surrender" and says without them that the player stays and loses nothing. A prepared fight has `defeat` null; the page
-  shows that of the listed fight with the same `templateId`.
+  shows that of the listed fight with the same `templateId`. Since P22.12-D2 ([ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md)) `defeat` has a nullable
+  `debt`: `person`, a plain string with what the player calls whoever would be owed, `name` of the item (`{text, locale}`), `quantity` and
+  `seconds`, the time there would be to pay.
 - **Page.** Outside a fight and unless the playthrough is paused, the resume card has "Look for fights you can start here", which
   reads the projection once (`CampaignPlaythrough.lookForFights`); the page never reads it by itself outside a fight. A projection
   showing a fight or another revision than the card's re-reads the whole view instead. `parseCombatView` refuses an offer during a
@@ -1046,9 +1048,10 @@ this order:
 - `pledges` (`actorId`, `comingBack`, `quests`, `maxSeconds`; P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md)):
   the listed people who can be promised something now. The player's word is always enough; `comingBack` says whether a return can be
   promised, `quests` names the listed quests whose completion can be, and `maxSeconds` is the longest time, 0 when it can have none;
-- `promises` (`commitmentId`, `actorId`, `owed`, `words`, `locale`, `keepable`): the open promises between the player and a listed
-  person, at most 64, in the order they were made. Each can end by agreement now (`RELEASE_PROMISE`). `owed` is false for one the
-  person owes, and `keepable` says whether the player can say that it is kept (`KEEP_PROMISE`);
+- `promises` (`commitmentId`, `actorId`, `owed`, `words`, `locale`, `keepable`, since P22.12-D2 `debt`): the open promises between the player and a listed
+  person, at most 64, in the order they were made. Each but a debt can end by agreement now (`RELEASE_PROMISE`). `owed` is false for one the
+  person owes, and `keepable` says whether the player can say that it is kept (`KEEP_PROMISE`).
+  A row with `debt` is owed and keepable, is listed only while the player holds what it asks for, and cannot be released; the page offers to pay it;
 - `meetings` (`actorId`, `locationId`, `place`, `slots`; P22.10-D, [ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md);
   written, not built, not run): where a listed person can be asked to meet the player, at most 64, by person and then in the author's order.
   `slots` has 1..28 times, the next one first: `day`, `partOfDay` and its `name`, nullable `weekday`, `startSeconds`, `endSeconds`. The person
@@ -1119,7 +1122,8 @@ during a fight or while the playthrough is paused, and during a re-read it can b
   `maxSeconds`), and says what follows. Words that are only said never promise anything. A lost reply is repeated like that of spoken
   words, under the same conditions; other conditions make another promise.
 - An open promise with somebody here can be ended: the player says that it is kept, where only the player can know, asks to be let off,
-  or lets the person off. The card repeats the exact words. "Promises and agreements" lists every open one, also of people elsewhere,
+  or lets the person off. A debt (P22.12-D2) can only be paid: while the player holds everything it asks for, the page offers to give it, and
+  it offers no release. The card repeats the exact words. "Promises and agreements" lists every open one, also of people elsewhere,
   with what keeps it.
 - Talking takes the words of the composer. This is how the player speaks first to somebody: Send only answers the person who spoke
   last. The draft is emptied once the words are committed, unless it was changed meanwhile; the same holds for Send.

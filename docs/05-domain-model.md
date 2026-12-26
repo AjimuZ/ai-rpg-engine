@@ -545,7 +545,9 @@ nothing.
 - **Defeats (P22.12-D1; written, not built, not run).** An encounter may say how the story goes on when the player loses or surrenders
   ([ADR 0102](adr/0102-a-lost-fight-goes-on-the-way-the-player-was-shown.md)). No table is added: `ENCOUNTER_STARTED` names the way that counts, and the
   settlement reads it back from there. It may move the character, pass time, raise their Health and take items they do not wear. The memories
-  of what happened before that move hold the place of the fight and the people who stood there.
+  of what happened before that move hold the place of the fight and the people who stood there. Since P22.12-D2
+  ([ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md)) it may leave a debt: an open promise of the player whose subject is the item. That it is
+  a debt, and how many units it asks for, is read from its `PROMISE_MADE` event, so no column is added.
 
 - **Meetings (P22.10-D; written, not built, not run).** `ARRANGE_MEETING` asks a person to be at a place in one part of one day. A yes is an
   open promise of the player with a beginning and an end; while it lasts, `NpcWorld` places the person there instead of where their schedule

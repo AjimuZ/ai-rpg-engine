@@ -2,33 +2,44 @@ package org.rpgengine.commands;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.combat.EncounterWriter;
+import org.rpgengine.commands.EncounterOffers.Debt;
 import org.rpgengine.commands.EncounterOffers.Risk;
 import org.rpgengine.commands.EncounterOffers.Stakes;
 import org.rpgengine.commands.ExplorationOptions.Words;
 import org.rpgengine.exports.CampaignExports;
 import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.inference.contract.PublicFact;
+import org.rpgengine.panels.Book;
+import org.rpgengine.panels.BookMarks;
 import org.rpgengine.panels.CombatPanels;
+import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.rules.WorldClock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Real PostgreSQL proof that a lost fight goes on the way the player was shown before it, once, and that nothing makes fights more
  * frequent afterwards (P22.12-D, ADR 0102). Two fights stand at the trailhead and are lost alike: on the {@code road} the bandit accepts a
  * surrender, and the bite of the {@code ambush} always hits. The ranger carries the player out when they travel together. Otherwise the
- * player is robbed once the grove is known, and chased up the ridge before that.
+ * player is robbed once the grove is known, and chased up the ridge before that. A third fight, the {@code toll} in the grove, leaves the
+ * player owing the porter coins, who stands at the trailhead (P22.12-D2, ADR 0103).
  */
 @SpringBootTest
 class DefeatsInPlayTest extends NarrationCampaign {
@@ -39,7 +50,15 @@ class DefeatsInPlayTest extends NarrationCampaign {
     private static final String ROBBED_AFTER = "Nobody looks back at you.";
     private static final String CARRIED = "The ranger brings you out.";
     private static final String CARRIED_AFTER = "You wake up between pale flowers.";
+    private static final String SPARED = "They want coins for the porter.";
+    private static final String SPARED_AFTER = "You give your word, because they ask for it.";
+    private static final String LEFT = "They leave you there.";
+    private static final String TERMS = "Hand over 20 × Coin.";
     @Autowired private CommandExecutionService service;
+    @Autowired private CommandRuleCatalogs catalogs;
+    @Autowired private PlayPanels panels;
+    @Autowired private Book book;
+    @Autowired private BookMarks marks;
     @Autowired private CombatPanels combat;
     @Autowired private CampaignExports exports;
     @Autowired private CampaignRestores restores;
@@ -47,7 +66,7 @@ class DefeatsInPlayTest extends NarrationCampaign {
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     DefeatsInPlayTest() { }
 
-    /** Write both fights, give the player coins and a badge, let the ranger travel along, and let two people judge a defeat. */
+    /** Write the fights, give the player coins and a badge, let the ranger travel along, and let two people judge a defeat. */
     @Override
     @SuppressWarnings("unchecked")
     void adjust(Map<String, byte[]> files) {
@@ -79,6 +98,8 @@ class DefeatsInPlayTest extends NarrationCampaign {
             }
         }
         people.add(Map.of("id", "porter", "kind", "npc", "data", Map.of("name", "Porter", "role", "Carries bags", "location", "trailhead",
+                "relationship", Map.of("dimensions", trust(), "causes", List.of(Map.of("on", "promise-kept", "dimension", "trust", "delta",
+                        1))),
                 "facts", List.of(Map.of("id", "fell", "text", "The porter did not get away.", "visibility", "secret")), "life",
                 Map.of("changes", List.of(Map.of("id", "falls", "to", "dead", "when", Map.of("encounterEnded", Map.of("encounter", "ambush",
                         "verdicts", List.of("defeat"))), "fact", "fell"))))));
@@ -91,9 +112,17 @@ class DefeatsInPlayTest extends NarrationCampaign {
                         List.of(Map.of("item", "coin", "quantity", 40), Map.of("item", "badge"))),
                 Map.of("id", "chased", "stakes", CHASED, "outcome", CHASED_AFTER, "to", "ridge", "minutes", 30, "takes",
                         List.of(Map.of("item", "coin", "quantity", 5))));
-        put(files, "encounters.json", List.of(
-                fight("road", Map.of("id", "bandit", "name", "Bandit", "side", "hostile", "zone", "road", "brace", Map.of("mode", "off"),
-                        "stats", Map.of("health", 999, "guard", 0, "resistance", 9)), ways),
+        var bandit = Map.<String, Object>of("id", "bandit", "name", "Bandit", "side", "hostile", "zone", "road", "brace",
+                Map.of("mode", "off"), "stats", Map.of("health", 999, "guard", 0, "resistance", 9));
+        var toll = new LinkedHashMap<>(fight("toll", bandit, List.of(
+                Map.of("id", "spared", "stakes", SPARED, "outcome", SPARED_AFTER, "owes", Map.of("to", "porter", "item", "coin",
+                        "quantity", 20, "days", 2)),
+                Map.of("id", "left", "stakes", LEFT, "outcome", "You get up alone."))));
+        var there = new LinkedHashMap<>((Map<String, Object>) toll.get("data"));
+        there.put("location", "grove");
+        toll.put("data", there);
+        put(files, "encounters.json", List.of(toll,
+                fight("road", bandit, ways),
                 fight("ambush", Map.of("id", "adder", "name", "Adder", "side", "hostile", "zone", "road", "brace", Map.of("mode", "off"),
                         "stats", Map.of("health", 999, "guard", 0, "resistance", 0, "force", 6, "finesse", 6, "insight", 6),
                         "attacks", List.of(Map.of("id", "fang", "attribute", "force", "skill", 6, "strongHit", false, "damage",
@@ -280,6 +309,129 @@ class DefeatsInPlayTest extends NarrationCampaign {
         assertEquals(600, latest("ENCOUNTER_SETTLED").path("seconds").asLong() + latest("DEFEAT_SUFFERED").path("seconds").asLong());
     }
 
+    /**
+     * What the player owes after a loss is shown before the fight, is a promise like any other with its time, and ends when the units are
+     * handed over in person. Asking does not end it. The person knows of it wherever they were, and nobody else does.
+     */
+    @Test
+    void aLostFightLeavesADebtThatIsPaid() {
+        UUID porter = person("porter");
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(new Stakes(words(SPARED), null, 0, List.of(), new Debt("Porter", words("Coin"), 20, 2 * WorldClock.DAY)),
+                stakes("toll"));
+        assertEquals(List.of("person", "name", "quantity", "seconds"), List.copyOf(JSON.valueToTree(offers().getFirst()).path("defeat")
+                .path("debt").propertyNames()));
+        var lost = surrender("toll");
+        long due = clock() + 2 * WorldClock.DAY;
+        var by = WorldClock.read(due);
+        assertEquals(List.of("The fight is lost for Player. This is what follows: \"" + SPARED_AFTER + "\"", String.format(Locale.ROOT,
+                "Player now owes Porter, by %02d:%02d on day %d: \"%s\"", by.hour(), by.minute(), by.day(), TERMS)), aftermath(lost));
+        assertEquals(List.of("definition:coin", due, "PARTIES"), jdbc.queryForObject("select subject_ref, due_world_time, disclosure from "
+                + "actor_commitment where campaign_id = ?", (row, index) -> List.of(row.getString(1), row.getLong(2), row.getString(3)),
+                world.campaign()));
+        assertEquals(30, held("coin"), "owing takes nothing yet");
+        assertEquals(List.of("TOLD PROMISE_MADE -"), memories(porter));
+        assertEquals(List.of("WITNESS FIGHT grove"), memories(hermit));
+        var shown = panels.read(world.owner(), world.adventure(), world.campaign(), null, 20).knowledge().promises();
+        assertEquals(List.of("YOU_OWE Porter " + TERMS + " debt null"), shown.stream().map(promise -> promise.direction() + " "
+                + promise.creditor() + " " + promise.terms() + " " + promise.keptBy() + " " + promise.questId()).toList());
+
+        UUID debt = debt();
+        refused(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE, new TypedCommand.KeepPromise(debt));
+        execute(new TypedCommand.Move("trailhead"));
+        assertEquals(List.of(new ExplorationOptions.OpenPromise(debt, porter, true, TERMS, "en", true, true)), payable());
+        refused(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, new TypedCommand.ReleasePromise(debt));
+        marks.opened(world.owner(), world.adventure(), world.campaign(), Book.Section.THINGS, "coin", jdbc.queryForObject(
+                "select state_revision from campaign where id = ?", Long.class, world.campaign()));
+        assertFalse(coins().fresh());
+        var paid = execute(new TypedCommand.KeepPromise(debt));
+        assertTrue(coins().fresh(), "coins changed hands");
+        assertEquals("Player gives Porter what was owed: \"" + TERMS + "\"", narrated(paid).events().getLast().text());
+        assertEquals(List.of(10, 20L), List.of(held("coin"), jdbc.queryForObject("select sum(quantity) from item_instance where "
+                + "actor_id = ? and definition_id = 'coin'", Long.class, porter)));
+        assertEquals("FULFILLED", jdbc.queryForObject("select status from actor_commitment where id = ?", String.class, debt));
+        assertEquals("TARGET PROMISE_KEPT trailhead", memories(porter).getLast());
+        assertEquals(1, jdbc.queryForObject("select count(*) from relationship_change where holder_actor_id = ? and cause = "
+                + "'PROMISE_KEPT'", Integer.class, porter), "a paid debt counts like a kept promise");
+        assertEquals(List.of("PROMISE_KEPT"), book.page(world.owner(), world.adventure(), world.campaign(), Book.Section.THINGS, "coin",
+                null, 20).orElseThrow().events().stream().map(Book.Event::type).toList());
+        refused(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, new TypedCommand.KeepPromise(debt));
+    }
+
+    private Book.Entry coins() {
+        return book.index(world.owner(), world.adventure(), world.campaign(), Book.Section.THINGS, null, null, 100).entries().stream()
+                .filter(entry -> entry.ref().equals("coin")).findFirst().orElseThrow();
+    }
+
+    /**
+     * One person is never owed the same thing twice, so the next way counts while a debt is open. Somebody who holds too little cannot pay,
+     * and a debt that is not paid in time is a broken promise.
+     */
+    @Test
+    void anOpenDebtIsNotDoubledAndRunsOut() {
+        execute(new TypedCommand.Move("grove"));
+        surrender("toll");
+        assertEquals(new Stakes(words(LEFT), null, 0, List.of()), stakes("toll"));
+        assertNull(stakes("toll").debt());
+        surrender("toll");
+        UUID debt = debt();
+
+        execute(new TypedCommand.Move("trailhead"));
+        surrender("road");
+        assertEquals(0, held("coin"));
+        assertEquals(List.of(), payable());
+        refused(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT, new TypedCommand.KeepPromise(debt));
+        CommandExecutionService.Execution waited = null;
+        while (jdbc.queryForObject("select status from actor_commitment where id = ?", String.class, debt).equals("OPEN")) {
+            waited = run(world.campaign(), new TypedCommand.Wait(14_400));
+        }
+        assertEquals("The time is over and Player breaks this promise to Porter: \"" + TERMS + "\"",
+                narrated(waited.operation()).events().getLast().text());
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(SPARED, stakes("toll").text().text(), "there is room for a debt again");
+    }
+
+    /** Nobody is to blame for a debt to somebody who cannot take it any more, and nobody can be owed anything new either. */
+    @Test
+    void aDebtToTheDeadEndsWithoutBlame() {
+        execute(new TypedCommand.Move("grove"));
+        surrender("toll");
+        UUID debt = debt();
+        execute(new TypedCommand.Move("trailhead"));
+        begin("ambush");
+        String vigor = "update actor_resource set current_value = ?, row_version = row_version + 1 where actor_id = ? and resource_key = "
+                + "'vigor'";
+        jdbc.update(vigor, 1, world.player());
+        execute(new TypedCommand.EndActivation());
+        settle();
+        assertEquals("DEAD", jdbc.queryForObject("select life_status from actor where id = ?", String.class, person("porter")));
+        CommandExecutionService.Execution waited = null;
+        while (jdbc.queryForObject("select status from actor_commitment where id = ?", String.class, debt).equals("OPEN")) {
+            waited = run(world.campaign(), new TypedCommand.Wait(14_400));
+        }
+        assertEquals("RELEASED", jdbc.queryForObject("select status from actor_commitment where id = ?", String.class, debt));
+        assertEquals("Nobody asks Player any more for what was owed to Porter, and the debt ends without blame: \"" + TERMS + "\"",
+                narrated(waited.operation()).events().getLast().text());
+        jdbc.update(vigor, 3, world.player());
+        execute(new TypedCommand.Move("grove"));
+        assertEquals(new Stakes(words(LEFT), null, 0, List.of()), stakes("toll"));
+    }
+
+    /** A copy of the playthrough owes the same to the copy of the person. */
+    @Test
+    void aCopyOwesTheSame() {
+        execute(new TypedCommand.Move("grove"));
+        surrender("toll");
+        var export = exports.export(world.owner(), world.adventure(), world.campaign(), CampaignExports.Audience.FULL_OWNER);
+        UUID copy = restores.restore(world.owner(), world.adventure(), export.document(), export.sha256(),
+                CampaignRestores.Identities.FRESH).campaignId();
+        UUID debtor = jdbc.queryForObject("select debtor_actor_id from actor_commitment where campaign_id = ?", UUID.class, copy);
+        var open = Promises.open(jdbc, copy, debtor);
+        assertEquals(List.of(new Promises.Debt("coin", 20, true)), open.stream().map(Promises.Open::debt).toList());
+        assertEquals("porter", jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class, copy,
+                open.getFirst().creditor()));
+    }
+
     /** A copy made in the middle of the fight ends it on the same way. */
     @Test
     void aCopyGoesOnTheSameWay() {
@@ -302,6 +454,31 @@ class DefeatsInPlayTest extends NarrationCampaign {
 
     private List<CombatPanels.Offer> offers() {
         return combat.read(world.owner(), world.adventure(), world.campaign()).offers();
+    }
+
+    /** The debt that is open. */
+    private UUID debt() {
+        return jdbc.queryForObject("select id from actor_commitment where campaign_id = ? and status = 'OPEN'", UUID.class,
+                world.campaign());
+    }
+
+    /** What the player can end here, read as the page reads it. */
+    private List<ExplorationOptions.OpenPromise> payable() {
+        var content = catalogs.pinned(world.owner(), world.adventure(), world.campaign());
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(), content))).options()
+                .promises();
+    }
+
+    /** The command must be refused before anything is written. */
+    private void refused(OperationAdmissionFailure.Kind kind, TypedCommand command) {
+        long before = revision();
+        assertEquals(kind, assertThrows(OperationAdmissionFailure.class, () -> service.execute(world.owner(), world.adventure(),
+                world.campaign(), new OperationAdmissionService.Command(UUID.randomUUID().toString(), before, command.type(),
+                        command.payload()))).kind());
+        assertEquals(before, revision());
     }
 
     /** What losing this fight would bring now, as the page reads it. */

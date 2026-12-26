@@ -222,7 +222,7 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
     }
     case 'keep': return listing.promises.some((open) => open.commitmentId === choice.commitmentId && open.keepable)
       ? command('KEEP_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
-    case 'release': return listing.promises.some((open) => open.commitmentId === choice.commitmentId)
+    case 'release': return listing.promises.some((open) => open.commitmentId === choice.commitmentId && !open.debt)
       ? command('RELEASE_PROMISE', { commitmentId: choice.commitmentId }) : refused('NOT_LISTED');
     case 'meet': return meetingOf(listing, choice)?.slots.some((slot) => slot.day === choice.day && slot.partOfDay === choice.partOfDay)
       ? command('ARRANGE_MEETING', { personActorId: choice.personActorId, locationId: choice.locationId, day: choice.day, partOfDay: choice.partOfDay })

@@ -699,13 +699,13 @@ Decision: [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md). Writte
 | Type | Exact payload | Rules, in order; the first failure wins |
 | --- | --- | --- |
 | `SPEAK` with `promise` | `text` of at most 500 UTF-16 units and `promise` {`kept`: `word`, `return` or `quest`; `questId` (1..256) for `quest` only; optional `dueInSeconds`, 60..2,592,000}, never beside `topicId` | The time fits the world clock (`TIME_ILLEGAL`); the quest is pinned, not hidden, known and not ended (`QUEST_UNAVAILABLE`); the player owes fewer than 8 open promises, fewer than 3 to this person, no other `return` to them and no other promise to them about the same quest, and a `return` is not promised to a companion (`PREREQUISITE_UNMET`) |
-| `KEEP_PROMISE` | `commitmentId` | An open `PROMISE` the player owes on their word and whose time is not over (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
-| `RELEASE_PROMISE` | `commitmentId` | An open `PROMISE` between the player and somebody, in time when the player owes it (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
+| `KEEP_PROMISE` | `commitmentId` | An open `PROMISE` the player owes on their word, or a [debt](#p2212-d2-debts), whose time is not over (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`); for a debt, the player holds its units and does not wear them (`RESOURCE_INSUFFICIENT`) |
+| `RELEASE_PROMISE` | `commitmentId` | An open `PROMISE` between the player and somebody, in time when the player owes it, and no debt (`PREREQUISITE_UNMET`); the other person is perceived here (`ACTOR_UNAVAILABLE`) |
 
 None of them takes world time. A promise becomes one open `actor_commitment` of the player to the person, `quoted`, `PARTIES`, with the
 exact words in the campaign's language. Its `subject_ref` is what keeps it: `actor:<person>` for `return`, `definition:<quest>` for
 `quest`, none for `word`. A commitment with any other subject counts as given on the character's word, except a
-[meeting](#p2210-d-meetings).
+[meeting](#p2210-d-meetings) and a [debt](#p2212-d2-debts).
 
 After its own effects, its quests and its time, every exploration command settles the open promises the player owes, in the order they
 were made. Out of time is `BROKEN` first. Then a `return` is `FULFILLED` by speech to that person, when the player has moved since the
@@ -714,10 +714,10 @@ tactical commands and reads settle nothing, and what somebody else owes is never
 
 | Event (public, v1) | Payload beside `actorId`, `debtorActorId` and `creditorActorId` |
 | --- | --- |
-| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command. For the `basis` `meeting` (P22.10-D) also `fromWorldTime`, `statement` and `locale`, because nobody said them |
-| `PROMISE_KEPT` | `statement`, `locale`, `basis` (since P22.10-D also `meeting`) |
+| `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command. For the `basis` `meeting` (P22.10-D) also `fromWorldTime`, `statement` and `locale`, because nobody said them. For `debt` (P22.12-D2) `definitionId`, `quantity`, `statement` and `locale` |
+| `PROMISE_KEPT` | `statement`, `locale`, `basis` (since P22.10-D also `meeting`, since P22.12-D2 also `debt`, then with `definitionId` and `quantity`) |
 | `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`, and since P22.10-D `missed`) |
-| `PROMISE_RELEASED` | `statement`, `locale`, and since P22.10-D the `cause` `absent` when the person could not come to a meeting, or `together` when they travelled with the player already |
+| `PROMISE_RELEASED` | `statement`, `locale`, and since P22.10-D the `cause` `absent` when the person could not come to a meeting, or `together` when they travelled with the player already, and since P22.12-D2 `gone` when a debt ran out and nobody was there to be paid |
 
 ### P22.7-D romance
 
@@ -955,6 +955,27 @@ What the deeds of the fight mean to somebody, and who remembers it, is decided b
 `ACTOR_MOVED` belongs to the new place. Who carried the character out remembers `DEFEAT_SUFFERED` as `FIGHT`; without anybody it is nobody's memory.
 
 When the pinned pack cannot be read, or the fight began before this step, no way is known: the settlement is as described [above](#p115-settlement-and-the-return-to-narrative).
+
+### P22.12-D2 debts
+
+Decision: [ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md). Written, not built and not run.
+
+A way of `defeats` may leave the player's character owing somebody units of one item. `ENGAGE` takes such a way only while the debt is possible:
+the person is `ACTIVE`, the clock has time left, and the player owes fewer than 8 open promises, fewer than 3 to this person and none of them
+about the same item. `ENCOUNTER_STARTED` names the way as before and nothing about the debt.
+
+`SETTLE_ENCOUNTER` asks the same again. If it still holds, it writes one more event after those of the [defeat](#p2212-d1-defeats), at the place the
+character came to: `PROMISE_MADE` with the `basis` `debt`, `definitionId`, `quantity`, `dueWorldTime`, `statement` (what has to be done, in the language
+of the playthrough) and `locale`. It opens one `actor_commitment` of the player to the person, not `quoted`, `PARTIES`, with the subject
+`definition:<item>`. The person is a participant of the command wherever they are. The time to pay begins after the time the way passes.
+If it does not hold any more, nothing is owed and nothing is said about it.
+
+`KEEP_PROMISE` pays it: the units go from the player's unworn stacks, largest first and at most sixteen of them, to the person, and the receipt has one
+line of the kind `GIVEN`. The event is `PROMISE_KEPT` with the `basis` `debt`. There is no part payment, and `RELEASE_PROMISE` is refused. Neither the
+page nor typed words can make a debt: `SPEAK` refuses the way `debt`.
+
+A debt that runs out is `PROMISE_BROKEN` with the cause `late`. If the person is not `ACTIVE` then, it is `PROMISE_RELEASED` with the cause `gone`. The
+bond causes `promise-kept` and `promise-broken` and the condition `promise` read a debt like every other promise.
 
 ### P22.6-A lives
 

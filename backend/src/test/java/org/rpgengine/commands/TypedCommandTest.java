@@ -86,6 +86,7 @@ class TypedCommandTest {
     void decodesAPromiseExactly() {
         String person = UUID.randomUUID().toString();
         for (Object promise : List.of("word", Map.of(), Map.of("kept", "WORD"), Map.of("kept", "gift"), Map.of("kept", 1),
+                Map.of("kept", "meeting"), Map.of("kept", "debt"),
                 Map.of("kept", "word", "questId", "survey"), Map.of("kept", "return", "questId", "survey"), Map.of("kept", "quest"),
                 Map.of("kept", "quest", "questId", " "), Map.of("kept", "quest", "questId", "q".repeat(257)),
                 Map.of("kept", "word", "dueInSeconds", 59), Map.of("kept", "word", "dueInSeconds", 2_592_001),

@@ -930,6 +930,7 @@ page shows it before the player confirms.
 | `minutes` | 0..1440, how much time passes until then | 0 |
 | `health` | 0..999, the Health the character has at least by then | As the fight left it |
 | `takes` | Up to 4 of `{item, quantity}`, what is taken from them; `quantity` is 1 when absent | Nothing |
+| `owes` | `{to, item, quantity, days}`, what the character owes an NPC from then on (P22.12-D2); `quantity` is 1 when absent, `days` 1..30 is required | Nothing |
 
 ```json
 "defeats": [
@@ -940,13 +941,19 @@ page shows it before the player confirms.
    "takes": [{"item": "coin", "quantity": 20}]}]
 ```
 
-- Exactly the last way has neither `when` nor `by`; anything else is `CONSTRAINT_CONFLICT`. An `id` or an item named twice is `DUPLICATE`.
+- Exactly the last way has neither `when` nor `by` nor `owes`; anything else is `CONSTRAINT_CONFLICT`. An `id` or an item named twice is `DUPLICATE`.
 - `to` is a location of this pack (`REFERENCE_UNKNOWN`; `SCHEMA` for one of a dependency). It is another one than the encounter's, not
   `secret`, and has a link with `"accessible": true` to a place that is not secret (`CONSTRAINT_CONFLICT`). Nobody should wake up where they
   cannot leave.
 - `by` is an NPC who can travel along (`CONSTRAINT_CONFLICT`). They count if they did so when the fight began.
 - `quantity` is at most 999, and at most sixteen stacks of the item (`RANGE`). Whoever has fewer loses what they have. Worn things are
   never taken, nor what the page did not show as at stake, and the money of a pack is an item like any other.
+- `owes` leaves a debt ([ADR 0103](adr/0103-what-a-lost-fight-costs-can-be-owed.md)): `"owes": {"to": "bailiff", "item": "coin", "quantity": 20, "days": 5}`. `to` is an NPC of
+  this pack (`REFERENCE_UNKNOWN`; `SCHEMA` for one of a dependency) and not `secret` (`CONSTRAINT_CONFLICT`); `quantity` has the bounds of `takes`
+  (`RANGE`). The compiler does not see the stacks of a dependency's item; there the debt is cut to sixteen of them when the playthrough reads the
+  pack. The way holds only while that person is alive, not away and not captive, and is not owed the same item already. The character pays
+  everything at once, in person. Let the person be found somewhere and let the item be earned: the compiler checks neither. What a debt that is
+  not paid brings is written with the condition `promise` and with the bond cause `promise-broken`.
 - Give `health` at least 1 when the character should be able to go on. Without Health above the minimum they cannot begin another fight.
 - The player reads `stakes` together with the place, the time and what could be taken now. Write what the character can guess, keep secrets for
   `outcome`, and let the two agree: the compiler cannot compare them.

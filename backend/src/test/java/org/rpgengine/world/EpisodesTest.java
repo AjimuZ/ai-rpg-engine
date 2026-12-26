@@ -51,6 +51,7 @@ class EpisodesTest {
             "ABILITY_USED|{'actorId':1,'targetActorIds':[2,3]}|DEED|2 3|true",
             "ITEM_USED|{'actorId':1,'targetActorIds':[1]}|DEED|1|true",
             "PROMISE_MADE|{'debtorActorId':1,'creditorActorId':2}|PROMISE_MADE|1 2|true",
+            "PROMISE_MADE|{'debtorActorId':1,'creditorActorId':2,'basis':'debt'}|PROMISE_MADE|1 2|false",
             "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'return'}|PROMISE_KEPT|1 2|true",
             "PROMISE_KEPT|{'debtorActorId':1,'creditorActorId':2,'basis':'quest'}|PROMISE_KEPT|1 2|false",
             "PROMISE_BROKEN|{'debtorActorId':1,'creditorActorId':2,'cause':'late'}|PROMISE_BROKEN|1 2|false",
@@ -87,6 +88,7 @@ class EpisodesTest {
     void whoIsAbsentRemembersNoMeeting() {
         assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'together'}"));
         assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'absent'}"));
+        assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'gone'}"), "nobody asked for the debt");
     }
 
     /** A moment that asks is remembered by what the player decides, and one that passes is no memory of anybody (P22.11-B). */
@@ -178,6 +180,10 @@ class EpisodesTest {
     void theEndOfAPromiseReachesWhoIsElsewhere() {
         assertEquals(List.of(new Row(MARA, 7, Role.TOLD, Kind.PROMISE_BROKEN, false, true)),
                 Episodes.rows(List.of(new Moment(7, Kind.PROMISE_BROKEN, Set.of(PLAYER, MARA), false)), Map.of(MARA, ELSEWHERE),
+                        List.of(OSWIN), Set.of(OSWIN), Map.of()));
+        // So does a debt a lost fight leaves (P22.12-D2), which nobody else notices.
+        assertEquals(List.of(new Row(MARA, 7, Role.TOLD, Kind.PROMISE_MADE, false, true)),
+                Episodes.rows(List.of(new Moment(7, Kind.PROMISE_MADE, Set.of(PLAYER, MARA), false)), Map.of(MARA, ELSEWHERE),
                         List.of(OSWIN), Set.of(OSWIN), Map.of()));
         // Somebody taken away in the same commit was there all the same.
         assertEquals(List.of(new Row(MARA, 7, Role.TARGET, Kind.TAKEN, true, true)),

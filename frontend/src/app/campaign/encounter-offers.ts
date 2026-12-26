@@ -18,7 +18,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID,
 import { CombatView, DefeatStakes, EncounterOffer, EncounterStake } from './campaign-protocol';
 import { EntryChoice, entryEntries, planEntry, resolveEntry } from './combat-entry';
 import {
-  defeatTimeMessage, entryLabels, entryMessage, objectiveMessage, openingPolicyMessage, planStartMessage, refusalMessage, sideMessage, startZoneMessage,
+  defeatOweMessage, defeatPayMessage, defeatTimeMessage, entryLabels, entryMessage, objectiveMessage, openingPolicyMessage, planStartMessage, refusalMessage, sideMessage, startZoneMessage,
 } from './combat-messages';
 import { PlanProgress } from './encounter-plan';
 import { EncounterPlan } from './encounter-plan-protocol';
@@ -59,11 +59,15 @@ import { EncounterPlan } from './encounter-plan-protocol';
         <h5>{{ t.defeat }}</h5>
         @if (defeatOf(offer, planned); as defeat) {
           <p data-offer-defeat [attr.lang]="defeat.text.locale">{{ defeat.text.text }}</p>
-          @if (defeat.place !== null || defeat.seconds > 0 || defeat.risks.length > 0) {
+          @if (defeat.place !== null || defeat.seconds > 0 || defeat.risks.length > 0 || defeat.debt !== null) {
             <ul data-offer-defeat-facts>
               @if (defeat.place; as place) { <li>{{ t.defeatPlace }}&ngsp;<span [attr.lang]="place.locale">{{ place.text }}</span></li> }
               @if (defeat.seconds > 0) { <li>{{ timeText(defeat.seconds) }}</li> }
               @for (risk of defeat.risks; track $index) { <li>{{ t.defeatLose }} {{ count(risk.quantity) }} ×&ngsp;<span [attr.lang]="risk.name.locale">{{ risk.name.text }}</span></li> }
+              @if (defeat.debt; as debt) {
+                <li>{{ oweText(debt.person) }} {{ count(debt.quantity) }} ×&ngsp;<span [attr.lang]="debt.name.locale">{{ debt.name.text }}</span></li>
+                <li>{{ payText(debt.seconds) }}</li>
+              }
             </ul>
           }
         } @else { <p class="muted" data-offer-defeat>{{ t.noDefeat }}</p> }
@@ -194,6 +198,8 @@ export class EncounterOffers {
   stakeText(stake: EncounterStake): string { return objectiveMessage(stake, this.numbers.format(stake.rounds ?? 0)); }
   count(value: number): string { return this.numbers.format(value); }
   timeText(seconds: number): string { return defeatTimeMessage(seconds, this.locale); }
+  oweText = defeatOweMessage;
+  payText(seconds: number): string { return defeatPayMessage(seconds, this.locale); }
 
   /** What losing a fight would bring; a prepared one is lost like the listed one it was built from. */
   defeatOf(offer: EncounterOffer, planned: boolean): DefeatStakes | null {

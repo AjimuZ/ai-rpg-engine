@@ -72,10 +72,10 @@ public class Book {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** Events that give the player an item, take one away or use one. */
     private static final String[] ITEM_EVENTS = {"ITEM_CREATED", "ITEM_TRANSFERRED", "GIFT_DECLINED", "ITEM_TRADED", "ITEM_USED",
-            "ITEM_SPENT", "ITEM_TAKEN", "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED"};
+            "ITEM_SPENT", "ITEM_TAKEN", "ITEM_EQUIPPED", "ITEM_UNEQUIPPED", "COMBAT_ITEM_USED", "ITEM_READIED", "PROMISE_KEPT"};
     /** Whether the player's character, the next parameter, took part in such an event. */
     private static final String MINE = "? in (e.payload ->> 'actorId', e.payload ->> 'counterpartyActorId', "
-            + "e.payload ->> 'recipientActorId', e.payload ->> 'fromActorId', e.payload ->> 'toActorId')";
+            + "e.payload ->> 'recipientActorId', e.payload ->> 'fromActorId', e.payload ->> 'toActorId', e.payload ->> 'debtorActorId')";
     /** Whether an event names somebody, the next parameter, in any part. */
     private static final String MET = "(? in (e.payload ->> 'actorId', e.payload ->> 'speakerActorId', e.payload ->> 'recipientActorId', "
             + "e.payload ->> 'fromActorId', e.payload ->> 'toActorId', e.payload ->> 'counterpartyActorId', e.payload ->> "
@@ -547,15 +547,15 @@ public class Book {
 
     /**
      * The kinds of item the character holds, and those a public event shows they gave, received, used, wore, traded or were refused. What
-     * they know grows whenever some are made for them or change hands.
+     * they know grows whenever some are made for them or change hands, also to pay a debt.
      */
     private List<Known> things(Head head) {
         var held = held(head);
         var seen = new LinkedHashMap<String, Long>();
         var moved = new HashMap<String, Long>();
         jdbc.query("select i.item, min(e.world_time_seconds), coalesce(max(e.state_revision) filter (where e.event_type in "
-                + "('ITEM_CREATED', 'ITEM_TRANSFERRED', 'ITEM_TRADED')), 0) from campaign_event e cross join lateral (select e.payload ->> "
-                + "'definitionId' as item union all select line ->> 'definitionId' from jsonb_array_elements(coalesce(e.payload -> 'offered', "
+                + "('ITEM_CREATED', 'ITEM_TRANSFERRED', 'ITEM_TRADED', 'PROMISE_KEPT')), 0) from campaign_event e cross join "
+                + "lateral (select e.payload ->> 'definitionId' as item union all select line ->> 'definitionId' from jsonb_array_elements(coalesce(e.payload -> 'offered', "
                 + "'[]'::jsonb) || coalesce(e.payload -> 'requested', '[]'::jsonb)) line) i where e.campaign_id = ? and e.visibility = "
                 + "'PUBLIC' and e.state_revision <= ? and e.event_type = any(cast(? as text[])) and " + MINE + " and i.item is not null "
                 + "group by i.item order by i.item", row -> {

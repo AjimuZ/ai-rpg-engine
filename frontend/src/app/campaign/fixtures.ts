@@ -162,7 +162,8 @@ export function offeredEncounters() {
         { objectiveId: 'hold', kind: 'survive', zone: null, participantId: null, rounds: 3 }],
       openingPolicy: 'initiative', openingTargets: ['raider'],
       defeat: { text: { text: 'The raiders strip you and leave you by the road.', locale: 'en' }, place: { text: 'Old Mill', locale: 'en' }, seconds: 5_400,
-        risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }] } },
+        risks: [{ name: { text: 'Copper Coin', locale: 'en' }, quantity: 1_200 }],
+        debt: { person: 'Old miller', name: { text: 'Sacco', locale: 'it' }, quantity: 3, seconds: 864_000 } } },
     { templateId: 'toll-parley', playerZone: 'gate', participants: [{ participantId: 'smuggler', side: 'hostile', zone: 'booth' }],
       escapeZones: [], objectives: [], openingPolicy: 'forbidden', openingTargets: [], defeat: null },
   ];
@@ -278,9 +279,9 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     topics: [{ actorId: NEIGHBOUR, topicId: 'other-way', ask: text('Is there another way?'), deepens: false },
       { actorId: SPEAKER, topicId: 'stones', ask: { text: 'Chi ha spostato le pietre?', locale: 'it', fallback: true }, deepens: false }],
     pledges: [{ actorId: SPEAKER, comingBack: false, quests: [], maxSeconds: 7_200 }, { actorId: NEIGHBOUR, comingBack: true, quests: ['survey', 'gate'], maxSeconds: 2_592_000 }],
-    promises: [{ commitmentId: VOW, actorId: SPEAKER, owed: true, words: 'Darò da mangiare al cane.', locale: 'it', keepable: true },
-      { commitmentId: RETURN_VOW, actorId: SPEAKER, owed: true, words: 'I will come back.', locale: 'en', keepable: false },
-      { commitmentId: THEIR_VOW, actorId: NEIGHBOUR, owed: false, words: 'I will mend the bridge.', locale: 'en', keepable: false }],
+    promises: [{ commitmentId: VOW, actorId: SPEAKER, owed: true, words: 'Darò da mangiare al cane.', locale: 'it', keepable: true, debt: false },
+      { commitmentId: RETURN_VOW, actorId: SPEAKER, owed: true, words: 'I will come back.', locale: 'en', keepable: false, debt: false },
+      { commitmentId: THEIR_VOW, actorId: NEIGHBOUR, owed: false, words: 'I will mend the bridge.', locale: 'en', keepable: false, debt: false }],
     abilities: [
       { abilityId: 'steady', name: text('Catch Breath'), targetPolicy: 'self', maxTargets: 1, costs: [{ resourceKey: 'vigor', amount: 2 }], blocked: null },
       { abilityId: 'far:pack#mend', name: null, targetPolicy: 'multiple', maxTargets: 2, costs: [], blocked: null },

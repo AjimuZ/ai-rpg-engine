@@ -222,7 +222,8 @@ function quoted(sentence: (words: string) => string, words: string, lang: string
 
 function promiseLabel(name: string): string { return $localize`:@@campaign.actions.promiseTo:Promise it to ${name}:name:`; }
 function keepLabel(name: string, open: ActionPromise): Phrase {
-  return quoted((words) => $localize`:@@campaign.actions.keep:Tell ${name}:name: it is kept: “${words}:words:”`, open.words, open.locale);
+  return quoted((words) => open.debt ? $localize`:@@campaign.actions.pay:Give ${name}:name: what you owe: “${words}:words:”`
+    : $localize`:@@campaign.actions.keep:Tell ${name}:name: it is kept: “${words}:words:”`, open.words, open.locale);
 }
 function releaseLabel(name: string, open: ActionPromise): Phrase {
   return quoted((words) => open.owed ? $localize`:@@campaign.actions.askRelease:Ask ${name}:name: to let you off: “${words}:words:”`
@@ -256,12 +257,15 @@ function topicRows(listing: ActionListing, deepens: boolean, detail: Phrase = []
     askLabel(personName(listing, topic.actorId), [{ text: topic.ask.text, lang: topic.ask.locale }]), detail));
 }
 
-/** The rows of the open promises with people here: saying that one is kept, where only the player can, and ending it by agreement. */
+/**
+ * The rows of the open promises with people here: saying that one is kept, where only the player can, and ending it by agreement. A debt is
+ * only paid.
+ */
 function promiseRows(listing: ActionListing): ActionRow[] {
   return listing.promises.flatMap((open) => {
     const name = personName(listing, open.actorId);
-    const release = row({ kind: 'release', commitmentId: open.commitmentId }, releaseLabel(name, open));
-    return open.keepable ? [row({ kind: 'keep', commitmentId: open.commitmentId }, keepLabel(name, open)), release] : [release];
+    return [...(open.keepable ? [row({ kind: 'keep', commitmentId: open.commitmentId }, keepLabel(name, open))] : []),
+      ...(open.debt ? [] : [row({ kind: 'release', commitmentId: open.commitmentId }, releaseLabel(name, open))])];
   });
 }
 
@@ -415,7 +419,8 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
     case 'release': {
       const open = listing.promises.find((known) => known.commitmentId === choice.commitmentId);
       const name = open === undefined ? '' : personName(listing, open.actorId);
-      return plain(choice.kind === 'keep' ? $localize`:@@campaign.actions.keeping:You tell ${name}:name: that this promise is kept:`
+      return plain(choice.kind === 'keep' && open?.debt ? $localize`:@@campaign.actions.paying:You give ${name}:name: what you owe:`
+        : choice.kind === 'keep' ? $localize`:@@campaign.actions.keeping:You tell ${name}:name: that this promise is kept:`
         : open?.owed ? $localize`:@@campaign.actions.askingRelease:You ask ${name}:name: to let you off this promise:`
           : $localize`:@@campaign.actions.givingRelease:You let ${name}:name: off this promise:`);
     }
@@ -477,7 +482,8 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
   } else if (choice.kind === 'promise') {
     facts.push(...promiseFacts(personName(listing, choice.recipientActorId), choice.kept, choice.seconds, wording.locale));
   } else if (choice.kind === 'keep') {
-    facts.push(plain($localize`:@@campaign.actions.keepFact:The game takes your word for it.`));
+    facts.push(plain(listing.promises.find((known) => known.commitmentId === choice.commitmentId)?.debt
+      ? $localize`:@@campaign.actions.payFact:This pays the whole debt and cannot be taken back.` : $localize`:@@campaign.actions.keepFact:The game takes your word for it.`));
   } else if (choice.kind === 'release') {
     facts.push(plain($localize`:@@campaign.actions.releaseFact:The promise ends without being kept or broken.`));
   } else if (choice.kind === 'meet') {
