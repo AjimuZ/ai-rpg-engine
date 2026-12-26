@@ -172,17 +172,17 @@ class PackCompilerTest {
         rejects("REFERENCE_UNKNOWN", "skills.json", "\"attribute\":\"might\"", "\"attribute\":\"luck\"");
     }
 
-    /** Unknown mechanical fields and unsupported kinds fail closed. */
+    /** Unknown mechanical fields and definitions of another kind fail closed. */
     @Test
     void failsClosed() {
         rejects("SCHEMA", "world.json", "\"name\":\"Harbor\"", "\"name\":\"Harbor\",\"damageBonus\":5");
-        // Narrative anchors have no semantic schema yet, so a well-formed anchor definition is refused, not ignored.
-        // (Encounters had none either until P11.1; CombatPackTest covers their schema.)
+        // The last kind without a semantic schema got one with P22.11, so a condition that calls itself a moment is read as one.
+        // (MomentPackTest covers the schema.)
         var files = sources();
         files.put("adventure.json", files.get("adventure.json").replace("\"conditions.json\",\"category\":\"conditions\"",
                 "\"conditions.json\",\"category\":\"anchors\""));
         files.put("conditions.json", files.get("conditions.json").replace("\"kind\":\"condition\"", "\"kind\":\"anchor\""));
-        assertEquals("UNSUPPORTED_KIND", failure(files));
+        assertEquals("SCHEMA", failure(files));
     }
 
     /** The default damage effect of the reference ability, the target of effect mutations. */

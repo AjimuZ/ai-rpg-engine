@@ -45,6 +45,7 @@ class TypedCommandTest {
                 new TypedCommand.AcceptQuest("survey"), new TypedCommand.SuspendQuest("dep#survey"),
                 new TypedCommand.ResumeQuest("quest.main:1"), new TypedCommand.Rest("night"),
                 new TypedCommand.DoActivity("sweep"), new TypedCommand.DoActivity("dep#sweep"),
+                new TypedCommand.ChooseMoment("gate", "light"), new TypedCommand.ChooseMoment("dep#gate", "light"),
                 new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"),
                 new TypedCommand.Engage("dep#ambush", null, UUID.randomUUID()))) {
             byte[] canonical = CommandCanonicalForm.encode(command.type(), 3, command.payload(), 32_768);
@@ -294,6 +295,27 @@ class TypedCommandTest {
         assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.DoActivity(null));
         assertEquals("DO_ACTIVITY", new TypedCommand.DoActivity("sweep").type());
         assertEquals(Map.of("activityId", "sweep"), new TypedCommand.DoActivity("sweep").payload());
+    }
+
+    /** A choice is a moment and one of its choices; what it costs and what comes of it are pack rules (P22.11). */
+    @Test
+    void rejectsMalformedChoicePayloads() {
+        assertTrue(TypedCommand.registered("CHOOSE_MOMENT"));
+        var valid = Map.<String, Object>of("momentId", "gate", "choiceId", "light");
+        for (String field : valid.keySet()) {
+            for (Object wrong : List.of(7, " ", "x".repeat(257), List.of("light"))) {
+                var payload = new java.util.HashMap<>(valid);
+                payload.put(field, wrong);
+                assertInvalid("CHOOSE_MOMENT", payload);
+            }
+            var payload = new java.util.HashMap<>(valid);
+            payload.remove(field);
+            assertInvalid("CHOOSE_MOMENT", payload);
+        }
+        assertInvalid("CHOOSE_MOMENT", Map.of("momentId", "gate", "choiceId", "light", "effects", List.of()));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ChooseMoment("gate", null));
+        assertEquals("CHOOSE_MOMENT", new TypedCommand.ChooseMoment("gate", "light").type());
+        assertEquals(valid, new TypedCommand.ChooseMoment("gate", "light").payload());
     }
 
     /** A meeting is whom, where and which part of which day; when that is and what the person says are not the player's (P22.10-D). */

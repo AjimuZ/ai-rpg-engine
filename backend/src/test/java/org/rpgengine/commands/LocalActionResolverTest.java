@@ -21,6 +21,7 @@ import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.LifeStatus;
+import org.rpgengine.world.NpcSchedule;
 import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.JsonNode;
@@ -439,6 +440,167 @@ class LocalActionResolverTest {
                 base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
                 base.lives(), base.merchants(), new WorldCalendar(0, WorldCalendar.STANDARD.parts(), List.of(), 0, List.of(), 0, 1, null,
                         List.of(events)));
+    }
+
+    /**
+     * A choice ends its moment first, then takes its price and has its effects, all without any time. A life that waited for it changes
+     * with the same command, and the same moment does not begin again (P22.11).
+     */
+    @Test
+    void aChoiceEndsItsMoment() {
+        var light = new Moments.Choice("light", worded("Light it"), worded("It burns."), null, Map.of(), new CommandRuleCatalog.Ability(
+                "pack:a", List.of(), Set.of(), Map.of("vigor", 1), "self", 1, List.of(modify("self", "focus", constant(2)))));
+        var leaves = new Lives.Change("leaves", LifeStatus.AWAY, null, new QuestPredicate.Social(Set.of(new SocialFacts.Chose("gate",
+                "light"))), told("leaves"));
+        var catalog = scenes(Map.of("gate", scene(2, 2, null, light)), leaves);
+        var result = LocalActionResolver.resolve(new TypedCommand.ChooseMoment("gate", "light"), stage(8, open(1), leaves), catalog,
+                (o, s) -> 1);
+        assertEquals("MOMENT_ENDED", types(result).getFirst());
+        assertTrue(types(result).contains("RESOURCE_SPENT"));
+        assertFalse(types(result).contains("MOMENT_BEGAN"));
+        assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"Gate\",\"locale\":\"en\","
+                + "\"over\":true,\"day\":1,\"choiceId\":\"light\",\"choice\":\"Light it\",\"statement\":\"It burns.\","
+                + "\"statementLocale\":\"en\"}"), payload(result, 0));
+        assertEquals(List.of(0L, "gate", "light"), List.of(details(result).path("elapsedSeconds").asLong(), details(result).path("momentId")
+                .asString(), details(result).path("choiceId").asString()));
+        assertEquals(List.of("leaves AWAY null"), result.lives().stream().map(turn -> turn.changeId() + " " + turn.after() + " "
+                + turn.location()).toList());
+        assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.ChooseMoment("gate", "light"),
+                stage(8, null, leaves), catalog, (o, s) -> 1), "the gate admits only the open moment");
+    }
+
+    /**
+     * An open moment waits for its number of commands, and not when the player leaves or somebody it needs is gone. While it can be
+     * offered again nothing is decided; after the last offer the default way out holds and counts at once (P22.11).
+     */
+    @Test
+    void anOpenMomentPasses() {
+        var gone = new Lives.Change("gone", LifeStatus.AWAY, null, new QuestPredicate.Flag(true), told("gone"));
+        var sulks = new Lives.Change("sulks", LifeStatus.AWAY, null, new QuestPredicate.Social(Set.of(new SocialFacts.Chose("gate",
+                Moments.OTHERWISE))), told("sulks"));
+        var catalog = scenes(Map.of("gate", scene(2, 2, null, leaving())), sulks);
+        var wait = new TypedCommand.Wait(60);
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(wait, stage(8, open(1), sulks), catalog, (o, s) -> 1)));
+        var passed = LocalActionResolver.resolve(wait, stage(9, open(1), sulks), catalog, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "MOMENT_ENDED"), types(passed));
+        assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"Gate\",\"locale\":\"en\","
+                + "\"over\":false,\"day\":1}"), payload(passed, 1));
+        assertEquals(List.of(), passed.lives());
+
+        var last = LocalActionResolver.resolve(wait, stage(9, open(2), sulks), catalog, (o, s) -> 1);
+        assertEquals(List.of(true, Moments.OTHERWISE, "It goes out."), List.of(payload(last, 1).path("over").asBoolean(), payload(last, 1)
+                .path("choiceId").asString(), payload(last, 1).path("statement").asString()));
+        assertTrue(payload(last, 1).path("choice").isMissingNode());
+        assertEquals(1, last.lives().size());
+
+        assertTrue(types(LocalActionResolver.resolve(new TypedCommand.Move("grove"), stage(8, open(1), sulks), catalog, (o, s) -> 1))
+                .contains("MOMENT_ENDED"), "the player left");
+        assertTrue(types(LocalActionResolver.resolve(wait, stage(8, open(1), gone), scenes(Map.of("gate", scene(2, 2, null, leaving())),
+                gone), (o, s) -> 1)).contains("MOMENT_ENDED"), "the ally left");
+    }
+
+    /** At most one moment begins, as the last event of a command, and only while none is open (P22.11). */
+    @Test
+    void oneMomentBeginsAtTheEnd() {
+        var never = new Lives.Change("never", LifeStatus.DEAD, null, new QuestPredicate.Flag(false), told("never"));
+        var catalog = scenes(Map.of("gate", scene(2, 2, null, leaving()), "gust", scene(1, 1, null)), never);
+        var wait = new TypedCommand.Wait(60);
+        var begun = LocalActionResolver.resolve(wait, stage(8, null, never), catalog, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "MOMENT_BEGAN"), types(begun));
+        assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"Gate\",\"locale\":\"en\","
+                + "\"statement\":\"A lantern.\",\"statementLocale\":\"en\",\"offer\":1,\"open\":true,\"turn\":8,\"day\":1,"
+                + "\"placeId\":\"trailhead\"}"), payload(begun, 1));
+        assertEquals(List.of("TIME_PASSED", "MOMENT_ENDED", "MOMENT_BEGAN"), types(LocalActionResolver.resolve(wait, stage(9, open(1),
+                never), catalog, (o, s) -> 1)), "another one can follow at once");
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(wait, stage(8, open(1), never), catalog, (o, s) -> 1)));
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(wait, stage(8, null, never), null, (o, s) -> 1)));
+        var after = new QuestPredicate.Social(Set.of(new SocialFacts.MomentOver("storm")));
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(wait, stage(8, null, never), scenes(Map.of("gate",
+                scene(2, 2, after, leaving())), never), (o, s) -> 1)), "its condition does not hold");
+    }
+
+    /**
+     * A moment that passes for good because somebody left counts for what begins with the same command, although quests and lives were
+     * settled before (P22.11).
+     */
+    @Test
+    void whatBeginsKnowsWhatJustPassed() {
+        var gone = new Lives.Change("gone", LifeStatus.AWAY, null, new QuestPredicate.Flag(true), told("gone"));
+        var over = new QuestPredicate.Social(Set.of(new SocialFacts.MomentOver("gate")));
+        for (boolean waits : new boolean[] {true, false}) {
+            var when = waits ? over : new QuestPredicate.Operation("not", List.of(over));
+            var gust = new Moments.Moment(worded("Gust"), worded("A gust."), Set.of(), "trailhead", null, new Activities.Hours(
+                    WorldCalendar.STANDARD, Set.of(), Set.of()), when, 0, 1, 1, Map.of(), List.of());
+            var told = types(LocalActionResolver.resolve(new TypedCommand.Wait(60), stage(8, open(2), gone), scenes(Map.of("gate",
+                    scene(2, 2, null, leaving()), "gust", gust), gone), (o, s) -> 1));
+            assertTrue(told.contains("MOMENT_ENDED"));
+            assertEquals(waits, told.contains("MOMENT_BEGAN"));
+        }
+    }
+
+    /**
+     * Nothing begins with a companion whom this very command may send home, because only the commit knows whether it does; the next
+     * command does (P22.11). A command that cannot do that, or somebody who has nowhere else to be, makes no difference.
+     */
+    @Test
+    void aMomentDoesNotCountOnWhoMayLeave() {
+        var bond = new RelationshipRules(Map.of("trust", new RelationshipRules.Dimension(-10, 10, 0)), List.of(new RelationshipRules.Cause(
+                RelationshipRules.Trigger.SPOKEN_TO, "trust", -2)), new RelationshipRules.Companion("trust", 5));
+        var never = new Lives.Change("never", LifeStatus.DEAD, null, new QuestPredicate.Flag(false), told("never"));
+        var base = scenes(Map.of("gate", scene(2, 2, null, leaving())), never);
+        var catalog = new CommandRuleCatalog(base.revisionId(), base.locations(), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), Map.of("ally", bond), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                base.lives(), base.merchants(), base.calendar(), base.activities(), base.meetings(), base.moments());
+        for (String home : List.of("grove", "trailhead")) {
+            var routine = NpcSchedule.declared(List.of(Map.of("from", "00:00", "location", home)), place -> place);
+            var snapshot = stage(8, null, never).withMoments(new Moments.Stage(8, Map.of(), null, Map.of("ally", new Moments.Person(ALLY,
+                    LifeStatus.ACTIVE, "trailhead", routine, true, List.of()))));
+            assertEquals(home.equals("trailhead"), types(LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Go home."), snapshot,
+                    catalog, (o, s) -> 1)).contains("MOMENT_BEGAN"), home);
+            assertTrue(types(LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, catalog, (o, s) -> 1))
+                    .contains("MOMENT_BEGAN"));
+        }
+    }
+
+    /** A moment at the trailhead that needs the ally, by these numbers. */
+    private static Moments.Moment scene(int offers, int exchanges, QuestPredicate when, Moments.Choice... choices) {
+        return new Moments.Moment(worded("Gate"), worded("A lantern."), Set.of("ally"), "trailhead", null,
+                new Activities.Hours(WorldCalendar.STANDARD, Set.of(), Set.of()), when, 0, offers, exchanges, worded("It goes out."),
+                List.of(choices));
+    }
+
+    /** A choice that costs and brings nothing. */
+    private static Moments.Choice leaving() {
+        return new Moments.Choice("leave", worded("Leave it"), worded("It stays."), null, Map.of(),
+                new CommandRuleCatalog.Ability("pack:a", List.of(), Set.of(), Map.of(), "self", 1, List.of()));
+    }
+
+    /** The gate, begun with turn 7. */
+    private static Moments.Open open(int offer) {
+        return new Moments.Open("gate", "trailhead", offer, 7);
+    }
+
+    /** The standard snapshot in that turn, with the ally at the trailhead, whose life can take these changes. */
+    private static LocalActionResolver.Snapshot stage(long turn, Moments.Open open, Lives.Change... changes) {
+        var past = open == null ? Map.<String, Moments.Past>of() : Map.of("gate", new Moments.Past(open.offer(), 1, false));
+        return among(living(ALLY, LifeStatus.ACTIVE, "trailhead", true, Set.of(), changes)).withMoments(new Moments.Stage(turn, past, open,
+                Map.of("ally", new Moments.Person(ALLY, LifeStatus.ACTIVE, "trailhead", null, false, List.of()))));
+    }
+
+    /** Pinned rules without any quest, with these moments and changes of the ally's life. */
+    private static CommandRuleCatalog scenes(Map<String, Moments.Moment> moments, Lives.Change... changes) {
+        var base = rules(living(ALLY, LifeStatus.ACTIVE, "trailhead", true, Set.of(), changes));
+        return new CommandRuleCatalog(base.revisionId(), base.locations(), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                base.lives(), base.merchants(), base.calendar(), base.activities(), base.meetings(), moments);
+    }
+
+    /** One text of an author who wrote only English. */
+    private static Map<String, TopicRules.Wording> worded(String text) {
+        var words = new TopicRules.Wording(text, "en");
+        return Map.of("en", words, "it", words);
     }
 
     /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */

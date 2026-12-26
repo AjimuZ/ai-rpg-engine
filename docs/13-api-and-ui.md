@@ -412,6 +412,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTIVITY_UNAVAILABLE` | P22.10-C: the activity is unknown, belongs to another place, or its condition does not hold; the three are not told apart |
 | 422 | `COMMAND_ACTIVITY_CLOSED` | P22.10-C: the activity cannot begin at this hour or on this day, or was done as often as it can be for now |
 | 422 | `COMMAND_MEETING_UNAVAILABLE` | P22.10-D: that person does not meet the player at that place and time, is not free, or there is no room for one more meeting; the reasons are not told apart. A person who says no is no refusal |
+| 422 | `COMMAND_MOMENT_UNAVAILABLE` | P22.11-A: that moment is not open, has no such choice, or the condition of the choice does not hold; the reasons are not told apart |
 | 422 | `COMMAND_ENCOUNTER_UNAVAILABLE` | P11.1: the encounter is unknown, belongs to another location or vocabulary, the player is defeated (Health at its minimum) or has a mapped role attribute that is missing, not an integer or outside the supported range 0..6, an encounter is already active, or the declared opening strike is forbidden by the template or names no hostile participant. P13.2-C.5: or the named prepared fight is not one of this campaign for that encounter at its present revision |
 | 422 | `COMMAND_TURN_UNAVAILABLE` | P11.2: the tactical intention is not legal now: initiative is already rolled, there is no active encounter, or it is not the player's own decision (another participant acts or the round has closed); nothing is queued |
 | 422 | `COMMAND_ACTION_POINTS_INSUFFICIENT` | P11.2: the move or declared action costs more action points than remain in the player's activation |
@@ -611,7 +612,7 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
   (what the player calls them), `companion`, `stage` (the author's name in the language it began in, or null), `strained` (only with a
   stage), since P22.7-D `romance` ([below](#p227-d-romance)), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
-  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
+  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`, since P22.11-A `moment-chosen`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
   `quest-ended` only, and `clock`. A taste has `itemId`, `name` and `taste` (`loved`, `liked`, `disliked`, `refuses`). All of it is as of the
   last time the two dealt with each other. Values and dimensions are never sent. Empty without relationship rules and while the pinned content
   cannot be loaded. The player export holds the same list.
@@ -1009,7 +1010,7 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, and since P22.10-D `ARRANGE_MEETING`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, and since P22.10-D `ARRANGE_MEETING`. Trades, drafts, entering a fight and the choices of a moment (P22.11-B) are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:

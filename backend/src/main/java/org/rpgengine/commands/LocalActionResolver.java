@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.rpgengine.campaign.CampaignEvent;
 import org.rpgengine.campaign.CampaignMode;
@@ -162,6 +163,10 @@ import tools.jackson.databind.node.ObjectNode;
  * at, what the calendar wrote on a moment now reached is told, each event once in a campaign. What came due during a fight is told by the
  * command that settles it. Conditions do not wait for the telling: they read the clock.
  *
+ * <p>Moments (P22.11, ADR 0097): a choice ends the moment that asked for it, then takes its costs and has its effects. After the time of
+ * the command an open moment passes when the player did something else for long enough or its circumstances are gone. Both count for the
+ * conditions of this command. At the very end at most one moment begins, never during a fight and never the one that just ended.
+ *
  * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
  * ({@link Lives}). The player learns one only by being there.
  *
@@ -181,6 +186,8 @@ final class LocalActionResolver {
 
     /** Events an award can add, which the quest engine leaves room for: the experience gained and the level reached. */
     private static final int AWARD_EVENTS = 2;
+    /** Events of the moments the quest engine leaves room for: one that passes because of a life that changed, and one that begins. */
+    private static final int MOMENT_EVENTS = 2;
 
     /** Static calculation entry point only. */
     private LocalActionResolver() { }
@@ -265,6 +272,7 @@ final class LocalActionResolver {
      * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
      * @param prices the prices of the merchant a purchase or a sale names (P17.1-D.3), or null for every other intention
      * @param announced identities of the dated events the campaign has already told (P22.10-B)
+     * @param moments what became of the moments so far, which one waits for a choice and the people they need (P22.11)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -272,19 +280,26 @@ final class LocalActionResolver {
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
-            Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced) {
+            Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced, Moments.Stage moments) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named, prices, announced);
+                    lessons, promises, people, bond, society, growth, named, prices, announced, moments);
         }
 
         /** @return the same facts in a campaign that has already told these dated events */
         Snapshot withAnnounced(Set<String> events) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, events);
+                    lessons, promises, people, bond, society, growth, plan, prices, events, moments);
+        }
+
+        /** @return the same facts in a campaign where the moments stand like this */
+        Snapshot withMoments(Moments.Stage stage) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -295,7 +310,8 @@ final class LocalActionResolver {
                 Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
-                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of());
+                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of(),
+                    Moments.Stage.NONE);
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -308,7 +324,7 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of());
+                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE);
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -443,6 +459,7 @@ final class LocalActionResolver {
             Objects.requireNonNull(society, "society");
             Objects.requireNonNull(growth, "growth");
             announced = Set.copyOf(announced);
+            Objects.requireNonNull(moments, "moments");
         }
     }
 
@@ -619,6 +636,12 @@ final class LocalActionResolver {
         private final List<Lives.Turn> lives = new ArrayList<>();
         /** The promise this command itself ends, so it is not looked at again. */
         private UUID endedPromise;
+        /** The moment that ended with this command (P22.11), how, or null when nothing was decided, and whether it is over for good. */
+        private String endedMoment;
+        private String endedChoice;
+        private boolean momentOver;
+        /** What conditions read once the quests of this command are settled; null while nothing in the content has a condition. */
+        private QuestPredicate.Facts facts;
         private final InventoryModel inventory;
         private int nextOrdinal;
         private int nextInstance;
@@ -691,6 +714,7 @@ final class LocalActionResolver {
                 }
                 case TypedCommand.Rest rest -> rest(rest, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.DoActivity activity -> activity(activity, Objects.requireNonNull(catalog, "catalog"));
+                case TypedCommand.ChooseMoment chosen -> chosen(chosen, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Engage engage -> engage(engage, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.Tactical tactical -> tactical(tactical, catalog);
                 case TypedCommand.UseAbility use -> ability(use, Objects.requireNonNull(catalog, "catalog"));
@@ -731,7 +755,10 @@ final class LocalActionResolver {
             // What a fight changes is evaluated when it is settled (P22.8).
             if (evaluates(command)) {
                 dated(catalog);
+                passing(command, catalog);
                 quests(command, catalog);
+                // Somebody the moment needs may be gone since then.
+                passing(command, catalog);
             }
             // One commit carries one award, for the fight it settles and the quests that end with it (P13.6-C).
             if (earned > 0) {
@@ -742,6 +769,7 @@ final class LocalActionResolver {
             // Promises come last, because they wait for the quests and the time of this very command.
             if (evaluates(command)) {
                 promises(command, catalog);
+                begins(command, catalog);
             }
             details.put("elapsedSeconds", elapsed);
             details.put("turnAdvanced", true);
@@ -1376,7 +1404,8 @@ final class LocalActionResolver {
             // The activity this command does counts at once.
             var social = command instanceof TypedCommand.DoActivity activity ? said.did(activity.activityId()) : said;
             var world = new QuestPlan.World() {
-                @Override public SocialFacts social() { return social; }
+                // A moment can still pass after the quests and lives, and what begins last already knows how it ended.
+                @Override public SocialFacts social() { return social.with(decided()); }
 
                 @Override public boolean visited(String location) { return visited.contains(location); }
 
@@ -1406,7 +1435,8 @@ final class LocalActionResolver {
             var growth = growth(catalog);
             var result = QuestPlan.evaluate(catalog.quests(), stored.states(), world, request,
                     ResolvedCommit.MAX_EVENTS - events.size() - (growth == null ? 0 : AWARD_EVENTS)
-                            - snapshot.promises().open().size() - Math.min(Lives.MAX_CHANGES, snapshot.people().size()));
+                            - snapshot.promises().open().size() - Math.min(Lives.MAX_CHANGES, snapshot.people().size())
+                            - (catalog.moments().isEmpty() ? 0 : MOMENT_EVENTS));
             // What the endings are worth is decided before they are announced, because a milestone shares the settlement
             // of the quest's items (P13.6-C). A challenge the settled fight of this command already paid is not paid again.
             var settled = new LinkedHashSet<>(snapshot.growth().settled());
@@ -1429,7 +1459,8 @@ final class LocalActionResolver {
             }
             var states = new LinkedHashMap<>(stored.states());
             states.putAll(result.after());
-            lives(command, QuestPlan.facts(catalog.quests(), states, world));
+            facts = QuestPlan.facts(catalog.quests(), states, world);
+            lives(command, facts);
         }
 
         /** The endings that are worth experience, in the order they happened; the quest engine creates their items itself. */
@@ -1741,15 +1772,177 @@ final class LocalActionResolver {
                 done.put("statement", description.text()).put("statementLocale", description.locale());
             }
             event("ACTIVITY_DONE", EventVisibility.PUBLIC, done);
-            pay(activity.contract());
-            activity.items().forEach((item, units) -> {
+            carryOut(activity.contract(), activity.items(), catalog);
+        }
+
+        /** Pay what an activity or a choice costs, use up its items, then let happen what comes of it. */
+        private void carryOut(CommandRuleCatalog.Ability contract, Map<String, Integer> items, CommandRuleCatalog catalog) {
+            pay(contract);
+            items.forEach((item, units) -> {
                 inventory.spend(snapshot.player(), item, units, snapshot.wornInstances());
                 consumptions.add(new ItemPlan.Consumption(item, units));
                 line("CONSUMED", item, null, units);
                 event("ITEM_SPENT", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
                         .put("definitionId", item).put("quantity", units));
             });
-            runEffects(activity.contract(), List.of(), catalog);
+            runEffects(contract, List.of(), catalog);
+        }
+
+        /**
+         * The player decides in the open moment (P22.11). The event tells it in the author's words and is over with the moment; then the
+         * choice costs what it costs and has its effects. A choice takes no time.
+         */
+        private void chosen(TypedCommand.ChooseMoment command, CommandRuleCatalog catalog) {
+            var open = snapshot.moments().open();
+            var moment = catalog.moments().get(command.momentId());
+            var choice = moment == null ? null : moment.choice(command.choiceId());
+            if (choice == null || open == null || !open.id().equals(command.momentId())) {
+                throw new IllegalStateException("validated choice belongs to no open moment");
+            }
+            details.put("momentId", open.id()).put("choiceId", choice.id());
+            momentOver = true;
+            endedChoice = choice.id();
+            String locale = snapshot.promises().locale();
+            var outcome = choice.outcome().get(locale);
+            endMoment(open.id(), moment, payload().put("choice", choice.text().get(locale).text()).put("statement", outcome.text())
+                    .put("statementLocale", outcome.locale()));
+            carryOut(choice.contract(), choice.items(), catalog);
+        }
+
+        /**
+         * Let the open moment pass when the player had the author's number of commands, is somewhere else or in a fight, when its hours are
+         * over or when somebody it needs is no longer there. While it can still be offered nothing is decided and nothing is said of a
+         * decision; after the last offer the default way out holds.
+         */
+        private void passing(TypedCommand command, CommandRuleCatalog catalog) {
+            var open = snapshot.moments().open();
+            if (catalog == null || open == null || endedMoment != null) {
+                return;
+            }
+            var moment = catalog.moments().get(open.id());
+            long now = snapshot.worldTimeSeconds() + elapsed;
+            if (mode == CampaignMode.EXPLORATION && snapshot.moments().turn() - open.turn() < moment.exchanges()
+                    && open.place().equals(here(command)) && moment.hours().open(now)
+                    && present(command, now, null).containsAll(moment.with())) {
+                return;
+            }
+            momentOver = open.offer() >= moment.offers();
+            var passed = payload();
+            if (momentOver) {
+                endedChoice = Moments.OTHERWISE;
+                if (!moment.otherwise().isEmpty()) {
+                    var words = moment.otherwise().get(snapshot.promises().locale());
+                    passed.put("statement", words.text()).put("statementLocale", words.locale());
+                }
+            }
+            endMoment(open.id(), moment, passed);
+        }
+
+        /** Announce that a moment ended, with what is known of how. The event is its only record. */
+        private void endMoment(String id, Moments.Moment moment, ObjectNode how) {
+            var name = moment.name().get(snapshot.promises().locale());
+            endedMoment = id;
+            how.put("actorId", snapshot.player().toString()).put("momentId", id).put("name", name.text()).put("locale", name.locale())
+                    .put("over", momentOver).put("day", WorldClock.read(snapshot.worldTimeSeconds() + elapsed).day());
+            if (endedChoice != null) {
+                how.put("choiceId", endedChoice);
+            }
+            event("MOMENT_ENDED", EventVisibility.PUBLIC, how);
+        }
+
+        /** What the end of a moment makes so for the conditions of this very command; one that passes for now makes nothing so. */
+        private List<SocialFacts.Fact> decided() {
+            return momentOver ? List.of(new SocialFacts.MomentOver(endedMoment), new SocialFacts.Chose(endedMoment, endedChoice))
+                    : List.of();
+        }
+
+        /**
+         * Let one moment begin where the command leaves the player, when none is open ({@link Moments#next}). It comes last, after
+         * everything it may depend on, and waits for the next command when this one has no room for another event.
+         */
+        private void begins(TypedCommand command, CommandRuleCatalog catalog) {
+            String here = here(command);
+            if (catalog == null || catalog.moments().isEmpty() || here == null || mode != CampaignMode.EXPLORATION
+                    || snapshot.moments().open() != null && endedMoment == null || events.size() >= ResolvedCommit.MAX_EVENTS) {
+                return;
+            }
+            long now = snapshot.worldTimeSeconds() + elapsed;
+            var stage = snapshot.moments();
+            String id = Moments.next(catalog, stage, here, now, present(command, now, catalog), endedMoment, facts);
+            if (id == null) {
+                return;
+            }
+            var moment = catalog.moments().get(id);
+            String locale = snapshot.promises().locale();
+            var name = moment.name().get(locale);
+            var opening = moment.opening().get(locale);
+            var before = stage.past().get(id);
+            event("MOMENT_BEGAN", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString()).put("momentId", id)
+                    .put("name", name.text()).put("locale", name.locale()).put("statement", opening.text())
+                    .put("statementLocale", opening.locale()).put("offer", before == null ? 1 : before.offers() + 1)
+                    .put("open", moment.asks()).put("turn", stage.turn()).put("day", WorldClock.read(now).day()).put("placeId", here));
+        }
+
+        /**
+         * The people moments wait for who are where the command leaves the player. Somebody whose life just changed is not taken to be
+         * there: the next command sees where that left them.
+         *
+         * @param catalog pinned rules when the people have to be there for certain, also if this command makes one of them join the player
+         *        or part ways; null to take everybody as they were before it
+         */
+        private Set<String> present(TypedCommand command, long now, CommandRuleCatalog catalog) {
+            String here = here(command);
+            var ended = new LinkedHashMap<UUID, KnowledgeChange.CommitmentStatus>();
+            for (var change : knowledge) {
+                if (change instanceof KnowledgeChange.Resolution resolved) {
+                    ended.put(resolved.commitmentId(), resolved.status());
+                }
+            }
+            var present = new LinkedHashSet<String>();
+            snapshot.moments().cast().forEach((definition, person) -> {
+                if (here != null && lives.stream().noneMatch(turn -> turn.actorId().equals(person.id()))
+                        && here.equals(person.place(snapshot.location(), here, now, ended))
+                        && (catalog == null || !turning(person, catalog.relationships().get(definition))
+                                || here.equals(person.turned(snapshot.location(), here, now, ended)))) {
+                    present.add(definition);
+                }
+            });
+            return present;
+        }
+
+        /**
+         * Whether something in this command can make a person travel with the player, or end that. How much a bond moves is reckoned at
+         * commit, so everything that moves it the right way counts.
+         *
+         * @param rules what the pinned content declares for that person, or null
+         */
+        private boolean turning(Moments.Person person, RelationshipRules rules) {
+            if (rules == null || rules.companion() == null) {
+                return false;
+            }
+            String id = person.id().toString();
+            return events.stream().flatMap(event -> {
+                var told = JSON.readTree(event.body().payload());
+                return switch (event.body().eventType()) {
+                    case "SPEECH_DELIVERED" -> toward(id, told.path("recipientActorId"),
+                            rules.causesOf(RelationshipRules.Trigger.SPOKEN_TO));
+                    case "ITEM_TRANSFERRED" -> toward(id, told.path("toActorId"), rules.given(told.path("reception").asString(null)));
+                    case "ITEM_TRADED" -> toward(id, told.path("counterpartyActorId"),
+                            rules.causesOf(RelationshipRules.Trigger.TRADE));
+                    case "PROMISE_KEPT" -> toward(id, told.path("creditorActorId"),
+                            rules.causesOf(RelationshipRules.Trigger.PROMISE_KEPT));
+                    case "PROMISE_BROKEN" -> toward(id, told.path("creditorActorId"),
+                            rules.causesOf(RelationshipRules.Trigger.PROMISE_BROKEN));
+                    case "QUEST_COMPLETED", "QUEST_FAILED", "ENCOUNTER_SETTLED", "MOMENT_ENDED" -> rules.causes().stream()
+                            .filter(cause -> cause.on().ends());
+                    default -> Stream.<RelationshipRules.Cause>empty();
+                };
+            }).anyMatch(cause -> cause.dimension().equals(rules.companion().dimension()) && cause.delta() > 0 != person.along());
+        }
+
+        /** The causes when what happened was done to that person, else none. */
+        private static Stream<RelationshipRules.Cause> toward(String person, JsonNode to, List<RelationshipRules.Cause> causes) {
+            return person.equals(to.asString("")) ? causes.stream() : Stream.empty();
         }
 
         /**

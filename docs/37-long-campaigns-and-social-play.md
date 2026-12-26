@@ -51,7 +51,7 @@ running.
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C); a romance is asked for and answered (P22.7-D). Open: the other person starting (P22.11) |
-| Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8), the part of the day, the weekday and dated events (P22.10). Open: moments and choices (P22.11) |
+| Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8), the part of the day, the weekday and dated events (P22.10), moments and choices (P22.11-A) |
 | The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, lines with names, marks for what is new, bookmarks and notes (P22.9). Open: the time of a page on a long campaign |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
@@ -266,6 +266,9 @@ choices with closed effects, a limit of exchanges and a default way out [S1]. Af
 at most one [C2]. It is offered three times at most and never during a fight. A choice is a command: the
 effect is committed first and the prose follows. Endings are named moments with an epilogue, one per route, and the campaign may
 continue after them.
+*Written so far (26 December 2026, not run):* moments and choices with everything above except the brief (P22.11-A,
+[ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). The default way out has no effects, so silence costs nothing by itself.
+Open: the page, the narrator and the memory of those present (P22.11-B), endings (P22.11-C).
 
 **Attempts, contests and investigations (P22.12).** The 2d10 check of [gameplay modules](10-gameplay-modules.md) section 2 becomes
 a command outside fights, with the difficulty shown first. A contest is a short race: goal 4 against pressure 3, where a

@@ -180,6 +180,19 @@ class SocialConditionsTest {
         assertEquals(List.of("fled", "fought", "met-warden"), everything());
     }
 
+    /** A fight lets an open moment pass, none begins while it lasts, and its settlement can bring one (P22.11). */
+    @Test
+    void aFightLeavesNoRoomForMoments() {
+        run(promising(new Promise(Kept.WORD, null, null)));
+        assertEquals(List.of(), moments(new TypedCommand.ReleasePromise(open())));
+        assertEquals(List.of("MOMENT_BEGAN warning"), moments(new TypedCommand.Wait(60)));
+        assertEquals(List.of("MOMENT_ENDED warning"), moments(new TypedCommand.Engage("trail-ambush", null)));
+        assertEquals(List.of(), moments(new TypedCommand.RollInitiative()));
+        assertEquals(List.of(), moments(new TypedCommand.MoveZone("escape-route")));
+        var fight = EncounterWriter.active(jdbc, campaign).orElseThrow().id();
+        assertEquals(List.of("MOMENT_BEGAN aftermath"), moments(new TypedCommand.SettleEncounter(fight)));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
 
     private static Map<String, Object> promise(String status) {
@@ -210,6 +223,12 @@ class SocialConditionsTest {
                         "facts", List.of(fact("left", "The ranger left when the ambush was over.")),
                         "life", Map.of("changes", List.of(Map.of("id", "leaves", "to", "away", "when", QUESTS.get("fled"), "fact",
                                 "left")))))))));
+        // One moment waits for a promise nobody has to keep any more, the other for the escape; both only matter to one case.
+        files.put("moments.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", List.of(
+                Map.of("id", "warning", "kind", "anchor", "data", Map.of("name", "A Warning", "opening", "Somebody whistles.", "when",
+                        promise("released"), "choices", List.of(Map.of("id", "hide", "text", "Hide", "outcome", "Nobody comes.")))),
+                Map.of("id", "aftermath", "kind", "anchor", "data", Map.of("name", "Quiet Again", "opening", "The road is empty.", "when",
+                        QUESTS.get("fled")))))));
         var places = (Map<String, Object>) JSON.readValue(files.get("locations.json"), Map.class);
         var trailhead = ((List<Map<String, Object>>) places.get("definitions")).stream()
                 .filter(place -> place.get("id").equals("trailhead")).findFirst().orElseThrow();
@@ -227,6 +246,9 @@ class SocialConditionsTest {
         files.put("quests.json", JSON.writeValueAsBytes(quests));
         var manifest = (Map<String, Object>) JSON.readValue(files.get("adventure.json"), Map.class);
         manifest.put("modules", List.of(Map.of("id", "relationships")));
+        var paths = new ArrayList<Object>((List<Object>) manifest.get("files"));
+        paths.add(Map.of("path", "moments.json", "category", "anchors"));
+        manifest.put("files", paths);
         files.put("adventure.json", JSON.writeValueAsBytes(manifest));
         return files;
     }
@@ -254,6 +276,14 @@ class SocialConditionsTest {
         run(command);
         return jdbc.queryForList("select payload ->> 'questId' from campaign_event where campaign_id = ? and state_revision = ? and "
                 + "event_type = 'QUEST_AVAILABLE' order by 1", String.class, campaign, revision());
+    }
+
+    /** Commit one command and name the moments that began and ended with it. */
+    private List<String> moments(TypedCommand command) {
+        run(command);
+        return jdbc.queryForList("select event_type || ' ' || (payload ->> 'momentId') from campaign_event where campaign_id = ? and "
+                + "state_revision = ? and event_type in ('MOMENT_BEGAN', 'MOMENT_ENDED') order by sequence", String.class, campaign,
+                revision());
     }
 
     /** Every quest that became available so far. */

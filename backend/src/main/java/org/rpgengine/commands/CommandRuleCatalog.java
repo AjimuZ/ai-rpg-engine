@@ -40,8 +40,8 @@ import org.rpgengine.world.RelationshipRules;
  * including their compiled effect programs. It is
  * derived only from a sealed, recompiled {@link CampaignPackSnapshot}. The only authored prose it retains is the questions
  * and answers of conversation topics ({@link TopicRules}), the rumors ({@link Rumors}), what becomes of people
- * ({@link Lives}), the names and descriptions of activities ({@link Activities}) and the names of the public places where somebody meets
- * the player ({@link Meetings}), which are bounded and which a resolver or
+ * ({@link Lives}), the names and descriptions of activities ({@link Activities}), the names of the public places where somebody meets
+ * the player ({@link Meetings}) and the texts of moments ({@link Moments}), which are bounded and which a resolver or
  * the list of actions reads one at a time; no other secret text, display name or localization is held, so caching it costs
  * little memory and cannot leak content. Effect programs hold only types, targets, resource keys and
  * bounded expressions ({@link EffectProgram}). Every identity is canonical: root definitions keep their local
@@ -90,6 +90,7 @@ import org.rpgengine.world.RelationshipRules;
  * @param calendar what the closure calls the moments of the clock and what it writes on a date (P22.10)
  * @param activities what the player can spend time on, keyed by canonical ID (P22.10-C)
  * @param meetings where and when every NPC definition that says so meets the player, keyed by canonical ID (P22.10-D)
+ * @param moments the scenes that begin by themselves, keyed by canonical ID (P22.11)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -98,7 +99,22 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
         ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
         Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar,
-        Map<String, Activities.Activity> activities, Map<String, List<Meetings.Place>> meetings) {
+        Map<String, Activities.Activity> activities, Map<String, List<Meetings.Place>> meetings,
+        Map<String, Moments.Moment> moments) {
+    /** Catalog without moments, the shape used before P22.11. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
+            Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar,
+            Map<String, Activities.Activity> activities, Map<String, List<Meetings.Place>> meetings) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, topics, rumors, lives, merchants,
+                calendar, activities, meetings, Map.of());
+    }
+
     /** Catalog without activities and meetings, the shape used before P22.10-C. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -204,16 +220,18 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Objects.requireNonNull(calendar, "calendar");
         activities = Map.copyOf(activities);
         meetings = Map.copyOf(meetings);
+        moments = Map.copyOf(moments);
     }
 
     /**
-     * Whether anything in this content depends on what the player did: a quest, or a condition of a topic, a rumor, an activity, a
-     * meeting or a change of a life. Only then are visited places recorded and quest facts read.
+     * Whether anything in this content depends on what the player did: a quest, a moment, or a condition of a topic, a rumor, an
+     * activity, a meeting or a change of a life. Only then are visited places recorded and quest facts read.
      *
      * @return true when deeds matter
      */
     boolean remembersDeeds() {
-        return !quests.quests().isEmpty() || !lives.isEmpty() || rumors.stream().anyMatch(rumor -> rumor.when() != null)
+        return !quests.quests().isEmpty() || !lives.isEmpty() || !moments.isEmpty()
+                || rumors.stream().anyMatch(rumor -> rumor.when() != null)
                 || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null)
                 || activities.values().stream().anyMatch(activity -> activity.when() != null)
                 || meetings.values().stream().flatMap(List::stream).anyMatch(place -> place.when() != null);
@@ -225,6 +243,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                 topics.values().stream().flatMap(asked -> asked.topics().stream()).map(TopicRules.Topic::when),
                 rumors.stream().map(Rumors.Rumor::when), activities.values().stream().map(Activities.Activity::when),
                 meetings.values().stream().flatMap(List::stream).map(Meetings.Place::when),
+                moments.values().stream().flatMap(Moments.Moment::conditions),
                 lives.values().stream().flatMap(life -> life.changes().stream()).map(Lives.Change::when))
                 .flatMap(part -> part).filter(Objects::nonNull));
     }
@@ -317,6 +336,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var merchants = new HashMap<String, MerchantRules>();
         var activities = new HashMap<String, Activities.Activity>();
         var meetings = new HashMap<String, List<Meetings.Place>>();
+        var moments = new HashMap<String, Moments.Moment>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
@@ -401,6 +421,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                     }
                     case "ability" -> abilities.put(id, ability(snapshot, pack, data));
                     case "item" -> items.put(id, item(snapshot, pack, data));
+                    case "anchor" -> moments.put(id, Moments.compile(snapshot, pack, definition));
                     case "faction" -> {
                         for (Map<?, ?> clock : objects(data.get("clocks"))) {
                             var rule = clock(snapshot, pack, id, clock);
@@ -415,7 +436,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
                 relationships, new FactionClockRules(clocks, calendar.start()), creative, ProgressionRules.from(snapshot), topics,
-                rumors, lives, merchants, calendar, activities, meetings);
+                rumors, lives, merchants, calendar, activities, meetings, moments);
     }
 
     /**

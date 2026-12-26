@@ -288,11 +288,11 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 | Condition | ID, timing, duration, stacking policy, supported modifiers/effects, removal conditions |
 | Quest | ID, discoverability, objectives as predicates, transitions, outcomes, settlement policy |
 | Encounter template | Eligible scene tags, roles, roster bounds, threat weights, zones, objectives, escape policy |
-| Narrative anchor | Optional situation or potential development, eligibility, flexible outcomes; never an event already completed |
+| Moment (kind `anchor`) | Name, opening words, people, place and hours, condition, choices with outcomes, default way out; never an event already completed (P22.11) |
 | Character creation | Allowed names/backgrounds/roles, attribute budget, skills, starting items and abilities |
 | Progression profile | Thresholds, rewards, purchase choices, unlock requirements, caps |
 
-P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1, `rest` since P10.4, and `calendar` and `activities` since P22.10), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates, and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below); narrative anchor definitions still have no semantic schema and are rejected (`UNSUPPORTED_KIND`) rather than ignored.
+P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1, `rest` since P10.4, and `calendar` and `activities` since P22.10), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates, and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below), and since P22.11-A moments (below), the definitions of the kind `anchor`. With them every kind has a semantic schema.
 
 **Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`, or where its `schedule` puts it when the pack's calendar begins at another hour than 00:00 (P22.10). A `knowledge: secret` NPC is there too, hidden from the player. Four situations compile with a warning:
 
@@ -314,10 +314,13 @@ A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKN
 **NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`; the same holds for `romance` (below). The field holds:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. Values lie in -100..100 (outside is `SCHEMA`), and `initial` defaults to 0. A min not below max, or an initial value outside the bounds, is `CONSTRAINT_CONFLICT`. A repeated `id` is `DUPLICATE`.
-- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended` or `deed` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended`, `deed` or `moment-chosen` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
   - `quest-ended` needs `quest`, a quest of this pack, and takes an `outcome` of that quest (`REFERENCE_UNKNOWN` when it has none of that name). Without `outcome` any ending counts, and no other cause of the same dimension may name that quest (`DUPLICATE`).
   - `encounter-ended` needs `encounter`, an encounter of this pack, and takes a `verdict`: `victory`, `hostileSurrender`, `objective`, `agreement`, `escape`, `stalemate`, `defeat` or `playerSurrender`. Without `verdict` any counts, as for quests.
   - `deed` needs `deed`, a lowercase identifier that an ending shows (below). When nothing in this pack shows it, the report warns with `DEED_NOT_SHOWN`; another pack of the campaign may show it.
+  - `moment-chosen` (P22.11) needs `moment`, a [moment](#7-bounded-expressions-and-effects) of this pack that asks for a choice (`CONSTRAINT_CONFLICT`
+    for one that only tells), and takes a `choice` of it, or `otherwise` for the default way out (`REFERENCE_UNKNOWN` for anything else). Without
+    `choice` every end counts, the default way out included. A moment that only passes and can come back moves nothing.
   - `gift` takes a `taste` (P22.7-B): `loved`, `liked`, `disliked` or `neutral`. Without it every gift the person takes counts, and no other `gift` cause of the same dimension is allowed (`DUPLICATE`).
   - Any of these fields on another trigger is `SCHEMA`.
 - `companion` (optional): `{dimension, atLeast}`. The dimension must be declared (`REFERENCE_UNKNOWN`). A threshold at or below the initial value, or above the maximum, is `CONSTRAINT_CONFLICT`.
@@ -685,13 +688,15 @@ these atoms. They work wherever a condition does: in quests, topics, rumors and 
 | `{"knows": {"of": "mill", "fact": "owner"}}` | The character knows this fact. `of` is the place or person that declares it and is always written |
 | `{"heard": {"of": "mill", "fact": "owner"}}` | The character has heard it, as a rumor or as something known |
 | `{"encounterEnded": {"encounter": "ambush", "verdicts": ["escape", "agreement"]}}` | This fight was settled at least once with one of these verdicts; without `verdicts`, at all |
+| `{"momentOver": "lantern"}` | This moment is over for good: the player chose, the default way out holds, or it only told something (P22.11) |
+| `{"chose": {"moment": "lantern", "choice": "light"}}` | The moment ended with this choice; `otherwise` stands for the default way out |
 
-`met`, `spokenWith`, `promise` and `encounterEnded` may name people and fights of a dependency; the others only those of this pack
-(`SCHEMA`). A stage, dimension or fact that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
+`met`, `spokenWith`, `promise`, `encounterEnded` and `momentOver` may name people, fights and moments of a dependency; the others only those of
+this pack (`SCHEMA`). A stage, dimension, fact or choice that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
 with somebody who has no `relationship`, and `knows` for a rumor whose `truth` is not `true` are `CONSTRAINT_CONFLICT`, because they
 could never hold. `verdicts` takes the words of `encounter-ended` above, each once.
 
-- What the command itself says or settles counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
+- What the command itself says, settles or chooses counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
   bond, who travels along, who is seen on arrival and how a promise ended count from the next command.
 - A quest that opened, a rumor that started and a life that changed stay so when the bond falls again. A topic is offered only while its
   condition holds, so for something that must not disappear ask for a `bondStage` and not for a value.
@@ -801,6 +806,47 @@ part of the day lasts, and the NPC is there for as long, whatever its schedule s
 without it the promise is broken, which counts for the causes `promise-kept` and `promise-broken` of a bond and for the condition about
 promises. The player reads that the NPC said no, but not why: let a topic or a description hint at it. A part of the day that is long is easy to
 keep, a short one is not.
+
+**Moments (P22.11-A; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
+begins by itself when everything it needs is so, and that may ask the player for a choice ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). A pack
+has at most 64 (`LIMIT`).
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `name`, `opening` | What it is called (80 characters) and what the player reads when it begins (600) | Required |
+| `with` | Up to 4 NPCs of this pack who have to be there. None of them is a secret one (`CONSTRAINT_CONFLICT`) | It needs nobody |
+| `place` or `locationTag`, `partsOfDay`, `weekdays`, `when` | As for an activity | Everywhere, always |
+| `priority` | 0..100. Of several moments that could begin, the higher one does; of equals, the one whose ID comes first | 0 |
+| `choices` | Up to 4, in the order the player reads them (below) | It only tells something, and is over |
+| `offers` | 1..3, how often it can begin while the player does not choose, each time on a later day | 3 |
+| `exchanges` | 1..12, how many commands the player has for the choice | 4 |
+| `otherwise` | What the player reads when it passed for the last time, at most 400 characters. It has no effects | It passes silently |
+
+| Field of a choice | Meaning | Without it |
+| --- | --- | --- |
+| `id` | Unique in the moment, never `otherwise` | Required |
+| `text`, `outcome` | What the player decides (120 characters) and what follows from it (400) | Required |
+| `when` | A condition; until it holds the choice cannot be made | It is always open |
+| `costs`, `items`, `effects` | As for an activity | It costs and changes nothing |
+
+```json
+{"id": "lantern", "kind": "anchor", "data": {"name": "The Last Lantern", "with": ["ines"], "place": "bridge", "partsOfDay": ["evening"],
+  "opening": "Ines holds out the last lantern. \"One of us should carry it over.\"", "when": {"spokenWith": "ines"}, "offers": 2,
+  "otherwise": "Ines carries the lantern over the bridge alone.", "choices": [
+    {"id": "carry", "text": "Carry it yourself", "outcome": "You reach the far side with the light still burning.",
+     "costs": [{"resource": "vigor", "amount": 1}]},
+    {"id": "leave", "text": "Leave it to her", "outcome": "She nods and goes ahead."}]}}
+```
+
+- One choice at least has no `when`, `costs` or `items` (`CONSTRAINT_CONFLICT`), so a player who is asked can always answer. `offers`, `exchanges`
+  and `otherwise` without choices are `CONSTRAINT_CONFLICT` too.
+- A moment passes when the player does other things for `exchanges` commands, leaves the place, or its hours or people are gone, and when a fight
+  begins. Then nothing is decided yet, unless it was the last offer.
+- Every text can be translated (`/name`, `/opening`, `/otherwise`, `/choices/<id>/text`, `/choices/<id>/outcome`) within the same limits. None of
+  them is public before the moment comes. Write only what the character can see, and no name the player may not know yet.
+- What is worth remembering is a condition away: a quest, a topic, a change of a life or another moment can wait for `chose`, and a bond for
+  `moment-chosen`. An ID that a playthrough has seen keeps its meaning, so give a rewritten moment a new one.
+- A condition that never stops holding suits a moment better than one about the present, because a player may be elsewhere when it becomes so.
 
 **Quest semantics (P10.3).** The engine evaluates quest predicates over committed state ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). `initialStatus: undiscovered` becomes `available` in the first evaluation where `availableWhen` holds, and always when it is absent, so an author who wants a gated quest writes the predicate. `visibility: secret` makes the quest hidden background content: the engine starts it as soon as it is available, the player cannot address it, and only its ending is public. Objective `when` predicates are evaluated in authored order; outcomes in authored order, and the first that holds ends the quest (`success` and `alternative` complete it, `failure` fails it). `optional` on an objective is informational: it gates nothing unless a predicate names it. An outcome may reward at most 32 item units in total (the compiler reports `LIMIT`); rewards naming the same item are merged and granted once, to the protagonist, under the source key `quest:<id>:outcome`. `visited` is true for every location the player has been recorded at and for the current location; `possesses` counts units across all the player's stacks. Consequence texts are not yet shown by any screen.
 

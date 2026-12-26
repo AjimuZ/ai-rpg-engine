@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Moments with choices (P22.11, first part), 26 December 2026
+
+- For authors: an adventure can contain moments, short scenes that begin by themselves when the right people, place, time and condition come
+  together, and that can ask the player for a choice. A choice can cost something, have effects, move a bond, and be asked for later by
+  quests, topics, activities and other moments. Definitions of the kind `anchor` were refused until now
+  ([details](docs/09-adventure-packs.md)).
+- At most one moment begins after a command, and never during a fight. If you do not choose, it passes without a penalty and can come back
+  on a later day; after the last time the story takes the author's default way out.
+- The page does not offer the choices yet; the next part adds that. The included adventures have no moments yet.
+- The database gets migration V53.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration and no browser
+  showed the page.
+
 ## Unreleased — Corrections to meetings and to what is coming (P22.10), 26 December 2026
 
 - A meeting that began before midnight and still goes on is shown as "Already begun", no longer as "Today".

@@ -93,6 +93,32 @@ public final class EventStatements {
                         : actor + " spends " + span(false, seconds) + " on this activity: \"" + activity + "\"."
                                 + (words.isEmpty() ? "" : " In detail: \"" + words + "\"");
             }
+            case "MOMENT_BEGAN" -> {
+                // P22.11: the author's words open the scene, and only the player decides in it.
+                String actor = name(payload, "actorId", names);
+                String moment = token(payload, "name");
+                String words = token(payload, "statement");
+                yield actor == null || moment == null || words == null || !payload.path("open").isBoolean() ? null
+                        : it ? "Comincia la scena \"" + moment + "\": \"" + words + "\""
+                                + (payload.path("open").asBoolean() ? " Ora tocca a " + actor + " decidere." : "")
+                        : "The scene \"" + moment + "\" begins: \"" + words + "\""
+                                + (payload.path("open").asBoolean() ? " It is now up to " + actor + " to decide." : "");
+            }
+            case "MOMENT_ENDED" -> {
+                String actor = name(payload, "actorId", names);
+                String moment = token(payload, "name");
+                String choice = payload.has("choice") ? token(payload, "choice") : "";
+                String words = payload.has("statement") ? token(payload, "statement") : "";
+                if (actor == null || moment == null || choice == null || words == null) {
+                    yield null;
+                }
+                String end = choice.isEmpty()
+                        ? it ? "La scena \"" + moment + "\" passa senza una decisione di " + actor + "."
+                        : "The scene \"" + moment + "\" passes without a decision of " + actor + "."
+                        : it ? "Nella scena \"" + moment + "\" " + actor + " decide così: \"" + choice + "\"."
+                        : "In the scene \"" + moment + "\" " + actor + " decides: \"" + choice + "\".";
+                yield end + (words.isEmpty() ? "" : (it ? " Ne segue: \"" : " What follows: \"") + words + "\"");
+            }
             case "ITEM_SPENT" -> {
                 String actor = name(payload, "actorId", names);
                 String item = token(payload, "definitionId");

@@ -18,7 +18,8 @@ class QuestPredicateTest {
      * Fixed facts: the player visited the grove, holds 3 coins, quest "a" is active with objective "x" satisfied,
      * the world clock reads one day, two hours and five seconds, the player stands at -15 with the guild, and the
      * guild's raid clock has 3 segments filled. The player has met Mara and spoken with her; she trusts the player with 4, travels along
-     * and is owed one promise. The player heard that the well is dry, knows who dug it, and won one fight on the bridge.
+     * and is owed one promise. The player heard that the well is dry, knows who dug it, won one fight on the bridge, and lit the lantern
+     * at the gate.
      */
     private static final QuestPredicate.Facts FACTS = new QuestPredicate.Facts() {
         @Override public boolean visited(String location) { return location.equals("grove"); }
@@ -45,7 +46,8 @@ class QuestPredicateTest {
     private static final SocialFacts SOCIAL = new SocialFacts(Set.of(new SocialFacts.Met("mara"), new SocialFacts.SpokenWith("mara"),
             new SocialFacts.Companion("mara"), new SocialFacts.Stage("mara", "friend"),
             new SocialFacts.Promise("mara", SocialFacts.PromiseState.OPEN), new SocialFacts.Heard("well/dry"),
-            new SocialFacts.Learned("well/dug"), new SocialFacts.Fight("bridge", "VICTORY"), new SocialFacts.Fight("bridge", null)),
+            new SocialFacts.Learned("well/dug"), new SocialFacts.Fight("bridge", "VICTORY"), new SocialFacts.Fight("bridge", null),
+            new SocialFacts.MomentOver("gate"), new SocialFacts.Chose("gate", "light")),
             Map.of(new SocialFacts.Bond("mara", "trust"), 4));
 
     /** Construct the stateless fixture. */
@@ -143,7 +145,8 @@ class QuestPredicateTest {
         for (var other : List.of(new SocialFacts.Met("tom"), new SocialFacts.SpokenWith("tom"), new SocialFacts.Companion("tom"),
                 new SocialFacts.Stage("mara", "partner"), new SocialFacts.Stage("tom", "friend"),
                 new SocialFacts.Promise("mara", SocialFacts.PromiseState.KEPT), new SocialFacts.Heard("well/dug"),
-                new SocialFacts.Learned("well/dry"), new SocialFacts.Fight("bridge", "ESCAPE"), new SocialFacts.Fight("ford", null))) {
+                new SocialFacts.Learned("well/dry"), new SocialFacts.Fight("bridge", "ESCAPE"), new SocialFacts.Fight("ford", null),
+                new SocialFacts.MomentOver("stone"), new SocialFacts.Chose("gate", "otherwise"), new SocialFacts.Chose("stone", "light"))) {
             assertFalse(QuestPredicate.Social.of(other).test(FACTS), other.toString());
             assertTrue(QuestPredicate.Social.of(other, new SocialFacts.Met("mara")).test(FACTS), "any of the two is enough");
         }

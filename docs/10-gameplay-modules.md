@@ -117,7 +117,9 @@ Relationship dimensions are pack-defined bounded values, such as trust or respec
     character's word is not such a cause (P22.5-C, [ADR 0079](adr/0079-a-promise-ends-by-what-the-engine-sees.md));
   - `quest-ended`: a quest the rules name ended, with the named outcome or any, wherever the NPC is (P22.7-A);
   - `encounter-ended`: a fight the rules name ended, with the named verdict or any, wherever the NPC is (P22.7-A);
-  - `deed`: a quest or a fight ended in a way its author marked with this word, for example `mercy`, where the NPC stands (P22.7-A).
+  - `deed`: a quest or a fight ended in a way its author marked with this word, for example `mercy`, where the NPC stands (P22.7-A);
+  - `moment-chosen`: a moment the rules name ended for good, with the named choice, its default way out or any end, wherever the NPC is
+    (P22.11-A, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
 - `companion` (optional): `{dimension, atLeast}`. The threshold must lie above the initial value.
 
 In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 256 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion. Since P22.6-A somebody away, held captive or dead does not travel along; the bond stays, and a companion who is free again goes along again ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).

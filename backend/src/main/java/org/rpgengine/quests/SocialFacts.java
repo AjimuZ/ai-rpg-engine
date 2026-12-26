@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What a condition can read of the social world (P22.8, ADR 0086): whom the player's character met and spoke with, what the bonds have
- * become, who travels along, what was promised, what the character heard and knows, and how fights ended.
+ * become, who travels along, what was promised, what the character heard and knows, how fights ended and what the player chose in a moment.
  *
  * <p>These are the facts as committed. A command adds with {@link #with} what it says and settles itself; what a commit works out
  * afterwards, such as the value of a bond, counts from the next command, like a faction clock.
@@ -45,8 +45,8 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
         this(facts, bonds, Map.of());
     }
 
-    /** One thing that is so or not. People, places, facts and fights are named by their canonical definition. */
-    public sealed interface Fact permits Met, SpokenWith, Companion, Stage, Promise, Heard, Learned, Fight { }
+    /** One thing that is so or not. People, places, facts, fights and moments are named by their canonical definition. */
+    public sealed interface Fact permits Met, SpokenWith, Companion, Stage, Promise, Heard, Learned, Fight, MomentOver, Chose { }
 
     /** The character has seen this person. */
     public record Met(String npc) implements Fact { }
@@ -81,6 +81,12 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
             return List.of(new Fight(encounter, verdict), new Fight(encounter, null));
         }
     }
+
+    /** This moment never comes back: the player chose, its default way out holds, or it only told something (P22.11). */
+    public record MomentOver(String moment) implements Fact { }
+
+    /** This is how that moment ended; the choice {@code otherwise} is its default way out. */
+    public record Chose(String moment, String choice) implements Fact { }
 
     /** One dimension of the bond with one person. */
     public record Bond(String npc, String dimension) { }
@@ -261,6 +267,19 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
                     + "e.event_type = 'ENCOUNTER_SETTLED' and f.template_id = any(cast(? as text[]))", row -> {
                         found.addAll(Fight.settled(row.getString(1), row.getString(2)));
                     }, campaign, player, fights.toArray(new String[0]));
+        }
+        var moments = Stream.concat(needs.people(MomentOver.class, MomentOver::moment).stream(),
+                needs.people(Chose.class, Chose::moment).stream()).distinct().toArray(String[]::new);
+        if (moments.length > 0) {
+            // A moment without choices is over with the event that tells it.
+            jdbc.query("select payload ->> 'momentId', payload ->> 'choiceId' from campaign_event where campaign_id = ? and actor_id = ? "
+                    + "and (event_type = 'MOMENT_ENDED' and payload ->> 'over' = 'true' or event_type = 'MOMENT_BEGAN' and "
+                    + "payload ->> 'open' = 'false') and payload ->> 'momentId' = any(cast(? as text[]))", row -> {
+                        found.add(new MomentOver(row.getString(1)));
+                        if (row.getString(2) != null) {
+                            found.add(new Chose(row.getString(1), row.getString(2)));
+                        }
+                    }, campaign, player, moments);
         }
         var done = new HashMap<String, Integer>();
         if (!needs.activities().isEmpty()) {

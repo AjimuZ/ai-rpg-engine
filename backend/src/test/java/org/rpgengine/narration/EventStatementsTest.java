@@ -314,6 +314,36 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "ITEM_SPENT", "{\"actorId\":\"" + PLAYER + "\",\"definitionId\":\"coin\"}"));
     }
 
+    /** A moment is told in the author's words, and the narrator is told whose decision it is (P22.11). */
+    @Test
+    void statesMomentsInBothLocales() {
+        String began = "{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"At the Gate\",\"locale\":\"en\","
+                + "\"statement\":\"A lantern sways.\",\"statementLocale\":\"en\",\"offer\":1,\"open\":true,\"turn\":4,\"day\":1,"
+                + "\"placeId\":\"trailhead\"}";
+        assertEquals("The scene \"At the Gate\" begins: \"A lantern sways.\" It is now up to Mira to decide.",
+                state(SupportedLocale.EN, "MOMENT_BEGAN", began));
+        assertEquals("Comincia la scena \"At the Gate\": \"A lantern sways.\" Ora tocca a Mira decidere.",
+                state(SupportedLocale.IT, "MOMENT_BEGAN", began));
+        assertEquals("The scene \"At the Gate\" begins: \"A lantern sways.\"",
+                state(SupportedLocale.EN, "MOMENT_BEGAN", began.replace("\"open\":true", "\"open\":false")));
+        assertEquals(null, state(SupportedLocale.EN, "MOMENT_BEGAN", began.replace("\"open\":true,", "")));
+        assertEquals(null, state(SupportedLocale.EN, "MOMENT_BEGAN", began.replace("\"statement\":\"A lantern sways.\",", "")));
+
+        String passed = "{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"At the Gate\",\"locale\":\"en\","
+                + "\"over\":false,\"day\":1}";
+        assertEquals("The scene \"At the Gate\" passes without a decision of Mira.", state(SupportedLocale.EN, "MOMENT_ENDED", passed));
+        assertEquals("La scena \"At the Gate\" passa senza una decisione di Mira.", state(SupportedLocale.IT, "MOMENT_ENDED", passed));
+        String silent = passed.replace("\"over\":false", "\"over\":true,\"choiceId\":\"otherwise\",\"statement\":\"It goes out.\"");
+        assertEquals("The scene \"At the Gate\" passes without a decision of Mira. What follows: \"It goes out.\"",
+                state(SupportedLocale.EN, "MOMENT_ENDED", silent));
+        String chosen = silent.replace("\"otherwise\"", "\"light\",\"choice\":\"Light it\"").replace("goes out", "burns");
+        assertEquals("In the scene \"At the Gate\" Mira decides: \"Light it\". What follows: \"It burns.\"",
+                state(SupportedLocale.EN, "MOMENT_ENDED", chosen));
+        assertEquals("Nella scena \"At the Gate\" Mira decide così: \"Light it\". Ne segue: \"It burns.\"",
+                state(SupportedLocale.IT, "MOMENT_ENDED", chosen));
+        assertEquals(null, state(SupportedLocale.EN, "MOMENT_ENDED", chosen.replace("\"Light it\"", "7")));
+    }
+
     /** Encounter entry states the template and the player's zone, and a declared opening strike (P11.1). */
     @Test
     void statesEncounterEntry() {

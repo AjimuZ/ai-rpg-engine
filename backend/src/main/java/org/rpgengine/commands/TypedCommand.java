@@ -39,7 +39,8 @@ import org.rpgengine.world.RomanceRules;
  * {@link Promise}, and the player can say that a promise is kept ({@link KeepPromise}) or end it by agreement
  * ({@link ReleasePromise}). Since P22.7-D the player can ask somebody for the next step of a romance ({@link AskRomance}) and step
  * back from it ({@link EndRomance}), and since P22.10-C spend time on something the adventure offers at a place
- * ({@link DoActivity}), and since P22.10-D propose a meeting to somebody ({@link ArrangeMeeting}). Unknown types fail closed.
+ * ({@link DoActivity}), and since P22.10-D propose a meeting to somebody ({@link ArrangeMeeting}), and since P22.11 choose in a moment
+ * that waits for it ({@link ChooseMoment}). Unknown types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -55,7 +56,8 @@ public sealed interface TypedCommand
         TypedCommand.AnswerOffer, TypedCommand.ReadyItem, TypedCommand.Assess, TypedCommand.Withdraw,
         TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
         TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot, TypedCommand.KeepPromise, TypedCommand.ReleasePromise,
-        TypedCommand.AskRomance, TypedCommand.EndRomance, TypedCommand.DoActivity, TypedCommand.ArrangeMeeting {
+        TypedCommand.AskRomance, TypedCommand.EndRomance, TypedCommand.DoActivity, TypedCommand.ArrangeMeeting,
+        TypedCommand.ChooseMoment {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -313,6 +315,10 @@ public sealed interface TypedCommand
                     fields(payload, "activityId");
                     yield new DoActivity(text(payload.get("activityId"), 256));
                 }
+                case "CHOOSE_MOMENT" -> {
+                    fields(payload, "momentId", "choiceId");
+                    yield new ChooseMoment(text(payload.get("momentId"), 256), text(payload.get("choiceId"), 256));
+                }
                 case "ARRANGE_MEETING" -> {
                     fields(payload, "personActorId", "locationId", "day", "partOfDay");
                     if (!(payload.get("day") instanceof BigInteger day)) {
@@ -337,7 +343,7 @@ public sealed interface TypedCommand
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
                 "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER", "CLAIM_LOOT",
                 "KEEP_PROMISE", "RELEASE_PROMISE", "ASK_ROMANCE", "END_ROMANCE", "DO_ACTIVITY",
-                "ARRANGE_MEETING").contains(type);
+                "ARRANGE_MEETING", "CHOOSE_MOMENT").contains(type);
     }
 
     /**
@@ -991,6 +997,25 @@ public sealed interface TypedCommand
         public Map<String, Object> payload() {
             return Map.of("personActorId", personActorId.toString(), "locationId", locationId, "day", day, "partOfDay", partOfDay);
         }
+    }
+
+    /**
+     * Request to choose in the moment that waits for it (P22.11). The intention names only the moment and the choice; whether both are
+     * open, what the choice costs and what comes of it are pinned rules. The default way out is nothing the player asks for.
+     *
+     * @param momentId canonical ID of the moment
+     * @param choiceId the choice, by its ID within that moment
+     */
+    record ChooseMoment(String momentId, String choiceId) implements TypedCommand {
+        /** Require bounded stable identities. */
+        public ChooseMoment {
+            momentId = text(momentId, 256);
+            choiceId = text(choiceId, 256);
+        }
+        /** @return the fixed identifier */
+        public String type() { return "CHOOSE_MOMENT"; }
+        /** @return the moment and the choice */
+        public Map<String, Object> payload() { return Map.of("momentId", momentId, "choiceId", choiceId); }
     }
 
     /**

@@ -197,7 +197,12 @@ public final class OperationAdmissionFailure extends RuntimeException {
          * This meeting cannot be proposed: the person meets nobody there or not at that time, cannot go where they want or travels along
          * already, or the player has a meeting with them or enough others ahead (HTTP 422, P22.10-D).
          */
-        MEETING_UNAVAILABLE;
+        MEETING_UNAVAILABLE,
+        /**
+         * No moment waits for this choice: the moment is not open or has passed, it has no such choice, or the condition of the choice is
+         * not met. One category, so a refusal tells nothing of moments to come (HTTP 422, P22.11).
+         */
+        MOMENT_UNAVAILABLE;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

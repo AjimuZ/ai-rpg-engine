@@ -3060,6 +3060,15 @@
       <target>Quell’incontro non si può fissare. Non è stato modificato nulla.</target>
       </segment>
     </unit>
+    <unit id="campaign.error.momentUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:55</note>
+      </notes>
+      <segment>
+        <source>That choice is not open now. Nothing was changed.</source>
+      <target>Quella scelta ora non è aperta. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
     <unit id="campaign.error.encounterUnavailable">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:50</note>
@@ -3818,6 +3827,15 @@
       <segment>
         <source>what they saw you do</source>
       <target>ciò che ti ha visto fare</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondMoment">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:512</note>
+      </notes>
+      <segment>
+        <source>how you handled a moment that asked for a choice</source>
+      <target>come hai affrontato un momento che chiedeva una scelta</target>
       </segment>
     </unit>
     <unit id="campaign.panels.bondQuest">

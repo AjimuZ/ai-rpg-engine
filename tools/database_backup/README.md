@@ -368,8 +368,12 @@ V51 dump/restore rehearsal has been run.
 V52 scope (P22.10-D) adds one column to `actor_commitment`: when a meeting begins. The table is dumped whole, and a restore needs no new
 step. `test_backup.py` has not been run on it, and no live V52 dump/restore rehearsal has been run.
 
+V53 scope (P22.11-A) adds no table and no column: three unique indexes on `campaign_event` for authored moments, and one more cause of a
+bond in the two checks of `relationship_change`. All of it belongs to the schema part of the dump, so a restore needs no new step.
+`test_backup.py` has not been run on it, and no live V53 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V52 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V53 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -388,6 +389,28 @@ class AdvancementCommandsTest {
         begin("close-rush");
         assertTrue(EncounterWriter.state(jdbc, campaign).orElseThrow().player().sheet().reactions().stream()
                 .anyMatch(reaction -> reaction.id().equals("riposte")));
+    }
+
+    /** A point spent while a moment waits takes none of the commands the player has for the choice (P22.11). */
+    @Test
+    void aPurchaseUsesUpNothingOfAMoment() throws Exception {
+        var files = new LinkedHashMap<>(EncounterPack.progression());
+        files.put("moments.json", JSON.writeValueAsBytes(Map.of("definitions", List.of(Map.of("id", "bridge", "kind", "anchor", "data",
+                Map.of("name", "The Bridge", "opening", "The planks creak.", "offers", 1, "exchanges", 2, "choices", List.of(
+                        Map.of("id", "cross", "text", "Cross it", "outcome", "It holds."))))))));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
+        var listed = new ArrayList<Object>((List<?>) manifest.get("files"));
+        listed.add(Map.of("path", "moments.json", "category", "anchors"));
+        manifest.put("files", listed);
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
+        start(files);
+        force("experience = 110, level = 2, training_points = 1, attribute_points = 1");
+        assertEquals(List.of("TIME_PASSED", "MOMENT_BEGAN"), eventsOf(execute(new TypedCommand.Wait(5))));
+        execute(new TypedCommand.AdvanceCharacter("attribute", "might"));
+        execute(new TypedCommand.AdvanceCharacter("ability", "riposte"));
+        assertEquals(List.of("TIME_PASSED"), eventsOf(execute(new TypedCommand.Wait(5))), "the first of the two commands");
+        assertEquals(List.of("TIME_PASSED", "MOMENT_ENDED"), eventsOf(execute(new TypedCommand.Wait(5))));
     }
 
     /** An attribute point raises the stored value by one, and the next fight freezes the roles and Resistance that follow. */

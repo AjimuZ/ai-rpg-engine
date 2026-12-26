@@ -9849,6 +9849,28 @@ old packs working unchanged, and ships in English and Italian.
       there although they are home again, and a change of life in the same long command is judged by how it ends. Nothing was run.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
+  - P22.11-A, moments and choices, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The definitions of the kind `anchor`, refused until now, are moments: an opening, the people who have to be there, place and
+      hours, a condition, a priority, up to four choices with a price and effects, a limit of offers and of commands, and a default way out
+      without effects ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md), [docs/09](09-adventure-packs.md)). Code begins at
+      most one after a command, never in a fight, and keeps one open at a time ([order and rules](07-turn-protocol.md#p2211-a-moments)).
+    - The command `CHOOSE_MOMENT` and the refusal `MOMENT_UNAVAILABLE`; the events `MOMENT_BEGAN` and `MOMENT_ENDED`, from which the state is
+      read; the conditions `momentOver` and `chose`; the cause `moment-chosen` for a bond. Migration V53 adds three unique indexes and that
+      cause, and the database backup tool expects it.
+    - Tests (new and changed, not executed): `MomentPackTest`, `MomentsTest`, `MomentsInPlayTest`, `LocalActionResolverTest`,
+      `SocialConditionsTest`, `TypedCommandTest`, `EventStatementsTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `PackCompilerTest`,
+      `AdvancementCommandsTest`; `campaign-messages.spec.ts`, `campaign-panels.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files, and it does not read templates; every new page message has its catalog entry (1488
+      units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, V53 on a database, `test_backup.py`, and a retry against the unique indexes.
+    - **Left open.** A choice does not teach a fact by itself. The included adventures have no moment yet (P22.11-D).
+    - **Review (26 December 2026).** Separate readings of the engine, of the stored data and of the pack format, whose findings were then
+      doubted, found three defects, now corrected. A point of growth spent while a moment was open used up one of the player's commands. A
+      moment could begin with a companion whom the same command sent home. A moment that passed because somebody left did not count yet for
+      the one that began with the same command. Nothing was run.
+    - **Next.** P22.11-B: the page shows the open moment with its choices, the narrator leaves the answer to the player, and the people who
+      were there remember it. P22.11-C: named endings.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
   dice, difficulty shown first, and a compile check for three ways to each required discovery.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.

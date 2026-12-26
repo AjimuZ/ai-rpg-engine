@@ -53,7 +53,9 @@ class RelationshipRulesTest {
                 Map.of("on", "quest-ended", "quest", "toll", "dimension", "trust", "delta", 2),
                 Map.of("on", "encounter-ended", "encounter", "ambush", "verdict", "hostileSurrender", "dimension", "trust", "delta", 3),
                 Map.of("on", "deed", "deed", "mercy", "dimension", "trust", "delta", 4, "limit", 8),
-                Map.of("on", "deed", "deed", "cruelty", "dimension", "trust", "delta", -4))),
+                Map.of("on", "deed", "deed", "cruelty", "dimension", "trust", "delta", -4),
+                Map.of("on", "moment-chosen", "moment", "gate", "choice", "light", "dimension", "trust", "delta", 5),
+                Map.of("on", "moment-chosen", "moment", "gate", "dimension", "trust", "delta", -1))),
                 id -> "harbor#" + id, Map.of("mercy", Set.of(mercy)), Map.of());
         assertEquals(List.of(1), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "done"));
         assertEquals(List.of(), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "lost"));
@@ -61,6 +63,9 @@ class RelationshipRulesTest {
         assertEquals(List.of(2), deltas(rules, Trigger.QUEST_ENDED, "harbor#toll", "lost"));
         assertEquals(List.of(3, 4), deltas(rules, Trigger.ENCOUNTER_ENDED, "harbor#ambush", "HOSTILE_SURRENDER"));
         assertEquals(List.of(), deltas(rules, Trigger.ENCOUNTER_ENDED, "harbor#ambush", "VICTORY"));
+        assertEquals(List.of(5, -1), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#gate", "light"));
+        assertEquals(List.of(-1), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#gate", "otherwise"));
+        assertEquals(List.of(), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#ferry", "light"));
         assertEquals(8, rules.causes().get(3).limit());
         assertThrows(IllegalArgumentException.class, () -> new Cause(Trigger.DEED, "trust", 1));
     }

@@ -55,7 +55,7 @@ final class Expressions {
 
     /** Atoms of the social world (P22.8). */
     private static final Set<String> SOCIAL = Set.of("met", "spokenWith", "companion", "bond", "bondStage", "promise", "knows", "heard",
-            "encounterEnded");
+            "encounterEnded", "momentOver", "chose");
     /** Authored spellings of where a promise stands; {@code SocialFacts.PromiseState} reads them. */
     static final Set<String> PROMISE_STATES = Set.of("open", "kept", "broken", "released");
 
@@ -64,6 +64,7 @@ final class Expressions {
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     private static final Set<String> LOGIC = Set.of("all", "any");
     private static final Set<String> NPC = Set.of("npc");
+    private static final Set<String> MOMENT = Set.of("anchor");
 
     private Expressions() {
     }
@@ -142,6 +143,12 @@ final class Expressions {
 
         /** Identities of the activities this pack declares (P22.10-C). */
         Set<String> activities();
+
+        /**
+         * How an already resolved moment can end (P22.11): the identities of its choices and {@link PackCompiler#OTHERWISE}, none when it
+         * only tells something, or null when the moment is not local.
+         */
+        Set<String> choices(String momentRef);
     }
 
     /**
@@ -465,9 +472,9 @@ final class Expressions {
         }
 
         /**
-         * Analyze an atom of the social world (P22.8, ADR 0086). Whom the player met, spoke with or promised something, and how a fight
-         * ended, can be asked of a dependency's people and fights too. A bond, a companion and a fact are read from the raw data of this
-         * pack, so that a name nobody declares fails here and not in a campaign.
+         * Analyze an atom of the social world (P22.8, ADR 0086). Whom the player met, spoke with or promised something, how a fight
+         * ended and that a moment is over (P22.11) can be asked of a dependency too. A bond, a companion, a fact and a choice are read from
+         * the raw data of this pack, so that a name nobody declares fails here and not in a campaign.
          */
         private Interval social(String name, Object argument, String at) {
             switch (name) {
@@ -526,6 +533,21 @@ final class Expressions {
                     if (name.equals("knows") && declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
                         throw error("CONSTRAINT_CONFLICT", PackDocument.child(at, "fact"),
                                 "Nobody can know '" + fact + "': as a rumor it is not marked true. Use 'heard'");
+                    }
+                }
+                case "momentOver" -> reference(argument, at, MOMENT);
+                case "chose" -> {
+                    var f = new Fields(document, at, argument, context);
+                    String moment = f.ref("moment", MOMENT, true);
+                    String choice = f.id("choice", true);
+                    f.close();
+                    Set<String> known = context.choices(moment);
+                    if (known == null) {
+                        throw error("SCHEMA", PackDocument.child(at, "moment"), "Choice atoms may only name moments defined in this pack");
+                    }
+                    if (!known.contains(choice)) {
+                        throw error("REFERENCE_UNKNOWN", PackDocument.child(at, "choice"), "Moment '" + moment + "' has no choice '"
+                                + choice + "'; it can end with " + new TreeSet<>(known));
                     }
                 }
                 default -> {

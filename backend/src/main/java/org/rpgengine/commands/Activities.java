@@ -67,7 +67,7 @@ final class Activities {
     }
 
     /**
-     * When an activity or a meeting (P22.10-D) can begin, in the calendar its pack was written against.
+     * When an activity, a meeting (P22.10-D) or a moment (P22.11) can begin, in the calendar its pack was written against.
      *
      * @param calendar that calendar
      * @param parts parts of the day it can begin in, or none for all of them
@@ -136,8 +136,21 @@ final class Activities {
          * @return whether the activity can be done there
          */
         boolean at(String location, CommandRuleCatalog.Location facts) {
-            return place != null ? place.equals(location) : tag == null || facts != null && facts.tags().contains(tag);
+            return there(place, tag, location, facts);
         }
+    }
+
+    /**
+     * Whether a place is the one the author means.
+     *
+     * @param place canonical ID of the only place, or null
+     * @param tag tag the place needs, or null; without either every place will do
+     * @param location canonical ID of the place in question
+     * @param facts its rules, or null when the content does not know it
+     * @return true when it is
+     */
+    static boolean there(String place, String tag, String location, CommandRuleCatalog.Location facts) {
+        return place != null ? place.equals(location) : tag == null || facts != null && facts.tags().contains(tag);
     }
 
     /**
@@ -155,15 +168,6 @@ final class Activities {
         for (Map<?, ?> activity : declared) {
             String id = (String) activity.get("id");
             String field = "/activities/" + id;
-            var costs = new HashMap<String, Integer>();
-            for (Map<?, ?> cost : entries(activity.get("costs"))) {
-                costs.put((String) cost.get("resource"), ((Number) cost.get("amount")).intValue());
-            }
-            var items = new HashMap<String, Integer>();
-            for (Map<?, ?> item : entries(activity.get("items"))) {
-                items.put(snapshot.resolve(pack, (String) item.get("item"), "item").id(),
-                        item.get("quantity") instanceof Number units ? units.intValue() : 1);
-            }
             var limit = activity.get("limit") instanceof Map<?, ?> bound
                     ? new Limit(((Number) bound.get("times")).intValue(), Every.of((String) bound.get("every"))) : null;
             activities.put(id, new Activity(TopicRules.wordings(pack.localization(), rule, field + "/name"),
@@ -173,11 +177,34 @@ final class Activities {
                     activity.get("place") instanceof String place ? snapshot.resolve(pack, place, "location").id() : null,
                     (String) activity.get("locationTag"), new Hours(calendar, words(activity.get("partsOfDay")),
                             words(activity.get("weekdays"))),
-                    activity.get("when") == null ? null : QuestPredicate.compile(activity.get("when"), snapshot, pack), items, limit,
-                    new CommandRuleCatalog.Ability(pack.parsed().manifest().id(), List.of(), Set.of(), costs, "self", 1,
-                            EffectProgram.compile(activity.get("effects"), snapshot, pack, null))));
+                    condition(activity, snapshot, pack), items(activity, snapshot, pack), limit, contract(activity, snapshot, pack)));
         }
         return activities;
+    }
+
+    /** The condition of an activity, a moment or a choice, or null without one. */
+    static QuestPredicate condition(Map<?, ?> owner, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        return owner.get("when") == null ? null : QuestPredicate.compile(owner.get("when"), snapshot, pack);
+    }
+
+    /** The units an activity or a choice uses up, by canonical item ID. */
+    static Map<String, Integer> items(Map<?, ?> owner, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        var items = new HashMap<String, Integer>();
+        for (Map<?, ?> item : entries(owner.get("items"))) {
+            items.put(snapshot.resolve(pack, (String) item.get("item"), "item").id(),
+                    item.get("quantity") instanceof Number units ? units.intValue() : 1);
+        }
+        return items;
+    }
+
+    /** What an activity or a choice costs and what comes of it, for the character alone, in the vocabulary of its pack. */
+    static CommandRuleCatalog.Ability contract(Map<?, ?> owner, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        var costs = new HashMap<String, Integer>();
+        for (Map<?, ?> cost : entries(owner.get("costs"))) {
+            costs.put((String) cost.get("resource"), ((Number) cost.get("amount")).intValue());
+        }
+        return new CommandRuleCatalog.Ability(pack.parsed().manifest().id(), List.of(), Set.of(), costs, "self", 1,
+                EffectProgram.compile(owner.get("effects"), snapshot, pack, null));
     }
 
     /**
@@ -198,7 +225,8 @@ final class Activities {
         return (int) Math.max(0, limit.times() - done);
     }
 
-    private static List<Map<?, ?>> entries(Object value) {
+    /** The entries of an optional validated list; an absent one is empty. */
+    static List<Map<?, ?>> entries(Object value) {
         return value instanceof List<?> list ? list.stream().<Map<?, ?>>map(entry -> (Map<?, ?>) entry).toList() : List.of();
     }
 

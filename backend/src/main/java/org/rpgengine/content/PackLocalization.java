@@ -221,6 +221,14 @@ public final class PackLocalization {
         @SuppressWarnings("unchecked")
         private void definition(Definition definition) {
             var data = definition.data();
+            if (definition.kind().equals("anchor")) {
+                // A moment is read when it happens (P22.11), so like a fact nothing of it is public text of the pack, not even its name.
+                add(definition.id(), "", data, definition.id(), "secret", "anchor", "name", "opening", PackCompiler.OTHERWISE);
+                for (var choice : (List<Map<String, Object>>) data.getOrDefault("choices", List.of())) {
+                    add(definition.id(), "/choices/" + choice.get("id"), choice, definition.id(), "secret", "anchor", "text", "outcome");
+                }
+                return;
+            }
             String visibility = (String) data.getOrDefault("knowledge", data.getOrDefault("visibility", "public"));
             add(definition.id(), "", data, definition.id(), visibility, definition.kind(), "name", "description", "summary");
             if (definition.kind().equals("npc")) {
@@ -399,6 +407,15 @@ public final class PackLocalization {
             return counts;
         }
 
+        /** Longest text a field of a moment can hold in any language (P22.11). */
+        private static int momentLimit(String field) {
+            return switch (field) {
+                case "/name" -> PackCompiler.MOMENT_NAME_MAX;
+                case "/opening" -> PackCompiler.MOMENT_OPENING_MAX;
+                default -> field.endsWith("/text") ? PackCompiler.MOMENT_CHOICE_MAX : PackCompiler.MOMENT_OUTCOME_MAX;
+            };
+        }
+
         /** Compile one overlay, rejecting duplicate keys, policy changes and protected-text rewrites at their source. */
         private void overlay(PackDocument document, String locale) {
             Fields root = fields(document);
@@ -409,7 +426,8 @@ public final class PackLocalization {
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
                 var event = EVENT.matcher(key.field());
                 var activity = ACTIVITY.matcher(key.field());
-                int limit = event.matches() ? event.group(1).equals("name") ? WorldCalendar.EVENT_NAME_MAX : WorldCalendar.EVENT_TEXT_MAX
+                int limit = sources.get(key).kind().equals("anchor") ? momentLimit(key.field())
+                        : event.matches() ? event.group(1).equals("name") ? WorldCalendar.EVENT_NAME_MAX : WorldCalendar.EVENT_TEXT_MAX
                         : activity.matches() ? activity.group(1).equals("name") ? PackCompiler.ACTIVITY_NAME_MAX
                                 : PackCompiler.ACTIVITY_TEXT_MAX
                         : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX

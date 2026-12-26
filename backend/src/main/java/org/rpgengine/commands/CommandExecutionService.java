@@ -396,6 +396,8 @@ public class CommandExecutionService {
         var announced = still || catalog == null || catalog.calendar().events().isEmpty() ? Set.<String>of()
                 : Set.copyOf(jdbc.queryForList("select payload ->> 'eventId' from campaign_event where campaign_id = ? and event_type = "
                         + "'DATED_EVENT'", String.class, campaign));
+        // What became of the authored moments; a step of a fight and content without any read nothing (P22.11).
+        var moments = still || catalog == null ? Moments.Stage.NONE : Moments.read(jdbc, campaign, player, catalog, clock);
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
@@ -403,7 +405,7 @@ public class CommandExecutionService {
                 people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null,
                 command instanceof TypedCommand.Shopping deal ? catalog.merchants().get(jdbc.queryForObject("select definition_id "
                         + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null,
-                announced);
+                announced, moments);
     }
 
     /**

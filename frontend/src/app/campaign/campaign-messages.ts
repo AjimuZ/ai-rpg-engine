@@ -52,6 +52,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_ACTIVITY_UNAVAILABLE: () => $localize`:@@campaign.error.activityUnavailable:You cannot do that activity here. Nothing was changed.`,
   COMMAND_ACTIVITY_CLOSED: () => $localize`:@@campaign.error.activityClosed:That activity cannot begin now. Nothing was changed.`,
   COMMAND_MEETING_UNAVAILABLE: () => $localize`:@@campaign.error.meetingUnavailable:That meeting cannot be arranged. Nothing was changed.`,
+  COMMAND_MOMENT_UNAVAILABLE: () => $localize`:@@campaign.error.momentUnavailable:That choice is not open now. Nothing was changed.`,
   COMMAND_ENCOUNTER_UNAVAILABLE: () => $localize`:@@campaign.error.encounterUnavailable:That encounter cannot begin here and now. Nothing was changed.`,
   COMMAND_TURN_UNAVAILABLE: () => $localize`:@@campaign.error.turnUnavailable:It is not your turn to act. Nothing was changed.`,
   COMMAND_ACTION_POINTS_INSUFFICIENT: () => $localize`:@@campaign.error.actionPointsInsufficient:You do not have enough action points left. Nothing was changed.`,
@@ -508,6 +509,7 @@ function bondCauseMessage(reason: PanelBondReason): Phrase {
     case 'promise-broken': return plain($localize`:@@campaign.panels.bondPromiseBroken:a promise you broke`);
     case 'encounter-ended': return plain($localize`:@@campaign.panels.bondFight:how a fight ended`);
     case 'deed': return plain($localize`:@@campaign.panels.bondDeed:what they saw you do`);
+    case 'moment-chosen': return plain($localize`:@@campaign.panels.bondMoment:how you handled a moment that asked for a choice`);
     case 'quest-ended': return within((quest) => $localize`:@@campaign.panels.bondQuest:how the quest “${quest}:quest:” ended`,
       [{ text: displayName(reason.questName, reason.questId ?? '?'), lang: reason.questName?.locale ?? null }]);
   }

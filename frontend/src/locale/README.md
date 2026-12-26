@@ -124,7 +124,8 @@ two `campaign.command.*` and one `campaign.error.*` message, which made 1456 uni
 `campaign.panels.*` messages, which made 1462 units. Activities (P22.10-C) add eight `campaign.actions.*`, two `campaign.error.*` and one
 `campaign.command.*` message, which made 1473 units. Meetings (P22.10-D) add seven `campaign.actions.*`, three `campaign.panels.*`, one
 `campaign.error.*` and one `campaign.command.*` message, which made 1485 units. A meeting that has already
-begun (review of P22.10) adds one `campaign.panels.*` message, so the catalog now holds 1486 units, under the same terms.
+begun (review of P22.10) adds one `campaign.panels.*` message, which made 1486 units. Authored moments (P22.11-A) add one `campaign.error.*`
+and one `campaign.panels.*` message, so the catalog now holds 1488 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

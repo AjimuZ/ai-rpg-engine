@@ -22,7 +22,7 @@ import org.rpgengine.rules.WorldClock;
  *
  * <p>Bonds follow what the player does, not how often (P22.7-A, ADR 0083). The same cause counts in full the first time in a world day,
  * then less ({@link #share}), and may have a limit. Besides what is done to the person, the end of a quest or of a fight is a cause, by
- * name or by the deed the author sees in it.
+ * name or by the deed the author sees in it, and so is what the player chose in a moment (P22.11).
  *
  * <p>A bond may also have stages (P22.7-B, ADR 0084). A stage begins with a scene the player starts, once the value and the days allow
  * it, and is never taken back; while the value is below what the latest stage asked for, the bond is strained.
@@ -59,7 +59,7 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     private static final int[] STAGE_DAYS = {1, 2, 3, 5, 7};
     /** What a gift without a taste is to a cause that asks for one. */
     public static final String NEUTRAL = "neutral";
-    /** Stands for whichever way a quest or a fight ends. */
+    /** Stands for whichever way a quest, a fight or a moment ends. */
     private static final String ANY = "*";
 
     /**
@@ -82,7 +82,9 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
         /** A fight the author names ended ({@code ENCOUNTER_SETTLED}), wherever the NPC is. */
         ENCOUNTER_ENDED("encounter-ended"),
         /** A quest or a fight ended in a way the author marked with this deed, before the eyes of the NPC. */
-        DEED("deed");
+        DEED("deed"),
+        /** A moment the author names ended for good ({@code MOMENT_ENDED}), by a choice or by its default way out, wherever the NPC is. */
+        MOMENT_CHOSEN("moment-chosen");
 
         private final String token;
 
@@ -97,7 +99,7 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
 
         /** @return whether the cause is the end of something and not something done to the NPC */
         public boolean ends() {
-            return this == QUEST_ENDED || this == ENCOUNTER_ENDED || this == DEED;
+            return this == QUEST_ENDED || this == ENCOUNTER_ENDED || this == DEED || this == MOMENT_CHOSEN;
         }
 
         /**
@@ -176,7 +178,7 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
      * @param on the typed fact that causes the change
      * @param dimension local identifier of a declared dimension
      * @param delta signed change before pacing and clamping, non-zero and at most {@code DELTA_LIMIT} in magnitude
-     * @param about canonical ID of the quest or fight, or the deed, exactly when the trigger {@link Trigger#ends}
+     * @param about canonical ID of the quest, the fight or the moment, or the deed, exactly when the trigger {@link Trigger#ends}
      * @param endings the endings that count ({@link #ending}); a deed that nothing of the closure is marked with has none. For a gift the
      *        one taste that counts, or none for any
      * @param limit most this cause moves the value in all, 1..{@value #CAUSE_LIMIT}, or 0 without a limit; gifts that move it the same way
@@ -371,11 +373,11 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     }
 
     /**
-     * Find what the end of a quest or of a fight causes.
+     * Find what the end of a quest, of a fight or of a moment causes.
      *
-     * @param trigger {@link Trigger#QUEST_ENDED} or {@link Trigger#ENCOUNTER_ENDED}
+     * @param trigger {@link Trigger#QUEST_ENDED}, {@link Trigger#ENCOUNTER_ENDED} or {@link Trigger#MOMENT_CHOSEN}
      * @param id canonical ID of what ended
-     * @param how the outcome of the quest, or the verdict of the fight by its enum name
+     * @param how the outcome of the quest, the verdict of the fight by its enum name, or the choice in the moment
      * @return the causes that name it and the deeds it is marked with, in authored order
      */
     public List<Cause> causesOf(Trigger trigger, String id, String how) {
@@ -386,9 +388,9 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
     /**
      * Name one ending.
      *
-     * @param trigger {@link Trigger#QUEST_ENDED} or {@link Trigger#ENCOUNTER_ENDED}
-     * @param id canonical ID of the quest or fight
-     * @param how the outcome of the quest, the verdict of the fight by its enum name, or null for any
+     * @param trigger {@link Trigger#QUEST_ENDED}, {@link Trigger#ENCOUNTER_ENDED} or {@link Trigger#MOMENT_CHOSEN}
+     * @param id canonical ID of the quest, the fight or the moment
+     * @param how the outcome of the quest, the verdict of the fight by its enum name, the choice in the moment, or null for any
      * @return the key a cause stores
      */
     public static String ending(Trigger trigger, String id, String how) {
@@ -457,12 +459,14 @@ public record RelationshipRules(Map<String, Dimension> dimensions, List<Cause> c
             String about = switch (on) {
                 case QUEST_ENDED -> canonical.apply((String) cause.get("quest"));
                 case ENCOUNTER_ENDED -> canonical.apply((String) cause.get("encounter"));
+                case MOMENT_CHOSEN -> canonical.apply((String) cause.get("moment"));
                 case DEED -> (String) cause.get("deed");
                 default -> null;
             };
             Set<String> endings = switch (on) {
                 case QUEST_ENDED -> Set.of(ending(on, about, (String) cause.get("outcome")));
                 case ENCOUNTER_ENDED -> Set.of(ending(on, about, verdict((String) cause.get("verdict"))));
+                case MOMENT_CHOSEN -> Set.of(ending(on, about, (String) cause.get("choice")));
                 case DEED -> deeds.getOrDefault(about, Set.of());
                 case GIFT -> cause.get("taste") instanceof String taste ? Set.of(taste) : Set.of();
                 default -> Set.of();

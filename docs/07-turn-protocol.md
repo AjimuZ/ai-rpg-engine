@@ -365,6 +365,7 @@ advances it.
 | `REST` | `restId` (1..256 characters) | The pinned rest policy exists, the player's location carries its `locationTag` if it has one, a restoring policy uses the player's resource vocabulary, and the full duration fits the clock (`REST_UNAVAILABLE`, or `TIME_ILLEGAL` for the clock) |
 | `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `ACTIVITY_CLOSED`, `RESOURCE_INSUFFICIENT`, `EFFECT_UNSUPPORTED` or `TIME_ILLEGAL`) |
 | `ARRANGE_MEETING` (P22.10-D) | `personActorId`, `locationId` (1..256), `day` (integer from 1), `partOfDay` (1..256) | [Below](#p2210-d-meetings) (`ACTOR_UNAVAILABLE`, `MEETING_UNAVAILABLE`) |
+| `CHOOSE_MOMENT` (P22.11-A) | `momentId`, `choiceId` (1..256 each) | [Below](#p2211-a-moments) (`MOMENT_UNAVAILABLE`, `EFFECT_UNSUPPORTED` or `RESOURCE_INSUFFICIENT`) |
 
 The rest policy, not the payload, decides the duration, the interruption chance, the restored amounts and
 the conditions removed. A policy with an interruption chance reserves one durable percentile draw: a draw
@@ -775,7 +776,7 @@ refusal:
 
 The commit writes `ACTIVITY_DONE`, one `RESOURCE_SPENT` for each cost, one `ITEM_SPENT` for each kind of item, then the events of its effects,
 and moves the clock by the authored minutes. After that it goes on like every command: dated events, quests, lives, promises that end.
-Quests and lives count this time already.
+Quests and lives count this time already. Since P22.11-A a [moment](#p2211-a-moments) may pass before the quests, and one may begin last.
 
 ### P22.10-D meetings
 
@@ -806,6 +807,45 @@ Every later command settles the meeting with the other promises:
 `RELEASE_PROMISE` calls a meeting off, face to face; `KEEP_PROMISE` refuses it. After the commit, people with a schedule are placed: whoever has
 an open or kept meeting that lasts at that moment is at its place, everybody else where the schedule says. A companion stays where it is, except
 that it comes to the place of a meeting this very command kept.
+
+### P22.11-A moments
+
+Decision: [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md). Written, not built and not run.
+
+`CHOOSE_MOMENT` {`momentId`, `choiceId`} answers the open moment. The gate asks in this order:
+
+1. the moment is the one that is open, it has that choice, and the condition of the choice holds (`MOMENT_UNAVAILABLE`, one answer for all);
+2. the engine can carry out what comes of it (`EFFECT_UNSUPPORTED`);
+3. the player can pay its costs and holds, unworn, the items it uses up (`RESOURCE_INSUFFICIENT`).
+
+The receipt names `momentId` and `choiceId`.
+
+Every command that evaluates quests, which is every one outside a fight except `ADVANCE_CHARACTER`, and the settlement of a fight, looks at the
+moments at two points. The order of a command is therefore: its own effects, dated events, **the open moment passes**, quests, lives, once
+more the open moment (somebody it needs may just have left), promises that end, **one moment begins**.
+
+| The open moment passes when, after the command, | |
+| --- | --- |
+| the campaign is in a fight | the player is at another place than where it began |
+| its parts of the day or weekdays are over | somebody of `with` is not at the place, or their life changed with this command |
+| it is the `exchanges`-th command after the one it began with, not counting `ADVANCE_CHARACTER` | |
+
+With an offer left it is only over for this day. After the last one it is over for good, with `otherwise` as its choice. Where people are is
+reckoned as the commit will place them: a companion goes along, a meeting comes before the schedule. Whether the command itself makes somebody
+a companion, or ends that, is only known at commit. An open moment then takes them as they were, and none begins with them unless they are at
+the place in both cases.
+
+A moment begins only when none is open, at the end of a command that leaves the player outside a fight. It is not the one that ended with
+the same command, it has an offer left, and it did not begin or end earlier on the same day. A moment without choices is over as soon as it is
+told, and counts as such from the next command.
+
+| Event (public, v1) | Payload beside `actorId`, `momentId`, `name` and `locale` |
+| --- | --- |
+| `MOMENT_BEGAN` | `statement`, `statementLocale` (the opening), `offer` from 1, `open` (whether a choice is asked for), `turn`, `day`, `placeId` |
+| `MOMENT_ENDED` | `over` (for good or only for now), `day`; when it is over `choiceId`; after a choice `choice` (its words); `statement` and `statementLocale` when the author wrote what follows |
+
+The state is read from these events under the locks of the command. A retried command answers from its receipt, so it neither begins nor ends
+a moment again; three unique indexes (V53) refuse a second beginning in one revision, a second telling of one offer and a second end.
 
 ### P22.6-A lives
 
@@ -859,6 +899,7 @@ operation, never reused by another one and never re-rolled for it.
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
 | `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `ARRANGE_MEETING` | One open promise, or nothing after a no (P22.10-D) | 0 s | `PROMISE_MADE` or `MEETING_DECLINED` |
+| `CHOOSE_MOMENT` | The open moment is over; exact payment of costs and items, then the effect program (P22.11-A) | 0 s | `MOMENT_ENDED`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
 | `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |

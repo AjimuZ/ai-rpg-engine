@@ -30,7 +30,8 @@ import org.rpgengine.world.RelationshipRules;
  * (the player's standing with a faction, derived from ended quests, P15.2-A), {@code clock} (segments filled
  * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
  * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
- * {@code encounterEnded}, and {@code timesDone} (how often the player did an activity, P22.10-C). No atom rolls dice
+ * {@code encounterEnded}, and {@code timesDone} (how often the player did an activity, P22.10-C), and {@code momentOver} and
+ * {@code chose} (that a moment is over for good, and how it ended, P22.11). No atom rolls dice
  * or reads the wall clock, so evaluation is a pure function of the facts and never depends on randomness
  * or real time; the in-world clock moves only when a committed command resolves a duration.
  *
@@ -186,6 +187,12 @@ public sealed interface QuestPredicate {
                 yield verdicts.isEmpty() ? Social.of(new SocialFacts.Fight(encounter, null))
                         : Social.of(verdicts.stream().map(verdict -> new SocialFacts.Fight(encounter,
                                 RelationshipRules.verdict((String) verdict))).toArray(SocialFacts.Fact[]::new));
+            }
+            case "momentOver" -> Social.of(new SocialFacts.MomentOver(snapshot.resolve(pack, (String) argument, "anchor").id()));
+            case "chose" -> {
+                var fields = (Map<?, ?>) argument;
+                yield Social.of(new SocialFacts.Chose(snapshot.resolve(pack, (String) fields.get("moment"), "anchor").id(),
+                        (String) fields.get("choice")));
             }
             case "objective" -> {
                 var fields = (Map<?, ?>) argument;

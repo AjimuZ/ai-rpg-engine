@@ -25,6 +25,7 @@ import org.rpgengine.progression.AdvancementChange;
 import org.rpgengine.progression.EncounterLoot;
 import org.rpgengine.progression.ProgressionStore;
 import org.rpgengine.quests.QuestFacts;
+import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.rules.CombatProfile;
@@ -97,6 +98,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       otherwise {@code ACTIVITY_UNAVAILABLE}. It can begin at this hour and on this day and is not at its limit
  *       ({@code ACTIVITY_CLOSED}), the player can pay what it costs and holds, unworn, what it uses up
  *       ({@code RESOURCE_INSUFFICIENT}), the engine can execute what comes of it ({@code EFFECT_UNSUPPORTED}) and it fits the clock.</li>
+ *   <li><b>Moments (P22.11)</b> — {@code CHOOSE_MOMENT} names the one moment that waits for a choice and one of its choices whose
+ *       condition is met, otherwise {@code MOMENT_UNAVAILABLE}. What the choice takes and does is checked like an activity's. Whether the
+ *       moment passes is never decided here: it did so with an earlier command or it is still open.</li>
  *   <li><b>Encounter entry (P11.1)</b> — {@code ENGAGE} names a pinned encounter template whose location is the
  *       player's current location and whose pack is the player's vocabulary (its combat profile maps the player's own
  *       attributes and Health pool); the player has every mapped role attribute as an integer in the supported role
@@ -186,6 +190,7 @@ final class CommandRules {
             case TypedCommand.Wait wait -> check.waitable(wait.seconds());
             case TypedCommand.Rest rest -> check.rest(rest.restId());
             case TypedCommand.DoActivity activity -> check.activity(activity.activityId());
+            case TypedCommand.ChooseMoment chosen -> check.moment(chosen.momentId(), chosen.choiceId());
             case TypedCommand.Engage engage -> check.engage(engage);
             case TypedCommand.Tactical tactical -> check.tactical(tactical);
             case TypedCommand.Speak speech -> {
@@ -673,8 +678,7 @@ final class CommandRules {
             var activity = catalog().activities().get(activityId);
             String current = here();
             if (activity == null || current == null || !activity.at(current, catalog().locations().get(current))
-                    || activity.when() != null && !activity.when().test(QuestFacts.read(jdbc, campaign, player, catalog().quests(),
-                            catalog().conditions(), catalog().relationships()))) {
+                    || !holds(activity.when())) {
                 throw fail(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE);
             }
             runnable(activity.contract(), 0);
@@ -682,8 +686,35 @@ final class CommandRules {
                     && Activities.left(jdbc, campaign, player, activityId, activity.limit(), now()) == 0) {
                 throw fail(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED);
             }
-            payable(activity.contract());
-            for (var item : activity.items().entrySet()) {
+            affordable(activity.contract(), activity.items());
+            timeFits(activity.seconds());
+        }
+
+        /**
+         * A choice belongs to the moment that is open, and its condition holds; then it takes something. The first group shares one
+         * refusal, so nobody learns of a moment that is not theirs to decide.
+         */
+        void moment(String momentId, String choiceId) {
+            var moment = catalog().moments().get(momentId);
+            var choice = moment == null ? null : moment.choice(choiceId);
+            var open = choice == null ? null : Moments.open(jdbc, campaign, player, catalog());
+            if (open == null || !open.id().equals(momentId) || !holds(choice.when())) {
+                throw fail(OperationAdmissionFailure.Kind.MOMENT_UNAVAILABLE);
+            }
+            runnable(choice.contract(), 0);
+            affordable(choice.contract(), choice.items());
+        }
+
+        /** Whether a condition over what the player did and has is met now; an absent one always is. */
+        private boolean holds(QuestPredicate when) {
+            return when == null || when.test(QuestFacts.read(jdbc, campaign, player, catalog().quests(), catalog().conditions(),
+                    catalog().relationships()));
+        }
+
+        /** The player can pay what an activity or a choice costs and holds, unworn, what it uses up. */
+        private void affordable(CommandRuleCatalog.Ability contract, Map<String, Integer> items) {
+            payable(contract);
+            for (var item : items.entrySet()) {
                 // Only the largest stacks count, the ones InventoryModel#spend takes, so one command changes a bounded number of rows.
                 Long units = jdbc.queryForObject("select coalesce(sum(held.quantity), 0) from (select i.quantity from item_instance i "
                         + "where i.campaign_id = ? and i.actor_id = ? and i.definition_id = ? and not exists (select 1 from "
@@ -694,7 +725,6 @@ final class CommandRules {
                     throw fail(OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT);
                 }
             }
-            timeFits(activity.seconds());
         }
 
         /**

@@ -65,6 +65,8 @@ public class CommandRuleCatalogs {
             "DO_ACTIVITY",
             // So is whom the player can meet, where and when, and what they answer (P22.10-D).
             "ARRANGE_MEETING",
+            // And so are the choices of a moment, and what comes of them (P22.11).
+            "CHOOSE_MOMENT",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

@@ -37,12 +37,11 @@ import org.rpgengine.world.RomanceRules;
  * combat profile rule and encounter templates with their zone graphs, rosters, objectives and
  * opening-action policy (P11.1), and the progression profile with the experience that encounters and
  * quests declare and the items a hostile participant leaves behind (P13.6-A), and the terms and stock of
- * an NPC that trades (P17.1-D.1).
+ * an NPC that trades (P17.1-D.1), and the moments an author writes, which are the kind {@code anchor} (P22.11, ADR 0097).
  *
  * <p>Boundaries: this stage reads only the immutable parser output, a caller-supplied
- * {@link DependencyCatalog} and the {@link EngineContract}; it performs no I/O. Kinds whose
- * semantics belong to later tasks (anchor) fail closed with
- * UNSUPPORTED_KIND instead of being accepted unchecked. Path/archive protections and
+ * {@link DependencyCatalog} and the {@link EngineContract}; it performs no I/O. A kind without a
+ * schema here fails closed with UNSUPPORTED_KIND instead of being accepted unchecked. Path/archive protections and
  * registration are P04.4. Decisions are recorded in ADR 0017.
  *
  * <p>Failure behavior: the first violation throws a {@link PackException} with file, line and
@@ -174,6 +173,23 @@ public final class PackCompiler {
     static final int ACTIVITY_ITEMS_MAX = 4;
     static final int ACTIVITY_UNITS_MAX = 999;
     static final int ACTIVITY_TIMES_MAX = 99;
+    /** ID that stands for the default way out of a moment wherever a choice is named (P22.11). */
+    public static final String OTHERWISE = "otherwise";
+    /** Most moments of one pack, and the longest texts of one: its name, what opens it, a choice, and what follows from one. */
+    static final int MOMENTS_MAX = 64;
+    public static final int MOMENT_NAME_MAX = 80;
+    public static final int MOMENT_OPENING_MAX = 600;
+    public static final int MOMENT_CHOICE_MAX = 120;
+    public static final int MOMENT_OUTCOME_MAX = 400;
+    /** Most people a moment waits for, most choices it offers, and the highest priority. */
+    static final int MOMENT_CAST_MAX = 4;
+    public static final int MOMENT_CHOICES_MAX = 4;
+    static final int MOMENT_PRIORITY_MAX = 100;
+    /** Most times a moment can begin, which is also what an author who says nothing gets. */
+    public static final int MOMENT_OFFERS_MAX = 3;
+    /** Most commands the player has for a choice, and how many when the author says nothing. */
+    static final int MOMENT_EXCHANGES_MAX = 12;
+    public static final int MOMENT_EXCHANGES = 4;
     /** Most units the effects of one command create, over every branch and recipient. */
     public static final int CREATED_UNITS_MAX = 64;
     /** What can come of an activity: the effects that work outside a fight and are aimed at nobody else. */
@@ -282,6 +298,8 @@ public final class PackCompiler {
         private final Map<String, Integer> npcsAt = new HashMap<>();
         /** Rumors declared so far, for the bound of the pack. */
         private int rumors;
+        /** Moments declared so far, for the bound of the pack. */
+        private int moments;
         /** Appearance identities must be unique across items so artwork binds to exactly one item. */
         private final Set<String> appearances = new HashSet<>();
         /** "Requires" relations whose cycles would make content unsatisfiable or loop forever. */
@@ -302,7 +320,7 @@ public final class PackCompiler {
         private final Set<String> deeds = new HashSet<>();
         private final List<DeedUse> deedUses = new ArrayList<>();
 
-        /** What a relationship cause is about: a quest, a fight or a deed, empty for none, and the ending, {@code *} for any. */
+        /** What a relationship cause is about: a quest, a fight, a moment or a deed, empty for none, and the ending, {@code *} for any. */
         private record Target(String about, String how) {
         }
 
@@ -661,6 +679,7 @@ public final class PackCompiler {
                 case "quest" -> quest(f, definition);
                 case "encounter" -> encounter(f);
                 case "progression" -> progression(f);
+                case "anchor" -> moment(f);
                 default -> throw new PackException("UNSUPPORTED_KIND", document.location(definition.pointer() + "/kind"),
                         "Kind " + definition.kind() + " has no semantic schema in this pack contract revision");
             }
@@ -1509,39 +1528,8 @@ public final class PackCompiler {
                 atMost(activity, "name", activity.text("name", true), ACTIVITY_NAME_MAX);
                 atMost(activity, "description", activity.text("description", false), ACTIVITY_TEXT_MAX);
                 activity.integer("minutes", 1, WorldClock.MAX_MINUTES, null);
-                if (activity.ref("place", LOCATION, false) != null && activity.has("locationTag")) {
-                    throw activity.fail("CONSTRAINT_CONFLICT", "locationTag", "An activity has either one place or a tag of its places");
-                }
-                activity.id("locationTag", false);
-                named(activity, "partsOfDay", partsOfDay(), WorldCalendar.MAX_PARTS);
-                named(activity, "weekdays", weekdays(), WorldCalendar.MAX_WEEKDAYS);
-                if (activity.has("when")) {
-                    Expressions.analyze(activity.document(), activity.at("when"), activity.value("when", true),
-                            Expressions.Scope.WORLD, Expressions.Type.BOOLEAN, this);
-                }
-                costs(activity, 1);
-                Set<String> used = new HashSet<>();
-                for (Fields item : activity.objects("items", 0, ACTIVITY_ITEMS_MAX)) {
-                    String thing = item.ref("item", ITEM, true);
-                    if (!used.add(thing)) {
-                        throw item.fail("DUPLICATE", "item", "An activity names an item it uses up once");
-                    }
-                    int most = spendable(thing);
-                    if (item.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1) > most) {
-                        throw item.fail("RANGE", "quantity", "One command takes at most " + InventoryModel.MAX_SPENT_STACKS
-                                + " stacks of an item, which are " + most + " units of this one");
-                    }
-                    item.close();
-                }
-                effectNodes = 0;
-                createdUnits = 0;
-                effectTypes = ACTIVITY_EFFECTS;
-                effects(activity, "effects", 0, null, 1, null);
-                effectTypes = EFFECT_TYPES;
-                if (createdUnits > CREATED_UNITS_MAX) {
-                    throw activity.fail("RANGE", "effects", "One command creates at most " + CREATED_UNITS_MAX
-                            + " units, counting every branch; these effects name " + createdUnits);
-                }
+                circumstances(activity);
+                deal(activity);
                 Fields limit = activity.object("limit", false);
                 if (limit != null) {
                     limit.integer("times", 1, ACTIVITY_TIMES_MAX, null);
@@ -1550,6 +1538,112 @@ public final class PackCompiler {
                 }
                 activity.close();
             }
+        }
+
+        /** Where and when an activity or a moment is possible: a place or a tag of places, parts of the day, weekdays, a condition. */
+        private void circumstances(Fields f) {
+            if (f.ref("place", LOCATION, false) != null && f.has("locationTag")) {
+                throw f.fail("CONSTRAINT_CONFLICT", "locationTag", "Name either one place or a tag of its places");
+            }
+            f.id("locationTag", false);
+            named(f, "partsOfDay", partsOfDay(), WorldCalendar.MAX_PARTS);
+            named(f, "weekdays", weekdays(), WorldCalendar.MAX_WEEKDAYS);
+            when(f);
+        }
+
+        /** An optional condition over what the player did and has. */
+        private void when(Fields f) {
+            if (f.has("when")) {
+                Expressions.analyze(f.document(), f.at("when"), f.value("when", true), Expressions.Scope.WORLD, Expressions.Type.BOOLEAN,
+                        this);
+            }
+        }
+
+        /**
+         * What an activity or a choice costs and uses up, and what comes of it for the character alone.
+         *
+         * @return whether it asks for a resource or an item, so that somebody may be unable to afford it
+         */
+        private boolean deal(Fields f) {
+            boolean costly = costs(f, 1);
+            Set<String> used = new HashSet<>();
+            for (Fields item : f.objects("items", 0, ACTIVITY_ITEMS_MAX)) {
+                String thing = item.ref("item", ITEM, true);
+                if (!used.add(thing)) {
+                    throw item.fail("DUPLICATE", "item", "An item that is used up is named once");
+                }
+                int most = spendable(thing);
+                if (item.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1) > most) {
+                    throw item.fail("RANGE", "quantity", "One command takes at most " + InventoryModel.MAX_SPENT_STACKS
+                            + " stacks of an item, which are " + most + " units of this one");
+                }
+                item.close();
+            }
+            effectNodes = 0;
+            createdUnits = 0;
+            effectTypes = ACTIVITY_EFFECTS;
+            effects(f, "effects", 0, null, 1, null);
+            effectTypes = EFFECT_TYPES;
+            if (createdUnits > CREATED_UNITS_MAX) {
+                throw f.fail("RANGE", "effects", "One command creates at most " + CREATED_UNITS_MAX
+                        + " units, counting every branch; these effects name " + createdUnits);
+            }
+            return costly || !used.isEmpty();
+        }
+
+        /**
+         * A moment (P22.11, ADR 0097): what the player reads when it begins, who has to be there, where, when and under which condition,
+         * and up to {@value #MOMENT_CHOICES_MAX} choices. One choice at least has neither a condition nor a price, so a player who is asked
+         * can always answer. Without choices it only tells something, and then it is over at once: it has no offers and no way out.
+         */
+        private void moment(Fields f) {
+            if (++moments > MOMENTS_MAX) {
+                throw f.fail("LIMIT", null, "A pack declares at most " + MOMENTS_MAX + " moments");
+            }
+            atMost(f, "name", f.text("name", true), MOMENT_NAME_MAX);
+            atMost(f, "opening", f.text("opening", true), MOMENT_OPENING_MAX);
+            for (String person : f.refs("with", Set.of("npc"), MOMENT_CAST_MAX)) {
+                Definition npc = byId.get(person);
+                if (npc == null) {
+                    throw f.fail("with", "A moment may only wait for people defined in this pack");
+                }
+                if ("secret".equals(npc.data().get("knowledge"))) {
+                    throw f.fail("CONSTRAINT_CONFLICT", "with", "The player would be told of a secret person");
+                }
+            }
+            circumstances(f);
+            f.integer("priority", 0, MOMENT_PRIORITY_MAX, 0);
+            var ids = new HashSet<String>();
+            boolean open = false;
+            for (Fields choice : f.objects("choices", 0, MOMENT_CHOICES_MAX)) {
+                String id = choice.id("id", true);
+                if (id.equals(OTHERWISE)) {
+                    throw choice.fail("CONSTRAINT_CONFLICT", "id", "'" + OTHERWISE + "' stands for the default way out");
+                }
+                if (!ids.add(id)) {
+                    throw choice.fail("DUPLICATE", "id", "Duplicate choice ID");
+                }
+                atMost(choice, "text", choice.text("text", true), MOMENT_CHOICE_MAX);
+                atMost(choice, "outcome", choice.text("outcome", true), MOMENT_OUTCOME_MAX);
+                when(choice);
+                boolean costly = deal(choice);
+                open |= !costly && !choice.has("when");
+                choice.close();
+            }
+            if (ids.isEmpty()) {
+                for (String key : List.of("offers", "exchanges", OTHERWISE)) {
+                    if (f.has(key)) {
+                        throw f.fail("CONSTRAINT_CONFLICT", key, "A moment without choices is over when it is told");
+                    }
+                }
+                return;
+            }
+            if (!open) {
+                throw f.fail("CONSTRAINT_CONFLICT", "choices", "One choice at least needs no condition, cost or item");
+            }
+            f.integer("offers", 1, MOMENT_OFFERS_MAX, MOMENT_OFFERS_MAX);
+            f.integer("exchanges", 1, MOMENT_EXCHANGES_MAX, MOMENT_EXCHANGES);
+            atMost(f, OTHERWISE, f.text(OTHERWISE, false), MOMENT_OUTCOME_MAX);
         }
 
         /** Most units of an item one command can use up; an item of a dependency has no local stack size to count with. */
@@ -1705,16 +1799,30 @@ public final class PackCompiler {
             return ids(rule -> rule.kind().equals("rule") && ACTIVITIES.equals(rule.data().get("ruleType")), ACTIVITIES);
         }
 
+        /** How a moment of this pack can end, read from raw data (P22.11). */
+        @Override
+        public Set<String> choices(String momentRef) {
+            Definition moment = byId.get(momentRef);
+            if (moment == null) {
+                return null;
+            }
+            Set<String> ids = ids(moment::equals, "choices");
+            if (!ids.isEmpty()) {
+                ids.add(OTHERWISE);
+            }
+            return ids;
+        }
+
         /** Identities of one list of the pack's calendar. */
         private Set<String> calendarIds(String list) {
             return ids(CampaignCalendar::declares, list);
         }
 
-        /** Identities of one list of some rules; a malformed entry is read as missing here and reported where it is declared. */
-        private Set<String> ids(java.util.function.Predicate<Definition> rules, String list) {
+        /** Identities of one list of some definitions; a malformed entry is read as missing here and reported where it is declared. */
+        private Set<String> ids(java.util.function.Predicate<Definition> holders, String list) {
             var ids = new HashSet<String>();
-            byId.values().stream().filter(rules).forEach(rule -> {
-                if (rule.data().get(list) instanceof List<?> entries) {
+            byId.values().stream().filter(holders).forEach(holder -> {
+                if (holder.data().get(list) instanceof List<?> entries) {
                     for (Object entry : entries) {
                         if (entry instanceof Map<?, ?> map && map.get("id") instanceof String id) {
                             ids.add(id);
@@ -2628,7 +2736,8 @@ public final class PackCompiler {
 
         /**
          * Read what a relationship cause is about (P22.7-A): a quest of this pack with an optional outcome, a fight of this pack with an
-         * optional verdict, or a deed, which quests and fights of any pack of the closure may show. A gift may name the taste it counts for
+         * optional verdict, a moment of this pack with an optional choice (P22.11), or a deed, which quests and fights of any pack of the
+         * closure may show. A gift may name the taste it counts for
          * (P22.7-B). Anything else done to the NPC names nothing more, and the closing check of the cause then refuses these fields.
          */
         private Target target(Fields cause, RelationshipRules.Trigger on) {
@@ -2656,6 +2765,22 @@ public final class PackCompiler {
                         throw cause.fail("verdict", "Unsupported value; expected one of " + new TreeSet<>(VERDICTS));
                     }
                     return new Target(encounter, verdict);
+                }
+                case MOMENT_CHOSEN -> {
+                    String moment = cause.ref("moment", Set.of("anchor"), true);
+                    Set<String> choices = choices(moment);
+                    if (choices == null) {
+                        throw cause.fail("moment", "Relationship causes may only name moments defined in this pack");
+                    }
+                    if (choices.isEmpty()) {
+                        throw cause.fail("CONSTRAINT_CONFLICT", "moment", "Moment '" + moment + "' asks for no choice");
+                    }
+                    String choice = cause.id("choice", false);
+                    if (choice != null && !choices.contains(choice)) {
+                        throw cause.fail("REFERENCE_UNKNOWN", "choice", "Moment '" + moment + "' has no choice '" + choice
+                                + "'; it can end with " + new TreeSet<>(choices));
+                    }
+                    return new Target(moment, choice == null ? "*" : choice);
                 }
                 case DEED -> {
                     String deed = cause.id("deed", true);
@@ -2745,10 +2870,7 @@ public final class PackCompiler {
                 }
                 named(meeting, "partsOfDay", partsOfDay(), WorldCalendar.MAX_PARTS);
                 named(meeting, "weekdays", weekdays(), WorldCalendar.MAX_WEEKDAYS);
-                if (meeting.has("when")) {
-                    Expressions.analyze(meeting.document(), meeting.at("when"), meeting.value("when", true),
-                            Expressions.Scope.WORLD, Expressions.Type.BOOLEAN, this);
-                }
+                when(meeting);
                 meeting.close();
             }
         }
@@ -2934,8 +3056,8 @@ public final class PackCompiler {
             }
         }
 
-        /** Validate what a use costs the acting character, each resource once. */
-        private void costs(Fields f, int least) {
+        /** Validate what a use costs the acting character, each resource once, and return whether it costs anything. */
+        private boolean costs(Fields f, int least) {
             Set<String> costed = new HashSet<>();
             for (Fields cost : f.objects("costs", 0, 8)) {
                 String resource = cost.id("resource", true);
@@ -2949,6 +3071,7 @@ public final class PackCompiler {
                 cost.integer("amount", least, VALUE_MAX, null);
                 cost.close();
             }
+            return !costed.isEmpty();
         }
 
         /**

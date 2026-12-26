@@ -296,15 +296,19 @@ public final class Relationships {
                                     row.getString(4)));
                         }
                     }, campaign, at.revision(), player);
-            jdbc.query("select e.sequence, e.event_type, coalesce(e.payload ->> 'questId', f.template_id), coalesce(e.payload ->> "
-                    + "'outcomeId', e.payload ->> 'outcome') from campaign_event e left join encounter f on f.campaign_id = "
-                    + "e.campaign_id and f.id::text = e.payload ->> 'encounterId' where e.campaign_id = ? and e.state_revision = ? "
-                    + "and e.actor_id = ? and e.event_type in ('QUEST_COMPLETED', 'QUEST_FAILED', 'ENCOUNTER_SETTLED') order by "
-                    + "e.sequence", row -> {
+            // A moment that only passes for now names no choice, so it is no ending (P22.11).
+            jdbc.query("select e.sequence, e.event_type, coalesce(e.payload ->> 'questId', e.payload ->> 'momentId', f.template_id), "
+                    + "coalesce(e.payload ->> 'outcomeId', e.payload ->> 'choiceId', e.payload ->> 'outcome') from campaign_event e left "
+                    + "join encounter f on f.campaign_id = e.campaign_id and f.id::text = e.payload ->> 'encounterId' where "
+                    + "e.campaign_id = ? and e.state_revision = ? and e.actor_id = ? and e.event_type in ('QUEST_COMPLETED', "
+                    + "'QUEST_FAILED', 'ENCOUNTER_SETTLED', 'MOMENT_ENDED') order by e.sequence", row -> {
                         if (row.getString(3) != null && row.getString(4) != null) {
-                            found.add(new Occurrence(row.getLong(1), row.getString(2).equals("ENCOUNTER_SETTLED")
-                                    ? RelationshipRules.Trigger.ENCOUNTER_ENDED : RelationshipRules.Trigger.QUEST_ENDED, null,
-                                    player, null, row.getString(3), row.getString(4)));
+                            var trigger = switch (row.getString(2)) {
+                                case "ENCOUNTER_SETTLED" -> RelationshipRules.Trigger.ENCOUNTER_ENDED;
+                                case "MOMENT_ENDED" -> RelationshipRules.Trigger.MOMENT_CHOSEN;
+                                default -> RelationshipRules.Trigger.QUEST_ENDED;
+                            };
+                            found.add(new Occurrence(row.getLong(1), trigger, null, player, null, row.getString(3), row.getString(4)));
                         }
                     }, campaign, at.revision(), player);
         }

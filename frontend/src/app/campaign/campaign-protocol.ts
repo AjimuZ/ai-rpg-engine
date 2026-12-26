@@ -831,7 +831,8 @@ export interface PanelPromise {
   readonly questId: string | null;
 }
 /** What can change a bond, as the server names it (P22.7-C). */
-const BOND_CAUSES = ['spoken-to', 'gift', 'trade', 'promise-kept', 'promise-broken', 'quest-ended', 'encounter-ended', 'deed'] as const;
+const BOND_CAUSES = ['spoken-to', 'gift', 'trade', 'promise-kept', 'promise-broken', 'quest-ended', 'encounter-ended', 'deed',
+  'moment-chosen'] as const;
 const BOND_EFFECTS = ['better', 'worse', 'mixed'] as const;
 /** How somebody takes a gift, from the best to the worst. */
 export const TASTES = ['loved', 'liked', 'disliked', 'refuses'] as const;
