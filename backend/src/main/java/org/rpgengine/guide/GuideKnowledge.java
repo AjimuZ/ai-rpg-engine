@@ -94,7 +94,7 @@ public final class GuideKnowledge {
     }
 
     /**
-     * Word everything the player's panels show, in the order a player would look for it: place and time, standing, quests,
+     * Word everything the player's panels show, in the order a player would look for it: place and time, what is coming, standing, quests,
      * discoveries, promises, then resources, conditions, abilities, items and what was left behind.
      *
      * @param help the wording
@@ -114,6 +114,17 @@ public final class GuideKnowledge {
         facts.add(entry(help, locale, "clock:now", "clock", help.label(locale, "clock.title"),
                 help.label(locale, "clock.text", "day", clock.day(), "time", time(clock.hour(), clock.minute()))
                         + (panels.calendar() == null ? "" : " " + panels.calendar().words() + "."), null));
+        if (panels.coming() != null) {
+            // The deadlines are told with the promises they belong to.
+            int coming = 0;
+            for (var event : panels.coming().events()) {
+                facts.add(entry(help, locale, "coming:" + ++coming, "coming", event.name().text(),
+                        help.label(locale, "coming.text", "day", event.clock().day(), "time", time(event.clock().hour(),
+                                event.clock().minute())) + " " + event.calendar().words() + "."
+                                + (event.place() == null ? "" : " " + help.label(locale, "coming.place", "name",
+                                        name(event.place().name(), event.place().id()))), null));
+            }
+        }
         if (panels.advancement() != null) {
             var growth = panels.advancement();
             facts.add(entry(help, locale, "growth:now", "growth", help.label(locale, "growth.title"),

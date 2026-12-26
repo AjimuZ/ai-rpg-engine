@@ -69,6 +69,26 @@ class SceneCardTest {
     }
 
     /**
+     * The next thing everybody knows to be coming is told last, a week ahead at most; what is told only when it happens is not (P22.10-B).
+     */
+    @Test
+    void tellsWhatEverybodyKnowsToBeComing() {
+        var feast = new WorldCalendar.Name(new WorldCalendar.Word("Lantern Feast", "en"),
+                new WorldCalendar.Word("Festa delle lanterne", "it"));
+        var calendar = new WorldCalendar(0, WorldCalendar.STANDARD.parts(), List.of(), 0, List.of(), 0, 1, null, List.of(
+                new WorldCalendar.Event("comet", NOON + 60, WorldCalendar.Announce.THEN, feast, null, null),
+                new WorldCalendar.Event("feast", NOON + SceneCard.HORIZON, WorldCalendar.Announce.BEFORE, feast, feast, "grove"),
+                new WorldCalendar.Event("fair", NOON + SceneCard.HORIZON, WorldCalendar.Announce.BEFORE, feast, null, null)));
+        assertEquals(List.of("scene.time|World time: day 2, afternoon.", "scene.conditions|Conditions of Aria: Chilled.",
+                "scene.coming|Everybody knows what comes on day 9: Lantern Feast."), rendered(new Scene(SupportedLocale.EN, "Aria", NOON,
+                        null, null, List.of(), List.of(), List.of(), List.of(), List.of(en("Chilled")), calendar)));
+        assertEquals("scene.coming|Tutti sanno che cosa arriva il giorno 9: Festa delle lanterne.", rendered(new Scene(SupportedLocale.IT,
+                "Aria", NOON, null, null, List.of(), List.of(), List.of(), List.of(), List.of(), calendar)).getLast());
+        assertEquals("World time: day 2, morning.", only(new Scene(SupportedLocale.EN, "Aria", NOON - 1, null, null, List.of(), List.of(),
+                List.of(), List.of(), List.of(), calendar)));
+    }
+
+    /**
      * What is between the player and somebody present follows the promises: what the bond has become, what stands in its way, and that the
      * two travel together. No number is told (P22.7-C).
      */

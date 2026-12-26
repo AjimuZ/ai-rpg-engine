@@ -3,6 +3,7 @@ package org.rpgengine.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +29,9 @@ class CalendarPackTest {
     private static final String MONTHS = "\"months\":[{\"id\":\"thaw\",\"name\":\"Thaw\",\"days\":30},"
             + "{\"id\":\"frost\",\"name\":\"Frost\",\"days\":28}]";
     private static final String FULL = START + "," + PARTS + "," + WEEK + "," + MONTHS;
+    private static final String EVENTS = "\"events\":[{\"id\":\"tide\",\"name\":\"Low Tide\",\"day\":2,\"announce\":\"never\"},"
+            + "{\"id\":\"night-market\",\"name\":\"Night Market\",\"description\":\"Stalls open by lantern light.\",\"day\":1,"
+            + "\"time\":\"20:00\",\"place\":\"market\"},{\"id\":\"comet\",\"name\":\"The Comet\",\"day\":2,\"announce\":\"then\"}]";
 
     /** Construct the stateless fixture. */
     CalendarPackTest() { }
@@ -140,6 +144,56 @@ class CalendarPackTest {
                 + "\"/weekdays/toil/name\",\"text\":\"" + "d".repeat(WorldCalendar.NAME_MAX + 1) + "\"}"))).code());
     }
 
+    /** Dated events reach the campaign in the order they happen, with their words in both languages and a place by its canonical ID. */
+    @Test
+    void readsDatedEvents() {
+        var pack = compile(files("\"start\":{\"time\":\"18:30\"}," + EVENTS, null,
+                "{\"id\":\"rules.calendar\",\"field\":\"/events/night-market/name\",\"text\":\"Mercato notturno\"}"));
+        var events = CampaignCalendar.of(CampaignPackSnapshot.local(pack)).events();
+        assertEquals(List.of("night-market", "tide", "comet"), events.stream().map(WorldCalendar.Event::id).toList(),
+                "the author's order decides between events of one moment");
+        var words = new WorldCalendar.Word("Stalls open by lantern light.", "en");
+        assertEquals(new WorldCalendar.Event("night-market", 20 * WorldClock.HOUR, WorldCalendar.Announce.BEFORE,
+                new WorldCalendar.Name(new WorldCalendar.Word("Night Market", "en"), new WorldCalendar.Word("Mercato notturno", "it")),
+                new WorldCalendar.Name(words, words), "market"), events.getFirst());
+        assertEquals(List.of(WorldClock.DAY, WorldClock.DAY), events.stream().skip(1).map(WorldCalendar.Event::at).toList());
+        assertEquals(List.of(WorldCalendar.Announce.NEVER, WorldCalendar.Announce.THEN),
+                events.stream().skip(1).map(WorldCalendar.Event::announce).toList());
+        assertNull(CampaignCalendar.own(pack).events().getFirst().place(), "a pack alone does not know the canonical ID");
+        // Only what is announced beforehand is public text; the rest is known when it happens, or never.
+        assertEquals(List.of("public", "secret", "secret"), events.stream().map(event -> pack.localization().resolve("rules.calendar",
+                "/events/" + event.id() + "/name", "en").visibility()).toList());
+        assertNotNull(calendar(EVENTS), "dates alone are a calendar");
+    }
+
+    /** A date names one thing, after the start, within the clock, and the player is never told of a secret place. */
+    @Test
+    void refusesDatedEventsThatDoNotHold() {
+        assertEquals("SCHEMA", refused("\"events\":[]"));
+        assertEquals("SCHEMA", refused(EVENTS.replace("\"day\":1", "\"day\":0")));
+        assertEquals("SCHEMA", refused(EVENTS.replace("\"day\":1", "\"day\":36526")));
+        assertEquals("SCHEMA", refused(EVENTS.replace("20:00", "24:00")));
+        assertEquals("SCHEMA", refused(EVENTS.replace("\"then\"", "\"later\"")));
+        assertEquals("SCHEMA", refused(EVENTS.replace("The Comet", "c".repeat(WorldCalendar.EVENT_NAME_MAX + 1))));
+        assertEquals("SCHEMA", refused(EVENTS.replace("Stalls open", "s".repeat(WorldCalendar.EVENT_TEXT_MAX))));
+        assertEquals("DUPLICATE", refused(EVENTS.replace("\"comet\"", "\"tide\"")));
+        assertEquals("REFERENCE_UNKNOWN", refused(EVENTS.replace("\"market\"", "\"nowhere\"")));
+        assertEquals("CONSTRAINT_CONFLICT", refused("\"start\":{\"time\":\"20:00\"}," + EVENTS));
+        assertEquals("CONSTRAINT_CONFLICT", refused("\"events\":[{\"id\":\"dawn\",\"name\":\"Dawn\",\"day\":1}]"));
+        assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(files(EVENTS, null, "{\"id\":\"rules.calendar\",\"field\":"
+                + "\"/events/comet/name\",\"text\":\"" + "c".repeat(WorldCalendar.EVENT_NAME_MAX + 1) + "\"}"))).code());
+        for (String announce : List.of("before", "then", "never")) {
+            var files = files(EVENTS.replace("\"place\"", "\"announce\":\"" + announce + "\",\"place\""), null, null);
+            files.put("world.json", files.get("world.json").replace("\"description\":\"Stalls.\"",
+                    "\"description\":\"Stalls.\",\"knowledge\":\"secret\""));
+            if (announce.equals("never")) {
+                assertNull(CampaignCalendar.of(CampaignPackSnapshot.local(compile(files))).events().getFirst().place());
+            } else {
+                assertEquals("CONSTRAINT_CONFLICT", assertThrows(PackException.class, () -> compile(files), announce).code());
+            }
+        }
+    }
+
     /** A condition can only name what the pack's own calendar has; the engine's parts of the day need no calendar. */
     @Test
     void conditionsNameTheOwnCalendar() {
@@ -149,6 +203,9 @@ class CalendarPackTest {
         assertEquals("REFERENCE_UNKNOWN", condition(FULL, "{\"partOfDay\":\"evening\"}"));
         assertEquals("REFERENCE_UNKNOWN", condition(FULL, "{\"weekday\":\"feast\"}"));
         assertEquals("REFERENCE_UNKNOWN", condition(null, "{\"weekday\":\"toil\"}"));
+        assertNotNull(compile(files(EVENTS, "{\"happened\":\"tide\"}", null)));
+        assertEquals("REFERENCE_UNKNOWN", condition(EVENTS, "{\"happened\":\"flood\"}"));
+        assertEquals("REFERENCE_UNKNOWN", condition(FULL, "{\"happened\":\"tide\"}"));
         assertEquals("SCHEMA", condition(FULL, "{\"partOfDay\":3}"));
         assertEquals("SCHEMA", condition(FULL, "{\"ge\":[{\"weekday\":\"toil\"},1]}"));
     }
@@ -168,5 +225,6 @@ class CalendarPackTest {
         assertEquals(new QuestPredicate.PartOfDay(22 * 60, 5 * 60), when(null, "{\"partOfDay\":\"night\"}"));
         assertEquals(new QuestPredicate.Weekday(1, 2), when(FULL, "{\"weekday\":\"toil\"}"));
         assertEquals(new QuestPredicate.Weekday(0, 2), when(FULL, "{\"weekday\":\"market-day\"}"));
+        assertEquals(new QuestPredicate.Happened(WorldClock.DAY), when(EVENTS, "{\"happened\":\"tide\"}"));
     }
 }

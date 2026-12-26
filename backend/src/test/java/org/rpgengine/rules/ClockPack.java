@@ -52,6 +52,19 @@ public final class ClockPack {
               "outcomes":[{"id":"morning","kind":"success","when":{"objective":{"quest":"vigil","id":"dawn"}},
                 "settlement":{"rewards":[{"item":"coin","quantity":3}]}}]}}]}""";
 
+    /** Starts at 18:00. The bell rings at 20:00, the tide is low from 23:00 and nobody says so, the comet is seen at 01:00 of day 2. */
+    private static final String CALENDAR_RULE = """
+            {"id":"rules.calendar","kind":"rule","data":{"ruleType":"calendar","start":{"time":"18:00"},"events":[
+              {"id":"bell","name":"The Old Bell","description":"The old bell rings once.","day":1,"time":"20:00","place":"grove"},
+              {"id":"tide","name":"Low Tide","day":1,"time":"23:00","announce":"never"},
+              {"id":"comet","name":"The Comet","day":2,"time":"01:00","announce":"then"}]}}""";
+
+    private static final String TIDE_QUEST = """
+            {"id":"walk","kind":"quest","data":{"name":"Walk the Sands","summary":"Cross while the water is low.",
+              "initialStatus":"undiscovered","availableWhen":{"happened":"tide"},
+              "objectives":[{"id":"cross","description":"Reach the far pass.","when":{"visited":"far-pass"}}],
+              "outcomes":[{"id":"crossed","kind":"success","when":{"objective":{"quest":"walk","id":"cross"}}}]}}""";
+
     private ClockPack() {
     }
 
@@ -62,12 +75,29 @@ public final class ClockPack {
      */
     public static Map<String, byte[]> files() throws URISyntaxException {
         var files = new TreeMap<>(ArmoryPack.files());
-        String rules = new String(files.get("rules.json"), StandardCharsets.UTF_8);
-        int end = rules.lastIndexOf("]}");
-        files.put("rules.json", (rules.substring(0, end) + "," + REST_RULE + rules.substring(end))
-                .getBytes(StandardCharsets.UTF_8));
+        append(files, "rules.json", REST_RULE);
         files.put("locations.json", LOCATIONS.getBytes(StandardCharsets.UTF_8));
         files.put("quests.json", QUESTS.getBytes(StandardCharsets.UTF_8));
         return files;
+    }
+
+    /**
+     * Build the variant with dated events (P22.10-B): a calendar that starts at 18:00 with one event of each way to be told, and the quest
+     * {@code walk}, which nobody knows of until the one that is never told has happened.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> dated() throws URISyntaxException {
+        var files = files();
+        append(files, "rules.json", CALENDAR_RULE);
+        append(files, "quests.json", TIDE_QUEST);
+        return files;
+    }
+
+    /** Add a definition at the end of a file. */
+    private static void append(Map<String, byte[]> files, String path, String definition) {
+        String text = new String(files.get(path), StandardCharsets.UTF_8);
+        int end = text.lastIndexOf("]}");
+        files.put(path, (text.substring(0, end) + "," + definition + text.substring(end)).getBytes(StandardCharsets.UTF_8));
     }
 }

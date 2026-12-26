@@ -51,7 +51,7 @@ running.
 | The narrator knows a name and the current events, nothing else | Written, not executed: the scene, and earlier scenes and promises ([P22.2 and P22.3](#5-what-the-narrator-is-told)). Voices (P22.4) and bonds (P22.7-C) are written too |
 | Speech changes only a number | In part written, not executed: a question about a topic fills "What you know" (P22.5-A), people pass on rumors (P22.5-B), and promises are made, kept and ended from the page (P22.5-C) |
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C); a romance is asked for and answered (P22.7-D). Open: the other person starting (P22.11) |
-| Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8). Open: the part of the day (P22.10), moments and choices (P22.11) |
+| Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8), the part of the day, the weekday and dated events (P22.10). Open: moments and choices (P22.11) |
 | The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, lines with names, marks for what is new, bookmarks and notes (P22.9). Open: the time of a page on a long campaign |
 | Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
@@ -256,7 +256,8 @@ clock, which stays the only time authority. Two commands follow: do an activity 
 and arrange a meeting (the person accepts or declines by rule; missing it breaks a promise). The screen shows "Tuesday evening,
 five days to the festival" and at most three open deadlines, each with what happens if it is missed. The best structured
 example studied is a school world without fights [C1].
-*Written so far (26 December 2026, not run):* names for the hours, days and months, and the hour a playthrough begins at (P22.10-A).
+*Written so far (26 December 2026, not run):* names for the hours, days and months, and the hour a playthrough begins at (P22.10-A); dated
+events that are told once, and the list of what is coming with the open deadlines (P22.10-B).
 
 **Moments (P22.11).** An authored scene says who must be there, where and when, its condition, a brief for the narrator, optional
 choices with closed effects, a limit of exchanges and a default way out [S1]. After a command code selects

@@ -746,6 +746,17 @@ the pinned pack to be legal; when it cannot be read, nothing that waits is looke
 
 The left column is known before the events of the command are fixed; the right one follows from them. No payload, event or refusal is new.
 
+### P22.10-B dated events
+
+Decision: [ADR 0094](adr/0094-a-calendar-names-the-moments-of-the-one-clock.md). Written, not built and not run.
+
+After its own effects and before its quests, every command outside a fight, and the settlement of one, tells what the pack's calendar
+wrote on the time that has passed: one public event `DATED_EVENT` for each dated event whose moment is reached and that this campaign has not
+told, oldest first, at most eight. The others follow with the next command. An event the author marks `never` writes nothing.
+
+The order of a command is therefore: its own effects, dated events, quests, lives, promises that end. The condition `happened` reads the
+clock after the command, so a quest that waits for the event can open in the same command, right after it is told.
+
 ### P22.6-A lives
 
 Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.

@@ -24,6 +24,7 @@ import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.RestRules;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.FactionClockRules;
 import org.rpgengine.world.NpcRules;
@@ -84,6 +85,7 @@ import org.rpgengine.world.RelationshipRules;
  * @param lives what can become of every NPC definition that says so, keyed by canonical ID (P22.6-A)
  * @param merchants the prices of every NPC definition that trades, keyed by canonical ID (P17.1-D.3); a merchant whose items the
  *        closure cannot price is absent and trades nothing, although no campaign can be created with one
+ * @param calendar what the closure calls the moments of the clock and what it writes on a date (P22.10)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -91,7 +93,20 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
         Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
         ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
-        Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants) {
+        Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar) {
+    /** Catalog without a calendar, the shape used before P22.10-B. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
+            Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, topics, rumors, lives, merchants,
+                WorldCalendar.STANDARD);
+    }
+
     /** Catalog in which nobody trades, the shape used before P17.1-D.3. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -168,6 +183,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         rumors = List.copyOf(rumors);
         lives = Map.copyOf(lives);
         merchants = Map.copyOf(merchants);
+        Objects.requireNonNull(calendar, "calendar");
     }
 
     /**
@@ -361,10 +377,11 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                 }
             }
         }
+        var calendar = CampaignCalendar.of(snapshot);
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
-                relationships, new FactionClockRules(clocks, CampaignCalendar.of(snapshot).start()), creative, ProgressionRules.from(snapshot), topics, rumors,
-                lives, merchants);
+                relationships, new FactionClockRules(clocks, calendar.start()), creative, ProgressionRules.from(snapshot), topics,
+                rumors, lives, merchants, calendar);
     }
 
     /**

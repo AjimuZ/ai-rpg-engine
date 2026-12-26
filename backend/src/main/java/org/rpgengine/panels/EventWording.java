@@ -70,7 +70,8 @@ record EventWording(SupportedLocale locale, PanelContent content, String hero, M
             replace(event, "objectiveId", id -> text(quest, "/objectives/" + id + "/description"));
             replace(event, "outcomeId", id -> text(quest, "/outcomes/" + id + "/description"));
         }
-        for (String field : new String[] {"questId", "definitionId", "abilityId", "conditionId", "templateId"}) {
+        for (String field : new String[] {"questId", "definitionId", "abilityId", "conditionId", "templateId",
+                "placeId"}) {
             replace(event, field, this::definition);
         }
         replace(event, "resourceKey", id -> nested("resources", id));

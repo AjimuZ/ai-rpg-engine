@@ -11,7 +11,7 @@
  * compiled locale; identifiers such as resource keys and destinations stay literal.
  */
 import {
-  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelCalendar, PanelClock, PanelCondition, PanelDiscovery,
+  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelCalendar, PanelClock, PanelCondition, PanelDeadline, PanelDiscovery,
   PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
   TacticNotice,
 } from './campaign-protocol';
@@ -342,6 +342,26 @@ export function calendarPhrase(calendar: PanelCalendar): Phrase {
   const { part, weekday, date } = calendar;
   return [...(weekday === null ? [] : [run(weekday), ...plain(', ')]), run(part),
     ...(date === null ? [] : [...plain(`, ${date.day} `), run(date.month), ...(date.year === null ? [] : plain(` ${date.year}`))])];
+}
+
+/**
+ * Return how far away a coming moment is, then the clock and, when the adventure has a calendar, its own words: "In 3 days · Day 6, 18:00 ·
+ * Market Day, dusk". Days are counted from midnight to midnight, as the server numbers them.
+ */
+export function comingPhrase(now: PanelClock, moment: PanelClock, calendar: PanelCalendar | null, locale: string): Phrase {
+  const days = moment.day - now.day;
+  const when = days <= 0 ? $localize`:@@campaign.panels.comingToday:Today`
+    : days === 1 ? $localize`:@@campaign.panels.comingTomorrow:Tomorrow`
+      : $localize`:@@campaign.panels.comingInDays:In ${new Intl.NumberFormat(locale).format(days)}:days: days`;
+  const clock = plain(`${when} · ${clockMessage(moment, locale)}`);
+  return calendar === null ? clock : [...clock, ...plain(' · '), ...calendarPhrase(calendar)];
+}
+
+/** Say what happens to a promise once its time has passed. */
+export function deadlineMessage(deadline: PanelDeadline): string {
+  const creditor = deadline.creditor;
+  return creditor === null ? $localize`:@@campaign.panels.deadlineUnnamed:After that, this promise is broken.`
+    : $localize`:@@campaign.panels.deadline:After that, your promise to ${creditor}:creditor: is broken.`;
 }
 
 /** Return the localized status of a discovered quest. */

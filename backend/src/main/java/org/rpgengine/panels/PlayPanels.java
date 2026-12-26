@@ -61,7 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Growth and loot (P13.6-F).</b> {@link GrowthPanels} adds what the player reached and can buy, and the items defeated
  * opponents left here. Both keys are absent for content that declares neither, so its replies keep their bytes. The same holds for the
- * words of the adventure's calendar (P22.10).
+ * words of the adventure's calendar and for what is coming (P22.10).
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
  * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page, and discoveries and promises are capped at
@@ -75,6 +75,9 @@ public class PlayPanels {
     public static final int MAX_EVENT_PAGE = 100;
     /** Page size when the caller names none. */
     public static final int DEFAULT_EVENT_PAGE = 25;
+    /** Most dated events and most deadlines listed among what is coming. */
+    static final int MAX_AHEAD = 5;
+    static final int MAX_DEADLINES = 3;
     /** Most discoveries and most promises listed. */
     static final int MAX_KNOWLEDGE = 100;
     private static final TypeReference<TreeMap<String, Integer>> NUMBERS = new TypeReference<>() { };
@@ -174,7 +177,8 @@ public class PlayPanels {
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal, null, null, calendar);
+                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal, null, null, calendar,
+                    Coming.of(content, clock.seconds(), List.of(), locale));
         }
         Object[] row = players.getFirst();
         UUID player = (UUID) row[0];
@@ -236,11 +240,13 @@ public class PlayPanels {
             equipment.add(new Worn(item.itemInstanceId(), item.definitionId(),
                     definitionName(content, locale, item.definitionId()), item.slot(), item.hands()));
         }
+        var known = knowledge(campaign, player, revision, content);
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
                 inventory, equipment, quests(campaign, content, locale, revision),
-                knowledge(campaign, player, revision, content), bonds(campaign, player, content, locale), journal,
+                known, bonds(campaign, player, content, locale), journal,
                 GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
-                GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale), calendar);
+                GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale), calendar,
+                Coming.of(content, clock.seconds(), known.promises(), locale));
     }
 
     /** The bonds the player knows of; without loadable content nothing says what a stored bond means, so none is listed. */
@@ -471,6 +477,55 @@ public class PlayPanels {
      */
     public record Date(int day, Text month, Integer year) { }
 
+    /**
+     * What is coming (P22.10-B): what the calendar announces beforehand, and what the player's character has promised by a time.
+     *
+     * @param events the next dated events everybody knows of, at most {@value #MAX_AHEAD}
+     * @param deadlines the next promises the engine breaks once their time is over, at most {@value #MAX_DEADLINES}
+     */
+    public record Coming(List<Ahead> events, List<Deadline> deadlines) {
+        /**
+         * Choose what a player is shown.
+         *
+         * @param content pinned content, or null when it cannot be loaded: no event is then known and nothing says what keeps a promise
+         * @param now world time
+         * @param promises the promises the panels show
+         * @param locale narrative language
+         * @return both lists, the next entry first, or null when nothing is coming
+         */
+        static Coming of(PanelContent content, long now, List<Promise> promises, SupportedLocale locale) {
+            var calendar = content == null ? null : content.calendar();
+            var events = calendar == null ? List.<Ahead>of() : calendar.ahead(now).stream().limit(MAX_AHEAD)
+                    .map(event -> new Ahead(event.id(), Calendar.text(event.name(), locale), event.place() == null ? null
+                            : new Place(event.place(), definitionName(content, locale, event.place())), Clock.at(event.at()),
+                            Calendar.of(calendar, event.at(), locale))).toList();
+            var deadlines = promises.stream().filter(promise -> promise.keptBy() != null && promise.dueWorldTime() != null
+                    && promise.dueWorldTime() >= now).sorted(Comparator.comparing(Promise::dueWorldTime)).limit(MAX_DEADLINES)
+                    .map(promise -> new Deadline(promise.commitmentId(), promise.creditor(), promise.terms(), promise.termsLocale(),
+                            Clock.at(promise.dueWorldTime()), calendar == null ? null
+                                    : Calendar.of(calendar, promise.dueWorldTime(), locale))).toList();
+            return events.isEmpty() && deadlines.isEmpty() ? null : new Coming(events, deadlines);
+        }
+    }
+
+    /**
+     * A dated event that has not happened yet.
+     *
+     * @param place where it happens, or null
+     * @param clock when it happens
+     * @param calendar that moment in the adventure's words
+     */
+    public record Ahead(String eventId, Text name, Place place, Clock clock, Calendar calendar) { }
+
+    /**
+     * A promise of the player's character that is broken when its time passes.
+     *
+     * @param creditor what the player calls whoever was promised, or null
+     * @param clock the last moment it can be kept
+     * @param calendar that moment in the adventure's words, or null when it has none
+     */
+    public record Deadline(UUID commitmentId, String creditor, String terms, String termsLocale, Clock clock, Calendar calendar) { }
+
     /** A location by canonical identity with its public name when the pack has one. */
     public record Place(String id, Text name) { }
 
@@ -632,13 +687,24 @@ public class PlayPanels {
      * @param loot lots the player could claim here now, empty during a fight; null, and then absent, when no opponent of the
      *     content carries anything
      * @param calendar the moment in the words of the adventure's calendar; null, and then absent, when it declares none (P22.10)
+     * @param coming what is coming; null, and then absent, when nothing is (P22.10-B)
      */
     public record Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
             List<Resource> resources, List<Condition> conditions, List<Ability> abilities,
             List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds,
             Journal journal, @JsonInclude(JsonInclude.Include.NON_NULL) Growth advancement,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<Lot> loot,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Calendar calendar) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Calendar calendar,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Coming coming) {
+        /** With nothing coming, the shape used before P22.10-B. */
+        public Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
+                List<Resource> resources, List<Condition> conditions, List<Ability> abilities, List<Item> inventory,
+                List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds, Journal journal, Growth advancement,
+                List<Lot> loot, Calendar calendar) {
+            this(scope, locale, contentAvailable, clock, character, resources, conditions, abilities, inventory, equipment, quests,
+                    knowledge, bonds, journal, advancement, loot, calendar, null);
+        }
+
         /** Without a calendar, the shape used before P22.10. */
         public Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
                 List<Resource> resources, List<Condition> conditions, List<Ability> abilities, List<Item> inventory,

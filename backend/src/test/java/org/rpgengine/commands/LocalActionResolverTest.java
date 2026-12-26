@@ -19,6 +19,7 @@ import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.RelationshipRules;
 import org.rpgengine.world.RomanceRules;
@@ -375,6 +376,69 @@ class LocalActionResolverTest {
         });
         assertEquals(List.of(), LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Hai la mia parola."), owing(1_000), null,
                 (o, s) -> 1).knowledge());
+    }
+
+    /**
+     * What the calendar wrote on a moment is told by the command whose time reaches it: after the command's own effects, oldest first and
+     * before a promise that ends, in the language of the campaign. What nobody is told of leaves no event (P22.10-B).
+     */
+    @Test
+    void aDatedEventIsToldWhenItsTimeComes() {
+        var rules = dating(dated("bell", 1_030, WorldCalendar.Announce.BEFORE, "grove"),
+                dated("tide", 1_040, WorldCalendar.Announce.NEVER, null), dated("comet", 1_060, WorldCalendar.Announce.THEN, null),
+                dated("feast", 1_061, WorldCalendar.Announce.BEFORE, null));
+        var waited = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000, open(PLAYER, ALLY, null, 1_050L, false)), rules,
+                (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "DATED_EVENT", "DATED_EVENT", "PROMISE_BROKEN"), types(waited));
+        assertEquals("{\"eventId\":\"bell\",\"name\":\"Nome bell\",\"locale\":\"it\",\"at\":1030,\"statement\":\"Testo bell\","
+                + "\"placeId\":\"grove\"}", waited.events().get(1).body().payload());
+        assertEquals("{\"eventId\":\"comet\",\"name\":\"Nome comet\",\"locale\":\"it\",\"at\":1060}",
+                waited.events().get(2).body().payload());
+        assertEquals(EventVisibility.PUBLIC, waited.events().get(1).visibility());
+
+        var next = owing(1_060).withAnnounced(Set.of("bell", "comet"));
+        assertEquals(List.of("TIME_PASSED", "DATED_EVENT"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), next, rules,
+                (o, s) -> 1)), "each event is told once");
+        assertEquals(List.of("SPEECH_DELIVERED"), types(LocalActionResolver.resolve(new TypedCommand.Speak(ALLY, "Eccomi."), next, rules,
+                (o, s) -> 1)), "no time passes while talking");
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(1_000), null,
+                (o, s) -> 1)), "without the pinned rules nothing is told");
+        assertEquals(List.of("SPEECH_DELIVERED", "DATED_EVENT", "DATED_EVENT", "DATED_EVENT"), types(LocalActionResolver.resolve(
+                new TypedCommand.Speak(ALLY, "Eccomi."), owing(90_000), rules, (o, s) -> 1)), "the next command that has them catches up");
+    }
+
+    /** A leap over many dates tells a bounded number of them, the oldest first; the next command goes on from there. */
+    @Test
+    void aLeapOverManyDatesIsToldInParts() {
+        var rules = dating(java.util.stream.IntStream.rangeClosed(1, LocalActionResolver.MAX_DATED + 2)
+                .mapToObj(index -> dated("day-" + index, index, WorldCalendar.Announce.THEN, null)).toArray(WorldCalendar.Event[]::new));
+        var first = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(0), rules, (o, s) -> 1);
+        var told = first.events().stream().skip(1).map(event -> JSON.readTree(event.body().payload()).path("eventId").asString()).toList();
+        assertEquals(LocalActionResolver.MAX_DATED, told.size());
+        assertEquals("day-1", told.getFirst());
+        var second = LocalActionResolver.resolve(new TypedCommand.Wait(60), owing(60).withAnnounced(Set.copyOf(told)), rules, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "DATED_EVENT", "DATED_EVENT"), types(second));
+        assertEquals("day-" + (LocalActionResolver.MAX_DATED + 1), payload(second, 1).path("eventId").asString());
+    }
+
+    /** One dated event; it has a description when it has a place. */
+    private static WorldCalendar.Event dated(String id, long at, WorldCalendar.Announce announce, String place) {
+        return new WorldCalendar.Event(id, at, announce, words("Name " + id, "Nome " + id),
+                place == null ? null : words("Text " + id, "Testo " + id), place);
+    }
+
+    private static WorldCalendar.Name words(String en, String it) {
+        return new WorldCalendar.Name(new WorldCalendar.Word(en, "en"), new WorldCalendar.Word(it, "it"));
+    }
+
+    /** Pinned rules without any quest, whose calendar has these events. */
+    private static CommandRuleCatalog dating(WorldCalendar.Event... events) {
+        var base = rules(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of()));
+        return new CommandRuleCatalog(base.revisionId(), base.locations(), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                base.lives(), base.merchants(), new WorldCalendar(0, WorldCalendar.STANDARD.parts(), List.of(), 0, List.of(), 0, 1, null,
+                        List.of(events)));
     }
 
     /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */

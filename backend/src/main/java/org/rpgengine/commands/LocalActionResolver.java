@@ -48,6 +48,7 @@ import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.RelationshipRules;
 import tools.jackson.databind.JsonNode;
@@ -157,6 +158,10 @@ import tools.jackson.databind.node.ObjectNode;
  * settles: whom the player spoke with, what they learned, the promise made, the stage begun and the verdict of the fight. What the commit
  * works out afterwards (bond values, who travels along, who is seen on arrival, promises that end) counts from the next command.
  *
+ * <p>Dated events (P22.10-B, ADR 0094): once the time of the command has passed and before anything that waits for a condition is looked
+ * at, what the calendar wrote on a moment now reached is told, each event once in a campaign. What came due during a fight is told by the
+ * command that settles it. Conditions do not wait for the telling: they read the clock.
+ *
  * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
  * ({@link Lives}). The player learns one only by being there.
  *
@@ -170,6 +175,9 @@ final class LocalActionResolver {
     /** Version of every event type and payload schema written by this resolver. */
     static final int EVENT_VERSION = 1;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Most dated events one command tells; the others follow with the next one. A turn with too many events could not be narrated. */
+    static final int MAX_DATED = 8;
 
     /** Events an award can add, which the quest engine leaves room for: the experience gained and the level reached. */
     private static final int AWARD_EVENTS = 2;
@@ -256,6 +264,7 @@ final class LocalActionResolver {
      * @param growth the advancement facts an award, a purchase or a claim needs (P13.6-C)
      * @param plan the prepared fight an entry names (P13.2-C.5), or null for every other intention
      * @param prices the prices of the merchant a purchase or a sale names (P17.1-D.3), or null for every other intention
+     * @param announced identities of the dated events the campaign has already told (P22.10-B)
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -263,12 +272,19 @@ final class LocalActionResolver {
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
-            Growth growth, EncounterPlans.Plan plan, MerchantRules prices) {
+            Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named, prices);
+                    lessons, promises, people, bond, society, growth, named, prices, announced);
+        }
+
+        /** @return the same facts in a campaign that has already told these dated events */
+        Snapshot withAnnounced(Set<String> events) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, plan, prices, events);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -279,7 +295,7 @@ final class LocalActionResolver {
                 Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, Growth growth) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
-                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null);
+                    List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of());
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -292,7 +308,7 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null, null);
+                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of());
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -426,6 +442,7 @@ final class LocalActionResolver {
             Objects.requireNonNull(bond, "bond");
             Objects.requireNonNull(society, "society");
             Objects.requireNonNull(growth, "growth");
+            announced = Set.copyOf(announced);
         }
     }
 
@@ -711,6 +728,7 @@ final class LocalActionResolver {
             }
             // What a fight changes is evaluated when it is settled (P22.8).
             if (evaluates(command)) {
+                dated(catalog);
                 quests(command, catalog);
             }
             // One commit carries one award, for the fight it settles and the quests that end with it (P13.6-C).
@@ -1241,6 +1259,28 @@ final class LocalActionResolver {
                 line(equip ? "EQUIPPED" : "UNEQUIPPED", stack.definition(), stack.id(), 1);
             }
             return plan;
+        }
+
+        /**
+         * Tell what the calendar wrote on the time that has passed (P22.10-B, ADR 0094), oldest first. The event is the only record that it
+         * was told, so a command that cannot read the pinned catalog tells nothing and the next one catches up.
+         */
+        private void dated(CommandRuleCatalog catalog) {
+            if (catalog == null) {
+                return;
+            }
+            String locale = snapshot.promises().locale();
+            catalog.calendar().due(snapshot.worldTimeSeconds() + elapsed, snapshot.announced()).stream().limit(MAX_DATED).forEach(due -> {
+                WorldCalendar.Word name = due.name().in(locale);
+                var happened = payload().put("eventId", due.id()).put("name", name.text()).put("locale", name.locale()).put("at", due.at());
+                if (due.description() != null) {
+                    happened.put("statement", due.description().in(locale).text());
+                }
+                if (due.place() != null) {
+                    happened.put("placeId", due.place());
+                }
+                event("DATED_EVENT", EventVisibility.PUBLIC, happened);
+            });
         }
 
         /**

@@ -120,7 +120,8 @@ Interpreted words (P08.8-E) add `campaign.error.interpretationUnknown`, which ma
 The interpretation of a draft (P08.8-F) adds 20 `campaign.intent.*` messages, which made 1357 units. The people, statements, factions and
 recipes of the in-game book (P22.9-B) add 49 `campaign.book.*` messages, which made 1406 units. Its marks and notes (P22.9-C) add 16
 `campaign.book.*` and two `campaign.error.*` messages, which made 1424 units. Romance (P22.7-D) adds 19 `campaign.romance.*`, ten `campaign.actions.*`,
-two `campaign.command.*` and one `campaign.error.*` message, so the catalog now holds 1456 units, under the same terms.
+two `campaign.command.*` and one `campaign.error.*` message, which made 1456 units. What is coming in the panels (P22.10-B) adds six
+`campaign.panels.*` messages, so the catalog now holds 1462 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

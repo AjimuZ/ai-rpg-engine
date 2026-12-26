@@ -9770,7 +9770,22 @@ old packs working unchanged, and ships in English and Italian.
       nothing in 134 files, and it does not read templates; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, a campaign that really starts at dusk, and the page in a browser.
     - **Left open.** The journal and the book still tell past moments as "Day 2, 02:01". The included adventures have no calendar yet.
-    - **Next.** P22.10-B, dated events that happen once and a list of what is coming.
+  - P22.10-B, dated events and what is coming, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A calendar may list events that happen once on a day of the campaign. The command whose time reaches one tells it with the
+      public event `DATED_EVENT`, before the quests of the same command; migration V51 refuses a second telling. The condition `happened`
+      reads the clock. The author chooses whether everybody knows beforehand, the player is told when it happens, or nobody is.
+    - The panels list what is coming: the next five events, and the next three promises that break when their time passes, with the days left
+      and what happens if they are missed. The guide knows the events, and the scene card names the next one within a week.
+    - The database backup tool expects V51.
+    - Tests (new and changed, not executed): `ComingTest`, `WorldCalendarTest`, `CalendarPackTest`, `QuestPredicateTest`,
+      `LocalActionResolverTest`, `ClockCommandsTest`, `EventStatementsTest`, `EventWordingTest`, `SceneCardTest`, `GuideKnowledgeTest`;
+      `campaign-panels.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error; the type check of the page reports
+      nothing in 134 files, and it does not read templates; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, V51 on a database, `test_backup.py`, what a model makes of an event that a long wait left behind, and the page
+      in a browser. No test covers an event that comes due during a fight.
+    - **Left open.** The included adventures have no dated event yet. Nobody but the player remembers one.
+    - **Next.** P22.10-C, activities: something to do at a place in a part of the day, with its duration, cost and result.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

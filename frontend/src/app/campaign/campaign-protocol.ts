@@ -680,6 +680,8 @@ const MAX_JOURNAL_PAGE = 100;
 const MAX_KNOWLEDGE_ROWS = 100;
 /** Most bonds listed, and most tastes of one person. */
 const MAX_BOND_ROWS = 100;
+/** Dated events and deadlines one answer may announce; the server sends fewer. */
+const MAX_COMING_ROWS = 20;
 const MAX_TASTE_ROWS = 64;
 /** Quest statuses and outcome kinds the panels know (docs/10 section 5). */
 export const QUEST_STATUSES = ['available', 'active', 'suspended', 'completed', 'failed'] as const;
@@ -702,6 +704,26 @@ export interface PanelCalendar {
   readonly weekday: PanelText | null;
   readonly date: { readonly day: number; readonly month: PanelText; readonly year: number | null } | null;
 }
+/** A dated event everybody knows of beforehand (P22.10-B). */
+export interface PanelAhead {
+  readonly eventId: string;
+  readonly name: PanelText;
+  readonly place: { readonly id: string; readonly name: PanelText | null } | null;
+  readonly clock: PanelClock;
+  readonly calendar: PanelCalendar;
+}
+/** A promise of the player that is broken once this moment has passed. */
+export interface PanelDeadline {
+  readonly commitmentId: string;
+  readonly creditor: string | null;
+  readonly terms: string;
+  readonly termsLocale: 'en' | 'it';
+  readonly clock: PanelClock;
+  /** The moment in the adventure's words, or null when it declares no calendar. */
+  readonly calendar: PanelCalendar | null;
+}
+/** What is coming, the next first; at least one of the two lists has an entry. */
+export interface PanelComing { readonly events: readonly PanelAhead[]; readonly deadlines: readonly PanelDeadline[] }
 export interface PanelAttribute { readonly key: string; readonly name: PanelText | null; readonly base: number; readonly effective: number }
 export interface PanelSkill { readonly key: string; readonly name: PanelText | null; readonly rank: number }
 export interface PanelCharacter {
@@ -852,6 +874,8 @@ export interface PlayPanels {
   readonly clock: PanelClock;
   /** What the adventure calls this moment, or null when it declares no calendar (P22.10). */
   readonly calendar: PanelCalendar | null;
+  /** The next dated events and deadlines, or null when nothing is coming. */
+  readonly coming: PanelComing | null;
   readonly character: PanelCharacter | null;
   readonly resources: readonly PanelResource[];
   readonly conditions: readonly PanelCondition[];
@@ -918,6 +942,27 @@ function panelCalendar(value: unknown): PanelCalendar {
     date = { day: count(day, 'day'), month, year: optionalCount(day, 'year') };
   }
   return { part, weekday: panelText(row, 'weekday'), date };
+}
+
+/** Read the coming member of the panels; an event without a name cannot be shown. */
+function panelComing(value: unknown): PanelComing {
+  const source = record(value, 'coming');
+  return {
+    events: list(source, 'events', MAX_COMING_ROWS).map((entry): PanelAhead => {
+      const row = record(entry, 'events');
+      const name = panelText(row, 'name');
+      if (name === null) invalid('name');
+      const place = row['place'] === null || row['place'] === undefined ? null : record(row['place'], 'place');
+      return { eventId: token(row, 'eventId'), name, place: place && { id: token(place, 'id', 260), name: panelText(place, 'name') },
+        clock: panelClock(row['clock'], 'clock'), calendar: panelCalendar(row['calendar']) };
+    }),
+    deadlines: list(source, 'deadlines', MAX_COMING_ROWS).map((entry): PanelDeadline => {
+      const row = record(entry, 'deadlines');
+      return { commitmentId: uuid(row, 'commitmentId'), creditor: optionalToken(row, 'creditor', 200), terms: statement(row, 'terms'),
+        termsLocale: choice(row, 'termsLocale', ['en', 'it'] as const), clock: panelClock(row['clock'], 'clock'),
+        calendar: row['calendar'] === null || row['calendar'] === undefined ? null : panelCalendar(row['calendar']) };
+    }),
+  };
 }
 
 /** Read the growth member of the panels. */
@@ -1052,6 +1097,7 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
     clock: panelClock(source['clock'], 'clock'),
     // Absent, not null, like the two at the end, when the adventure does not declare it.
     calendar: 'calendar' in source ? panelCalendar(source['calendar']) : null,
+    coming: 'coming' in source ? panelComing(source['coming']) : null,
     character,
     resources: rows('resources').map((row) => ({ key: token(row, 'key'), name: panelText(row, 'name'), minimum: integer(row, 'minimum'),
       current: integer(row, 'current'), maximum: integer(row, 'maximum') })),

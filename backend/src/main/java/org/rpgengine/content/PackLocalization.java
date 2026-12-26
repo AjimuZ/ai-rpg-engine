@@ -19,6 +19,8 @@ import org.rpgengine.rules.WorldCalendar;
  */
 public final class PackLocalization {
     private static final List<String> LOCALES = List.of("en", "it");
+    /** The name or the description of a dated event (P22.10). */
+    private static final Pattern EVENT = Pattern.compile("/events/[^/]+/(name|description)");
     /** Fields of the names of a calendar, which are shown beside the time (P22.10). */
     private static final Pattern CALENDAR = Pattern.compile("/(?:partsOfDay|weekdays|months)/[^/]+/name");
     private final String sourceLocale;
@@ -268,6 +270,13 @@ public final class PackLocalization {
                             definition.id(), visibility, definition.kind(), "name", "description");
                 }
             }
+            // What is announced beforehand is public. Anything else is read when it happens, or never, so like a fact it is no public text.
+            if (CampaignCalendar.declares(definition)) {
+                for (var event : (List<Map<String, Object>>) data.getOrDefault("events", List.of())) {
+                    String audience = event.getOrDefault("announce", "before").equals("before") ? visibility : "secret";
+                    add(definition.id(), "/events/" + event.get("id"), event, definition.id(), audience, "rule", "name", "description");
+                }
+            }
             // A negotiation's terms are public text too: the player must read what they would accept (P11.5).
             if (definition.kind().equals("encounter")) {
                 for (Map<String, Object> action : (List<Map<String, Object>>) data.getOrDefault("actions", List.of())) {
@@ -396,7 +405,9 @@ public final class PackLocalization {
                 Key key = target(entry);
                 String text = entry.text("text", true);
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
-                int limit = key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
+                var event = EVENT.matcher(key.field());
+                int limit = event.matches() ? event.group(1).equals("name") ? WorldCalendar.EVENT_NAME_MAX : WorldCalendar.EVENT_TEXT_MAX
+                        : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
                         : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX
                         : CALENDAR.matcher(key.field()).matches() ? WorldCalendar.NAME_MAX : Integer.MAX_VALUE;

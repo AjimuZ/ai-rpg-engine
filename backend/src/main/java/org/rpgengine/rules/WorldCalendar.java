@@ -2,12 +2,15 @@ package org.rpgengine.rules;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * What an adventure calls the days and hours of the {@link WorldClock} (P22.10, ADR 0094): the parts of a day, the days of a week, the
- * months, and the moment a playthrough begins at. It is a pure reading of the clock and holds no time of its own, so nothing here can move
- * the clock or disagree with it. A day begins at midnight; the last part of a day lasts past midnight until the first one begins.
+ * months, the moment a playthrough begins at, and what happens on a date. It is a pure reading of the clock and holds no time of its own,
+ * so nothing here can move the clock or disagree with it. A day begins at midnight; the last part of a day lasts past midnight until the
+ * first one begins.
  *
  * @param start world time a campaign begins at, within its first day
  * @param parts the parts of a day, 2..{@value #MAX_PARTS} in strictly increasing order of their first minute
@@ -17,9 +20,10 @@ import java.util.Objects;
  * @param firstMonth index in {@code months} of campaign day 1; 0 without months
  * @param firstDay day of that month, from 1; 1 without months
  * @param firstYear year of campaign day 1, or null when years are not counted
+ * @param events what happens once on a date, in the order it happens; at most {@value #MAX_EVENTS}
  */
 public record WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays, int firstWeekday, List<Month> months, int firstMonth,
-        int firstDay, Integer firstYear) {
+        int firstDay, Integer firstYear, List<Event> events) {
     /** Most parts of a day, days of a week, months of a year and days of a month; equal to the pack compiler's bounds. */
     public static final int MAX_PARTS = 8;
     public static final int MAX_WEEKDAYS = 14;
@@ -29,12 +33,22 @@ public record WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays
     public static final int MAX_YEAR = 99_999;
     /** Longest name of a part, a day or a month. */
     public static final int NAME_MAX = 40;
+    /** Most dated events, and the longest name and description of one. */
+    public static final int MAX_EVENTS = 64;
+    public static final int EVENT_NAME_MAX = 80;
+    public static final int EVENT_TEXT_MAX = 400;
     private static final int DAY_MINUTES = (int) (WorldClock.DAY / WorldClock.MINUTE);
     /** The calendar of an adventure that declares none: four parts of the day, days that are only numbered, and a start at midnight. */
     public static final WorldCalendar STANDARD = new WorldCalendar(0, List.of(
             new Part("morning", Name.of("morning", "mattina"), 5 * 60), new Part("afternoon", Name.of("afternoon", "pomeriggio"), 12 * 60),
             new Part("evening", Name.of("evening", "sera"), 18 * 60), new Part("night", Name.of("night", "notte"), 22 * 60)),
             List.of(), 0, List.of(), 0, 1, null);
+
+    /** A calendar on which nothing is written, the shape used before P22.10-B. */
+    public WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays, int firstWeekday, List<Month> months, int firstMonth,
+            int firstDay, Integer firstYear) {
+        this(start, parts, weekdays, firstWeekday, months, firstMonth, firstDay, firstYear, List.of());
+    }
 
     /**
      * Words in one language.
@@ -136,15 +150,57 @@ public record WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays
     public record Date(int day, Month month, Integer year) {
     }
 
+    /** When the player is told of a dated event. */
+    public enum Announce {
+        /** Everybody knows of it: it is listed among what is coming, and told when it happens. */
+        BEFORE,
+        /** It is told when it happens and not before. */
+        THEN,
+        /** It is never told; only conditions see that it happened. */
+        NEVER;
+
+        /**
+         * Read the pack's spelling.
+         *
+         * @param wire a validated word
+         * @return the constant
+         */
+        public static Announce of(String wire) {
+            return valueOf(wire.toUpperCase(Locale.ROOT));
+        }
+    }
+
+    /**
+     * Something that happens once, at a fixed moment, whatever the player does.
+     *
+     * @param id identity in its pack
+     * @param at world time it happens at, after the campaign has begun
+     * @param announce when the player is told
+     * @param name what it is called
+     * @param description what happens, in the author's words, or null
+     * @param place canonical ID of the public place where it happens, or null
+     */
+    public record Event(String id, long at, Announce announce, Name name, Name description, String place) {
+        /** Require a moment of the clock and everything but the description and the place. */
+        public Event {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(announce, "announce");
+            Objects.requireNonNull(name, "name");
+            WorldClock.read(at);
+        }
+    }
+
     /** Freeze the lists and require a calendar that names every moment in exactly one way. */
     public WorldCalendar {
         parts = List.copyOf(parts);
         weekdays = List.copyOf(weekdays);
         months = List.copyOf(months);
+        events = List.copyOf(events);
         if (start < 0 || start >= WorldClock.DAY) {
             throw new IllegalArgumentException("a campaign begins within its first day");
         }
-        if (parts.size() < 2 || parts.size() > MAX_PARTS || weekdays.size() > MAX_WEEKDAYS || months.size() > MAX_MONTHS) {
+        if (parts.size() < 2 || parts.size() > MAX_PARTS || weekdays.size() > MAX_WEEKDAYS || months.size() > MAX_MONTHS
+                || events.size() > MAX_EVENTS) {
             throw new IllegalArgumentException("a calendar is out of bounds");
         }
         for (int index = 1; index < parts.size(); index++) {
@@ -155,6 +211,14 @@ public record WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays
         distinct(parts.stream().map(Part::id).toList());
         distinct(weekdays.stream().map(Weekday::id).toList());
         distinct(months.stream().map(Month::id).toList());
+        distinct(events.stream().map(Event::id).toList());
+        long previous = start + 1;
+        for (Event event : events) {
+            if (event.at() < previous) {
+                throw new IllegalArgumentException("dated events happen after the start and are listed in order");
+            }
+            previous = event.at();
+        }
         if (firstWeekday < 0 || firstWeekday >= Math.max(1, weekdays.size()) || firstMonth < 0
                 || firstMonth >= Math.max(1, months.size()) || firstDay < 1
                 || firstDay > (months.isEmpty() ? 1 : months.get(firstMonth).days())
@@ -231,5 +295,27 @@ public record WorldCalendar(long start, List<Part> parts, List<Weekday> weekdays
      */
     public long elapsed(long seconds) {
         return Math.max(0, seconds - start);
+    }
+
+    /**
+     * What has happened and still has to be told.
+     *
+     * @param seconds world time
+     * @param told identities of the events already told
+     * @return the events in the order they happened, without those nobody is ever told of
+     */
+    public List<Event> due(long seconds, Set<String> told) {
+        return events.stream().filter(event -> event.at() <= seconds && event.announce() != Announce.NEVER && !told.contains(event.id()))
+                .toList();
+    }
+
+    /**
+     * What everybody knows to be coming.
+     *
+     * @param seconds world time
+     * @return the events announced beforehand that have not happened yet, the next one first
+     */
+    public List<Event> ahead(long seconds) {
+        return events.stream().filter(event -> event.at() > seconds && event.announce() == Announce.BEFORE).toList();
     }
 }

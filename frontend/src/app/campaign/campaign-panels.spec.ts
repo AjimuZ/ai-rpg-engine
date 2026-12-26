@@ -6,9 +6,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
-import { CampaignProtocolError, parsePlayPanels } from './campaign-protocol';
-import { bondReasonMessage, calendarPhrase, clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
-import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, NEIGHBOUR, panelsBody, syncProvider } from './fixtures';
+import { CampaignProtocolError, PanelComing, parsePlayPanels } from './campaign-protocol';
+import { bondReasonMessage, calendarPhrase, clockMessage, comingPhrase, conditionMessage, deadlineMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
+import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, NEIGHBOUR, OP2, panelsBody, syncProvider } from './fixtures';
+
+/** One dated event three days ahead with an Italian name, and the promise of {@link panelsBody} with its time (P22.10-B). */
+const COMING: PanelComing = {
+  events: [{ eventId: 'night-market', name: { text: 'Mercato notturno', locale: 'it', fallback: true },
+    place: { id: 'grove', name: { text: 'Quiet Grove', locale: 'en', fallback: false } }, clock: { seconds: 410_400, day: 5, hour: 18, minute: 0, second: 0 },
+    calendar: { part: { text: 'Dusk', locale: 'en', fallback: false }, weekday: { text: 'Market Day', locale: 'en', fallback: false }, date: null } }],
+  deadlines: [{ commitmentId: OP2, creditor: 'Warden', terms: 'Guard the gate.', termsLocale: 'en',
+    clock: { seconds: 100_000, day: 2, hour: 3, minute: 46, second: 40 }, calendar: null }],
+};
 
 /** Wait until the routed screen satisfies a predicate. */
 async function settle(harness: RouterTestingHarness, ready: () => boolean): Promise<void> {
@@ -58,6 +67,19 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     }
   });
 
+  it('reads what is coming', /** The member is absent, not null, when nothing is announced and no deadline is near (P22.10-B). */ () => {
+    const read = (coming: unknown) => parsePlayPanels(mutate((body) => { body['coming'] = coming; }), ADVENTURE, CAMPAIGN).coming;
+    expect(parsePlayPanels(panelsBody(), ADVENTURE, CAMPAIGN).coming).toBeNull();
+    expect(read(COMING)).toEqual(COMING);
+    const [event] = COMING.events;
+    const [deadline] = COMING.deadlines;
+    for (const broken of [null, { events: [] }, { ...COMING, events: [{ ...event, name: null }] }, { ...COMING, events: [{ ...event, calendar: null }] },
+      { ...COMING, events: Array(21).fill(event) }, { ...COMING, deadlines: [{ ...deadline, commitmentId: 'x' }] },
+      { ...COMING, deadlines: [{ ...deadline, terms: ' ' }] }, { ...COMING, deadlines: [{ ...deadline, clock: null }] }]) {
+      expect(() => read(broken)).toThrow(CampaignProtocolError);
+    }
+  });
+
   it.each<[string, (body: Record<string, any>) => void]>([
     ['a foreign campaign', (body) => { body['scope']['campaignId'] = '00000000-0000-4000-8000-0000000000ff'; }],
     ['an unknown quest status', (body) => { body['quests'][0]['status'] = 'undiscovered'; }],
@@ -102,6 +124,19 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text({ part, weekday, date: { day: 3, month: part, year: 412 } })).toBe('Giorno di mercato, Dusk, 3 Dusk 412');
     expect(text({ part, weekday: null, date: { day: 3, month: part, year: null } })).toBe('Dusk, 3 Dusk');
     expect(calendarPhrase({ part, weekday, date: null })).toEqual([{ text: 'Giorno di mercato', lang: 'it' }, { text: ', ', lang: null }, { text: 'Dusk', lang: 'en' }]);
+  });
+
+  it('says how far away a coming moment is', /** Days change at midnight, not after 24 hours (P22.10-B). */ () => {
+    const at = (day: number, hour: number) => ({ seconds: (day - 1) * 86_400 + hour * 3_600, day, hour, minute: 0, second: 0 });
+    const text = (...moment: Parameters<typeof comingPhrase>) => comingPhrase(...moment).map((run) => run.text).join('');
+    expect(text(at(2, 23), at(2, 23), null, 'en')).toBe('Today · Day 2, 23:00');
+    expect(text(at(2, 23), at(3, 1), null, 'en')).toBe('Tomorrow · Day 3, 01:00');
+    const [event] = COMING.events;
+    expect(text(at(2, 2), event.clock, event.calendar, 'en')).toBe('In 3 days · Day 5, 18:00 · Market Day, Dusk');
+    expect(comingPhrase(at(2, 2), event.clock, event.calendar, 'en').at(-1)).toEqual({ text: 'Dusk', lang: 'en' });
+    const [deadline] = parsePlayPanels(mutate((body) => { body['coming'] = COMING; }), ADVENTURE, CAMPAIGN).coming!.deadlines;
+    expect(deadlineMessage(deadline)).toBe('After that, your promise to Warden is broken.');
+    expect(deadlineMessage({ ...deadline, creditor: null })).toBe('After that, this promise is broken.');
   });
 
   it('describes conditions, stances and promises without claiming truth', /** Stances name how the player holds a statement. */ () => {
@@ -192,6 +227,21 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     // Reading the panels only issued GETs.
     expect(server.calls.some((url) => url.includes('/panels?'))).toBe(true);
     expect(server.calls.some((url) => url.includes('/commands'))).toBe(false);
+  });
+
+  it('shows what is coming: the events everybody knows of and the promises with a time', /** Nothing is shown when nothing is coming. */ async () => {
+    server.panelsBody = mutate((body) => { body['coming'] = COMING; });
+    const coming = (await open()).querySelector('[data-coming]')!;
+    const text = (node: Element) => node.textContent!.replace(/\s+/g, ' ').trim();
+    const event = coming.querySelector('[data-dated="night-market"]')!;
+    expect([...event.querySelectorAll('p')].map(text)).toEqual(['Mercato notturno · Quiet Grove', 'In 3 days · Day 5, 18:00 · Market Day, Dusk']);
+    expect(event.querySelector('strong')!.getAttribute('lang')).toBe('it');
+    const deadline = coming.querySelector(`[data-deadline="${OP2}"]`)!;
+    expect([...deadline.querySelectorAll('p')].map(text)).toEqual(['Guard the gate.', 'Today · Day 2, 03:46', 'After that, your promise to Warden is broken.']);
+  });
+
+  it('has no section for what is coming while nothing is', /** Most adventures declare no dates. */ async () => {
+    expect((await open()).querySelector('[data-coming]')).toBeNull();
   });
 
   it('shows a bond in words: what it has become, what stands in its way, why, and what the person likes', /** No number is shown. */ async () => {

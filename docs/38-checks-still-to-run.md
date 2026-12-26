@@ -55,6 +55,7 @@ In this order, because each step needs the one before:
 | Conditions over the social world | P22.8 | `SocialConditionsTest` |
 | The in-game book | P22.9 | `BookTest`, `BookOfPeopleTest`, `BookMarksTest`; `campaign-book.spec.ts` |
 | Calendar and start hour | P22.10 | `CalendarPackTest`, `WorldCalendarTest`, `CampaignCreationPersistenceTest`, `NpcPlacementTest`, `SceneCardTest`; `campaign-panels.spec.ts` |
+| Dated events and what is coming | P22.10 | `ComingTest`, `CalendarPackTest`, `LocalActionResolverTest`, `ClockCommandsTest`, `EventWordingTest`; `campaign-panels.spec.ts`; `test_backup.py` (V51) |
 
 A step written later adds its row in the same commit.
 

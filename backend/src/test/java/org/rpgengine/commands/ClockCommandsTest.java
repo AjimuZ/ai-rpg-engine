@@ -24,6 +24,7 @@ import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.ClockPack;
 import org.rpgengine.rules.RestRules;
@@ -40,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Real PostgreSQL acceptance of P10.4 on a campaign created from the sealed clock pack: travel takes the
  * authored duration of its link, waiting is bounded, a rest restores resources, ends conditions and can be
  * interrupted by a recorded draw, a clock-driven quest completes as time passes, the clock never passes its
- * end, and a refused or failed command leaves the clock untouched.
+ * end, and a refused or failed command leaves the clock untouched. With a calendar, a dated event is told once however the time passes
+ * (P22.10-B).
  */
 @SpringBootTest
 class ClockCommandsTest {
@@ -48,6 +50,7 @@ class ClockCommandsTest {
     @Autowired private CommandExecutionService executions;
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignCreationService creation;
+    @Autowired private PlayPanels panels;
     @Autowired private PackRegistry registry;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
@@ -64,6 +67,11 @@ class ClockCommandsTest {
     /** Register the clock pack and create a campaign through production code. */
     @BeforeEach
     void prepare() throws Exception {
+        begin(ClockPack.files());
+    }
+
+    /** Begin a campaign of this pack in an empty database. */
+    private void begin(Map<String, byte[]> files) throws Exception {
         clear();
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             var profile = OwnerProfile.create("Owner", Instant.now());
@@ -74,7 +82,7 @@ class ClockCommandsTest {
             adventure = workspace.getId();
         });
         UUID content = registry.register(adventure, new PackStaging(PackStaging.Limits.standard())
-                .archive(new ByteArrayInputStream(ArmoryPack.zip(ClockPack.files())))).revisionId();
+                .archive(new ByteArrayInputStream(ArmoryPack.zip(files)))).revisionId();
         var created = creation.create(owner, adventure, new CampaignCreationService.Request(UUID.randomUUID(), content,
                 "Campaign", SupportedLocale.EN, new CharacterChoices("Player", "surveyor", Map.of(), Map.of(), null, null)));
         campaign = created.campaignId();
@@ -305,6 +313,54 @@ class ClockCommandsTest {
         rejects(OperationAdmissionFailure.Kind.REST_UNAVAILABLE, new TypedCommand.Rest("night"));
         execute(new TypedCommand.Rest("catch-breath"));
         assertEquals(7_200 + 600, clock());
+    }
+
+    /**
+     * A dated event is told once: by the command whose time reaches it, however long it takes, before the quest that waited for the same
+     * hours, and never again. What is never told only opens its quest, and the database refuses a second telling (P22.10-B).
+     */
+    @Test
+    void aDatedEventHappensOnceAcrossALongWait() throws Exception {
+        begin(ClockPack.dated());
+        assertEquals(18 * WorldClock.HOUR, clock());
+        assertEquals(List.of("bell"), coming());
+        execute(new TypedCommand.Wait(3_600));
+        assertEquals(List.of("TIME_PASSED"), eventTypes());
+        assertEquals(List.of("bell"), coming());
+
+        // Four hours pass over the bell and end at the tide.
+        execute(new TypedCommand.Wait(WorldClock.MAX_WAIT_SECONDS));
+        assertEquals(List.of("TIME_PASSED", "DATED_EVENT", "QUEST_AVAILABLE"), eventTypes().subList(1, eventTypes().size()));
+        var bell = JSON.readTree((String) events().get(2).get("payload"));
+        assertEquals(List.of("bell", "The Old Bell", "The old bell rings once.", "grove", "72000"), List.of(bell.get("eventId").asString(),
+                bell.get("name").asString(), bell.get("statement").asString(), bell.get("placeId").asString(), bell.get("at").toString()));
+        assertEquals("available", questStatus("walk"));
+        assertEquals(List.of(), coming(), "nobody announces the comet");
+
+        execute(new TypedCommand.Rest("night"));
+        assertEquals(List.of("bell", "comet"), told());
+        for (int wait = 0; wait < 6; wait++) {
+            execute(new TypedCommand.Wait(WorldClock.MAX_WAIT_SECONDS));
+        }
+        execute(new TypedCommand.Move("far-pass"));
+        assertEquals(List.of("bell", "comet"), told());
+
+        var twice = assertThrows(DataAccessException.class, () -> jdbc.update("insert into campaign_event select "
+                + "(jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'sequence', e.sequence + 1000))).* from "
+                + "campaign_event e where e.campaign_id = ? and e.event_type = 'DATED_EVENT' order by e.sequence limit 1", campaign));
+        assertTrue(String.valueOf(twice.getMessage()).contains("campaign_event_dated_uk"), twice.getMessage());
+    }
+
+    /** The dated events the player has been told, in the order it happened. */
+    private List<String> told() {
+        return jdbc.queryForList("select payload ->> 'eventId' from campaign_event where campaign_id = ? and event_type = 'DATED_EVENT' "
+                + "order by sequence", String.class, campaign);
+    }
+
+    /** The dated events the panels announce. */
+    private List<String> coming() {
+        var coming = panels.read(owner, adventure, campaign, null, 1).coming();
+        return coming == null ? List.of() : coming.events().stream().map(PlayPanels.Ahead::eventId).toList();
     }
 
     /** A clock threshold in a quest predicate becomes true as committed time passes, and a query cannot cause it. */

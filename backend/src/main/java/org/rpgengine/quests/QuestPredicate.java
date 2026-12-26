@@ -26,7 +26,7 @@ import org.rpgengine.world.RelationshipRules;
  * <p>Atoms: {@code visited} (a location the player has stood in), {@code possesses} (units of an item
  * definition the player holds), {@code questStatus} and {@code objective} (a satisfied objective of a
  * quest), {@code worldTime} (whole units of in-world time since the campaign began), {@code partOfDay} and {@code weekday}
- * (what the pack's calendar calls the hour and the day, P22.10), {@code reputation}
+ * (what the pack's calendar calls the hour and the day, P22.10), {@code happened} (a dated event of that calendar), {@code reputation}
  * (the player's standing with a faction, derived from ended quests, P15.2-A), {@code clock} (segments filled
  * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
  * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
@@ -150,6 +150,7 @@ public sealed interface QuestPredicate {
             case "worldTime" -> new WorldTime((String) argument, CampaignCalendar.of(snapshot).start());
             case "partOfDay" -> PartOfDay.of(CampaignCalendar.own(pack), (String) argument);
             case "weekday" -> Weekday.of(CampaignCalendar.own(pack), (String) argument);
+            case "happened" -> Happened.of(CampaignCalendar.own(pack), (String) argument);
             case "reputation" -> new Standing(snapshot.resolve(pack, (String) argument, "faction").id());
             case "clock" -> {
                 var fields = (Map<?, ?>) argument;
@@ -346,6 +347,21 @@ public sealed interface QuestPredicate {
             throw new IllegalArgumentException("unknown day of the week");
         }
         @Override public boolean test(Facts facts) { return facts.worldTime() / WorldClock.DAY % length == offset; }
+        @Override public long value(Facts facts) { throw numeric(); }
+    }
+
+    /**
+     * A dated event has happened (P22.10-B), whether or not the player was told. It stays so, because the clock never goes back.
+     *
+     * @param at world time it happens at
+     */
+    record Happened(long at) implements QuestPredicate {
+        /** Find an event in the calendar its condition was written against. */
+        static Happened of(WorldCalendar calendar, String id) {
+            return new Happened(calendar.events().stream().filter(event -> event.id().equals(id)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("unknown dated event")).at());
+        }
+        @Override public boolean test(Facts facts) { return facts.worldTime() >= at; }
         @Override public long value(Facts facts) { throw numeric(); }
     }
 

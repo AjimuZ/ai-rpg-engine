@@ -79,6 +79,24 @@ class GuideKnowledgeTest {
                 .text());
     }
 
+    /** What is announced beforehand follows the hour, numbered like the quests; a deadline is told with its promise (P22.10-B). */
+    @Test
+    void knowsWhatIsComing() {
+        var dusk = new PlayPanels.Calendar(text("Dusk"), text("Market Day"), null);
+        var feast = new PlayPanels.Clock(237_600, 3, 18, 0, 0);
+        var coming = new PlayPanels.Coming(List.of(new PlayPanels.Ahead("feast", text("Lantern Feast"),
+                new PlayPanels.Place("grove", text("Lantern Grove")), feast, dusk),
+                new PlayPanels.Ahead("comet", text("The Comet"), null, feast, dusk)),
+                List.of(new PlayPanels.Deadline(PROMISE, "Warden", "Guard the gate.", "en", feast, null)));
+        var facts = GuideKnowledge.facts(HELP, new PlayPanels.Panels(null, "en", true, new PlayPanels.Clock(64_800, 1, 18, 0, 0), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), new PlayPanels.Knowledge(0, List.of(), 0, List.of()),
+                List.of(), new PlayPanels.Journal(List.of(), null), null, null, dusk, coming), SupportedLocale.EN);
+        assertEquals(List.of("clock:now", "coming:1", "coming:2"), facts.stream().map(GuideKnowledge.Entry::id).toList());
+        assertEquals("Lantern Feast", facts.get(1).title());
+        assertEquals("This happens on day 3, 18:00. Market Day, Dusk. Where: Lantern Grove.", facts.get(1).text());
+        assertEquals("This happens on day 3, 18:00. Market Day, Dusk.", facts.get(2).text());
+    }
+
     /** A public name can be looked up in the pack's terminology; an identifier shown for want of one cannot. */
     @Test
     void onlyAPublicNameLeadsToItsDefinition() {

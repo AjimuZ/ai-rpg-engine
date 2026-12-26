@@ -136,6 +136,9 @@ final class Expressions {
 
         /** Identities of the days of the week this pack's calendar names (P22.10); empty without a week. */
         Set<String> weekdays();
+
+        /** Identities of the dated events of this pack's calendar (P22.10); empty without any. */
+        Set<String> datedEvents();
     }
 
     /**
@@ -324,7 +327,7 @@ final class Expressions {
         private Interval atom(String name, Object argument, String at, boolean required) {
             boolean actor = Set.of("attribute", "resource", "skill", "dice").contains(name);
             boolean world = SOCIAL.contains(name) || Set.of("visited", "possesses", "questStatus", "objective", "worldTime",
-                    "partOfDay", "weekday", "reputation", "clock").contains(name);
+                    "partOfDay", "weekday", "happened", "reputation", "clock").contains(name);
             if (!actor && !world) {
                 throw error("SCHEMA", at, "Unknown operator or atom '" + name + "'");
             }
@@ -375,13 +378,15 @@ final class Expressions {
                     }
                     return new Interval(Type.NUMBER, 0, WorldClock.maxUnits(unit));
                 }
-                case "partOfDay", "weekday" -> {
-                    // What this pack calls the hour and the day (P22.10); only the parts of the day have names without a calendar.
-                    Set<String> known = name.equals("weekday") ? context.weekdays() : context.partsOfDay();
+                case "partOfDay", "weekday", "happened" -> {
+                    // What this pack calls the hour and the day and what it writes on a date (P22.10); only the parts of the day have
+                    // names without a calendar.
+                    Set<String> known = name.equals("weekday") ? context.weekdays()
+                            : name.equals("happened") ? context.datedEvents() : context.partsOfDay();
                     if (!known.contains(identifier(argument, at))) {
-                        throw error("REFERENCE_UNKNOWN", at, known.isEmpty() ? "This pack's calendar names no weekdays"
-                                : "Unknown " + (name.equals("weekday") ? "weekday" : "part of the day") + " '" + argument + "'; this pack has "
-                                        + new TreeSet<>(known));
+                        String what = name.equals("weekday") ? "weekday" : name.equals("happened") ? "dated event" : "part of the day";
+                        throw error("REFERENCE_UNKNOWN", at, known.isEmpty() ? "This pack's calendar has no " + what
+                                : "Unknown " + what + " '" + argument + "'; this pack has " + new TreeSet<>(known));
                     }
                     return Interval.bool();
                 }

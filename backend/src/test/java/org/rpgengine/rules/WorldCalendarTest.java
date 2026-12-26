@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,48 @@ class WorldCalendarTest {
     @Test
     void playedTimeBeginsAtTheStart() {
         assertEquals(List.of(0L, 0L, HOUR), LongStream.of(0, 18 * HOUR, 19 * HOUR).mapToObj(FORD::elapsed).toList());
+    }
+
+    private static WorldCalendar.Event event(String id, long at, WorldCalendar.Announce announce) {
+        return new WorldCalendar.Event(id, at, announce, WorldCalendar.Name.of(id, id), null, null);
+    }
+
+    private static WorldCalendar dated(WorldCalendar.Event... events) {
+        return new WorldCalendar(18 * HOUR, FORD.parts(), List.of(), 0, List.of(), 0, 1, null, List.of(events));
+    }
+
+    private static List<String> ids(List<WorldCalendar.Event> events) {
+        return events.stream().map(WorldCalendar.Event::id).toList();
+    }
+
+    /**
+     * What happened and was not told is due, however late it is; only what everybody knows of is ahead. What is never told is neither
+     * (P22.10-B).
+     */
+    @Test
+    void datedEventsAreAheadAndThenDue() {
+        var calendar = dated(event("bell", 20 * HOUR, WorldCalendar.Announce.BEFORE), event("tide", DAY, WorldCalendar.Announce.NEVER),
+                event("comet", DAY, WorldCalendar.Announce.THEN), event("feast", 3 * DAY, WorldCalendar.Announce.BEFORE));
+        assertEquals(List.of(), calendar.due(20 * HOUR - 1, Set.of()));
+        assertEquals(List.of("bell"), ids(calendar.due(20 * HOUR, Set.of())));
+        assertEquals(List.of("bell", "comet", "feast"), ids(calendar.due(400 * DAY, Set.of())));
+        assertEquals(List.of("comet"), ids(calendar.due(DAY, Set.of("bell"))));
+        assertEquals(List.of("bell", "feast"), ids(calendar.ahead(18 * HOUR)));
+        assertEquals(List.of("feast"), ids(calendar.ahead(20 * HOUR)), "what happens now is not ahead any more");
+        assertEquals(List.of(), calendar.ahead(3 * DAY));
+        assertEquals(List.of(), WorldCalendar.STANDARD.due(WorldClock.END_SECONDS, Set.of()));
+    }
+
+    /** A date has to come after the start, and the list is in the order things happen. */
+    @Test
+    void refusesDatesThatDoNotHold() {
+        var then = WorldCalendar.Announce.THEN;
+        assertThrows(IllegalArgumentException.class, () -> dated(event("bell", 18 * HOUR, then)));
+        assertThrows(IllegalArgumentException.class, () -> dated(event("bell", DAY, then), event("tide", DAY - 1, then)));
+        assertThrows(IllegalArgumentException.class, () -> dated(event("bell", DAY, then), event("bell", DAY, then)));
+        assertThrows(IllegalArgumentException.class, () -> event("bell", WorldClock.END_SECONDS + 1, then));
+        assertThrows(IllegalArgumentException.class, () -> dated(LongStream.rangeClosed(0, WorldCalendar.MAX_EVENTS)
+                .mapToObj(index -> event("bell-" + index, DAY + index, then)).toArray(WorldCalendar.Event[]::new)));
     }
 
     /** A calendar that could name a moment in two ways, or a first day it does not have, is refused. */

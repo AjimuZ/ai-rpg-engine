@@ -209,6 +209,22 @@ class EventStatementsTest {
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(change)).contains(WARDEN));
     }
 
+    /** A dated event is told with its moment, because a long wait may have left it behind, and with the author's words (P22.10-B). */
+    @Test
+    void statesADatedEvent() {
+        String event = "{\"eventId\":\"night-market\",\"name\":\"Night Market\",\"locale\":\"en\",\"at\":237600,"
+                + "\"statement\":\"Stalls open.\",\"placeId\":\"grove\"}";
+        assertEquals("\"Night Market\" happens at 18:00 on day 3 (place: grove). In detail: \"Stalls open.\"",
+                state(SupportedLocale.EN, "DATED_EVENT", event));
+        assertEquals("\"Night Market\" accade il giorno 3 alle 18:00 (luogo: grove). Nel dettaglio: \"Stalls open.\"",
+                state(SupportedLocale.IT, "DATED_EVENT", event));
+        String bare = "{\"eventId\":\"comet\",\"name\":\"The Comet\",\"locale\":\"en\",\"at\":86400}";
+        assertEquals("\"The Comet\" happens at 00:00 on day 2.", state(SupportedLocale.EN, "DATED_EVENT", bare));
+        assertNull(state(SupportedLocale.EN, "DATED_EVENT", bare.replace("86400", "-1")));
+        assertNull(state(SupportedLocale.EN, "DATED_EVENT", bare.replace("\"name\":\"The Comet\",", "")));
+        assertNull(state(SupportedLocale.EN, "DATED_EVENT", event.replace("\"grove\"", "3")));
+    }
+
     /** Travel states its duration only when the link took time; rest and recovery state their numbers in both locales. */
     @Test
     void statesTimeAndRestEvents() {

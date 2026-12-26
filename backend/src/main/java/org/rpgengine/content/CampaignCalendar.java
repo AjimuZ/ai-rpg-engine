@@ -1,8 +1,10 @@
 package org.rpgengine.content;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
@@ -37,7 +39,7 @@ public final class CampaignCalendar {
             if (found != null) {
                 throw new IllegalArgumentException("a campaign lives by one calendar");
             }
-            found = read(pack, rule);
+            found = read(pack, rule, place -> disclosed(snapshot.resolve(pack, place, "location")));
         }
         return found == null ? WorldCalendar.STANDARD : found;
     }
@@ -56,11 +58,11 @@ public final class CampaignCalendar {
      * The calendar the conditions of one pack are written against.
      *
      * @param pack compiled pack
-     * @return its own calendar, or {@link WorldCalendar#STANDARD}
+     * @return its own calendar, without the places of its events, or {@link WorldCalendar#STANDARD}
      */
     public static WorldCalendar own(CompiledPack pack) {
         Definition rule = rule(pack);
-        return rule == null ? WorldCalendar.STANDARD : read(pack, rule);
+        return rule == null ? WorldCalendar.STANDARD : read(pack, rule, place -> null);
     }
 
     /** The rule that declares the pack's calendar, or null. */
@@ -83,8 +85,24 @@ public final class CampaignCalendar {
         return Integer.parseInt(time.substring(0, 2)) * 60 + Integer.parseInt(time.substring(3));
     }
 
-    /** Copy a validated rule with its names in both languages. */
-    private static WorldCalendar read(CompiledPack pack, Definition rule) {
+    /**
+     * The moment a pack writes as a day of the campaign and a time.
+     *
+     * @param day day of the campaign, from 1
+     * @param time validated {@code HH:MM}, or null for midnight
+     * @return its world time
+     */
+    static long moment(int day, String time) {
+        return (day - 1) * WorldClock.DAY + (time == null ? 0 : minute(time) * WorldClock.MINUTE);
+    }
+
+    /** Canonical ID of a place everybody may hear of, or null. */
+    private static String disclosed(CampaignPackSnapshot.Resolved place) {
+        return "secret".equals(place.definition().data().get("knowledge")) ? null : place.id();
+    }
+
+    /** Copy a validated rule with its names in both languages; {@code place} gives the canonical ID of a place that may be told. */
+    private static WorldCalendar read(CompiledPack pack, Definition rule, UnaryOperator<String> place) {
         var data = rule.data();
         var start = data.get("start") instanceof Map<?, ?> declared ? declared : Map.of();
         var parts = new ArrayList<WorldCalendar.Part>();
@@ -100,11 +118,21 @@ public final class CampaignCalendar {
         for (Map<?, ?> month : entries(data.get("months"))) {
             months.add(new WorldCalendar.Month((String) month.get("id"), name(pack, rule, "months", month), number(month.get("days"), 1)));
         }
+        var events = new ArrayList<WorldCalendar.Event>();
+        for (Map<?, ?> event : entries(data.get("events"))) {
+            events.add(new WorldCalendar.Event((String) event.get("id"), moment(number(event.get("day"), 1), (String) event.get("time")),
+                    WorldCalendar.Announce.of(event.get("announce") instanceof String told ? told : "before"),
+                    name(pack, rule, "events", event), event.get("description") == null ? null
+                            : text(pack, rule, "/events/" + event.get("id") + "/description"),
+                    event.get("place") instanceof String at ? place.apply(at) : null));
+        }
+        // The author's order decides between events of the same moment.
+        events.sort(Comparator.comparingLong(WorldCalendar.Event::at));
         return new WorldCalendar(start.get("time") instanceof String time ? minute(time) * WorldClock.MINUTE : 0,
                 parts.isEmpty() ? WorldCalendar.STANDARD.parts() : parts, weekdays,
                 index(weekdays.stream().map(WorldCalendar.Weekday::id).toList(), start.get("weekday")), months,
                 index(months.stream().map(WorldCalendar.Month::id).toList(), start.get("month")), number(start.get("day"), 1),
-                start.get("year") instanceof Number year ? Integer.valueOf(year.intValue()) : null);
+                start.get("year") instanceof Number year ? Integer.valueOf(year.intValue()) : null, events);
     }
 
     /** Where a named entry is, or 0 for one that is not named. */
@@ -114,7 +142,11 @@ public final class CampaignCalendar {
 
     /** The name of one entry as each reader is shown it. */
     private static WorldCalendar.Name name(CompiledPack pack, Definition rule, String group, Map<?, ?> entry) {
-        String field = "/" + group + "/" + entry.get("id") + "/name";
+        return text(pack, rule, "/" + group + "/" + entry.get("id") + "/name");
+    }
+
+    /** One text of the rule as each reader is shown it. */
+    private static WorldCalendar.Name text(CompiledPack pack, Definition rule, String field) {
         return new WorldCalendar.Name(word(pack, rule, field, "en"), word(pack, rule, field, "it"));
     }
 

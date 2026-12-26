@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Order.</b> The place, the world day and part of the day, up to {@value #MAX_PEOPLE} people, up to
  * {@value #MAX_PROMISES} promises, what is between the player and up to {@value #MAX_PEOPLE} people present, up to
- * {@value #MAX_QUESTS} quests, the player's conditions.
+ * {@value #MAX_QUESTS} quests, the player's conditions, and the next thing everybody knows to be coming within a week (P22.10-B).
  *
  * <p><b>Budget.</b> All facts together take at most {@value #MAX_BYTES} UTF-8 bytes as rendered, which the application's
  * estimator counts as 1,200 tokens. The short facts are placed first, in that order; then how the people speak (P22.4, ADR
@@ -44,6 +44,8 @@ final class SceneCard {
     static final int MAX_PROMISES = 4;
     /** Most quests. */
     static final int MAX_QUESTS = 4;
+    /** How far ahead somebody speaks of what the calendar announces: a week. */
+    static final long HORIZON = 7 * WorldClock.DAY;
     /** Most conditions, all told in one fact. */
     static final int MAX_CONDITIONS = 6;
     /** Longest description of a place or a person. */
@@ -278,6 +280,10 @@ final class SceneCard {
                             .map(condition -> shorten(condition.value(), MAX_LABEL) + foreign(condition, locale))
                             .collect(Collectors.joining(", "))), null, null));
         }
+        scene.calendar().ahead(scene.worldSeconds()).stream().filter(event -> event.at() - scene.worldSeconds() <= HORIZON).findFirst()
+                .ifPresent(event -> lines.add(new Line("scene.coming", (it ? "Tutti sanno che cosa arriva il giorno "
+                        : "Everybody knows what comes on day ") + day(scene.calendar(), event.at(), locale) + ": "
+                        + closed(called(event.name(), locale)), null, null)));
         return lines;
     }
 

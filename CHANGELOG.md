@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Dated events and what is coming (P22.10, second part), 26 December 2026
+
+- An adventure can say what happens on a given day, such as a market on the evening of day 3. You are told once when it happens, also when
+  you slept or traveled through it.
+- "Character, belongings and journal" has a new part, "What is coming": the events everybody knows of, and your promises that have a time,
+  with the days left and what happens if you miss them. It appears only when something is coming.
+- For authors: `events` in the calendar, and the condition `happened` ([details](docs/09-adventure-packs.md)).
+- The included adventures do not have dated events yet, but a promise with a time is listed in every playthrough.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — A calendar and a start hour for adventures (P22.10, first part), 26 December 2026
 
 - An adventure can name its parts of the day, weekdays and months. The page then shows, for example, "Day 1, 18:30 · Market Day, Dusk,

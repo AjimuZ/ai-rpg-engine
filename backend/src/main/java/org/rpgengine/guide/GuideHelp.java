@@ -38,7 +38,8 @@ public final class GuideHelp {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z]+)}");
     /** Every label {@link GuideKnowledge} and {@link GuideService} use. A language with another set is refused. */
     static final Set<String> LABELS = Set.of("place.title", "place.text", "place.keywords", "clock.title", "clock.text",
-            "clock.keywords", "growth.title", "growth.text", "growth.keywords", "resource.text", "resource.keywords",
+            "clock.keywords", "coming.text", "coming.place", "coming.keywords", "growth.title", "growth.text",
+            "growth.keywords", "resource.text", "resource.keywords",
             "condition.text", "condition.keywords", "ability.text", "ability.keywords", "item.text", "item.worn",
             "item.keywords", "loot.text", "loot.left", "loot.keywords", "quest.text", "quest.keywords", "quest.objective",
             "quest.outcome", "quest.status.available", "quest.status.active", "quest.status.suspended",

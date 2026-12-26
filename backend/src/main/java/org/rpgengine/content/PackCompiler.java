@@ -163,6 +163,10 @@ public final class PackCompiler {
             .map(FactionClockRules.Origin::token).collect(java.util.stream.Collectors.toUnmodifiableSet());
     /** A time of day on the 24-hour clock, {@code HH:MM}. */
     private static final java.util.regex.Pattern DAY_TIME = java.util.regex.Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
+    /** When a pack may tell of a dated event. */
+    private static final Set<String> ANNOUNCED = Set.of("before", "then", "never");
+    /** Last day of the world clock on which something can happen. */
+    private static final int LAST_DAY = (int) (WorldClock.END_SECONDS / WorldClock.DAY);
     /** What {@link #DAY_TIME} expects, as an author reads it. */
     private static final String DAY_TIME_TEXT = "Expected a time of day HH:MM from 00:00 to 23:59";
     /** Hands available when a pack's equipment rule does not say otherwise (docs/10 section 3). */
@@ -1469,7 +1473,8 @@ public final class PackCompiler {
         }
 
         /**
-         * The pack's calendar (P22.10, ADR 0094): the parts of a day, the days of a week, the months, and when a playthrough begins. It
+         * The pack's calendar (P22.10, ADR 0094): the parts of a day, the days of a week, the months, when a playthrough begins, and what
+         * happens on a date. It
          * only names the moments of the one world clock. What it leaves out keeps the engine's own reading, and {@code start} may only
          * name a day the calendar has. A pack has at most one, and an empty one is refused because it would say nothing.
          */
@@ -1502,8 +1507,9 @@ public final class PackCompiler {
                 month.close();
             }
             Fields start = f.object("start", false);
+            long begins = 0;
             if (start != null) {
-                start.matching("time", DAY_TIME, false, DAY_TIME_TEXT);
+                begins = CampaignCalendar.moment(1, start.matching("time", DAY_TIME, false, DAY_TIME_TEXT));
                 known(start, "weekday", weekdays, "weekdays");
                 String month = known(start, "month", months.keySet(), "months");
                 if (months.isEmpty() && (start.has("day") || start.has("year"))) {
@@ -1514,8 +1520,37 @@ public final class PackCompiler {
                     start.integer("year", 0, WorldCalendar.MAX_YEAR, null);
                 }
                 start.close();
-            } else if (parts.isEmpty() && weekdays.isEmpty() && months.isEmpty()) {
-                throw f.fail("start", "A calendar must name a start, parts of the day, weekdays or months");
+            } else if (parts.isEmpty() && weekdays.isEmpty() && months.isEmpty() && !f.has("events")) {
+                throw f.fail("start", "A calendar must name a start, parts of the day, weekdays, months or events");
+            }
+            calendarEvents(f, begins);
+        }
+
+        /**
+         * What happens once on a fixed day of the campaign. An event the player is told of may only name a public place; one that is never
+         * told is there for conditions alone.
+         */
+        private void calendarEvents(Fields f, long begins) {
+            var events = new HashSet<String>();
+            for (Fields event : f.has("events") ? f.objects("events", 1, WorldCalendar.MAX_EVENTS) : List.<Fields>of()) {
+                String id = event.id("id", true);
+                if (!events.add(id)) {
+                    throw event.fail("DUPLICATE", "id", "The calendar already has '" + id + "'");
+                }
+                atMost(event, "name", event.text("name", true), WorldCalendar.EVENT_NAME_MAX);
+                atMost(event, "description", event.text("description", false), WorldCalendar.EVENT_TEXT_MAX);
+                int day = event.integer("day", 1, LAST_DAY, null);
+                if (CampaignCalendar.moment(day, event.matching("time", DAY_TIME, false, DAY_TIME_TEXT)) <= begins) {
+                    throw event.fail("CONSTRAINT_CONFLICT", "day", "A dated event happens after the playthrough begins");
+                }
+                String announced = event.choice("announce", ANNOUNCED, "before");
+                String place = event.ref("place", LOCATION, false);
+                // A place of another pack is checked when the campaign reads the calendar, which then leaves a secret one out.
+                Definition named = place == null ? null : byId.get(place);
+                if (named != null && !announced.equals("never") && "secret".equals(named.data().get("knowledge"))) {
+                    throw event.fail("CONSTRAINT_CONFLICT", "place", "The player would be told of a secret location");
+                }
+                event.close();
             }
         }
 
@@ -1552,6 +1587,12 @@ public final class PackCompiler {
         @Override
         public Set<String> weekdays() {
             return calendarIds("weekdays");
+        }
+
+        /** Dated events of this pack's calendar read from raw data (P22.10). */
+        @Override
+        public Set<String> datedEvents() {
+            return calendarIds("events");
         }
 
         /** Identities of one list of the pack's calendar; a malformed entry is read as missing here and reported at the calendar. */

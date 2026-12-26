@@ -387,13 +387,18 @@ public class CommandExecutionService {
                         command instanceof TypedCommand.Speak speech ? jdbc.queryForObject("select definition_id from actor where "
                                 + "campaign_id = ? and id = ?", String.class, campaign, speech.recipientActorId()) : null,
                         tactical ? EncounterWriter.active(jdbc, campaign).orElseThrow().templateId() : null);
+        // The dated events already told; nothing is read for content that writes none on its calendar (P22.10-B).
+        var announced = still || catalog == null || catalog.calendar().events().isEmpty() ? Set.<String>of()
+                : Set.copyOf(jdbc.queryForList("select payload ->> 'eventId' from campaign_event where campaign_id = ? and event_type = "
+                        + "'DATED_EVENT'", String.class, campaign));
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
                 stored, clock, conditions, worn, encounter, learned, wornInstances, recipes, introductions, lessons, promises,
                 people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null,
                 command instanceof TypedCommand.Shopping deal ? catalog.merchants().get(jdbc.queryForObject("select definition_id "
-                        + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null);
+                        + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null,
+                announced);
     }
 
     /**

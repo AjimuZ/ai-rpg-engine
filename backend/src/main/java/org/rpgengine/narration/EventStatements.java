@@ -145,6 +145,18 @@ public final class EventStatements {
                 yield change == null || words == null ? null : change + (it ? " Ecco che cosa succede: \"" : " This is what happens: \"")
                         + words + "\"";
             }
+            case "DATED_EVENT" -> {
+                // P22.10-B: the author's words and the moment it happened, which a long wait may have left behind.
+                String happened = token(payload, "name");
+                String when = moment(it, number(payload, "at"));
+                String place = payload.has("placeId") ? token(payload, "placeId") : "";
+                String words = payload.has("statement") ? token(payload, "statement") : "";
+                yield happened == null || when == null || place == null || words == null ? null
+                        : "\"" + happened + "\"" + (it ? " accade " + when + (place.isEmpty() ? "" : " (luogo: " + place + ")") + "."
+                                + (words.isEmpty() ? "" : " Nel dettaglio: \"" + words + "\"")
+                        : " happens at " + when + (place.isEmpty() ? "" : " (place: " + place + ")") + "."
+                                + (words.isEmpty() ? "" : " In detail: \"" + words + "\""));
+            }
             case "PROMISE_MADE" -> {
                 // P22.5-C: the words are in the speech event of the same command.
                 String debtor = name(payload, "debtorActorId", names);

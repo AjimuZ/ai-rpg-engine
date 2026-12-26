@@ -361,8 +361,12 @@ V50 scope (P22.7-D) adds the table `campaign_romance`: whether the player allows
 is an adult, the farthest step and the tone. The check of `actor_episode` knows three more kinds. The table is dumped whole, and a restore
 needs no retirement step. `test_backup.py` has not been run on it, and no live V50 dump/restore rehearsal has been run.
 
+V51 scope (P22.10-B) adds no table and no column: a unique index on `campaign_event` keeps a dated event of the calendar from being told
+twice. It belongs to the schema part of the dump, so a restore needs no new step. `test_backup.py` has not been run on it, and no live
+V51 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V50 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V51 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

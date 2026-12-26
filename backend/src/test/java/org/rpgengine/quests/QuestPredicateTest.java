@@ -86,6 +86,15 @@ class QuestPredicateTest {
         assertThrows(IllegalStateException.class, () -> new QuestPredicate.PartOfDay(0, 60).value(FACTS));
     }
 
+    /** A dated event has happened from its moment on, and never stops having happened (P22.10-B). */
+    @Test
+    void whatHappenedStaysSo() {
+        assertTrue(new QuestPredicate.Happened(93_605).test(FACTS));
+        assertTrue(new QuestPredicate.Happened(60).test(FACTS));
+        assertFalse(new QuestPredicate.Happened(93_606).test(FACTS));
+        assertThrows(IllegalStateException.class, () -> new QuestPredicate.Happened(60).value(FACTS));
+    }
+
     /** The reputation atom is a number read from the standing toward exactly its faction (P15.2-A). */
     @Test
     void reputationReadsTheFactionStanding() {

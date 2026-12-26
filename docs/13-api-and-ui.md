@@ -580,6 +580,11 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
 - `calendar` (P22.10, [ADR 0094](adr/0094-a-calendar-names-the-moments-of-the-one-clock.md); written, not built, not run): the current
   moment in the adventure's words, `part`, nullable `weekday` and nullable `date` (`day`, `month`, nullable `year`). The page shows it
   after the clock: "Day 1, 18:30 · Market Day, Dusk, 3 Frost 412". The member is absent when no pack declares a calendar.
+- `coming` (P22.10-B, same decision; written, not built, not run): `events`, the next five dated events everybody knows of (`eventId`,
+  `name`, nullable `place`, `clock`, `calendar`), and `deadlines`, the next three promises of the player that are broken when their time
+  passes (`commitmentId`, nullable `creditor`, `terms`, `termsLocale`, `clock`, nullable `calendar`). The page shows them under "What is
+  coming" with the days left, "In 3 days · Day 5, 18:00 · Market Day, Dusk", and says what happens to a promise that is missed. The member is
+  absent when nothing is coming.
 - `character` (null for a legacy save without a player): `actorId`, `name`, `role`, `location` (`id`, nullable
   public `name`), `attributes` (`key`, `name`, stored `base` and `effective` value after active conditions),
   `skills`, and `derived` statistics recomputed from the pinned rules. `resources` (`key`, `name`, `minimum`,

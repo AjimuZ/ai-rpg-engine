@@ -18,9 +18,9 @@ import { ArtThumb } from './art-thumb';
 import { BondFacts } from './bond-facts';
 import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
-import { JournalEntry, PanelCalendar, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
+import { JournalEntry, PanelCalendar, PanelClock, PanelDeadline, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
 import {
-  attributeMessage, calendarPhrase, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
+  attributeMessage, calendarPhrase, clockMessage, comingPhrase, conditionMessage, deadlineMessage, displayName, fallbackNotice, informantMessage,
   promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
 } from './campaign-messages';
 import { Phrase, PhraseText } from './phrase';
@@ -36,6 +36,27 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
         <p data-clock><strong i18n="@@campaign.panels.clockLabel">In-world time</strong>: {{ clock(current) }}@if (current.calendar; as named) { <span data-calendar> · <app-phrase [runs]="calendar(named)" /></span> }</p>
         @if (!current.contentAvailable) {
           <p class="notice" role="note" data-content-missing i18n="@@campaign.panels.contentMissing">Adventure names and quests cannot be shown because the adventure content is unavailable. The numbers below are exact.</p>
+        }
+
+        @if (current.coming; as ahead) {
+          <section aria-labelledby="coming-title" data-coming>
+            <h4 id="coming-title" i18n="@@campaign.panels.coming">What is coming</h4>
+            <ul>
+              @for (event of ahead.events; track event.eventId) {
+                <li [attr.data-dated]="event.eventId">
+                  <p><strong [attr.lang]="event.name.locale">{{ event.name.text }}</strong>@if (event.place; as place) { <span data-dated-place> · <span [attr.lang]="place.name?.locale ?? null">{{ name(place.name, place.id) }}</span></span> }</p>
+                  <p class="muted"><app-phrase [runs]="coming(current, event)" /></p>
+                </li>
+              }
+              @for (deadline of ahead.deadlines; track deadline.commitmentId) {
+                <li [attr.data-deadline]="deadline.commitmentId">
+                  <p [attr.lang]="deadline.termsLocale">{{ deadline.terms }}</p>
+                  <p class="muted"><app-phrase [runs]="coming(current, deadline)" /></p>
+                  <p class="muted" data-missed>{{ missed(deadline) }}</p>
+                </li>
+              }
+            </ul>
+          </section>
         }
 
         @if (current.character; as hero) {
@@ -278,6 +299,14 @@ export class CampaignPanels {
 
   /** This moment in the adventure's own words. */
   calendar(named: PanelCalendar): Phrase { return calendarPhrase(named); }
+
+  /** How far away an announced moment is, with the clock and the adventure's own words. */
+  coming(now: { readonly clock: PanelClock }, moment: { readonly clock: PanelClock; readonly calendar: PanelCalendar | null }): Phrase {
+    return comingPhrase(now.clock, moment.clock, moment.calendar, this.locale);
+  }
+
+  /** What becomes of a promise whose deadline passes. */
+  missed(deadline: PanelDeadline): string { return deadlineMessage(deadline); }
 
   /** Localized attribute value with its base when a condition changed it. */
   attributeText(attribute: Parameters<typeof attributeMessage>[0]): string { return attributeMessage(attribute, this.locale); }

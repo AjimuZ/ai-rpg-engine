@@ -3568,6 +3568,60 @@
       <target>Scadenza: <ph id="0" equiv="due" disp="clock" /></target>
       </segment>
     </unit>
+    <unit id="campaign.panels.comingToday">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:354</note>
+      </notes>
+      <segment>
+        <source>Today</source>
+      <target>Oggi</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.comingTomorrow">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:355</note>
+      </notes>
+      <segment>
+        <source>Tomorrow</source>
+      <target>Domani</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.comingInDays">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:356</note>
+      </notes>
+      <segment>
+        <source>In <ph id="0" equiv="days" disp="new Intl.NumberFormat(locale).format(days)" /> days</source>
+      <target>Tra <ph id="0" equiv="days" disp="new Intl.NumberFormat(locale).format(days)" /> giorni</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.deadlineUnnamed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:364</note>
+      </notes>
+      <segment>
+        <source>After that, this promise is broken.</source>
+      <target>Dopo quel momento, questa promessa è infranta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.deadline">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:365</note>
+      </notes>
+      <segment>
+        <source>After that, your promise to <ph id="0" equiv="creditor" disp="creditor" /> is broken.</source>
+      <target>Dopo quel momento, la tua promessa a <ph id="0" equiv="creditor" disp="creditor" /> è infranta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.coming">
+      <notes>
+        <note category="location">src/app/campaign/campaign-panels.ts:43</note>
+      </notes>
+      <segment>
+        <source>What is coming</source>
+      <target>Che cosa sta per arrivare</target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.keptByWord">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:360</note>

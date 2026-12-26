@@ -56,6 +56,17 @@ class EventWordingTest {
                 "{\"actorId\":\"" + PLAYER + "\",\"questId\":\"survey\"}"));
     }
 
+    /** The place of a dated event is called what the pack calls it (P22.10-B). */
+    @Test
+    void aDatedEventNamesItsPlace() {
+        String event = "{\"eventId\":\"feast\",\"name\":\"Lantern Feast\",\"locale\":\"en\",\"at\":64800,\"placeId\":\"grove\"}";
+        assertEquals("\"Lantern Feast\" happens at 18:00 on day 1 (place: Lantern Grove).",
+                state(quests, SupportedLocale.EN, "DATED_EVENT", event));
+        assertEquals("\"Lantern Feast\" accade il giorno 1 alle 18:00 (luogo: Boschetto delle lanterne).",
+                state(quests, SupportedLocale.IT, "DATED_EVENT", event));
+        assertEquals("\"Lantern Feast\" happens at 18:00 on day 1 (place: grove).", state(null, SupportedLocale.EN, "DATED_EVENT", event));
+    }
+
     /** An objective's own full stop does not end the sentence it is put in, and an outcome without a description keeps its identity. */
     @Test
     void authoredTextFitsTheSentence() {
