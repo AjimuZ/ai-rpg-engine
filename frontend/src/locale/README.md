@@ -130,7 +130,8 @@ and one `campaign.panels.*` message, which made 1488 units. The page of a moment
 also while a moment waited, which made 1491 units. Endings in the in-game book (P22.11-C) add three `campaign.book.*` messages, which made
 1494 units. Attempts (P22.12-A) add seven `campaign.actions.*`, five `campaign.difficulty.*` and three `campaign.receipt.*` messages, which
 made 1509 units. Contests with a person (P22.12-B) add eleven `campaign.actions.*`, four `campaign.receipt.*` and one each of
-`campaign.command.*`, `campaign.error.*` and `campaign.panels.*`, so the catalog now holds 1527 units, under the same terms.
+`campaign.command.*`, `campaign.error.*` and `campaign.panels.*`, which made 1527 units. Investigations (P22.12-C) add two `campaign.actions.*` and
+one `campaign.panels.*` message, so the catalog now holds 1530 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

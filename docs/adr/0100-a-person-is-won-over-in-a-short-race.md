@@ -56,7 +56,8 @@ several ways are open, some of them offend, and what the player has learned abou
 - V56 adds no table: a unique index refuses the same standing twice in one round of a contest, `actor_episode` knows the kind `CONTEST` and
   `relationship_change` the cause `CONTEST_ENDED`.
 - A step is not speech. It does not make `spokenWith` true, is no `spoken-to` cause and does not tell the player somebody's name.
-- A want whose fact nobody tells can never be given. The compiler does not notice it yet; that check comes with investigations (P22.12-C).
+- A want whose fact nothing teaches can never be given. Since P22.12-C the import report says so
+  ([ADR 0101](0101-a-question-of-a-quest-has-three-ways-to-its-answer.md)).
 - Losing with nothing to lose costs only the days until the next try. An author who wants it to matter writes a `setback` or a condition.
 - Words that the player types never propose a step. While a [moment](0097-a-moment-begins-by-itself-and-the-player-decides.md) waits for a
   decision, a step uses up one of its commands like anything else.

@@ -151,6 +151,16 @@ final class Expressions {
         Set<String> attempts();
 
         /**
+         * Told of every fact of this pack that a condition asks to be known (P22.12-C), so that the compiler can say when nothing teaches
+         * it.
+         *
+         * @param owner the place or NPC that declares it
+         * @param fact its identity there
+         * @param at where the condition asks for it
+         */
+        void asksFor(String owner, String fact, SourceLocation at);
+
+        /**
          * How an already resolved moment can end (P22.11): the identities of its choices and {@link PackCompiler#OTHERWISE}, none when it
          * only tells something, or null when the moment is not local.
          */
@@ -539,6 +549,9 @@ final class Expressions {
                     if (name.equals("knows") && declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
                         throw error("CONSTRAINT_CONFLICT", PackDocument.child(at, "fact"),
                                 "Nobody can know '" + fact + "': as a rumor it is not marked true. Use 'heard'");
+                    }
+                    if (name.equals("knows")) {
+                        context.asksFor(owner, fact, document.location(at));
                     }
                 }
                 case "momentOver" -> reference(argument, at, MOMENT);

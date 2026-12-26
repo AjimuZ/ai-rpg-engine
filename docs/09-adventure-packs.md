@@ -292,14 +292,15 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 | Character creation | Allowed names/backgrounds/roles, attribute budget, skills, starting items and abilities |
 | Progression profile | Thresholds, rewards, purchase choices, unlock requirements, caps |
 
-P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1, `rest` since P10.4, and `calendar` and `activities` since P22.10), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates, and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below), and since P22.11-A moments (below), the definitions of the kind `anchor`. With them every kind has a semantic schema.
+P04.2 implements the semantic shapes for rule (`attributes`, `resources`, `rarityTiers`, plus `derivedStats` and `equipment` since P10.1, `rest` since P10.4, and `calendar` and `activities` since P22.10), location, faction, NPC, item, skill, ability, condition and creation definitions in `PackCompiler`; each `data` object is closed, so unknown fields are errors. Rule definitions supply the attribute, resource and rarity vocabularies that items, creation profiles and abilities are checked against. Item appearance identities are unique per pack and items must name a defined rarity tier when tiers exist. Creation profiles bound attribute and skill budgets, archetype presets and starting stacks. P04.3 adds quest definitions: visibility, initial status (`undiscovered`/`available`), optional issuer/faction, an optional `availableWhen` predicate, 1..32 objectives with `when` predicates (since P22.12-C with a `discovery` instead, [below](#7-bounded-expressions-and-effects)), and 1..8 outcomes (`success`/`failure`/`alternative`, at least one success) with optional item rewards and consequence texts. Since P11.1 encounter definitions and the `combat` rule type are implemented (below), and since P13.6-A progression definitions (below), and since P22.11-A moments (below), the definitions of the kind `anchor`. With them every kind has a semantic schema.
 
-**Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`, or where its `schedule` puts it when the pack's calendar begins at another hour than 00:00 (P22.10). A `knowledge: secret` NPC is there too, hidden from the player. Four situations compile with a warning:
+**Every NPC a pack declares is in the campaign from the start (P15.7-A; written, not compiled, not run).** [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md). It stands at its `location`, or where its `schedule` puts it when the pack's calendar begins at another hour than 00:00 (P22.10). A `knowledge: secret` NPC is there too, hidden from the player. Five situations compile with a warning:
 
 - `TOO_MANY_NPCS`: the pack and its direct dependencies declare more than 500 NPCs. No campaign can be created from it (`CREATION_CONTENT_UNSUPPORTED`).
 - `LONG_NPC_NAME`: the name has more than 120 characters, and a campaign cuts it there. A translated name is cut without a warning.
 - `CROWDED_LOCATION`: more than 64 NPCs start at one location, and a player in a place that crowded perceives nobody. Since P22.6-A it counts everybody at their `location`, also those who start somewhere else.
 - `NAME_GIVEN_AWAY`: a public text of an NPC with a `knownAs` label contains its name (P22.4-B, below).
+- `FACT_NOT_TAUGHT`: a condition `knows` or a want of a contest reads a fact that no topic tells, no activity finds and no change of a life shows (P22.12-C, [below](#7-bounded-expressions-and-effects)). It is reported once for each fact.
 
 The `npcs.json` of each bundled sample is a working example with a witness, a report route, a daily routine (P15.7-B), character cards (P22.4-A), topics (P22.5-A) and, with its `locations.json`, rumors (P22.5-B). Since P13.6-H the files of `sample-adventure/` are also an example of a merchant, a `progression` definition, an encounter `reward`, a carried item and quest experience, since P22.10-E of a calendar with a dated event, activities and a meeting, and since P22.11-D, in `moments.json`, of a moment that only tells, one with choices and two endings of one route, and, in `npcs.json`, of a topic that opens after a choice.
 
@@ -777,6 +778,7 @@ player can spend time on at a place ([ADR 0095](adr/0095-an-activity-is-what-the
 | `effects` | What comes of it for the character: `heal`, `modifyResource`, `createItem` and `conditional`. `heal` needs a `combat` rule in this pack (`CONSTRAINT_CONFLICT`). All branches together create at most 64 units (`RANGE`) | Only time passes |
 | `limit` | `{times, every}`: 1..99 times each `day` or in the whole `campaign` | As often as the player likes |
 | `check` | How it can fail (P22.12-A), see below | It always gives what the author wrote |
+| `reveals` | Up to 4 facts the character finds out, `{of, fact}` each (P22.12-C), see below | It finds nothing out |
 
 ```json
 {"id": "rules.activities", "kind": "rule", "data": {"ruleType": "activities", "activities": [
@@ -820,6 +822,35 @@ or hinders have to reach the difficulty. The player reads the difficulty, the bo
 - A failure must leave the story a way on. Do not make an attempt with a `limit` in the campaign the only way to something the player needs.
 - Write `why` without a full stop, because it stands in a list, and keep secrets out of it. `success` and `failure` are read only when it went so.
 - They are translated with `/activities/<id>/check/success`, `/activities/<id>/check/failure` and `/activities/<id>/check/modifiers/<id>/why`.
+
+**Investigations (P22.12-C; written, not built, not run).** An activity can find something out, and a quest can ask a question
+([ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md)).
+
+- `reveals` of an activity takes entries like those of a topic, but `of` is always written: the place or person of this pack that declares the
+  fact (`REFERENCE_UNKNOWN`). Each fact is named once (`DUPLICATE`), and a rumor only when its `truth` is `true` (`CONSTRAINT_CONFLICT`). With a
+  `check` the character finds it only when the attempt succeeds.
+- The player reads whether there is something new to find out, not what. The text of the fact is what they read afterwards, so write it as
+  something one can see or conclude.
+- An objective of a quest takes `"discovery": {of, fact}` in place of `when` (both are `CONSTRAINT_CONFLICT`). Write its `description` as the
+  question. While the quest is under way it is met as soon as the character knows the fact, whoever told it, and the quest then shows the fact
+  as the answer. What a change of a life shows counts from the next command on.
+- A discovery needs at least **three ways**, with `"optional": true` one (`CONSTRAINT_CONFLICT`). A way is another person with a topic that
+  reveals the fact, or another activity that finds it. Several topics of one person are one way. A way whose condition asks for the fact itself
+  is none, also when it asks through other facts, or for one that is only ever learned together with the answer.
+- One of the ways must be **lasting**: a person, an activity without a `check`, or one whose `limit` is not for the whole campaign. If its
+  condition asks for another fact, that one needs a lasting way too.
+- The compiler does not look at other conditions. Do not let all three ways wait for the same event, person or place.
+- All quests of a pack have at most 64 discoveries (`LIMIT`).
+
+```json
+"objectives": [{"id": "who", "description": "Who cut the nets?", "discovery": {"of": "harbor", "fact": "culprit"}}]
+```
+
+```json
+{"id": "search-pier", "name": "Search the pier", "minutes": 30, "place": "harbor", "reveals": [{"of": "harbor", "fact": "culprit"}],
+ "check": {"attribute": "might", "difficulty": "demanding", "success": "Behind a crate you find a knife.",
+  "failure": "The tide has taken what there was."}}
+```
 
 **Meetings (P22.10-D; written, not built, not run).** An NPC with a `schedule` may list 1..4 `meetings`, the places where it agrees to meet the
 player ([ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md)). Without a schedule the field is `CONSTRAINT_CONFLICT`,
@@ -872,9 +903,9 @@ is the player's choice among the ways the author wrote, and the page shows how i
   Approaches and wants share their identifiers (`DUPLICATE`).
 - With one demanding approach a bonus of 0, 2 or 4 wins 31, 70 or 93 contests out of 100. A known want makes that 46, 80 or 95. An approach that
   always offends wins only 3, 15 or 38. After three wants one success is enough.
-- Each want has a fact of its own (`DUPLICATE`), not a rumor unless its `truth` is `true` (`CONSTRAINT_CONFLICT`). Let a topic or somebody else
-  tell the fact: a want that nothing teaches is never offered, and the compiler does not notice it yet. The words of a want are read only by a
-  player who knows the fact.
+- Each want has a fact of its own (`DUPLICATE`), not a rumor unless its `truth` is `true` (`CONSTRAINT_CONFLICT`). Let a topic, somebody
+  else or an activity teach the fact: a want that nothing teaches is never offered, and the report warns with `FACT_NOT_TAUGHT`. The words of a
+  want are read only by a player who knows the fact.
 - An offence strains whether the step helps or not, but not on the step that wins. The player reads `why` before trying. Write it without a full
   stop and keep secrets out of it; the same holds for the `why` of a modifier.
 - A contest that is not decided stays where it is, also for days. A won one is over for good. A lost one begins again from nothing after

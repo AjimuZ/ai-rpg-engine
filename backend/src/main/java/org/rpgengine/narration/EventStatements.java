@@ -183,11 +183,14 @@ public final class EventStatements {
                         : actor + " learns that " + knownAs + " is called " + learned + ".";
             }
             case "FACT_LEARNED" -> {
-                // P22.5-A: the author's words, in the language the campaign had when they were told.
+                // P22.5-A: the author's words, in the language the campaign had when they were told. Nobody tells what the character
+                // found out by an activity (P22.12-C).
                 String actor = name(payload, "actorId", names);
+                boolean told = payload.has("informantActorId");
                 String informant = name(payload, "informantActorId", names);
                 String fact = token(payload, "statement");
-                yield actor == null || informant == null || fact == null ? null
+                yield actor == null || told && informant == null || fact == null ? null
+                        : !told ? actor + (it ? " scopre: \"" : " finds out: \"") + fact + "\""
                         : it ? informant + " dice a " + actor + ": \"" + fact + "\""
                         : informant + " tells " + actor + ": \"" + fact + "\"";
             }

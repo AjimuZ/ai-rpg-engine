@@ -134,7 +134,11 @@ class EventStatementsTest {
         assertEquals("Warden tells Mira: \"The stones were moved.\"", state(SupportedLocale.EN, "FACT_LEARNED", told));
         assertEquals("Warden dice a Mira: \"The stones were moved.\"", state(SupportedLocale.IT, "FACT_LEARNED", told));
         assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"statement\"", "\"other\"")));
-        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace("\"informantActorId\"", "\"other\"")));
+        // What the character found out by an activity has no informant; one who is there but cannot be named leaves no statement.
+        String found = told.replace("\"informantActorId\"", "\"other\"");
+        assertEquals("Mira finds out: \"The stones were moved.\"", state(SupportedLocale.EN, "FACT_LEARNED", found));
+        assertEquals("Mira scopre: \"The stones were moved.\"", state(SupportedLocale.IT, "FACT_LEARNED", found));
+        assertNull(state(SupportedLocale.EN, "FACT_LEARNED", told.replace(WARDEN.toString(), new UUID(9, 9).toString())));
         assertTrue(EventStatements.referencedActors(tools.jackson.databind.json.JsonMapper.shared().readTree(told)).contains(WARDEN));
     }
 

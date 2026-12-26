@@ -171,13 +171,21 @@ function attemptFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] 
 
 function hopelessMessage(): string { return $localize`:@@campaign.actions.attemptHopeless:This is beyond you for now: no roll could succeed.`; }
 
+/** Whether an activity still teaches the character something; what it is stays with the server until then. */
+function findsMessage(finds: boolean): string {
+  return finds ? $localize`:@@campaign.actions.findsNew:By doing this you can find out something new.`
+    : $localize`:@@campaign.actions.findsNothing:There is nothing new to find out by doing this.`;
+}
+
 /**
- * The line beside an activity: how long it takes, with the chance of one that can fail, or, when it cannot begin now, why. The engine
+ * The line beside an activity: how long it takes, with the chance of one that can fail and whether it finds something out, or, when it
+ * cannot begin now, why. The engine
  * gives one code for another hour and for a limit that is reached, and the listing says which of the two it is.
  */
 function activityDetail(activity: ActionActivity, wording: ActionWording): Phrase {
   if (activity.blocked === null) {
-    return sentences(plain(takesMessage(activity.seconds, wording.locale)), activity.attempt === null ? [] : plain(chanceMessage(activity.attempt.percent, wording.locale)));
+    return sentences(plain(takesMessage(activity.seconds, wording.locale)), activity.attempt === null ? [] : plain(chanceMessage(activity.attempt.percent, wording.locale)),
+      activity.finds === null ? [] : plain(findsMessage(activity.finds)));
   }
   if (activity.blocked === 'COMMAND_PREREQUISITE_UNMET' && activity.attempt !== null) {
     return plain(hopelessMessage());
@@ -507,7 +515,7 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     if (activity !== undefined) {
       facts.push(activity.description === null ? [] : [{ text: activity.description.text, lang: activity.description.locale }],
         plain(takesMessage(activity.seconds, wording.locale)), ...needs(activity, wording),
-        ...(activity.attempt === null ? [] : attemptFacts(activity.attempt, wording)));
+        ...(activity.attempt === null ? [] : attemptFacts(activity.attempt, wording)), activity.finds === null ? [] : plain(findsMessage(activity.finds)));
       if (activity.limit !== null) {
         const count = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(activity.limit.left);
         facts.push(plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityLeftToday:Times you can still do this today: ${count}:count:.`

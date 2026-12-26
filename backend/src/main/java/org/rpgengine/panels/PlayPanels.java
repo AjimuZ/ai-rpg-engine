@@ -242,7 +242,7 @@ public class PlayPanels {
         }
         var known = knowledge(campaign, player, revision, content);
         return new Panels(scope, locale.tag(), content != null, clock, character, resources, conditions, abilities,
-                inventory, equipment, quests(campaign, content, locale, revision),
+                inventory, equipment, quests(campaign, player, content, locale, revision),
                 known, bonds(campaign, player, content, locale), journal,
                 GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
                 GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale), calendar,
@@ -284,9 +284,10 @@ public class PlayPanels {
     /**
      * Discovered quests with their objectives and outcome. A stored quest the pinned rules no longer know, an
      * undiscovered quest and a hidden background quest that has not ended are left out; without loadable
-     * content no quest can be classified, so none is listed.
+     * content no quest can be classified, so none is listed. An objective that asks a question carries its answer once it is
+     * met (P22.12-C).
      */
-    List<Quest> quests(UUID campaign, PanelContent content, SupportedLocale locale, long revision) {
+    List<Quest> quests(UUID campaign, UUID player, PanelContent content, SupportedLocale locale, long revision) {
         if (content == null) {
             return List.of();
         }
@@ -301,6 +302,7 @@ public class PlayPanels {
                 rs -> {
                     satisfied.add(rs.getString(1) + "\u0000" + rs.getString(2));
                 }, campaign, revision);
+        var answers = answers(campaign, player, content, locale, revision);
         var result = new ArrayList<Quest>();
         // Rules are visited in identity order. A quest without a row has not been evaluated yet and stands at its
         // initial status, so one that starts available is discovered from the first revision on.
@@ -314,9 +316,10 @@ public class PlayPanels {
             var objectives = new ArrayList<Objective>();
             if (status != QuestStatus.AVAILABLE) {
                 for (var objective : rule.objectives()) {
+                    boolean met = satisfied.contains(id + "\u0000" + objective.id());
                     objectives.add(new Objective(objective.id(),
                             content.text(locale, id, "/objectives/" + objective.id() + "/description").orElse(null),
-                            objective.optional(), satisfied.contains(id + "\u0000" + objective.id())));
+                            objective.optional(), met, met && objective.discovery() != null ? answers.get(objective.discovery()) : null));
                 }
             }
             Outcome outcome = null;
@@ -335,6 +338,26 @@ public class PlayPanels {
                     content.text(locale, id, "/summary").orElse(null), status.wire(), (long) state[3], objectives, outcome));
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * What the character knows of the facts the quests ask for, as the playthrough keeps it: a fact the world corrected answers nothing.
+     *
+     * @return the statements by pack fact
+     */
+    private Map<String, Text> answers(UUID campaign, UUID player, PanelContent content, SupportedLocale locale, long revision) {
+        String[] asked = content.quests().quests().values().stream().flatMap(quest -> quest.objectives().stream())
+                .map(QuestRules.Objective::discovery).filter(Objects::nonNull).distinct().toArray(String[]::new);
+        var answers = new HashMap<String, Text>();
+        if (asked.length > 0 && player != null) {
+            jdbc.query("select c.fact_ref, c.statement, c.statement_locale from knowledge_belief b join knowledge_claim c on "
+                    + "c.campaign_id = b.campaign_id and c.id = b.claim_id where b.campaign_id = ? and b.holder_actor_id = ? and "
+                    + "b.stance = 'KNOWS' and b.superseded_revision is null and c.superseded_revision is null and "
+                    + "b.learned_revision <= ? and c.statement is not null and c.fact_ref = any(cast(? as text[]))", rs -> {
+                        answers.put(rs.getString(1), new Text(rs.getString(2), rs.getString(3), !locale.tag().equals(rs.getString(3))));
+                    }, campaign, player, revision, asked);
+        }
+        return answers;
     }
 
     /** What the player knows and has promised, from the typed records only, newest first and capped. */
@@ -566,8 +589,13 @@ public class PlayPanels {
     /** One worn item instance with the hands it occupies. */
     public record Worn(UUID itemId, String definitionId, Text name, String slot, int hands) { }
 
-    /** An objective of a started quest with whether the engine has recorded it as satisfied. */
-    public record Objective(String id, Text description, boolean optional, boolean satisfied) { }
+    /**
+     * An objective of a started quest.
+     *
+     * @param satisfied whether the engine has recorded it as satisfied
+     * @param answer what the character found out, for one that asks a question and is met, or null (P22.12-C)
+     */
+    public record Objective(String id, Text description, boolean optional, boolean satisfied, Text answer) { }
 
     /** Item units an ending settled, as the pinned outcome declares them. */
     public record Reward(String itemId, Text name, int quantity) { }

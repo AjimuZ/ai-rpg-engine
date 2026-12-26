@@ -270,7 +270,7 @@ final class LocalActionResolver {
      * @param recipes the latest version of each recipe the player learned, read for learning and entry (P15.4-B)
      * @param introductions the names the player learns in this talk: the person's own first (P22.4-B), then those of others that the
      *        chosen topic gives (P22.5-B.2)
-     * @param lessons the facts the chosen topic teaches the player, in the author's order (P22.5-A)
+     * @param lessons the facts the chosen topic teaches the player (P22.5-A) or the activity can find out (P22.12-C), in the author's order
      * @param promises the player's open promises, and the language of a new one (P22.5-C)
      * @param people everybody whose life can still change (P22.6-A)
      * @param bond the stage this talk begins or how the person takes this gift (P22.7-B), or what becomes of a romance (P22.7-D)
@@ -851,12 +851,15 @@ final class LocalActionResolver {
         /**
          * The person spoken to tells a fact of the chosen topic (P22.5-A, ADR 0077) or a rumor (P22.5-B, ADR 0078). The event carries
          * the words the author wrote, and the player knows them, or has heard them, from that person. The claim is written once in a
-         * campaign; a second learner only adds a belief.
+         * campaign; a second learner only adds a belief. What an activity finds out has no informant (P22.12-C).
          */
         private void told(Lessons.Lesson lesson, UUID informant) {
-            event(lesson.hearsay() ? "RUMOR_HEARD" : "FACT_LEARNED", EventVisibility.PUBLIC, payload()
-                    .put("actorId", snapshot.player().toString()).put("informantActorId", informant.toString())
-                    .put("statement", lesson.statement()).put("locale", lesson.locale()));
+            var learned = payload().put("actorId", snapshot.player().toString());
+            if (informant != null) {
+                learned.put("informantActorId", informant.toString());
+            }
+            event(lesson.hearsay() ? "RUMOR_HEARD" : "FACT_LEARNED", EventVisibility.PUBLIC,
+                    learned.put("statement", lesson.statement()).put("locale", lesson.locale()));
             int source = events.size() - 1;
             UUID claim = lesson.claimId();
             if (claim == null) {
@@ -868,7 +871,8 @@ final class LocalActionResolver {
             knowledge.add(new KnowledgeChange.Belief(UUID.nameUUIDFromBytes((snapshot.operationId() + "/told/" + lesson.factRef())
                     .getBytes(StandardCharsets.UTF_8)), snapshot.player(), claim,
                     lesson.hearsay() ? KnowledgeChange.Stance.RUMORED : KnowledgeChange.Stance.KNOWS,
-                    KnowledgeChange.Acquisition.TOLD, informant, null, lesson.replaces(), source));
+                    informant == null ? KnowledgeChange.Acquisition.OBSERVED : KnowledgeChange.Acquisition.TOLD, informant, null,
+                    lesson.replaces(), source));
         }
 
         /**
@@ -1530,8 +1534,11 @@ final class LocalActionResolver {
             if (contestOver != null) {
                 said.add(contestOver);
             }
-            snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
-                    : new SocialFacts.Learned(lesson.factRef())));
+            // An attempt that failed found nothing out (P22.12-C).
+            if (snapshot.attempt() == null || succeeded) {
+                snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
+                        : new SocialFacts.Learned(lesson.factRef())));
+            }
             if (progress != null && snapshot.society().settled() != null) {
                 progress.notes().stream().filter(note -> note.type().equals("ENCOUNTER_SETTLED")).forEach(note -> said.addAll(
                         SocialFacts.Fight.settled(snapshot.society().settled(), (String) note.payload().get("outcome"))));
@@ -1787,7 +1794,8 @@ final class LocalActionResolver {
         /**
          * An activity (P22.10-C): it is told with the author's words, then what it costs and uses up, then what comes of it. The time it
          * takes becomes the command's elapsed world time, and the event keeps the day it began on, which a daily limit counts. With a
-         * check it is an attempt (P22.12-A): the event already says how it went, and time, costs and items are gone either way.
+         * check it is an attempt (P22.12-A): the event already says how it went, and time, costs and items are gone either way. What it
+         * finds out (P22.12-C) follows at once, unless it failed.
          */
         private void activity(TypedCommand.DoActivity command, CommandRuleCatalog catalog) {
             var activity = catalog.activities().get(command.activityId());
@@ -1814,7 +1822,11 @@ final class LocalActionResolver {
                 details.set("attempt", attempt.deepCopy());
             }
             event("ACTIVITY_DONE", EventVisibility.PUBLIC, done);
-            carryOut(activity.contract(), activity.items(), check == null || succeeded ? activity.contract() : check.setback(), catalog);
+            boolean brought = check == null || succeeded;
+            if (brought) {
+                snapshot.lessons().forEach(lesson -> told(lesson, null));
+            }
+            carryOut(activity.contract(), activity.items(), brought ? activity.contract() : check.setback(), catalog);
         }
 
         /**

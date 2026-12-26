@@ -321,11 +321,13 @@ public final class ExplorationOptions {
      * @param weekdays names of the days it can begin on, or none when it can begin on every day
      * @param limit how often it can be done, or null without a limit
      * @param attempt what it would be rolled with, or null when it cannot fail
+     * @param finds whether there is something new to find out by it, or null when it is not about finding anything out (P22.12-C)
      * @param blocked why it cannot be done now, or null when it can: {@code ACTIVITY_CLOSED}, {@code PREREQUISITE_UNMET} when no dice
      *        could bring it off, or {@code RESOURCE_INSUFFICIENT}
      */
     public record Activity(String activityId, Words name, Words description, long seconds, List<Cost> costs, List<Units> items,
-            List<Words> partsOfDay, List<Words> weekdays, Limit limit, Attempt attempt, OperationAdmissionFailure.Kind blocked) {
+            List<Words> partsOfDay, List<Words> weekdays, Limit limit, Attempt attempt, Boolean finds,
+            OperationAdmissionFailure.Kind blocked) {
         /** Freeze the lists. */
         public Activity {
             costs = List.copyOf(costs);
@@ -946,7 +948,9 @@ public final class ExplorationOptions {
                     activity.hours().weekdayNames().stream().map(name -> words(name.in(locale))).toList(),
                     limit == null ? null : new Limit(limit.times(), limit.every().token(),
                             Activities.left(jdbc, campaign, player, entry.getKey(), limit, now)),
-                    check == null ? null : attempt(check, Attempts.read(jdbc, campaign, player, check, catalog), locale), refusal));
+                    check == null ? null : attempt(check, Attempts.read(jdbc, campaign, player, check, catalog), locale),
+                    activity.reveals().isEmpty() ? null : !Lessons.known(jdbc, campaign, player, activity.reveals(), catalog).isEmpty(),
+                    refusal));
             if (listed.size() == MAX_ACTIVITIES) {
                 break;
             }

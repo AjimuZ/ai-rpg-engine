@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Finding things out (P22.12, third part), 26 December 2026
+
+- Something you spend time on can now find something out, if the adventure's author wrote it. The page says whether there is something new to
+  find that way, not what it is. When it can fail, you find it only if you succeed.
+- A quest can ask a question. Once your character knows the answer, from a person or by looking, the quest shows it, in the panel and in the book.
+- For authors: `reveals` of an activity, `discovery` of an objective, and a check at import that every question a quest needs has at least three
+  ways to its answer, one of which no dice can close. A fact that something waits for and nothing teaches is reported as a warning
+  ([details](docs/09-adventure-packs.md)).
+- The included adventures have no investigation yet. The database does not change.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no browser showed the page and no model told a
+  discovery.
+
 ## Unreleased — Winning somebody over (P22.12, second part), 26 December 2026
 
 - You can now try to win a person over for something, if the adventure's author wrote it. It is a short race: you choose what to say or do step by

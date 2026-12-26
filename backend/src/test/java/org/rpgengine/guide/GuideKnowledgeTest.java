@@ -207,8 +207,8 @@ class GuideKnowledgeTest {
         var place = new PlayPanels.Place("trailhead", text("Trailhead"));
         var player = new PlayPanels.Character(UUID.randomUUID(), "Player", null, place, List.of(), List.of(), List.of());
         var survey = new PlayPanels.Quest("survey", text("Find the Waystone"), text("Visit the grove."), "active", 1,
-                List.of(new PlayPanels.Objective("reach", text("Reach the grove."), false, false),
-                        new PlayPanels.Objective("provisions", text("Bring food."), true, true)), null);
+                List.of(new PlayPanels.Objective("reach", text("Reach the grove."), false, false, null),
+                        new PlayPanels.Objective("provisions", text("Bring food."), true, true, null)), null);
         var gate = new PlayPanels.Quest("other:pack#gate", null, null, "completed", 2, List.of(),
                 new PlayPanels.Outcome("opened", "success", text("The gate is open."), List.of()));
         var knowledge = new PlayPanels.Knowledge(1, List.of(new PlayPanels.Discovery(CLAIM, "RUMORED", "TOLD",

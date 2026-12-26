@@ -43,6 +43,11 @@ lose ([ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md)). A margin of
 the person even when it helps, and something the player knows they want is one step without a roll. The chance to win from here is shown, and a
 contest stays where it is until somebody comes back to it.
 
+**Investigations (P22.12-C; written, not built, not run).** An activity can find out facts of the story, with a check only when it succeeds, and a
+quest can ask a question that such a fact answers ([ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md)). The player reads
+that there is something to find, not what. A question the quest needs has at least three ways to its answer, different people or activities, and
+the dice cannot close the last one; the compiler refuses a pack without them.
+
 ## 3. Inventory and economy
 
 Support stackable consumables, unique equipment, containers, quest objects, materials, and currency. Pack-defined equipment slots include capacity and compatibility tags. Inspecting an item is a query; drawing, equipping, trading, consuming, or discarding is an action when the rules assign time/cost.

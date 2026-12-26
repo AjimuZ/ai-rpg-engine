@@ -9970,8 +9970,31 @@ old packs working unchanged, and ships in English and Italian.
       two Italian texts could be misread; ADR 0100 and three places of the documents were imprecise or incomplete, and one said the opposite
       of the rule. No defect was found in the rules, the resolver, the migration or the page's code.
     - Not proven: every test, V56 on a database, `test_backup.py`, the page in a browser, and whether a model leaves an undecided contest open.
-    - **Left open.** A want whose fact nothing teaches is not found when the pack is compiled (P22.12-C). Typed words do not propose a step. The
-      included adventures have no contest yet. **Next.** P22.12-C, investigations.
+    - **Left open.** Typed words do not propose a step. The included adventures have no contest yet. A want whose fact nothing teaches is
+      reported since P22.12-C.
+  - P22.12-C, investigations, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An activity can find facts of the pack out ([ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md),
+      [docs/09](09-adventure-packs.md)), as an attempt only when it succeeds. They are stored like facts somebody told, as something the
+      character observed, so nothing is learned twice.
+    - An objective can be a question that a fact answers. Once the character knows it, the quest shows the answer in the panel and in the book.
+      The list of actions says whether an activity can still find something new, not what.
+    - The compiler refuses a pack whose quest needs a discovery with fewer than three ways to it: different people or activities, none of which
+      asks for the answer itself, and at least one that no dice can close. An optional discovery needs one way. A condition or a want of a
+      contest that reads a fact nothing teaches is the warning `FACT_NOT_TAUGHT`.
+    - The narrator is told what was found in the author's words, and the policy label stays at version 18. There is no migration.
+    - Tests (new and changed, not executed): `DiscoveryPackTest`, `InvestigationsInPlayTest`, `LocalActionResolverTest`, `ClockCommandsTest`,
+      `EventStatementsTest`, `GuideKnowledgeTest`; `campaign-actions.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; every page message has its catalog entry (1530 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Review (26 December 2026).** Four separate readings of the change (engine, pack, page, tests and documents), each doubted by another one,
+      found ten defects, all corrected. Counting the ways accepted packs it must refuse in four cases: a condition that one lost roll can close,
+      a fact only taught together with the answer, a choice between two facts, and a change of a life that waits for a fact. It refused one with
+      an empty `check`. An answer could stand under a question that was still open, a space was missing on the page, and two Italian sentences
+      could be misread. ADR 0101 gave a wrong reason, and ADR 0100 was out of date. One more finding was refuted.
+    - Not proven: every test, the query for the answers on a database, and the page in a browser.
+    - **Left open.** The compiler looks only at what must be known first, so three ways that all wait for the same event pass. The included
+      adventures have no investigation yet. **Next.** P22.12-D, defeat policies.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as

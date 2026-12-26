@@ -220,7 +220,7 @@ public sealed interface QuestPredicate {
     }
 
     /** The reference a claim about a fact stores; its owner is a place or an NPC of the declaring pack. */
-    private static String fact(Object argument, CampaignPackSnapshot snapshot, CompiledPack pack) {
+    static String fact(Object argument, CampaignPackSnapshot snapshot, CompiledPack pack) {
         var fields = (Map<?, ?>) argument;
         String owner = (String) fields.get("of");
         boolean place = pack.definitions().stream().anyMatch(known -> known.id().equals(owner) && known.kind().equals("location"));

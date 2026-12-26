@@ -748,6 +748,7 @@ the pinned pack to be legal; when it cannot be read, nothing that waits is looke
 | The person addressed was met and spoken with | People seen on arrival |
 | Facts and rumors told, the stage begun, the promise made | The value of a bond, and who travels along because of it |
 | The verdict of the fight settled | How a promise ended, and the clocks of factions |
+| What an activity finds out (P22.12-C) | What the player sees become of somebody |
 
 The left column is known before the events of the command are fixed; the right one follows from them. No payload, event or refusal is new.
 
@@ -790,6 +791,12 @@ are paid either way. After a success the effects of the activity follow, after a
 `percent`, `dice`, `drawOrdinals`), `result` and `resultLocale`, the author's words for how it went. The receipt shows `success`, `dice`, `bonus` and
 `score`. The statement for the narrator says whether the attempt succeeds and repeats those words, without a figure. The condition
 `succeeded` reads the event, and counts the command that makes it true.
+
+**What an activity finds out, since P22.12-C** ([ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md); written, not built, not
+run). Directly after `ACTIVITY_DONE` comes one `FACT_LEARNED` {`actorId`, `statement`, `locale`} for each fact of `reveals` that is new to the
+player, in the author's order, and none after a failed attempt. There is no `informantActorId`; the belief is `KNOWS` and `OBSERVED`. A fact the
+player knows, one the world corrected and one that has not happened yet are left out, so an activity that has nothing left to find is still
+done. The statement for the narrator is `<name> finds out: "<the author's words>"`. Quests count what was learned with the same command.
 
 ### P22.10-D meetings
 
@@ -966,7 +973,7 @@ operation, never reused by another one and never re-rolled for it.
 | `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor. With a promise, `PROMISE_MADE` instead of the last two ([below](#p225-c-promises)). With a topic that begins a stage of a bond, `BOND_DEEPENED` {actorId, counterpartyActorId, stageId, name, locale} last (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
-| `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C), after a failed attempt the one of its setback (P22.12-A) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
+| `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C), after a failed attempt the one of its setback (P22.12-A). Unless it failed, the player learns each fact it finds out that is new to them (P22.12-C) | The authored `minutes` | `ACTIVITY_DONE`, one `FACT_LEARNED` per new fact, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `ARRANGE_MEETING` | One open promise, or nothing after a no (P22.10-D) | 0 s | `PROMISE_MADE` or `MEETING_DECLINED` |
 | `CHOOSE_MOMENT` | The open moment is over; exact payment of costs and items, then the effect program (P22.11-A) | 0 s | `MOMENT_ENDED`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `CONTEST_STEP` | Nothing until the contest is decided, then the effect program of that end (P22.12-B) | 0 s | `CONTEST_STEP`, then as above |

@@ -127,17 +127,19 @@ record TopicRules(List<Topic> topics) {
             var names = revealed.stream().filter(reveal -> reveal.get("nameOf") != null)
                     .map(reveal -> snapshot.resolve(pack, (String) reveal.get("nameOf"), "npc").id()).toList();
             var facts = revealed.stream().filter(reveal -> reveal.get("nameOf") == null).map(reveal -> {
-                String owner = reveal.get("of") instanceof String of ? of : npc;
-                String fact = (String) reveal.get("fact");
-                boolean place = pack.definitions().stream()
-                        .anyMatch(known -> known.id().equals(owner) && known.kind().equals("location"));
-                return fact(snapshot, pack, owner, place, fact);
+                return fact(snapshot, pack, reveal.get("of") instanceof String of ? of : npc, (String) reveal.get("fact"));
             }).toList();
             return new Topic(id, wordings(texts, npc, "/topics/" + id + "/ask"),
                     topic.get("when") == null ? null : QuestPredicate.compile(topic.get("when"), snapshot, pack), facts, names,
                     Boolean.TRUE.equals(topic.get("rumors")), topic.get("deepens") instanceof String stage
                             ? new Stage(stage, wordings(texts, npc, "/relationship/stages/" + stage + "/name")) : null);
         }).toList());
+    }
+
+    /** One validated fact of a place or an NPC of a pack, whichever its owner is. */
+    static Fact fact(CampaignPackSnapshot snapshot, CompiledPack pack, String owner, String id) {
+        return fact(snapshot, pack, owner, pack.definitions().stream()
+                .anyMatch(known -> known.id().equals(owner) && known.kind().equals("location")), id);
     }
 
     /**

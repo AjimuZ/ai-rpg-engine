@@ -12891,5 +12891,32 @@
       <target>come è finita quando hai cercato di convincere questa persona</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.findsNew">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:176</note>
+      </notes>
+      <segment>
+        <source>By doing this you can find out something new.</source>
+      <target>Questa attività può farti scoprire qualcosa di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.findsNothing">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:177</note>
+      </notes>
+      <segment>
+        <source>There is nothing new to find out by doing this.</source>
+      <target>Per ora questa attività non può farti scoprire nulla di nuovo.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.answer">
+      <notes>
+        <note category="location">src/app/campaign/quest-facts.ts:31</note>
+      </notes>
+      <segment>
+        <source>You found out:</source>
+      <target>Hai scoperto:</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

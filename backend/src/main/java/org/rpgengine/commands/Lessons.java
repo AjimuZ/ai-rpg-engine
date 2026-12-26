@@ -16,7 +16,8 @@ import org.rpgengine.knowledge.KnowledgeRefs;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * What the player's character still has to learn from a topic of conversation (P22.5-A, ADR 0077). A fact is one claim for the
+ * What the player's character still has to learn from a topic of conversation (P22.5-A, ADR 0077) or finds out by an activity
+ * (P22.12-C, ADR 0101). A fact is one claim for the
  * whole campaign, whoever tells it, found by the pack fact it states (V44). A fact is never told twice:
  * one the character already knows, one that is common knowledge and one the world corrected are left out. So is one about what
  * became of somebody, as long as it has not happened (P22.6-A).
@@ -151,11 +152,28 @@ final class Lessons {
         if (topic.rumors()) {
             return rumors(jdbc, campaign, player, teller, catalog);
         }
+        return known(jdbc, campaign, player, topic.facts(), catalog);
+    }
+
+    /**
+     * Read which of some facts the player would learn as known now.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign scope
+     * @param player the player's actor
+     * @param facts facts of the pinned pack, in the author's order
+     * @param catalog pinned rules, which say who is no secret
+     * @return the new ones in that order; one that has not happened yet is left out
+     */
+    static List<Lesson> known(JdbcTemplate jdbc, UUID campaign, UUID player, List<TopicRules.Fact> facts, CommandRuleCatalog catalog) {
+        if (facts.isEmpty()) {
+            return List.of();
+        }
         String locale = locale(jdbc, campaign);
-        var held = held(jdbc, campaign, player, topic.facts());
+        var held = held(jdbc, campaign, player, facts);
         var pending = Lives.pending(jdbc, campaign, catalog);
         var lessons = new ArrayList<Lesson>();
-        for (TopicRules.Fact fact : topic.facts()) {
+        for (TopicRules.Fact fact : facts) {
             if (pending.contains(fact.ref())) {
                 continue;
             }

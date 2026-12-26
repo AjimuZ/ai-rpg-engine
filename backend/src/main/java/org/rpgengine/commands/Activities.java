@@ -117,15 +117,17 @@ final class Activities {
      * @param limit how often it can be done, or null without a limit
      * @param contract what it costs and what comes of it, for the character alone, in the vocabulary of its pack
      * @param check how it can fail, and then nothing comes of it; null when it cannot (P22.12-A)
+     * @param reveals what the character finds out by it, in the author's order (P22.12-C)
      */
     record Activity(Map<String, TopicRules.Wording> name, Map<String, TopicRules.Wording> description, long seconds, String place,
             String tag, Hours hours, QuestPredicate when, Map<String, Integer> items, Limit limit,
-            CommandRuleCatalog.Ability contract, Attempts.Check check) {
+            CommandRuleCatalog.Ability contract, Attempts.Check check, List<TopicRules.Fact> reveals) {
         /** Require a name, a duration and a contract that aims at nobody else, and freeze the parts. */
         Activity {
             name = Map.copyOf(name);
             description = Map.copyOf(description);
             Objects.requireNonNull(hours, "hours");
+            reveals = List.copyOf(reveals);
             items = Collections.unmodifiableMap(new TreeMap<>(items));
             if (name.isEmpty() || seconds < WorldClock.MINUTE || seconds > WorldClock.MAX_STEP_SECONDS || place != null && tag != null
                     || !contract.targetPolicy().equals("self")) {
@@ -186,7 +188,9 @@ final class Activities {
                     (String) activity.get("locationTag"), new Hours(calendar, words(activity.get("partsOfDay")),
                             words(activity.get("weekdays"))),
                     condition(activity, snapshot, pack), items(activity, snapshot, pack), limit, contract(activity, snapshot, pack),
-                    Attempts.compile(snapshot, pack, rule, field, (Map<?, ?>) activity.get("check"))));
+                    Attempts.compile(snapshot, pack, rule, field, (Map<?, ?>) activity.get("check")),
+                    entries(activity.get("reveals")).stream().map(reveal -> TopicRules.fact(snapshot, pack, (String) reveal.get("of"),
+                            (String) reveal.get("fact"))).toList()));
         }
         return activities;
     }

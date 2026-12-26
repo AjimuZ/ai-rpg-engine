@@ -131,6 +131,9 @@ public final class PackCompiler {
     public static final int TOPICS_MAX = 12;
     public static final int TOPIC_ASK_MAX = 140;
     public static final int TOPIC_FACTS_MAX = 4;
+    /** Ways a discovery that a quest needs can be made at least, and most discoveries the quests of one pack ask for (P22.12-C). */
+    public static final int DISCOVERY_WAYS = 3;
+    static final int DISCOVERIES_MAX = 64;
     /** Longest fact somebody can tell; it is a sentence or two that the player keeps. */
     public static final int FACT_TEXT_MAX = 500;
     /** Most people who have one rumor first, and most rumors of one pack (P22.5-B). */
@@ -344,6 +347,10 @@ public final class PackCompiler {
         private Set<String> effectTypes = EFFECT_TYPES;
         /** Activity IDs, unique within the pack (P22.10-C). */
         private final Set<String> activityIds = new HashSet<>();
+        /** Ways to learn facts, what the quests want to have found out, and what else reads that a fact is known (P22.12-C). */
+        private final List<Way> ways = new ArrayList<>();
+        private final List<FactUse> discoveries = new ArrayList<>();
+        private final List<FactUse> factUses = new ArrayList<>();
 
         /** Deeds that the endings of this pack's quests and fights show, and the relationship causes that name one (P22.7-A). */
         private final Set<String> deeds = new HashSet<>();
@@ -359,6 +366,23 @@ public final class PackCompiler {
 
         /** One quest ending's reference to a challenge, kept with its position for the diagnostic. */
         private record ChallengeUse(Fields at, String challenge) {
+        }
+
+        /**
+         * One way to learn facts of this pack (P22.12-C): a topic, an activity or a change of a life. A fact is named {@code owner/fact}
+         * here.
+         *
+         * @param facts everything that is learned with it, all at once
+         * @param by the person who tells it or the activity that finds it, so that two topics of one person are one way; null for what
+         *        only somebody who is there sees, which nobody can count on
+         * @param when its validated condition as the author wrote it, or null
+         * @param lasting whether no dice can take it away for good; whether they can close its condition is another question
+         */
+        private record Way(Set<String> facts, String by, Object when, boolean lasting) {
+        }
+
+        /** Something that reads whether a fact is known, kept with its position for the diagnostic. */
+        private record FactUse(SourceLocation at, String fact, boolean required) {
         }
 
         /** Capture the immutable input. */
@@ -409,6 +433,7 @@ public final class PackCompiler {
             reachability();
             cast();
             deedsShown();
+            discoverable();
             return new CompiledPack(pack, all, byId, policy, PackLocalization.compile(pack, byId),
                     PackPresentation.compile(pack, byId), warnings);
         }
@@ -1547,11 +1572,12 @@ public final class PackCompiler {
         /**
          * What the player can spend time on (P22.10-C, ADR 0095): where and when it can begin, how long it lasts, what it costs and uses
          * up, what comes of it and how often it can be done. An activity that changes nothing is legal: the time it takes is what it
-         * costs, and a condition can count it. With a check it may fail (P22.12-A).
+         * costs, and a condition can count it. With a check it may fail (P22.12-A), and it may find something out (P22.12-C).
          */
         private void activities(Fields f) {
             for (Fields activity : f.objects(ACTIVITIES, 1, ACTIVITIES_MAX)) {
-                if (!activityIds.add(activity.id("id", true))) {
+                String id = activity.id("id", true);
+                if (!activityIds.add(id)) {
                     throw activity.fail("DUPLICATE", "id", "Activity ID already defined");
                 }
                 atMost(activity, "name", activity.text("name", true), ACTIVITY_NAME_MAX);
@@ -1559,31 +1585,54 @@ public final class PackCompiler {
                 activity.integer("minutes", 1, WorldClock.MAX_MINUTES, null);
                 circumstances(activity);
                 deal(activity);
-                check(activity);
+                boolean attempt = check(activity);
                 Fields limit = activity.object("limit", false);
+                boolean once = false;
                 if (limit != null) {
                     limit.integer("times", 1, ACTIVITY_TIMES_MAX, null);
-                    limit.choice("every", Set.of("day", "campaign"), null);
+                    once = limit.choice("every", Set.of("day", "campaign"), null).equals("campaign");
                     limit.close();
                 }
+                reveals(activity, id, !once || !attempt);
                 activity.close();
             }
         }
 
         /**
+         * What the character finds out by an activity (P22.12-C, ADR 0101): 0..{@value #TOPIC_FACTS_MAX} facts of this pack's places and
+         * NPCs. With a check they are found only when it succeeds.
+         *
+         * @param lasting whether it can be tried again until it succeeds
+         */
+        private void reveals(Fields activity, String id, boolean lasting) {
+            Set<String> found = new HashSet<>();
+            for (Fields reveal : activity.objects("reveals", 0, TOPIC_FACTS_MAX)) {
+                String fact = knowable(reveal, null);
+                if (!found.add(fact)) {
+                    throw reveal.fail("DUPLICATE", "fact", "An activity reveals a fact once");
+                }
+                reveal.close();
+            }
+            ways.add(new Way(found, "activity:" + id, activity.has("when") ? activity.value("when", true) : null, lasting));
+        }
+
+        /**
          * How an activity can fail (P22.12-A, ADR 0099): the attribute and the skill that count, how hard it is, what helps or hinders,
          * and what is told and what happens either way. The effects of the activity itself come only with a success.
+         *
+         * @return whether it can fail; an author may leave the key empty, which is no check
          */
-        private void check(Fields activity) {
+        private boolean check(Fields activity) {
             Fields check = activity.object("check", false);
             if (check == null) {
-                return;
+                return false;
             }
             rolled(check);
             atMost(check, "success", check.text("success", true), ATTEMPT_OUTCOME_MAX);
             atMost(check, "failure", check.text("failure", true), ATTEMPT_OUTCOME_MAX);
             program(check, "setback");
             check.close();
+            return true;
         }
 
         /** What is rolled: the attribute and the skill that count, how hard it is, and what helps or hinders. */
@@ -1891,6 +1940,12 @@ public final class PackCompiler {
             return activityIds(activity -> activity.get("check") instanceof Map<?, ?>);
         }
 
+        /** Keep what a condition asks to be known, for {@link #discoverable}. */
+        @Override
+        public void asksFor(String owner, String fact, SourceLocation at) {
+            factUses.add(new FactUse(at, owner + "/" + fact, false));
+        }
+
         /** Identities of the activities of this pack that are like this. */
         private Set<String> activityIds(java.util.function.Predicate<Map<?, ?>> which) {
             return ids(rule -> rule.kind().equals("rule") && ACTIVITIES.equals(rule.data().get("ruleType")), ACTIVITIES, which);
@@ -2144,6 +2199,7 @@ public final class PackCompiler {
                     }
                 }
                 Set<String> told = new HashSet<>();
+                Set<String> facts = new HashSet<>();
                 for (Fields reveal : topic.objects("reveals", hearsay || stage != null ? 0 : 1, TOPIC_FACTS_MAX)) {
                     String person = reveal.ref("nameOf", Set.of("npc"), false);
                     if (person != null) {
@@ -2165,24 +2221,14 @@ public final class PackCompiler {
                         reveal.close();
                         continue;
                     }
-                    String of = reveal.ref("of", FACT_OWNERS, false);
-                    Definition owner = byId.get(of == null ? self.id() : of);
-                    if (owner == null) {
-                        throw reveal.fail("of", "A topic tells facts of this pack's own places and NPCs");
-                    }
-                    String fact = reveal.id("fact", true);
-                    Map<?, ?> declared = declaredFact(owner, fact);
-                    if (declared == null) {
-                        throw reveal.fail("REFERENCE_UNKNOWN", "fact", "'" + owner.id() + "' declares no fact '" + fact + "'");
-                    }
-                    if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
-                        throw reveal.fail("CONSTRAINT_CONFLICT", "fact", "Nobody can know '" + fact + "': as a rumor it is not marked true");
-                    }
-                    if (!told.add(owner.id() + "/" + fact)) {
+                    String fact = knowable(reveal, self);
+                    if (!told.add(fact)) {
                         throw reveal.fail("DUPLICATE", "fact", "A topic tells a fact once");
                     }
+                    facts.add(fact);
                     reveal.close();
                 }
+                ways.add(new Way(facts, "person:" + self.id(), topic.has("when") ? topic.value("when", true) : null, true));
                 topic.close();
             }
             for (String stage : stages) {
@@ -2190,6 +2236,60 @@ public final class PackCompiler {
                     throw f.fail("CONSTRAINT_CONFLICT", "topics", "No topic begins the stage '" + stage + "' of the relationship");
                 }
             }
+        }
+
+        /**
+         * Read which fact of this pack is meant, one that somebody can come to know.
+         *
+         * @param f object with {@code fact} and {@code of}, the place or NPC that declares it
+         * @param self the NPC that is meant without {@code of}, or null when it cannot be left out
+         * @return the fact as {@code owner/fact}
+         */
+        private String knowable(Fields f, Definition self) {
+            String of = f.ref("of", FACT_OWNERS, self == null);
+            Definition owner = of == null ? self : byId.get(of);
+            if (owner == null) {
+                throw f.fail("of", "Only facts of this pack's own places and NPCs can be learned");
+            }
+            String fact = f.id("fact", true);
+            Map<?, ?> declared = declaredFact(owner, fact);
+            if (declared == null) {
+                throw f.fail("REFERENCE_UNKNOWN", "fact", "'" + owner.id() + "' declares no fact '" + fact + "'");
+            }
+            if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                throw f.fail("CONSTRAINT_CONFLICT", "fact", "Nobody can know '" + fact + "': as a rumor it is not marked true");
+            }
+            return owner.id() + "/" + fact;
+        }
+
+        /**
+         * Whether a validated condition can hold for somebody who knows these facts and no others, read from its shape alone. Whatever it
+         * asks besides knowledge can hold, and so can every {@code not}.
+         */
+        private static boolean possible(Object condition, Set<String> known) {
+            var node = condition instanceof Map<?, ?> map ? map : Map.of();
+            if (node.get("knows") instanceof Map<?, ?> fact) {
+                return known.contains(fact.get("of") + "/" + fact.get("fact"));
+            }
+            if (node.get("all") instanceof List<?> parts) {
+                return parts.stream().allMatch(part -> possible(part, known));
+            }
+            return !(node.get("any") instanceof List<?> choices) || choices.stream().anyMatch(choice -> possible(choice, known));
+        }
+
+        /** The facts that {@link #possible} looks for in a validated condition. */
+        private static Set<String> asked(Object condition) {
+            var node = condition instanceof Map<?, ?> map ? map : Map.of();
+            if (node.get("knows") instanceof Map<?, ?> fact) {
+                return Set.of(fact.get("of") + "/" + fact.get("fact"));
+            }
+            var asked = new HashSet<String>();
+            for (String group : List.of("all", "any")) {
+                if (node.get(group) instanceof List<?> parts) {
+                    parts.forEach(part -> asked.addAll(asked(part)));
+                }
+            }
+            return asked;
         }
 
         /** @return the raw fact with this ID of a definition, compiled or not, or null when it lists none */
@@ -2459,6 +2559,7 @@ public final class PackCompiler {
                 if (!told.add(fact)) {
                     throw change.fail("DUPLICATE", "fact", "Each change has its own fact");
                 }
+                ways.add(new Way(Set.of(self.id() + "/" + fact), null, change.value("when", true), true));
                 change.close();
             }
             life.close();
@@ -3044,6 +3145,7 @@ public final class PackCompiler {
                     if (!wanted.add(fact)) {
                         throw want.fail("DUPLICATE", "fact", "Each want has its own fact");
                     }
+                    asksFor(self.id(), fact, want.document().location(want.at("fact")));
                     want.close();
                 }
                 atMost(contest, "success", contest.text("success", true), CONTEST_OUTCOME_MAX);
@@ -3471,8 +3573,13 @@ public final class PackCompiler {
                     throw objective.fail("DUPLICATE", "id", "Duplicate objective ID");
                 }
                 objective.text("description", true);
-                objective.bool("optional", false);
-                questCondition(objective, "when", self);
+                boolean optional = objective.bool("optional", false);
+                Fields discovery = objective.object("discovery", false);
+                if (discovery == null) {
+                    questCondition(objective, "when", self);
+                } else {
+                    discovery(objective, discovery, !optional);
+                }
                 objective.close();
             }
             Set<String> outcomeIds = new HashSet<>();
@@ -3532,6 +3639,84 @@ public final class PackCompiler {
             if (!success) {
                 throw f.fail("outcomes", "A quest needs at least one success outcome");
             }
+        }
+
+        /**
+         * An objective that is met by finding something out (P22.12-C, ADR 0101): its description is the question, and a fact of this pack
+         * is the answer. {@link #discoverable} checks the ways to it once every definition was read.
+         */
+        private void discovery(Fields objective, Fields discovery, boolean required) {
+            if (objective.has("when")) {
+                throw objective.fail("CONSTRAINT_CONFLICT", "when", "A discovery is met by learning its fact; it has no other condition");
+            }
+            if (discoveries.size() == DISCOVERIES_MAX) {
+                throw objective.fail("LIMIT", "discovery", "A pack asks for at most " + DISCOVERIES_MAX + " discoveries");
+            }
+            discoveries.add(new FactUse(objective.document().location(objective.at("discovery")), knowable(discovery, null), required));
+            discovery.close();
+        }
+
+        /**
+         * Check that what has to be found out can be found out (P22.12-C, ADR 0101). A discovery that a quest needs has at least
+         * {@value #DISCOVERY_WAYS} ways: a different person who tells it or a different activity that finds it for each. An optional one
+         * has at least one. One of them stays open whatever the dice say, and so does everything that has to be known before it. A way that
+         * can only be taken by who already knows the answer is none. Conditions on anything but knowledge are not looked at, so this is a
+         * floor and no proof.
+         *
+         * <p>A condition or a want of a contest that reads a fact nothing teaches is only a warning.
+         */
+        private void discoverable() {
+            var readers = new HashMap<String, List<Way>>();
+            ways.forEach(way -> asked(way.when()).forEach(fact -> readers.computeIfAbsent(fact, key -> new ArrayList<>()).add(way)));
+            for (FactUse use : discoveries) {
+                var known = learnable(readers, use.fact(), false);
+                var open = ways.stream().filter(way -> way.by() != null && way.facts().contains(use.fact())
+                        && possible(way.when(), known)).toList();
+                var by = new TreeSet<String>();
+                open.forEach(way -> by.add(way.by()));
+                int wanted = use.required() ? DISCOVERY_WAYS : 1;
+                if (by.size() < wanted) {
+                    throw new PackException("CONSTRAINT_CONFLICT", use.at(), (use.required() ? "A discovery the quest needs has at least "
+                            + wanted + " ways" : "An optional discovery has at least one way") + " to it, each another person or activity; "
+                            + "'" + use.fact() + "' has " + by);
+                }
+                var sure = learnable(readers, use.fact(), true);
+                if (open.stream().noneMatch(way -> way.lasting() && possible(way.when(), sure))) {
+                    throw new PackException("CONSTRAINT_CONFLICT", use.at(), "Every way to '" + use.fact()
+                            + "' can be lost by the dice: one of them, and whatever has to be found out before it, needs no check or no "
+                            + "limit for the whole campaign");
+                }
+            }
+            var known = learnable(readers, null, false);
+            for (FactUse use : factUses) {
+                // One warning for each fact is enough to find every place that reads it.
+                if (known.add(use.fact())) {
+                    warnings.add(new PackWarning("FACT_NOT_TAUGHT", use.at(), "Nobody tells '" + use.fact()
+                            + "' as known and no activity finds it, so this can never be so"));
+                }
+            }
+        }
+
+        /**
+         * The facts that can come to be known by somebody who never learns one of them. What is taught together with that one is left out
+         * too, unless there is another way to it.
+         *
+         * @param readers the ways whose condition looks for a fact, by that fact
+         * @param but the fact that is never learned, or null for none
+         * @param lasting whether only ways count that no dice can take away
+         */
+        private Set<String> learnable(Map<String, List<Way>> readers, String but, boolean lasting) {
+            var known = new HashSet<String>();
+            // Every way is looked at once, and again whenever a fact its condition looks for was learned.
+            var left = new ArrayDeque<>(ways);
+            while (!left.isEmpty()) {
+                Way way = left.poll();
+                if (but != null && way.facts().contains(but) || lasting && !way.lasting() || !possible(way.when(), known)) {
+                    continue;
+                }
+                way.facts().stream().filter(known::add).forEach(fact -> left.addAll(readers.getOrDefault(fact, List.of())));
+            }
+            return known;
         }
 
         /** Analyze one quest condition and record its references to other quests as graph edges. */

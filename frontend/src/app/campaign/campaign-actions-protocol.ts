@@ -156,6 +156,8 @@ export interface ActionActivity {
   readonly limit: ActionLimit | null;
   /** What it would be rolled with, or null when it cannot fail. */
   readonly attempt: ActionAttempt | null;
+  /** Whether there is something new to find out by it; null when it is not about finding anything out. */
+  readonly finds: boolean | null;
   /** The server's code when it would be refused now: at another hour, done as often as it can be, out of reach, or without what it takes. */
   readonly blocked: string | null;
 }
@@ -358,7 +360,7 @@ export function circumstanceSum(circumstances: readonly ActionCircumstance[]): n
  * it off, is refused.
  */
 function activity(value: unknown): ActionActivity {
-  const row = exact(value, ['activityId', 'name', 'description', 'seconds', 'costs', 'items', 'partsOfDay', 'weekdays', 'limit', 'attempt', 'blocked'], 'activity');
+  const row = exact(value, ['activityId', 'name', 'description', 'seconds', 'costs', 'items', 'partsOfDay', 'weekdays', 'limit', 'attempt', 'finds', 'blocked'], 'activity');
   const texts = (field: 'partsOfDay' | 'weekdays') => rows(row[field], MAX_AMOUNTS, field, (entry) => named(entry) ?? invalid(field));
   const bounds = row['limit'] === null ? null : exact(row['limit'], ['times', 'every', 'left'], 'limit');
   const times = bounds === null ? 0 : integer(bounds['times'], 1, Number.MAX_SAFE_INTEGER, 'times');
@@ -369,7 +371,8 @@ function activity(value: unknown): ActionActivity {
   if (odds?.percent === 0 && blocked === null) invalid('attempt');
   return { activityId: match(row['activityId'], DEFINITION, 'activityId'), name: named(row['name']) ?? invalid('name'), description: named(row['description'], MAX_DESCRIPTION),
     seconds: integer(row['seconds'], 1, Number.MAX_SAFE_INTEGER, 'seconds'), costs: amounts(row['costs'], 'costs'),
-    items: units(row['items']), partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, attempt: odds, blocked };
+    items: units(row['items']), partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, attempt: odds,
+    finds: row['finds'] === null ? null : flag(row['finds'], 'finds'), blocked };
 }
 
 /** Read one place for a meeting; without a time, or with a time that does not begin on the day it names, it is refused. */

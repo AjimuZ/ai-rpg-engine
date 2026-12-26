@@ -795,7 +795,14 @@ export interface PanelItem {
   readonly wornIn: string | null;
 }
 export interface PanelWorn { readonly itemId: string; readonly definitionId: string; readonly name: PanelText | null; readonly slot: string; readonly hands: number }
-export interface PanelObjective { readonly id: string; readonly description: PanelText | null; readonly optional: boolean; readonly satisfied: boolean }
+export interface PanelObjective {
+  readonly id: string;
+  readonly description: PanelText | null;
+  readonly optional: boolean;
+  readonly satisfied: boolean;
+  /** What the character found out, for an objective that asks a question; null until then and for every other one. */
+  readonly answer: PanelText | null;
+}
 export interface PanelReward { readonly itemId: string; readonly name: PanelText | null; readonly quantity: number }
 export interface PanelOutcome { readonly id: string; readonly kind: (typeof OUTCOME_KINDS)[number]; readonly description: PanelText | null; readonly rewards: readonly PanelReward[] }
 export interface PanelQuest {
@@ -1046,7 +1053,8 @@ export function panelQuest(value: unknown): PanelQuest {
     status: choice(row, 'status', QUEST_STATUSES), updatedRevision: count(row, 'updatedRevision'),
     objectives: list(row, 'objectives', 32).map((entry) => {
       const item = record(entry, 'objectives');
-      return { id: token(item, 'id', 260), description: panelText(item, 'description'), optional: flag(item, 'optional'), satisfied: flag(item, 'satisfied') };
+      return { id: token(item, 'id', 260), description: panelText(item, 'description'), optional: flag(item, 'optional'), satisfied: flag(item, 'satisfied'),
+        answer: panelText(item, 'answer') };
     }),
     outcome: outcome ? {
       id: token(outcome, 'id', 260), kind: choice(outcome, 'kind', OUTCOME_KINDS), description: panelText(outcome, 'description'),

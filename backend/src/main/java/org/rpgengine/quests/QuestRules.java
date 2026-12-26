@@ -83,12 +83,19 @@ public record QuestRules(Map<String, Quest> quests) {
      * @param id objective ID, unique within the quest
      * @param optional whether the objective is informational for panels; it never gates anything by itself
      * @param when the predicate that satisfies it
+     * @param discovery the pack fact ({@link org.rpgengine.knowledge.KnowledgeRefs#fact}) that answers it, or null for an objective that
+     *        asks no question (P22.12-C)
      */
-    public record Objective(String id, boolean optional, QuestPredicate when) {
-        /** Require every part. */
+    public record Objective(String id, boolean optional, QuestPredicate when, String discovery) {
+        /** Require every part but the answer. */
         public Objective {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(when, "when");
+        }
+
+        /** An objective that asks no question. */
+        public Objective(String id, boolean optional, QuestPredicate when) {
+            this(id, optional, when, null);
         }
     }
 
@@ -239,8 +246,11 @@ public record QuestRules(Map<String, Quest> quests) {
                 ? QuestPredicate.compile(data.get("availableWhen"), snapshot, pack) : null;
         var objectives = new ArrayList<Objective>();
         for (Map<?, ?> objective : objects(data.get("objectives"))) {
+            // A discovery is met by knowing its fact (P22.12-C).
+            Object discovery = objective.get("discovery");
             objectives.add(new Objective((String) objective.get("id"), Boolean.TRUE.equals(objective.get("optional")),
-                    QuestPredicate.compile(objective.get("when"), snapshot, pack)));
+                    QuestPredicate.compile(discovery == null ? objective.get("when") : Map.of("knows", discovery), snapshot, pack),
+                    discovery == null ? null : QuestPredicate.fact(discovery, snapshot, pack)));
         }
         var outcomes = new ArrayList<Outcome>();
         for (Map<?, ?> outcome : objects(data.get("outcomes"))) {

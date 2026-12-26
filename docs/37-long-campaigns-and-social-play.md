@@ -286,7 +286,9 @@ the best preparation. An investigation needs three ways to reach every required 
 [ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)). They are activities with a check, so an author says where one can be
 made; the page shows the difficulty, the bonus with its reasons and the exact chance first. Then contests (P22.12-B,
 [ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md)): the race above, in the definition of a person. A known want is one step
-without a roll, once in each contest. Which want the player knows is a fact they have learned.
+without a roll, once in each contest. Which want the player knows is a fact they have learned. Then investigations (P22.12-C,
+[ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md)): an activity can find facts out, an objective can be a question that a
+fact answers, and a pack whose quest needs a discovery with fewer than three ways is refused.
 
 **Losing continues the story.** Defeat policies become pack data: wakes elsewhere, captured, something taken, owes a debt, carried
 out by a companion. The stakes are shown before the fight. Encounters must not become more frequent after a loss, a death spiral

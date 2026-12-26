@@ -657,6 +657,38 @@ class LocalActionResolverTest {
         assertEquals(List.of(new ResolvedCommit.ResourceChange(VIGOR, 7, -2)), fell.resources());
     }
 
+    /**
+     * What an activity finds out follows it at once, as an event without an informant and as something the player observed. An attempt that
+     * fails finds nothing and leaves nothing to know (P22.12-C).
+     */
+    @Test
+    void anActivityFindsOutOnlyWhatItBringsOff() {
+        UUID spring = UUID.randomUUID();
+        var hearsay = new KnowledgeChange.Supersession(UUID.randomUUID(), 2);
+        var climbing = finding(new Lessons.Lesson("warden/stones", null, "actor:" + ALLY, "The stones were moved.", "en", false, null),
+                new Lessons.Lesson("trailhead/spring", spring, "location:trailhead", "La sorgente è asciutta.", "it", false, hearsay));
+        var climbed = LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), climbing, climbing(),
+                (ordinal, sides) -> sides == 10 ? 9 : 1);
+        assertEquals(List.of("ACTIVITY_DONE", "FACT_LEARNED", "FACT_LEARNED", "RESOURCE_SPENT", "EFFECT_RESOLVED"), types(climbed));
+        assertEquals("{\"actorId\":\"" + PLAYER + "\",\"statement\":\"The stones were moved.\",\"locale\":\"en\"}",
+                climbed.events().get(1).body().payload());
+        assertEquals(EventVisibility.PUBLIC, climbed.events().get(1).visibility());
+        assertEquals(3, climbed.knowledge().size());
+        var stones = assertInstanceOf(KnowledgeChange.Claim.class, climbed.knowledge().getFirst());
+        assertEquals(List.of("actor:" + ALLY, "warden/stones", KnowledgeChange.Disclosure.HOLDERS, KnowledgeChange.Truth.TRUE),
+                List.of(stones.subjectRef(), stones.factRef(), stones.disclosure(), stones.truth()));
+        var first = assertInstanceOf(KnowledgeChange.Belief.class, climbed.knowledge().get(1));
+        assertEquals(new KnowledgeChange.Belief(first.beliefId(), PLAYER, stones.claimId(), KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.OBSERVED, null, null, null, 1), first);
+        var second = assertInstanceOf(KnowledgeChange.Belief.class, climbed.knowledge().get(2));
+        assertEquals(new KnowledgeChange.Belief(second.beliefId(), PLAYER, spring, KnowledgeChange.Stance.KNOWS,
+                KnowledgeChange.Acquisition.OBSERVED, null, null, hearsay, 2), second, "it was only hearsay before");
+
+        var fell = LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), climbing, climbing(), (ordinal, sides) -> 1);
+        assertEquals(List.of("ACTIVITY_DONE", "RESOURCE_SPENT", "EFFECT_RESOLVED"), types(fell));
+        assertEquals(List.of(), fell.knowledge());
+    }
+
     /** What cannot go wrong is not rolled; an attempt without a chance or without figures was never admitted. */
     @Test
     void aCertainAttemptDrawsNothing() {
@@ -799,6 +831,12 @@ class LocalActionResolverTest {
         return snapshot().withAttempt(new Attempts.Odds(new CheckRules.Figures(attribute, rank, circumstances, difficulty), List.of()));
     }
 
+    /** The snapshot of an attempt with a fair chance that would find this out. */
+    private static LocalActionResolver.Snapshot finding(Lessons.Lesson... lessons) {
+        return learning(lessons).withAttempt(new Attempts.Odds(new CheckRules.Figures(2, 1, 0, CheckRules.Difficulty.DEMANDING),
+                List.of()));
+    }
+
     /** Pinned rules without any quest, with a climb that costs one vigor, brings a die of focus and takes one more vigor when it fails. */
     private static CommandRuleCatalog climbing() {
         var base = rules(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of()));
@@ -812,7 +850,7 @@ class LocalActionResolverTest {
                 base.lives(), base.merchants(), base.calendar(), Map.of("climb", new Activities.Activity(worded("Climb"), Map.of(), 600,
                         null, null, new Activities.Hours(WorldCalendar.STANDARD, Set.of(), Set.of()), null, Map.of(), null, up,
                         new Attempts.Check("might", "lore", CheckRules.Difficulty.DEMANDING, List.of(), worded("You are up."),
-                                worded("You slide down."), down))), base.meetings(), base.moments());
+                                worded("You slide down."), down), List.of())), base.meetings(), base.moments());
     }
 
     /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */

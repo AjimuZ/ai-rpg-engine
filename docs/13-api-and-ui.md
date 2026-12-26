@@ -603,7 +603,8 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   `equipment` (`itemId`, `definitionId`, `name`, `slot`, `hands`).
 - `quests`: discovered quests only (`available`, `active`, `suspended`, `completed`, `failed`) in identity order, each
   with `name`, `summary`, `status`, `updatedRevision`, `objectives` (listed once accepted: `id`, `description`,
-  `optional`, `satisfied`) and, once ended, an `outcome` (`id`, `kind`, `description`, `rewards` of item units).
+  `optional`, `satisfied`, and since P22.12-C `answer`, what the character found out for an objective that asks a question and is met, in the
+  language in which the playthrough keeps that fact, or null) and, once ended, an `outcome` (`id`, `kind`, `description`, `rewards` of item units).
   Undiscovered quests and hidden background quests that have not ended are never listed.
 - `knowledge`: `discoveries` (typed statements with `stance` KNOWS, BELIEVES, RUMORED, SUSPECTS, DOUBTS or COMMON,
   `acquisition`, `informant` (what the player calls whoever told it, or null), `learnedWorldTime`, `statement` and its language;
@@ -1070,12 +1071,13 @@ this order:
 - `activities` (P22.10-C, [ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md); written, not built, not run): what the player can
   spend time on at this place, at most 64, by ID: `activityId`, `name`, nullable `description`, `seconds`, `costs` as above, `items` used up
   (`definitionId`, `name`, `quantity`), `partsOfDay` and `weekdays` in which it can begin (names, empty when they do not matter), `limit`
-  (`times`, `every` `day` or `campaign`, `left`) or null, `attempt` or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED`,
+  (`times`, `every` `day` or `campaign`, `left`) or null, `attempt` or null, `finds` or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED`,
   `COMMAND_PREREQUISITE_UNMET` (an attempt no dice could bring off) or `COMMAND_RESOURCE_INSUFFICIENT`. Its texts are the author's and never
   null. An activity whose condition does not hold is absent. `attempt` (P22.12-A,
   [ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)) says what it would be rolled with now: `attributeKey`, `attribute`,
   `skillId`, `skill` (its name), `rank`, `circumstances` (`why`, `amount`), `difficulty`, `score`, `bonus` and `percent`. The page shows all of it
-  on the card before the player confirms;
+  on the card before the player confirms. `finds` (P22.12-C, [ADR 0101](adr/0101-a-question-of-a-quest-has-three-ways-to-its-answer.md)) says
+  whether there is something new to find out by it, and is null for an activity that never finds anything out. What it is is not said;
 - `wait` (`maxSeconds`), or null when no more time can pass;
 - `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance));
 - `moment` (P22.11-B, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md); written, not built, not run), or null when no decision

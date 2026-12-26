@@ -384,7 +384,7 @@ class ClockCommandsTest {
         assertEquals("completed", questStatus("yard"), "the second time counts in its own commit");
         assertEquals(List.of("bell"), told(), "the bell rings as the second hour ends");
         var whistle = new ExplorationOptions.Activity("whistle", new ExplorationOptions.Words("Whistle a Tune", "en"), null, 600, List.of(),
-                List.of(), List.of(), List.of(), null, null, null);
+                List.of(), List.of(), List.of(), null, null, null, null);
         assertEquals(List.of(sweep(0, OperationAdmissionFailure.Kind.ACTIVITY_CLOSED), whistle), options().activities());
         rejects(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, new TypedCommand.DoActivity("sweep"));
 
@@ -417,7 +417,8 @@ class ClockCommandsTest {
                 + "\"name\":{\"text\":\"Read the Stars\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"description\":null,\"seconds\":1800,\"costs\":[],\"items\":[{\"definitionId\":\"coin\",\"name\":{\"text\":\"Coin\","
                 + "\"locale\":\"en\",\"fallback\":false},\"quantity\":5}],\"partsOfDay\":[],\"weekdays\":[],\"limit\":{\"times\":1,"
-                + "\"every\":\"campaign\",\"left\":1},\"attempt\":null,\"blocked\":\"COMMAND_RESOURCE_INSUFFICIENT\"}]"), JSON.readTree(
+                + "\"every\":\"campaign\",\"left\":1},\"attempt\":null,\"finds\":null,"
+                + "\"blocked\":\"COMMAND_RESOURCE_INSUFFICIENT\"}]"), JSON.readTree(
                 JSON.writeValueAsString(lists.read(owner, adventure, campaign, "disabled").activities())), "the page reads exactly this");
     }
 
@@ -498,14 +499,14 @@ class ClockCommandsTest {
                 new ExplorationOptions.Words("You sweep the yard by lantern light.", "en"), 3_600,
                 List.of(new ExplorationOptions.Cost("vigor", 2)), List.of(), List.of(new ExplorationOptions.Words("evening", "en")),
                 List.of(),
-                new ExplorationOptions.Limit(2, "day", left), null, blocked);
+                new ExplorationOptions.Limit(2, "day", left), null, null, blocked);
     }
 
     /** The listed stars, with the times left at all. */
     private static ExplorationOptions.Activity stars(int left, OperationAdmissionFailure.Kind blocked) {
         return new ExplorationOptions.Activity("read-stars", new ExplorationOptions.Words("Read the Stars", "en"), null, 1_800, List.of(),
                 List.of(new ExplorationOptions.Units("coin", 5)), List.of(), List.of(), new ExplorationOptions.Limit(1, "campaign", left),
-                null, blocked);
+                null, null, blocked);
     }
 
     private long coins() {

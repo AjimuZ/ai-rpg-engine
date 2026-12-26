@@ -255,11 +255,12 @@ public class ActionLists {
      * @param weekdays the days it can begin on, or none when it can begin on every day
      * @param limit how often it can be done, or null without a limit
      * @param attempt what it would be rolled with, or null when it cannot fail
+     * @param finds whether there is something new to find out by it, or null when it is not about finding anything out
      * @param blocked the {@code COMMAND_*} code it would be refused with now, or null
      */
     public record Activity(String activityId, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName description, long seconds,
             List<Cost> costs, List<Units> items, List<PackGlossaries.LocalizedName> partsOfDay,
-            List<PackGlossaries.LocalizedName> weekdays, Limit limit, Attempt attempt, String blocked) { }
+            List<PackGlossaries.LocalizedName> weekdays, Limit limit, Attempt attempt, Boolean finds, String blocked) { }
 
     /**
      * One thing the player can decide in the open moment (P22.11-B).
@@ -380,7 +381,7 @@ public class ActionLists {
                         activity.partsOfDay().stream().map(part -> words(part, locale)).toList(),
                         activity.weekdays().stream().map(day -> words(day, locale)).toList(),
                         activity.limit() == null ? null : new Limit(activity.limit().times(), activity.limit().every(),
-                                activity.limit().left()), attempt(adventure, head, activity.attempt(), locale),
+                                activity.limit().left()), attempt(adventure, head, activity.attempt(), locale), activity.finds(),
                         code(activity.blocked()))).toList(),
                 options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()),
                 moment(adventure, head, options.moment(), locale));

@@ -660,10 +660,13 @@ public class Book {
                 row -> {
                     moved.put(row.getString(1), row.getLong(2));
                 }, head.campaign());
-        return panels.quests(head.campaign(), head.content(), head.locale(), head.revision()).stream().map(quest -> {
+        return panels.quests(head.campaign(), head.player(), head.content(), head.locale(), head.revision()).stream().map(quest -> {
             var texts = new ArrayList<PlayPanels.Text>();
             texts.add(quest.summary());
-            quest.objectives().forEach(objective -> texts.add(objective.description()));
+            quest.objectives().forEach(objective -> {
+                texts.add(objective.description());
+                texts.add(objective.answer());
+            });
             if (quest.outcome() != null) {
                 texts.add(quest.outcome().description());
             }
@@ -774,7 +777,7 @@ public class Book {
                     ended.put(row.getString(1), new long[] {row.getLong(2), row.getLong(3)});
                 }, head.campaign());
         var shifts = new ArrayList<Shift>();
-        for (var quest : panels.quests(head.campaign(), head.content(), head.locale(), head.revision())) {
+        for (var quest : panels.quests(head.campaign(), head.player(), head.content(), head.locale(), head.revision())) {
             var outcome = quest.outcome() == null ? null : head.content().quests().quests().get(quest.id())
                     .outcome(quest.outcome().id()).orElse(null);
             if (outcome != null) {

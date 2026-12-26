@@ -291,6 +291,20 @@ describe('Panels in the playthrough view', /** The routed view shows the server'
     expect(root.querySelector('[data-attribute="awareness"] dt')!.textContent).toBe('awareness');
   });
 
+  it('shows what a question of a quest was answered with', /** In the language it was learned in; until then only the question is there. */ async () => {
+    const question = { id: 'culprit', description: { text: 'Find out who moved the stone.', locale: 'en', fallback: false }, optional: false, satisfied: false, answer: null };
+    server.panelsBody = mutate((body) => {
+      body['quests'][0]['objectives'] = [question, { ...question, id: 'motive', satisfied: true, answer: { text: 'Il guardiano ha paura.', locale: 'it', fallback: true } }];
+    });
+    const survey = (await open()).querySelector('[data-quest="survey"]')!;
+    expect(survey.querySelector('[data-objective="culprit"]')!.textContent).toContain('Find out who moved the stone.');
+    expect([...survey.querySelectorAll('[data-answer]')].map((answer) => answer.closest('[data-objective]')!.getAttribute('data-objective'))).toEqual(['motive']);
+    const answer = survey.querySelector('[data-answer]')!;
+    expect(answer.textContent!.replace(/\s+/g, ' ').trim()).toBe('You found out: Il guardiano ha paura.');
+    expect(answer.querySelector('[lang="it"]')!.textContent).toBe('Il guardiano ha paura.');
+    expect(survey.querySelector('[data-fallback]')!.textContent).toContain('original Italian');
+  });
+
   it('discloses source-language text and tags its language', /** A fallback quest text shows the shared notice. */ async () => {
     server.panelsBody = mutate((body) => { body['quests'][0]['name'] = { text: 'Trova la pietra', locale: 'it', fallback: true }; });
     const root = await open();

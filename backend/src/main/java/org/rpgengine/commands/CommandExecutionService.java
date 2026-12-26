@@ -372,6 +372,10 @@ public class CommandExecutionService {
                 bond = Bonds.scene(topic, Lessons.locale(jdbc, campaign));
             }
         }
+        if (command instanceof TypedCommand.DoActivity activity) {
+            // What it would find out; an attempt that fails finds nothing (P22.12-C).
+            lessons = Lessons.known(jdbc, campaign, player, catalog.activities().get(activity.activityId()).reveals(), catalog);
+        }
         if (command instanceof TypedCommand.TransferItem gift) {
             String item = stacks.stream().filter(stack -> stack.id().equals(gift.itemInstanceId())).findFirst().orElseThrow().definition();
             bond = Bonds.gift(jdbc, campaign, gift.recipientActorId(), item, catalog);

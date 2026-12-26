@@ -48,7 +48,7 @@ const word = (text: string, locale = 'en') => ({ text, locale, fallback: locale 
 /** An open activity with everything one can have. */
 const SWEEP = { activityId: 'sweep', name: word('Sweep the Yard'), description: word('Spazzi il cortile.', 'it'), seconds: 3_600, costs: [{ resourceKey: 'vigor', amount: 2 }],
   items: [{ definitionId: 'potion', name: word('Potion'), quantity: 1 }, { definitionId: 'far:pack#oil', name: null, quantity: 2 }],
-  partsOfDay: [word('evening')], weekdays: [], limit: { times: 2, every: 'day', left: 1 }, attempt: null, blocked: null };
+  partsOfDay: [word('evening')], weekdays: [], limit: { times: 2, every: 'day', left: 1 }, attempt: null, finds: null, blocked: null };
 /** An activity that takes nothing but its time. */
 const FREE = { ...SWEEP, description: null, costs: [], items: [], partsOfDay: [], limit: null };
 /** What a climb would be rolled with, and the climb itself. */
@@ -183,6 +183,8 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a chance above certainty', daring({ percent: 101 })],
     ['an open attempt without any chance', daring({ percent: 0 })],
     ['an attempt that names its dice beforehand', daring({ dice: [7, 5] })],
+    ['an activity that gives away what it finds', busy({ finds: 'The smith did it.' })],
+    ['an activity that does not say whether it finds something', busy({ finds: undefined })],
     ['a listing without the member for activities', actionListing({ activities: undefined })],
     ['an activity while nothing is available', actionListing({ ...nothing, activities: [SWEEP] })],
     ['more activities than the server lists', actionListing({ activities: Array.from({ length: 65 }, () => SWEEP) })],
@@ -874,6 +876,19 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     confirm().click();
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'DO_ACTIVITY', payload: { activityId: 'sweep' } });
+  });
+
+  it('says whether an activity still finds something out', /** What it is stays with the server. */ async () => {
+    server.actionsBody = () => actionListing({ activities: [{ ...CLIMB, finds: true }, { ...FREE, activityId: 'search', name: word('Search the Shed'), finds: false },
+      { ...FREE, activityId: 'walk', name: word('Walk') }, { ...FREE, activityId: 'dig', name: word('Dig'), finds: true, blocked: 'COMMAND_ACTIVITY_CLOSED' }] });
+    await open();
+    const text = (key: string) => (action(key) ?? find(`[data-blocked="${key}"]`))!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text('activity:climb')).toBe('Climb the Roof · Takes 1 hour. Chance of success: 85%. By doing this you can find out something new.');
+    expect(text('activity:search')).toBe('Search the Shed · Takes 1 hour. There is nothing new to find out by doing this.');
+    expect(text('activity:walk')).toBe('Walk · Takes 1 hour.');
+    expect(text('activity:dig')).not.toContain('find out');
+    await review('activity:climb');
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent).slice(-1)).toEqual(['By doing this you can find out something new.']);
   });
 
   it('shows the difficulty, the bonus and the chance before an attempt', /** Every number comes from the server; the reasons keep their language. */ async () => {

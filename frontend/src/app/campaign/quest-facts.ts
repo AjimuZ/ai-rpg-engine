@@ -1,5 +1,6 @@
 /**
- * What a quest asks for and how it ended (P10.5): its objectives with their state in words, its outcome and the reward. The panels and
+ * What a quest asks for and how it ended (P10.5): its objectives with their state in words and what the character found out (P22.12-C),
+ * its outcome and the reward. The panels and
  * the book (P22.9) show the same facts, so both use this part.
  */
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
@@ -13,7 +14,7 @@ export function fallbackLocale(texts: readonly (PanelText | null)[]): 'en' | 'it
 
 /** Every text of a quest that can fall back to the source language. */
 export function questTexts(quest: PanelQuest): readonly (PanelText | null)[] {
-  return [quest.name, quest.summary, quest.outcome?.description ?? null, ...quest.objectives.map((objective) => objective.description)];
+  return [quest.name, quest.summary, quest.outcome?.description ?? null, ...quest.objectives.flatMap((objective) => [objective.description, objective.answer])];
 }
 
 /** Show the objectives and the outcome; a quest without either shows nothing. */
@@ -26,6 +27,9 @@ export function questTexts(quest: PanelQuest): readonly (PanelText | null)[] {
           <li [attr.data-objective]="objective.id" [attr.data-satisfied]="objective.satisfied">
             <span class="objective-state">{{ objectiveText(objective.satisfied, objective.optional) }}</span> ·
             <span [attr.lang]="objective.description?.locale ?? null">{{ name(objective.description, objective.id) }}</span>
+            @if (objective.answer; as answer) {
+              <p class="muted" data-answer><ng-container i18n="@@campaign.panels.answer">You found out:</ng-container>&ngsp;<span [attr.lang]="answer.locale">{{ answer.text }}</span></p>
+            }
           </li>
         }
       </ul>
