@@ -1,6 +1,6 @@
 /**
  * The in-game book on the playthrough screen (P22.9, docs/13 "P22.9 in-game book"): an index of the places, people, things, recipes,
- * quests, statements, factions and adversaries the player's character knows and of what happened, with a search, and a page for each with
+ * quests, statements, factions and adversaries the player's character knows, the endings reached and what happened, with a search, and a page for each with
  * its facts, its events, links to the pages it speaks of, and the player's own bookmark and note.
  *
  * The server decides what is known, what is said and what is new; this component lists it, and never counts, guesses or marks that
@@ -132,6 +132,7 @@ export class BookLinks {
           <h4 id="book-title" tabindex="-1" data-book-title [attr.lang]="titleLocale(leaf)">{{ title(leaf) }}</h4>
           @if (stateText(leaf.entry.state, leaf.section); as state) { <p data-book-state>{{ state }}</p> }
           @if (leaf.text; as text) { <p data-book-text [attr.lang]="text.locale">{{ text.text }}</p> }
+          @if (leaf.section === 'endings') { <p class="muted" data-book-ending i18n="@@campaign.book.endingHelp">The playthrough is not over: you can go on from here.</p> }
 
           @if (leaf.place; as place) {
             @if (place.first && place.last) {

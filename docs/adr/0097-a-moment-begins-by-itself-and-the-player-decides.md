@@ -64,4 +64,4 @@ let the story remember the answer. A narrator that invents such a scene gives it
   `rpgengine.narration.character-policy.v4`, which renews their sessions. Whether a model really leaves a decision open can only be seen by
   playing.
 - Words typed while a moment waits are words, and use up one of the commands. They are not read as a choice.
-- Named endings follow with P22.11-C.
+- Named endings are moments too ([ADR 0098](0098-an-ending-closes-a-route-and-the-campaign-goes-on.md), P22.11-C).

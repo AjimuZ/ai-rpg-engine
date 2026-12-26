@@ -14,7 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The moments a pack declares, the conditions that ask about them and the bonds they change (P22.11, ADR 0097). */
+/**
+ * The moments a pack declares, endings among them, the conditions that ask about them and the bonds they change (P22.11, ADR 0097 and
+ * ADR 0098).
+ */
 class MomentPackTest {
     private static final String TAKE = "{\"id\":\"take\",\"text\":\"Take the rope.\",\"outcome\":\"The rope holds.\","
             + "\"when\":{\"visited\":\"market\"},\"costs\":[{\"resource\":\"stamina\",\"amount\":2}],"
@@ -27,6 +30,8 @@ class MomentPackTest {
             + "\"exchanges\":3,\"otherwise\":\"The knot gives way.\",\"choices\":[" + TAKE + "," + LEAVE + "]";
     private static final String BOAT = moment("boat", DATA);
     private static final String GULL = moment("gull", "\"name\":\"A Gull\",\"opening\":\"A gull lands beside you.\"");
+    private static final String LAMP = moment("lamp", "\"name\":\"The Last Lamp\",\"opening\":\"The lamp is lit.\",\"ending\":{\"route\":"
+            + "\"harbor-lights\",\"epilogue\":\"It burned until spring.\"}");
 
     /** Construct the stateless fixture. */
     MomentPackTest() { }
@@ -164,6 +169,42 @@ class MomentPackTest {
             String told = GULL.replace("\"name\"", field + ",\"name\"");
             assertEquals("CONSTRAINT_CONFLICT", assertThrows(PackException.class, () -> compile(told), field).code());
         }
+    }
+
+    /** A moment that only tells can be an ending with an epilogue; its route has a name or is the main one (P22.11-C). */
+    @Test
+    void aMomentCanBeAnEnding() {
+        assertNotNull(compile(LAMP));
+        assertNotNull(compile(LAMP.replace("\"route\":\"harbor-lights\",", "")));
+        assertNotNull(compile(LAMP + "," + LAMP.replace("\"id\":\"lamp\"", "\"id\":\"fog\"")), "a route can have several endings");
+        assertNotNull(compile(BOAT + "," + LAMP.replace("\"name\"", "\"when\":{\"chose\":{\"moment\":\"boat\",\"choice\":\"take\"}},"
+                + "\"name\"")));
+        var bad = Map.of(",\"epilogue\":\"It burned until spring.\"", "", "It burned until spring.", "n".repeat(
+                PackCompiler.MOMENT_EPILOGUE_MAX + 1), "harbor-lights", "Harbor Lights", "\"route\":", "\"final\":true,\"route\":");
+        bad.forEach((from, to) -> {
+            assertTrue(LAMP.contains(from), from);
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(LAMP.replace(from, to)), from).code());
+        });
+        assertEquals("CONSTRAINT_CONFLICT", refused("\"priority\":7", "\"priority\":7,\"ending\":{\"epilogue\":\"The end.\"}"),
+                "whoever is asked decides first");
+        assertEquals("CONSTRAINT_CONFLICT", assertThrows(PackException.class, () -> compile(LAMP.replace("\"name\"",
+                "\"offers\":2,\"name\""))).code());
+        assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(LAMP, null,
+                "{\"chose\":{\"moment\":\"lamp\",\"choice\":\"otherwise\"}}", null)).code());
+        assertNotNull(compile(LAMP, null, "{\"momentOver\":\"lamp\"}", null));
+    }
+
+    /** The epilogue is translated within its bound, and it is as secret as the rest until it is told (P22.11-C). */
+    @Test
+    void translatesTheEpilogueAndKeepsItBack() {
+        String entry = "{\"id\":\"lamp\",\"field\":\"/ending/epilogue\",\"text\":\"%s\"}";
+        var found = compile(LAMP, null, null, entry.formatted("Rimase accesa fino a primavera.")).localization().resolve("lamp",
+                "/ending/epilogue", "it");
+        assertEquals(List.of("Rimase accesa fino a primavera.", "it", "secret"), List.of(found.text(), found.locale(),
+                found.visibility()));
+        assertNotNull(compile(LAMP, null, null, entry.formatted("n".repeat(PackCompiler.MOMENT_EPILOGUE_MAX))));
+        assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(LAMP, null, null, entry.formatted("n".repeat(
+                PackCompiler.MOMENT_EPILOGUE_MAX + 1)))).code());
     }
 
     /** Places, people, things and hours are those of the pack, and what comes of a choice works outside a fight. */

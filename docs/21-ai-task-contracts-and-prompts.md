@@ -176,7 +176,9 @@ Since P08.5 the narration contract is called by the post-commit presentation job
 is assembled from the committed operation's public events and, since P22.2, the scene the player perceives
 ([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)) and, since P22.3, up to four earlier things that the player's words or the
 people involved call back ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)), and, since P22.11-B, the authored
-moment that waits for the player, whose decision the instruction leaves open ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). Only accepted output whose
+moment that waits for the player, whose decision the instruction leaves open ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
+Since P22.11-C the instruction has an ending told last and whole, without saying that the game is over
+([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)). Only accepted output whose
 binding is still current is published ([docs/07 section 6](07-turn-protocol.md#p085-publication-receipt-fallback-and-narration-only-retry)).
 Since P08.8-E the intent contract is called when the player asks to have typed words read as an action
 ([docs/07](07-turn-protocol.md#p088-e-interpretation-of-typed-words)); its context comes from `IntentContextAssembler`. Richer

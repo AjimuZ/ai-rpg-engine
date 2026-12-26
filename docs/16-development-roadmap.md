@@ -9891,7 +9891,24 @@ old packs working unchanged, and ships in English and Italian.
       The page went on saying that no decision was waiting while a moment waited, and did not say what ends a moment sooner. One new test
       asked for an answer that belongs to the narrator, so it could only have failed. Three sentences of the documents promised more than the
       code does. Nothing was run.
-    - **Next.** P22.11-C: named endings. P22.11-D: Lantern Ford uses moments and an ending.
+  - P22.11-C, named endings, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A moment without choices can be an ending: an epilogue and the route it closes
+      ([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md), [docs/09](09-adventure-packs.md)). It comes like every other
+      moment, a route ends once, and the campaign goes on. A decision and the ending that waits for it can come with one command.
+    - The event `ENDING_REACHED` with the epilogue in the author's words. The narrator is instructed to tell it last and whole, and never that the
+      game is over. Migration V55 adds the unique index on the route, and the database backup tool expects it.
+    - The book has the section "Endings", with a page for each one that was reached and a line that says that the playthrough is not over.
+    - Tests (new and changed, not executed): `EndingsInPlayTest`, `MomentPackTest`, `MomentsTest`, `LocalActionResolverTest`,
+      `EventStatementsTest`, `BookTest`; `campaign-book.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; the changed template is balanced; every page message has its catalog entry (1494
+      units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, V55 on a database, `test_backup.py`, the page in a browser, and whether a model tells an epilogue whole.
+    - **Left open.** The included adventures have no ending yet.
+    - **Review (26 December 2026).** Separate readings of the engine, the page, the tests and the documents, whose findings were then
+      doubted, found one defect, older than this step and now corrected: the test in `italian-variant.spec.ts` that shows the book in Italian
+      used replies without the members added by P22.9-C and P22.7-D, so it could only have failed. Nothing was run.
+    - **Next.** P22.11-D: Lantern Ford uses moments and an ending.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
   dice, difficulty shown first, and a compile check for three ways to each required discovery.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.

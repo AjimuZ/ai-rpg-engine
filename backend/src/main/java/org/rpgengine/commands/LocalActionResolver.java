@@ -166,7 +166,8 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Moments (P22.11, ADR 0097): a choice ends the moment that asked for it, then takes its costs and has its effects. After the time of
  * the command an open moment passes when the player did something else for long enough or its circumstances are gone. Both count for the
- * conditions of this command. At the very end at most one moment begins, never during a fight and never the one that just ended.
+ * conditions of this command. At the very end at most one moment begins, never during a fight and never the one that just ended. When it is
+ * an ending (ADR 0098), its epilogue follows at once and the campaign goes on.
  *
  * <p>Lives (P22.6-A): after the quests, the changes of a life whose condition now holds happen, each announced by one event
  * ({@link Lives}). The player learns one only by being there.
@@ -187,8 +188,11 @@ final class LocalActionResolver {
 
     /** Events an award can add, which the quest engine leaves room for: the experience gained and the level reached. */
     private static final int AWARD_EVENTS = 2;
-    /** Events of the moments the quest engine leaves room for: one that passes because of a life that changed, and one that begins. */
-    private static final int MOMENT_EVENTS = 2;
+    /**
+     * Events of the moments the quest engine leaves room for: one that passes because of a life that changed, one that begins, and the
+     * ending it may be.
+     */
+    private static final int MOMENT_EVENTS = 3;
 
     /** Static calculation entry point only. */
     private LocalActionResolver() { }
@@ -1860,7 +1864,8 @@ final class LocalActionResolver {
 
         /**
          * Let one moment begin where the command leaves the player, when none is open ({@link Moments#next}). It comes last, after
-         * everything it may depend on, and waits for the next command when this one has no room for another event.
+         * everything it may depend on, and waits for the next command when this one has no room for its events. An ending tells its
+         * epilogue right after the opening, and that event closes its route.
          */
         private void begins(TypedCommand command, CommandRuleCatalog catalog) {
             String here = here(command);
@@ -1875,15 +1880,25 @@ final class LocalActionResolver {
                 return;
             }
             var moment = catalog.moments().get(id);
+            var ending = moment.ending();
+            if (ending != null && events.size() + 2 > ResolvedCommit.MAX_EVENTS) {
+                return;
+            }
             String locale = snapshot.promises().locale();
             var name = moment.name().get(locale);
             var opening = moment.opening().get(locale);
+            long day = WorldClock.read(now).day();
             var before = stage.past().get(id);
             event("MOMENT_BEGAN", EventVisibility.PUBLIC, with(moment, payload().put("actorId", snapshot.player().toString())
                     .put("momentId", id).put("name", name.text()).put("locale", name.locale()).put("statement", opening.text())
                     .put("statementLocale", opening.locale()).put("offer", before == null ? 1 : before.offers() + 1)
-                    .put("open", moment.asks()).put("turn", stage.turn()).put("day", WorldClock.read(now).day()).put("placeId", here),
-                    person -> true));
+                    .put("open", moment.asks()).put("turn", stage.turn()).put("day", day).put("placeId", here), person -> true));
+            if (ending != null) {
+                var epilogue = ending.epilogue().get(locale);
+                event("ENDING_REACHED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString()).put("momentId", id)
+                        .put("name", name.text()).put("locale", name.locale()).put("route", ending.route())
+                        .put("statement", epilogue.text()).put("statementLocale", epilogue.locale()).put("day", day));
+            }
         }
 
         /**

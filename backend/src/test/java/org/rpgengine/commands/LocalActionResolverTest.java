@@ -523,6 +523,25 @@ class LocalActionResolverTest {
                 scene(2, 2, after, leaving())), never), (o, s) -> 1)), "its condition does not hold");
     }
 
+    /** An ending tells its epilogue as the last event, with the route it closes, and a closed route has no other ending (P22.11-C). */
+    @Test
+    void anEndingTellsItsEpilogue() {
+        var never = new Lives.Change("never", LifeStatus.DEAD, null, new QuestPredicate.Flag(false), told("never"));
+        var lamp = new Moments.Moment(worded("Lamp"), worded("It is lit."), Set.of(), null, null, new Activities.Hours(
+                WorldCalendar.STANDARD, Set.of(), Set.of()), null, 0, 1, 1, Map.of(), List.of(), new Moments.Ending("harbor",
+                        worded("It burned until spring.")));
+        var catalog = scenes(Map.of("lamp", lamp), never);
+        var ended = LocalActionResolver.resolve(new TypedCommand.Wait(60), stage(8, null, never), catalog, (o, s) -> 1);
+        assertEquals(List.of("TIME_PASSED", "MOMENT_BEGAN", "ENDING_REACHED"), types(ended));
+        assertFalse(payload(ended, 1).path("open").asBoolean());
+        assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"lamp\",\"name\":\"Lamp\",\"locale\":\"en\","
+                + "\"route\":\"harbor\",\"statement\":\"It burned until spring.\",\"statementLocale\":\"en\",\"day\":1}"),
+                payload(ended, 2));
+        var closed = stage(8, null, never).withMoments(new Moments.Stage(8, Map.of(), null, Map.of(), Set.of("harbor")));
+        assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(new TypedCommand.Wait(60), closed, catalog,
+                (o, s) -> 1)));
+    }
+
     /**
      * A moment that passes for good because somebody left counts for what begins with the same command, although quests and lives were
      * settled before (P22.11).

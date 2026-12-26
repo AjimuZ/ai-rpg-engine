@@ -344,6 +344,22 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "MOMENT_ENDED", chosen.replace("\"Light it\"", "7")));
     }
 
+    /** An ending is told by its name and the author's epilogue, and nothing says that the game is over (P22.11-C). */
+    @Test
+    void statesEndingsInBothLocales() {
+        String reached = "{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"lamp\",\"name\":\"The Last Lamp\",\"locale\":\"en\","
+                + "\"route\":\"main\",\"statement\":\"It burned until spring.\",\"statementLocale\":\"en\",\"day\":4}";
+        assertEquals("The story reaches the ending \"The Last Lamp\": \"It burned until spring.\"",
+                state(SupportedLocale.EN, "ENDING_REACHED", reached));
+        assertEquals("La storia arriva al finale \"The Last Lamp\": \"It burned until spring.\"",
+                state(SupportedLocale.IT, "ENDING_REACHED", reached));
+        assertEquals(null, state(SupportedLocale.EN, "ENDING_REACHED", reached.replace("\"statement\"", "\"words\"")));
+        String longest = reached.replace("The Last Lamp", "n".repeat(80)).replace("It burned until spring.", "e".repeat(800));
+        for (SupportedLocale locale : SupportedLocale.values()) {
+            assertTrue(state(locale, "ENDING_REACHED", longest).length() <= 1_000, "what the narrator can be given");
+        }
+    }
+
     /** Encounter entry states the template and the player's zone, and a declared opening strike (P11.1). */
     @Test
     void statesEncounterEntry() {

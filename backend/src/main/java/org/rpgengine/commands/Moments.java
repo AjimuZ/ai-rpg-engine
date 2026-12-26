@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,9 +36,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * circumstances go, it passes: a moment that can still be offered comes back on a later day, and after the last offer the default way out
  * holds, which has words but never an effect.
  *
- * <p>Two public events are the only record: {@code MOMENT_BEGAN} and {@code MOMENT_ENDED}. What a command needs is read from them, so a
- * retried command finds the same moment. This class selects and reads; {@link CommandRules} decides whether a choice is open and
- * {@link LocalActionResolver} what comes of it.
+ * <p>A moment that only tells can be an ending (ADR 0098): it closes a route of the story with an epilogue. A route ends once, and the
+ * campaign goes on.
+ *
+ * <p>Three public events are the only record: {@code MOMENT_BEGAN}, {@code MOMENT_ENDED} and {@code ENDING_REACHED}. What a command needs
+ * is read from them, so a retried command finds the same moment. This class selects and reads; {@link CommandRules} decides whether a
+ * choice is open and {@link LocalActionResolver} what comes of it.
  */
 final class Moments {
     /** ID that stands for the default way out wherever a choice is named. */
@@ -71,6 +75,23 @@ final class Moments {
     }
 
     /**
+     * What makes a moment an ending.
+     *
+     * @param route canonical ID of the route it closes; every ending of one route shares it, and only one of them ever comes
+     * @param epilogue what the player reads after the opening, by language
+     */
+    record Ending(String route, Map<String, TopicRules.Wording> epilogue) {
+        /** Require the route and the words, and freeze them. */
+        Ending {
+            Objects.requireNonNull(route, "route");
+            epilogue = Map.copyOf(epilogue);
+            if (epilogue.isEmpty()) {
+                throw new IllegalArgumentException("an ending has no epilogue");
+            }
+        }
+    }
+
+    /**
      * One moment.
      *
      * @param name what it is called, by language
@@ -85,10 +106,18 @@ final class Moments {
      * @param exchanges how many commands the player has for the choice
      * @param otherwise what the default way out says, by language; empty when it is silent
      * @param choices what the player can decide, in the author's order; none for a moment that only tells
+     * @param ending what it closes, or null for a moment that is no ending; never beside choices
      */
     record Moment(Map<String, TopicRules.Wording> name, Map<String, TopicRules.Wording> opening, Set<String> with, String place,
             String tag, Activities.Hours hours, QuestPredicate when, int priority, int offers, int exchanges,
-            Map<String, TopicRules.Wording> otherwise, List<Choice> choices) {
+            Map<String, TopicRules.Wording> otherwise, List<Choice> choices, Ending ending) {
+        /** A moment that is no ending, the shape used before P22.11-C. */
+        Moment(Map<String, TopicRules.Wording> name, Map<String, TopicRules.Wording> opening, Set<String> with, String place, String tag,
+                Activities.Hours hours, QuestPredicate when, int priority, int offers, int exchanges,
+                Map<String, TopicRules.Wording> otherwise, List<Choice> choices) {
+            this(name, opening, with, place, tag, hours, when, priority, offers, exchanges, otherwise, choices, null);
+        }
+
         /** Require the words and bounds of at least one, and freeze the parts. */
         Moment {
             name = Map.copyOf(name);
@@ -97,7 +126,8 @@ final class Moments {
             Objects.requireNonNull(hours, "hours");
             otherwise = Map.copyOf(otherwise);
             choices = List.copyOf(choices);
-            if (name.isEmpty() || opening.isEmpty() || place != null && tag != null || offers < 1 || exchanges < 1) {
+            if (name.isEmpty() || opening.isEmpty() || place != null && tag != null || offers < 1 || exchanges < 1
+                    || ending != null && !choices.isEmpty()) {
                 throw new IllegalArgumentException("a moment is out of bounds");
             }
         }
@@ -222,15 +252,22 @@ final class Moments {
      * @param past what became of every moment that ever began, by canonical ID
      * @param open the moment that waits for a choice, or null
      * @param cast the people moments wait for, by canonical definition ID
+     * @param closed canonical IDs of the routes that have come to their ending
      */
-    record Stage(long turn, Map<String, Past> past, Open open, Map<String, Person> cast) {
+    record Stage(long turn, Map<String, Past> past, Open open, Map<String, Person> cast, Set<String> closed) {
         /** Content without moments, or a command that leaves them alone. */
         static final Stage NONE = new Stage(0, Map.of(), null, Map.of());
 
-        /** Freeze the maps. */
+        /** A story without an ending so far. */
+        Stage(long turn, Map<String, Past> past, Open open, Map<String, Person> cast) {
+            this(turn, past, open, cast, Set.of());
+        }
+
+        /** Freeze the maps and the set. */
         Stage {
             past = Map.copyOf(past);
             cast = Map.copyOf(cast);
+            closed = Set.copyOf(closed);
         }
     }
 
@@ -262,12 +299,20 @@ final class Moments {
                 Activities.condition(data, snapshot, pack), number(data.get("priority"), 0),
                 number(data.get("offers"), choices.isEmpty() ? 1 : PackCompiler.MOMENT_OFFERS_MAX),
                 number(data.get("exchanges"), PackCompiler.MOMENT_EXCHANGES),
-                data.get(OTHERWISE) == null ? Map.of() : TopicRules.wordings(texts, id, "/" + OTHERWISE), choices);
+                data.get(OTHERWISE) == null ? Map.of() : TopicRules.wordings(texts, id, "/" + OTHERWISE), choices,
+                data.get("ending") instanceof Map<?, ?> ending ? new Ending(route(snapshot, pack, (String) ending.get("route")),
+                        TopicRules.wordings(texts, id, "/ending/epilogue")) : null);
+    }
+
+    /** The canonical ID of a route, which belongs to its pack like a definition: only a dependency carries its namespace. */
+    private static String route(CampaignPackSnapshot snapshot, CompiledPack pack, String declared) {
+        String route = declared == null ? PackCompiler.MAIN_ROUTE : declared;
+        return pack == snapshot.root() ? route : pack.parsed().manifest().id() + "#" + route;
     }
 
     /**
      * Choose the moment that begins now. The highest priority goes first, and of equals the one whose ID comes first, so the same facts
-     * always give the same moment.
+     * always give the same moment. An ending of a route that has come to one never begins.
      *
      * @param catalog pinned rules
      * @param stage what became of the moments so far
@@ -285,6 +330,7 @@ final class Moments {
             var moment = entry.getValue();
             var past = stage.past().get(entry.getKey());
             return (past == null || !past.over() && past.offers() < moment.offers() && past.day() < day)
+                    && (moment.ending() == null || !stage.closed().contains(moment.ending().route()))
                     && Activities.there(moment.place(), moment.tag(), place, catalog.locations().get(place))
                     && moment.hours().open(now) && present.containsAll(moment.with())
                     && (moment.when() == null || moment.when().test(facts));
@@ -307,9 +353,10 @@ final class Moments {
             return Stage.NONE;
         }
         var past = new HashMap<String, Past>();
-        Open open = history(jdbc, campaign, player, catalog, past);
+        var closed = new HashSet<String>();
+        Open open = history(jdbc, campaign, player, catalog, past, closed);
         long turn = Objects.requireNonNull(jdbc.queryForObject("select game_turn from campaign where id = ?", Long.class, campaign)) + 1;
-        return new Stage(turn, past, open, cast(jdbc, campaign, player, catalog, now));
+        return new Stage(turn, past, open, cast(jdbc, campaign, player, catalog, now), closed);
     }
 
     /**
@@ -322,25 +369,33 @@ final class Moments {
      * @return the open moment, or null
      */
     static Open open(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog) {
-        return catalog.moments().isEmpty() ? null : history(jdbc, campaign, player, catalog, new HashMap<>());
+        return catalog.moments().isEmpty() ? null : history(jdbc, campaign, player, catalog, new HashMap<>(),
+                new HashSet<>());
     }
 
     /**
-     * Follow the two events in their order. A moment the pinned content does not have is passed over, as if it had never been. Spending a
-     * point of growth is a turn in which nothing passes and nothing begins, so it uses up nothing of the time for a choice.
+     * Follow the events in their order. A moment the pinned content does not have is passed over, as if it had never been, but a route
+     * stays closed whatever became of its ending. Spending a point of growth is a turn in which nothing passes and nothing begins, so it
+     * uses up nothing of the time for a choice.
      *
-     * @return the open moment, or null; what became of each is added to {@code past}
+     * @return the open moment, or null; what became of each is added to {@code past}, and the routes that ended to {@code closed}
      */
-    private static Open history(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog, Map<String, Past> past) {
+    private static Open history(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalog catalog, Map<String, Past> past,
+            Set<String> closed) {
         Open[] open = {null};
         jdbc.query("select event_type, payload ->> 'momentId', cast(payload ->> 'day' as bigint), "
                 + "payload ->> 'placeId', cast(payload ->> 'offer' as integer), cast(payload ->> 'turn' as bigint), "
-                + "payload ->> 'open' = 'true', payload ->> 'over' = 'true' from campaign_event where campaign_id = ? and actor_id = ? "
-                + "and event_type in ('MOMENT_BEGAN', 'MOMENT_ENDED', 'CHARACTER_ADVANCED') order by sequence", row -> {
+                + "payload ->> 'open' = 'true', payload ->> 'over' = 'true', payload ->> 'route' from campaign_event where campaign_id = ? "
+                + "and actor_id = ? and event_type in ('MOMENT_BEGAN', 'MOMENT_ENDED', 'ENDING_REACHED', 'CHARACTER_ADVANCED') order by "
+                + "sequence", row -> {
                     if (row.getString(1).equals("CHARACTER_ADVANCED")) {
                         if (open[0] != null) {
                             open[0] = new Open(open[0].id(), open[0].place(), open[0].offer(), open[0].turn() + 1);
                         }
+                        return;
+                    }
+                    if (row.getString(1).equals("ENDING_REACHED")) {
+                        closed.add(row.getString(9));
                         return;
                     }
                     String id = row.getString(2);

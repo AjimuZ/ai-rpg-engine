@@ -119,6 +119,13 @@ public final class EventStatements {
                         : "In the scene \"" + moment + "\" " + actor + " decides: \"" + choice + "\".";
                 yield end + (words.isEmpty() ? "" : (it ? " Ne segue: \"" : " What follows: \"") + words + "\"");
             }
+            case "ENDING_REACHED" -> {
+                // P22.11-C: the epilogue in the author's words. The campaign goes on, so nobody is told that it is over.
+                String moment = token(payload, "name");
+                String words = token(payload, "statement");
+                yield moment == null || words == null ? null
+                        : (it ? "La storia arriva al finale \"" : "The story reaches the ending \"") + moment + "\": \"" + words + "\"";
+            }
             case "ITEM_SPENT" -> {
                 String actor = name(payload, "actorId", names);
                 String item = token(payload, "definitionId");

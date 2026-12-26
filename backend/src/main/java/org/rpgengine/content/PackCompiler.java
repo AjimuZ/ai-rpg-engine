@@ -183,6 +183,9 @@ public final class PackCompiler {
     public static final int MOMENT_OUTCOME_MAX = 400;
     /** Longest word of an author to the narrator about how a moment is told. */
     public static final int MOMENT_BRIEF_MAX = 400;
+    /** Longest epilogue of an ending, and the route of an ending that names none (P22.11-C). */
+    public static final int MOMENT_EPILOGUE_MAX = 800;
+    public static final String MAIN_ROUTE = "main";
     /** Most people a moment waits for, most choices it offers, and the highest priority. */
     static final int MOMENT_CAST_MAX = 4;
     public static final int MOMENT_CHOICES_MAX = 4;
@@ -1597,7 +1600,8 @@ public final class PackCompiler {
          * A moment (P22.11, ADR 0097): what the player reads when it begins, who has to be there, where, when and under which condition,
          * and up to {@value #MOMENT_CHOICES_MAX} choices. A brief tells the narrator how to tell it, and the player never reads it. One
          * choice at least has neither a condition nor a price, so a player who is asked can always answer. Without choices it only tells
-         * something, and then it is over at once: it has no offers and no way out.
+         * something, and then it is over at once: it has no offers and no way out. Such a moment can be an ending (ADR 0098), with an
+         * epilogue and the route it closes.
          */
         private void moment(Fields f) {
             if (++moments > MOMENTS_MAX) {
@@ -1617,6 +1621,12 @@ public final class PackCompiler {
             }
             circumstances(f);
             f.integer("priority", 0, MOMENT_PRIORITY_MAX, 0);
+            Fields ending = f.object("ending", false);
+            if (ending != null) {
+                ending.id("route", false);
+                atMost(ending, "epilogue", ending.text("epilogue", true), MOMENT_EPILOGUE_MAX);
+                ending.close();
+            }
             var ids = new HashSet<String>();
             boolean open = false;
             for (Fields choice : f.objects("choices", 0, MOMENT_CHOICES_MAX)) {
@@ -1641,6 +1651,9 @@ public final class PackCompiler {
                     }
                 }
                 return;
+            }
+            if (ending != null) {
+                throw f.fail("CONSTRAINT_CONFLICT", "ending", "An ending only tells; let it wait for the choice of another moment");
             }
             if (!open) {
                 throw f.fail("CONSTRAINT_CONFLICT", "choices", "One choice at least needs no condition, cost or item");

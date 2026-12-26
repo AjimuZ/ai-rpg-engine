@@ -75,6 +75,8 @@ public final class SharedNotes {
                     + "version desc limit 1", moment.campaign(), moment.player(), ref);
             case "tales" -> first("select statement from knowledge_claim where campaign_id = ? and id = ? and superseded_revision is null",
                     moment.campaign(), UUID.fromString(ref));
+            case "endings" -> first("select payload ->> 'name' from campaign_event where campaign_id = ? and event_type = 'ENDING_REACHED' "
+                    + "and payload ->> 'momentId' = ? order by sequence limit 1", moment.campaign(), ref);
             case "adversaries" -> {
                 int split = ref.lastIndexOf('/');
                 yield name(moment, content, ref.substring(0, split), "/participants/" + ref.substring(split + 1) + "/name");

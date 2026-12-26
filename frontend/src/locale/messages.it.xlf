@@ -12567,5 +12567,32 @@
       <target>Prendi una decisione</target>
       </segment>
     </unit>
+    <unit id="campaign.book.endings">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:23</note>
+      </notes>
+      <segment>
+        <source>Endings</source>
+      <target>Finali</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.reached">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book-messages.ts:56</note>
+      </notes>
+      <segment>
+        <source>An ending of your story</source>
+      <target>Un finale della tua storia</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.endingHelp">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:135</note>
+      </notes>
+      <segment>
+        <source>The playthrough is not over: you can go on from here.</source>
+      <target>La partita non è finita: puoi continuare da qui.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

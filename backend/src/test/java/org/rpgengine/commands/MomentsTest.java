@@ -58,6 +58,11 @@ class MomentsTest {
 
     /** The rules of {@link ClockPack#busy()} with the three moments. */
     private static CommandRuleCatalog catalog() throws Exception {
+        return catalog(MOMENTS);
+    }
+
+    /** The rules of {@link ClockPack#busy()} with the moments of this file. */
+    private static CommandRuleCatalog catalog(String moments) throws Exception {
         var files = ClockPack.busy();
         @SuppressWarnings("unchecked")
         Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
@@ -65,7 +70,7 @@ class MomentsTest {
         listed.add(Map.of("path", "moments.json", "category", "anchors"));
         manifest.put("files", listed);
         files.put("adventure.json", JSON.writeValueAsBytes(manifest));
-        files.put("moments.json", MOMENTS.getBytes(StandardCharsets.UTF_8));
+        files.put("moments.json", moments.getBytes(StandardCharsets.UTF_8));
         return CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(new PackCompiler().compile(
                 new PackParser().parse(files))));
     }
@@ -127,6 +132,31 @@ class MomentsTest {
         assertNull(next(catalog, gate, "trailhead", WorldClock.DAY + EVENING, Set.of("warden"), null, 1), "both offers are used up");
         gate.put("gate", new Past(1, 1, true));
         assertNull(next(catalog, gate, "trailhead", WorldClock.DAY + EVENING, Set.of("warden"), null, 1), "the player chose");
+    }
+
+    /** A route comes to one ending, whichever it is; the other routes and every other moment are still open (P22.11-C). */
+    @Test
+    void aRouteEndsOnce() throws Exception {
+        var catalog = catalog("""
+                {"schemaVersion":1,"definitions":[
+                {"id":"gust","kind":"anchor","data":{"name":"A Gust","opening":"The wind turns."}},
+                {"id":"lamp","kind":"anchor","data":{"name":"The Last Lamp","opening":"The lamp is lit.","priority":9,
+                  "ending":{"epilogue":"It burned until spring."}}},
+                {"id":"fog","kind":"anchor","data":{"name":"The Fog","opening":"The lamp goes out.","priority":8,
+                  "ending":{"route":"main","epilogue":"Nobody came back."}}},
+                {"id":"river","kind":"anchor","data":{"name":"The River","opening":"The river rises.","priority":7,
+                  "ending":{"route":"river","epilogue":"The bridge held."}}}]}""");
+        var lamp = catalog.moments().get("lamp");
+        assertEquals(List.of(PackCompiler.MAIN_ROUTE, "main", "river"), List.of(lamp.ending().route(), catalog.moments().get("fog").ending()
+                .route(), catalog.moments().get("river").ending().route()));
+        assertEquals(new TopicRules.Wording("It burned until spring.", "en"), lamp.ending().epilogue().get("it"));
+        assertNull(catalog.moments().get("gust").ending());
+
+        assertEquals("lamp", ends(catalog, Map.of(), Set.of()));
+        var told = Map.of("lamp", new Past(1, 1, true));
+        assertEquals("river", ends(catalog, told, Set.of("main")), "the fog closes the same route");
+        assertEquals("gust", ends(catalog, told, Set.of("main", "river")));
+        assertEquals("river", ends(catalog, Map.of(), Set.of("main")), "a route stays closed without the moment that closed it");
     }
 
     /** Whoever has a routine is where it says or at a meeting that still holds; a captive stays, and nobody is where they are gone from. */
@@ -194,6 +224,10 @@ class MomentsTest {
                 Map.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Moments.Moment(words, words, Set.of(), null, null, hours, null, 0, 0, 1,
                 Map.of(), List.of()));
+        var ending = new Moments.Ending("main", words);
+        assertThrows(IllegalArgumentException.class, () -> new Moments.Ending("main", Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Moments.Moment(words, words, Set.of(), null, null, hours, null, 0, 1, 1,
+                Map.of(), List.of(new Moments.Choice("a", words, words, null, Map.of(), free)), ending));
     }
 
     private static Person person(LifeStatus status, String location, NpcSchedule schedule, boolean along, Appointment... meetings) {
@@ -209,6 +243,11 @@ class MomentsTest {
     private static String next(CommandRuleCatalog catalog, Map<String, Past> past, String place, long now, Set<String> present,
             String ended, int swept) {
         return Moments.next(catalog, new Moments.Stage(9, past, null, Map.of()), place, now, present, ended, swept(swept));
+    }
+
+    /** The moment that begins at the trailhead in the evening, when these routes have ended. */
+    private static String ends(CommandRuleCatalog catalog, Map<String, Past> past, Set<String> closed) {
+        return Moments.next(catalog, new Moments.Stage(9, past, null, Map.of(), closed), "trailhead", EVENING, Set.of(), null, swept(0));
     }
 
     private static QuestPredicate.Facts swept(int times) {

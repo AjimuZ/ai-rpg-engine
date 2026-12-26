@@ -681,7 +681,7 @@ Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read
 ([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md)). The reads use the admission and
 the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
 and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `people`, `things`, `recipes`, `quests`, `tales`,
-`factions`, `adversaries` or `chronicle`.
+`factions`, `adversaries`, since P22.11-C `endings`, or `chronicle`.
 
 - `GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` answers 200 with
   `scope`, `locale`, `contentAvailable`, `section`, `total`, `fresh`, `seen`, `entries`, `events` and `next`. An entry is
@@ -692,7 +692,7 @@ and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `people`, 
   there after a part in which nothing was found, because one request examines at most 1,000 stored events.
 - `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
   with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `person`, `thing`, `recipe`, `quest`,
-  `tale`, `faction`, `meetings` and `turn` as the section asks, `events`, `nextBefore`, `seen` (as it was before this reading) and
+  `tale`, `faction`, `meetings` and `turn` as the section asks (none for an ending), `events`, `nextBefore`, `seen` (as it was before this reading) and
   `mark` (`{pinned, note, shared, version}`; null for a turn). For the chronicle `ref` is the `sequence` of any event of the turn. A page the
   character has none of is 404 `BOOK_PAGE_UNAVAILABLE`, whether such a thing exists or not.
 - `POST /api/v1/campaigns/{campaignId}/book/{section}/opened?adventureId={uuid}` with `{"ref": "…" or null, "revision": n}` records that the
@@ -715,11 +715,14 @@ Both writes need the CSRF proof, use the codes of the reads, and change neither 
 | `tales` | `knows`, `believes`, `rumored`, `suspects`, `doubts`, `common` | `tale`: `acquisition` (`observed`, `told`, `read`, `inferred` or null), `informant`, `about` (`section`, `ref`, `name`) or null |
 | `factions` | `hostile`, `wary`, `neutral`, `friendly`, `trusted` | `faction`: `changes` (`quest`, `effect` `better` or `worse`, `clock`) |
 | `adversaries` | `fighting`, `standing`, `defeated`, `surrendered`, `escaped` | `meetings`: the newest 100 fights with place, clock, last `round`, `outcome`, `fate`, and `known` from an assessment |
+| `endings` | `reached` | Nothing of its own: `text` is the epilogue, never null, and `events` holds how the ending began |
 | `chronicle` | `told` | `turn`: `place`, `previous` and `next` turn, `complete`, and the `passages` published about it |
 
 The `ref` of a person is the actor's identity, which stays the same when the name is learned. Where a person is and what has become of them
 is what the character last saw or was told, never the present state. `people`, `tales`, `facts`, `told`, `stages`, `vows` and `changes` have
 at most 100 rows. The name of a statement is the statement. A faction is listed once a quest the player can read has changed its view.
+An ending is listed once it is reached, the newest first, and neither read says that a pack has others
+([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)); its page adds that the playthrough is not over.
 
 An event is `{sequence, type, stateRevision, clock, place, statement}`; `place` is where the character was. Its statement, like those of the
 P10.5 journal and the player export since this task, says what places, items, quests and opponents are called where the pack has a public

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Endings (P22.11, third part), 26 December 2026
+
+- A story can come to a named ending, with an epilogue in the author's words. The playthrough goes on afterwards: nothing is closed or locked.
+- The book has a new section, "Endings", with the endings your story has reached. It does not say whether there are others.
+- For authors: a moment without choices can be an ending of a `route`. Of the endings of one route only the first that comes is told
+  ([details](docs/09-adventure-packs.md)).
+- The included adventures have no endings yet. The database gets migration V55.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration, no browser showed
+  the page and no model told an ending.
+
 ## Unreleased — Deciding in a moment (P22.11, second part), 26 December 2026
 
 - When a scene of the adventure asks you for a decision, "What you can do here" shows it first: what happened, what you can do and what it

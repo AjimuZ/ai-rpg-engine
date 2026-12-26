@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1491);
+    expect(CATALOG.size).toBe(1494);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -851,17 +851,18 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     const { fixtures } = modules;
     const clock = { seconds: 3_600, day: 1, hour: 1, minute: 0, second: 0 };
     const said = (text: string) => ({ text, locale: 'it', fallback: false });
-    const entry = { ref: fixtures.NEIGHBOUR, name: said('Custode'), state: 'seen', clock };
+    const line = (ref: string, name: string, state: string) => ({ ref, name: said(name), state, clock, fresh: false, pinned: false });
+    const entry = line(fixtures.NEIGHBOUR, 'Custode', 'seen');
     const place = { ref: 'grove', name: said('Bosco') };
     const about = { scope: { ...fixtures.SCOPE, contentRevisionId: fixtures.OP2, stateRevision: 2 }, locale: 'it', contentAvailable: true, section: 'people' };
     const server = new fixtures.CampaignServer();
-    server.bookBody = (address) => !address.startsWith('people') ? { ...about, section: 'places', total: 0, entries: [], events: [], next: null }
-      : !address.startsWith('people/page') ? { ...about, total: 1, entries: [entry], events: [], next: null }
+    server.bookBody = (address) => !address.startsWith('people') ? { ...about, section: 'places', total: 0, fresh: 0, seen: null, entries: [], events: [], next: null }
+      : !address.startsWith('people/page') ? { ...about, total: 1, fresh: 0, seen: null, entries: [entry], events: [], next: null }
       : { ...about, entry, text: said('Porta un mantello.'), place: null, thing: null, recipe: null, quest: null, tale: null, faction: null, meetings: [], turn: null,
-        events: [], nextBefore: null, person: { role: said('Guardia'), first: { sequence: 3, place, clock }, last: { place, clock, seen: true, informant: null, missed: clock },
-          life: 'dead', bond: { actorId: fixtures.NEIGHBOUR, name: 'Custode', companion: true, stage: said('Amici'), strained: true, reasons: [], tastes: [] },
+        events: [], nextBefore: null, seen: null, mark: { pinned: false, note: null, shared: false, version: 0 }, person: { role: said('Guardia'), first: { sequence: 3, place, clock }, last: { place, clock, seen: true, informant: null, missed: clock },
+          life: 'dead', bond: { actorId: fixtures.NEIGHBOUR, name: 'Custode', companion: true, stage: said('Amici'), strained: true, reasons: [], tastes: [], romance: null },
           stages: [{ sequence: 3, name: said('Amici'), clock }], vows: [{ kind: 'PROMISE', owed: true, terms: said('Torno presto.'), status: 'open', made: clock, due: clock, ended: null }],
-          facts: [{ ref: 'uno', name: said('Dorme poco.'), state: 'knows', clock }], told: [{ ref: 'due', name: said('Il ponte cede.'), state: 'rumored', clock }] } };
+          facts: [line('uno', 'Dorme poco.', 'knows')], told: [line('due', 'Il ponte cede.', 'rumored')] } };
     configure(server);
     const fixture = await shell(`/saved/${fixtures.ADVENTURE}?playthrough=${fixtures.CAMPAIGN}`);
     const root = fixture.nativeElement as HTMLElement;
@@ -872,6 +873,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     (root.querySelector('[data-book-section="people"]') as HTMLButtonElement).click();
     await until(fixture, () => root.querySelector('[data-book-index="people"]') !== null, 'people');
     expect(text('[data-book-section="tales"]')).toBe(message('campaign.book.tales'));
+    expect(text('[data-book-section="endings"]')).toBe(message('campaign.book.endings'));
     (root.querySelector(`[data-book-ref="${fixtures.NEIGHBOUR}"]`) as HTMLButtonElement).click();
     await until(fixture, () => root.querySelector('[data-book-page]') !== null, 'person');
     expect(text('[data-book-state]')).toBe(message('campaign.book.personSeen'));

@@ -288,7 +288,7 @@ grounded narration publisher produces no cues yet, so no real turn reads the dec
 | Condition | ID, timing, duration, stacking policy, supported modifiers/effects, removal conditions |
 | Quest | ID, discoverability, objectives as predicates, transitions, outcomes, settlement policy |
 | Encounter template | Eligible scene tags, roles, roster bounds, threat weights, zones, objectives, escape policy |
-| Moment (kind `anchor`) | Name, opening words, people, place and hours, condition, choices with outcomes, default way out; never an event already completed (P22.11) |
+| Moment (kind `anchor`) | Name, opening words, people, place and hours, condition, choices with outcomes, default way out, or the epilogue of an ending; never an event already completed (P22.11) |
 | Character creation | Allowed names/backgrounds/roles, attribute budget, skills, starting items and abilities |
 | Progression profile | Thresholds, rewards, purchase choices, unlock requirements, caps |
 
@@ -807,7 +807,7 @@ without it the promise is broken, which counts for the causes `promise-kept` and
 promises. The player reads that the NPC said no, but not why: let a topic or a description hint at it. A part of the day that is long is easy to
 keep, a short one is not.
 
-**Moments (P22.11-A and B; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
+**Moments (P22.11-A, B and C; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
 begins by itself when everything it needs is so, and that may ask the player for a choice ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). A pack
 has at most 64 (`LIMIT`).
 
@@ -822,6 +822,7 @@ has at most 64 (`LIMIT`).
 | `offers` | 1..3, how often it can begin while the player does not choose, each time on a later day | 3 |
 | `exchanges` | 1..12, how many commands the player has for the choice | 4 |
 | `otherwise` | What the player reads when it passed for the last time, at most 400 characters. It has no effects | It passes silently |
+| `ending` | Only without `choices`: `{route, epilogue}`, what makes it an ending of the story (P22.11-C, below) | It is no ending |
 
 | Field of a choice | Meaning | Without it |
 | --- | --- | --- |
@@ -844,8 +845,8 @@ has at most 64 (`LIMIT`).
   and `otherwise` without choices are `CONSTRAINT_CONFLICT` too.
 - A moment passes when the player does other things for `exchanges` commands, leaves the place, or its hours or people are gone, and when a fight
   begins. Then nothing is decided yet, unless it was the last offer.
-- Every text can be translated (`/name`, `/opening`, `/brief`, `/otherwise`, `/choices/<id>/text`, `/choices/<id>/outcome`) within the same
-  limits. None of them is public before the moment comes. Write only what the character can see, and no name the player may not know yet.
+- Every text can be translated (`/name`, `/opening`, `/brief`, `/otherwise`, `/choices/<id>/text`, `/choices/<id>/outcome`,
+  `/ending/epilogue`) within the same limits. None of them is public before the moment comes. Write only what the character can see, and no name the player may not know yet.
 - The player never reads the `brief`, but the narrator has it while the moment waits, so it can shine through: put no secret in it, and nothing
   about what a choice brings. The narrator is told of the choices without a `when`. One with a `when` is only on the page, while it is open.
 - The people of `with` remember what the player decided, and a moment that only tells something. One that passes is not remembered,
@@ -853,6 +854,24 @@ has at most 64 (`LIMIT`).
 - What is worth remembering is a condition away: a quest, a topic, a change of a life or another moment can wait for `chose`, and a bond for
   `moment-chosen`. An ID that a playthrough has seen keeps its meaning, so give a rewritten moment a new one.
 - A condition that never stops holding suits a moment better than one about the present, because a player may be elsewhere when it becomes so.
+
+**Endings (P22.11-C; written, not built, not run).** An ending is a moment that tells how a route of the story came out
+([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)). `epilogue` is required, at most 800 characters, and follows the
+opening at once. `route` is an ID of your own; without it the ending belongs to `main`.
+
+```json
+{"id": "light-kept", "kind": "anchor", "data": {"name": "The Light Is Kept", "place": "bridge",
+  "opening": "On the far bank somebody lights a second lantern.", "when": {"chose": {"moment": "lantern", "choice": "carry"}},
+  "ending": {"route": "lanterns", "epilogue": "From now on there is a light on both banks, and nobody asks who began it."}}}
+```
+
+- An ending has no `choices` (`CONSTRAINT_CONFLICT`). Put the decision into a moment of its own and let the ending wait for it with `chose`.
+  When everything else holds, the two come with the same command.
+- A route ends once. Give the endings that exclude each other the same `route`; the first that comes closes it, and of two that could begin the
+  one with the higher `priority` does. Every route of a pack can end, and so can those of its dependencies.
+- The campaign goes on. Nothing is locked and no quest is closed, so write an epilogue that is still true the next morning. What should be
+  different afterwards can ask for `momentOver` with the ID of the ending.
+- The book keeps the name and the epilogue of an ending that was reached. No screen says how many there are.
 
 **Quest semantics (P10.3).** The engine evaluates quest predicates over committed state ([ADR 0025](adr/0025-quest-lifecycle-objective-predicates-and-one-time-rewards.md)). `initialStatus: undiscovered` becomes `available` in the first evaluation where `availableWhen` holds, and always when it is absent, so an author who wants a gated quest writes the predicate. `visibility: secret` makes the quest hidden background content: the engine starts it as soon as it is available, the player cannot address it, and only its ending is public. Objective `when` predicates are evaluated in authored order; outcomes in authored order, and the first that holds ends the quest (`success` and `alternative` complete it, `failure` fails it). `optional` on an objective is informational: it gates nothing unless a predicate names it. An outcome may reward at most 32 item units in total (the compiler reports `LIMIT`); rewards naming the same item are merged and granted once, to the protagonist, under the source key `quest:<id>:outcome`. `visited` is true for every location the player has been recorded at and for the current location; `possesses` counts units across all the player's stacks. Consequence texts are not yet shown by any screen.
 

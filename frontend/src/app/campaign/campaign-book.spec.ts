@@ -68,6 +68,8 @@ const COIN = page('things', line('coin', 'Coin', 'carried', clock(1)), { thing: 
 const WOLF = page('adversaries', line('ambush/wolf-1', null, 'escaped', clock(2)), { meetings: [
   { sequence: 9, fight: link('ambush', 'Ambush at the Mill'), place: link('mill', 'Old Mill'), clock: clock(2), round: 3, outcome: 'VICTORY', fate: 'escaped',
     known: { health: 14, guard: 2, resistance: 1, armor: 0 } }] });
+const LAMP = page('endings', line('last-lamp', 'The Last Lamp', 'reached', clock(2)), { text: text('The lamp burned until spring.'),
+  events: [event(11, 'The scene "The Last Lamp" begins: "Nobody speaks."')] });
 const turn = (sequence: number, previous: number | null, next: number | null, passages: unknown[] = []) => page('chronicle', line(String(sequence), 'Quiet Grove', 'told', clock(sequence)),
   { turn: { place: link('grove', 'Quiet Grove'), previous, next, complete: true, passages }, events: [event(sequence, `Event ${sequence}.`)] });
 
@@ -84,6 +86,7 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     expect(parseBookPage(TALE, ADVENTURE, CAMPAIGN, 'tales', DEBT.ref).tale?.about?.section).toBe('places');
     expect(parseBookPage(RECIPE, ADVENTURE, CAMPAIGN, 'recipes', 'gust').recipe?.focus).toBe(6);
     expect(parseBookPage(WARDENS, ADVENTURE, CAMPAIGN, 'factions', 'wardens').faction?.changes[0].effect).toBe('better');
+    expect(parseBookPage(LAMP, ADVENTURE, CAMPAIGN, 'endings', 'last-lamp').text?.text).toBe('The lamp burned until spring.');
     expect(parseBookPage(turn(3, 1, 5), ADVENTURE, CAMPAIGN, 'chronicle', '3').turn).toMatchObject({ previous: 1, next: 5 });
     for (const section of BOOK_SECTIONS) expect(parseBookIndex(index(section, []), ADVENTURE, CAMPAIGN, section).section).toBe(section);
   });
@@ -136,6 +139,12 @@ describe('Replies of the book', /** One broken field refuses the whole reply. */
     expect(() => parseBookPage(copy(TALE, (body) => { body['tale']['about']['section'] = 'secrets'; }), ADVENTURE, CAMPAIGN, 'tales', DEBT.ref)).toThrow(CampaignProtocolError);
   });
 
+  it('refuses an ending without its epilogue, or with a part of another section', /** Its text is all there is to it. */ () => {
+    for (const change of [{ text: null }, { recipe: RECIPE['recipe'] }, { entry: { ...LAMP['entry'], state: 'learned' } }]) {
+      expect(() => parseBookPage({ ...LAMP, ...change }, ADVENTURE, CAMPAIGN, 'endings', 'last-lamp')).toThrow(CampaignProtocolError);
+    }
+  });
+
   it('refuses an unknown end of a fight', /** The names of the combat panel are closed. */ () => {
     for (const change of [{ outcome: 'DRAW' }, { fate: 'dead' }]) {
       expect(() => parseBookPage(copy(WOLF, (body) => Object.assign(body['meetings'][0], change)), ADVENTURE, CAMPAIGN, 'adversaries', 'ambush/wolf-1')).toThrow(CampaignProtocolError);
@@ -157,6 +166,7 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
       'things/page&ref=coin': COIN, 'people': index('people', [KEEPER]), [`people/page&ref=${NEIGHBOUR}`]: PERSON, [`tales/page&ref=${DEBT.ref}`]: TALE,
       'recipes': index('recipes', [RECIPE['entry']]), 'recipes/page&ref=gust': RECIPE, 'factions': index('factions', [WARDENS['entry']]),
       'factions/page&ref=wardens': WARDENS, 'adversaries': index('adversaries', [WOLF['entry']]), 'adversaries/page&ref=ambush%2Fwolf-1': WOLF,
+      'endings': index('endings', [LAMP['entry']]), 'endings/page&ref=last-lamp': LAMP,
       'chronicle': index('chronicle', [event(5, 'Event 5.'), event(4, 'Event 4.')], { next: 4 }), 'chronicle/page&ref=3': turn(3, 1, 5, [
         { speaker: null, text: 'The grove is quiet.', locale: 'en' }, { speaker: 'Warden', text: 'Chi va là?', locale: 'it' }]),
       'chronicle/page&ref=5': turn(5, 3, null) };
@@ -281,6 +291,23 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     click('[data-book-ref="wardens"]');
     await settle(() => heading() === 'Wardens');
     expect(words('[data-book-changes] li')).toBe('Find the Waystone · They think better of you · Day 2, 00:00');
+  });
+
+  it('tells an ending that was reached, and that the playthrough goes on', /** The epilogue is the page. */ async () => {
+    await start();
+    click('[data-book-section="endings"]');
+    await settle(() => root.querySelector('[data-book-index="endings"]') !== null);
+    expect(words('[data-book-entry]')).toBe('The Last Lamp · An ending of your story · Day 2, 00:00');
+    click('[data-book-ref="last-lamp"]');
+    await settle(() => heading() === 'The Last Lamp');
+    expect(words('[data-book-text]')).toBe('The lamp burned until spring.');
+    expect(words('[data-book-ending]')).toBe('The playthrough is not over: you can go on from here.');
+    expect(root.querySelector('[data-event="11"] [data-book-ref]')).not.toBeNull();
+    click('[data-book-section="recipes"]');
+    await settle(() => root.querySelector('[data-book-index="recipes"]') !== null);
+    click('[data-book-ref="gust"]');
+    await settle(() => heading() === 'Gust');
+    expect(root.querySelector('[data-book-ending]')).toBeNull();
   });
 
   it('opens the whole turn of an event and moves to the turns beside it', /** Back leads to where the first turn was opened. */ async () => {

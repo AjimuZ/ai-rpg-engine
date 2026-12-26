@@ -227,6 +227,9 @@ public final class PackLocalization {
                 for (var choice : (List<Map<String, Object>>) data.getOrDefault("choices", List.of())) {
                     add(definition.id(), "/choices/" + choice.get("id"), choice, definition.id(), "secret", "anchor", "text", "outcome");
                 }
+                if (data.get("ending") instanceof Map<?, ?> ending) {
+                    add(definition.id(), "/ending", (Map<String, Object>) ending, definition.id(), "secret", "anchor", "epilogue");
+                }
                 return;
             }
             String visibility = (String) data.getOrDefault("knowledge", data.getOrDefault("visibility", "public"));
@@ -413,6 +416,7 @@ public final class PackLocalization {
                 case "/name" -> PackCompiler.MOMENT_NAME_MAX;
                 case "/opening" -> PackCompiler.MOMENT_OPENING_MAX;
                 case "/brief" -> PackCompiler.MOMENT_BRIEF_MAX;
+                case "/ending/epilogue" -> PackCompiler.MOMENT_EPILOGUE_MAX;
                 default -> field.endsWith("/text") ? PackCompiler.MOMENT_CHOICE_MAX : PackCompiler.MOMENT_OUTCOME_MAX;
             };
         }

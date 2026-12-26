@@ -20,6 +20,7 @@ export function sectionMessage(section: BookSection): string {
     case 'tales': return $localize`:@@campaign.book.tales:Facts and rumors`;
     case 'factions': return $localize`:@@campaign.book.factions:Factions`;
     case 'adversaries': return $localize`:@@campaign.book.adversaries:Adversaries`;
+    case 'endings': return $localize`:@@campaign.book.endings:Endings`;
     case 'chronicle': return $localize`:@@campaign.book.chronicle:Chronicle`;
   }
 }
@@ -52,6 +53,7 @@ export function stateMessage(state: BookState, section: BookSection): string {
     case 'past': return $localize`:@@campaign.book.past:You do not have it now`;
     case 'fighting': return $localize`:@@campaign.book.fighting:Fight in progress`;
     case 'standing': case 'defeated': case 'surrendered': case 'escaped': return fateMessage(state);
+    case 'reached': return $localize`:@@campaign.book.reached:An ending of your story`;
     case 'told': return '';
     default: return questStatusMessage(state);
   }

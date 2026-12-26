@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The in-game book of one campaign (P22.9, ADR 0087, ADR 0089, ADR 0090): an index and one page for each place, person, thing, recipe, quest,
- * statement, faction and adversary the player's character knows, and the chronicle of what happened.
+ * statement, faction and adversary the player's character knows and each ending the story has reached, and the chronicle of what happened.
  *
  * <p><b>It fills itself.</b> Every page is read from rows that play has stored: visits and moves, people seen and what was between them and
  * the character, held and passed on items, quest states, what was learned and from whom, fights with their participants, public events and
@@ -81,6 +81,9 @@ public class Book {
             + "e.payload ->> 'fromActorId', e.payload ->> 'toActorId', e.payload ->> 'counterpartyActorId', e.payload ->> "
             + "'informantActorId', e.payload ->> 'debtorActorId', e.payload ->> 'creditorActorId', e.payload ->> 'subjectActorId', "
             + "e.payload ->> 'personActorId'))";
+    /** The endings the story has reached, for a campaign, a revision and the player's character. */
+    private static final String ENDINGS = "campaign_id = ? and event_type = 'ENDING_REACHED' and visibility = 'PUBLIC' and "
+            + "state_revision <= ? and payload ->> 'actorId' = ?";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate snapshot;
@@ -108,6 +111,8 @@ public class Book {
         FACTIONS,
         /** Opponents the character has fought. */
         ADVERSARIES,
+        /** Endings the story has reached (P22.11-C). */
+        ENDINGS,
         /** What happened, event by event. */
         CHRONICLE;
 
@@ -221,6 +226,7 @@ public class Book {
                 case TALES -> tale(head, entry.entry(), before, limit);
                 case FACTIONS -> faction(head, entry.entry());
                 case ADVERSARIES -> adversary(head, entry.entry());
+                case ENDINGS -> ending(head, entry.entry(), before, limit);
                 case CHRONICLE -> throw new IllegalStateException("the chronicle has turns");
             });
         });
@@ -296,6 +302,7 @@ public class Book {
             case TALES -> tales(head);
             case FACTIONS -> factions(head);
             case ADVERSARIES -> adversaries(head);
+            case ENDINGS -> endings(head);
             case CHRONICLE -> throw new IllegalStateException("the chronicle has no entries");
         };
         var alphabet = Collator.getInstance(Locale.forLanguageTag(head.locale().tag()));
@@ -609,6 +616,33 @@ public class Book {
         var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("e.event_type = 'RECIPE_LEARNED' and e.payload ->> "
                 + "'actorId' = ? and e.payload ->> 'recipeId' = ?", List.of(head.player().toString(), entry.ref())), line -> true);
         return page(head, Section.RECIPES, entry, null, part).with(facts);
+    }
+
+    // Endings.
+
+    /**
+     * The endings the story has reached, the newest first, in the words they were told in. That there are others is not said, here or
+     * anywhere else.
+     */
+    private List<Known> endings(Head head) {
+        return jdbc.query("select payload ->> 'momentId', payload ->> 'name', payload ->> 'locale', payload ->> 'statement', "
+                + "payload ->> 'statementLocale', world_time_seconds, state_revision from campaign_event where " + ENDINGS
+                + " order by sequence desc", (row, index) -> {
+                    var name = head.said(row.getString(2), row.getString(3));
+                    return new Known(index, head.entry(Section.ENDINGS, row.getString(1), name, "reached",
+                            PlayPanels.Clock.at(row.getLong(6)), row.getLong(7)), words(row.getString(1), name,
+                                    head.said(row.getString(4), row.getString(5))), null);
+                }, head.campaign(), head.revision(), head.player().toString());
+    }
+
+    /** The page of an ending: its epilogue, and how it began. */
+    private Page ending(Head head, Entry entry, Long before, int limit) {
+        var epilogue = jdbc.query("select payload ->> 'statement', payload ->> 'statementLocale' from campaign_event where " + ENDINGS
+                + " and payload ->> 'momentId' = ? order by sequence", (row, index) -> head.said(row.getString(1), row.getString(2)),
+                head.campaign(), head.revision(), head.player().toString(), entry.ref()).getFirst();
+        var part = chronicle.read(head.teller(), before, limit, new Chronicle.Only("e.event_type = 'MOMENT_BEGAN' and e.payload ->> "
+                + "'actorId' = ? and e.payload ->> 'momentId' = ?", List.of(head.player().toString(), entry.ref())), line -> true);
+        return page(head, Section.ENDINGS, entry, epilogue, part);
     }
 
     // Quests.
@@ -998,10 +1032,10 @@ public class Book {
      *        {@code heard}; things: {@code carried} or {@code past}; recipes: {@code learned}; quests: their status; facts and rumors:
      *        {@code knows}, {@code believes}, {@code rumored}, {@code suspects}, {@code doubts} or {@code common}; factions:
      *        {@code hostile}, {@code wary}, {@code neutral}, {@code friendly} or {@code trusted}; adversaries: {@code fighting},
-     *        {@code standing}, {@code defeated}, {@code surrendered} or {@code escaped}, as the last fight left them; a turn of the
-     *        chronicle: {@code told}
+     *        {@code standing}, {@code defeated}, {@code surrendered} or {@code escaped}, as the last fight left them; endings:
+     *        {@code reached}; a turn of the chronicle: {@code told}
      * @param clock last arrival at a place, last time the character knew where a person was, first public event of a thing, when a recipe
-     *        or a statement was learned, last change of a faction's view, last fight with an adversary, or null
+     *        or a statement was learned, last change of a faction's view, last fight with an adversary, when an ending came, or null
      * @param fresh whether the character has learned of it, or something new of it, since the player last read its page or marked its
      *        section as read; false for a turn of the chronicle
      * @param pinned whether the player put a bookmark on its page
@@ -1151,10 +1185,10 @@ public class Book {
     public record Turn(Link place, Long previous, Long next, boolean complete, List<Passage> passages) { }
 
     /**
-     * One page. Of the parts from {@code place} to {@code turn} only the one that belongs to its section is there.
+     * One page. Of the parts from {@code place} to {@code turn} only the one that belongs to its section is there; an ending has none.
      *
      * @param entry its line in the index
-     * @param text what the pack tells of it, or null
+     * @param text what the pack tells of it, the epilogue for an ending, or null
      * @param meetings the last fights with an adversary, the newest first
      * @param events what happened with it, the newest first; in a turn the oldest first
      * @param nextBefore cursor of older events, or null

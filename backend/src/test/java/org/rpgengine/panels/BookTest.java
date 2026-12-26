@@ -464,7 +464,7 @@ class BookTest {
                 + "from campaign where id = ?", legacy, campaign);
         campaign = legacy;
         for (Section section : List.of(Section.PLACES, Section.PEOPLE, Section.THINGS, Section.RECIPES, Section.QUESTS, Section.TALES,
-                Section.FACTIONS, Section.ADVERSARIES)) {
+                Section.FACTIONS, Section.ADVERSARIES, Section.ENDINGS)) {
             assertEquals(0, index(section, null).total(), section.wire());
         }
         assertEquals(List.of(), index(Section.CHRONICLE, null).events());

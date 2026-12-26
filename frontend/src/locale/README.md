@@ -127,7 +127,8 @@ two `campaign.command.*` and one `campaign.error.*` message, which made 1456 uni
 begun (review of P22.10) adds one `campaign.panels.*` message, which made 1486 units. Authored moments (P22.11-A) add one `campaign.error.*`
 and one `campaign.panels.*` message, which made 1488 units. The page of a moment (P22.11-B) adds three `campaign.actions.*` and one
 `campaign.command.*` message, which made 1492 units. Its review removed `campaign.view.noSituation`, which said that no decision was waiting
-also while a moment waited, so the catalog now holds 1491 units, under the same terms.
+also while a moment waited, which made 1491 units. Endings in the in-game book (P22.11-C) add three `campaign.book.*` messages, so the
+catalog now holds 1494 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

@@ -843,9 +843,16 @@ told, and counts as such from the next command.
 | --- | --- |
 | `MOMENT_BEGAN` | `statement`, `statementLocale` (the opening), `offer` from 1, `open` (whether a choice is asked for), `turn`, `day`, `placeId`, and since P22.11-B `withActorIds`, the people it is about |
 | `MOMENT_ENDED` | `over` (for good or only for now), `day`; when it is over `choiceId`; after a choice `choice` (its words); `statement` and `statementLocale` when the author wrote what follows; since P22.11-B, only after a choice, `withActorIds`, those of its people who are there |
+| `ENDING_REACHED` (P22.11-C) | `route`, the canonical ID of the route it closes; `statement` and `statementLocale` (the epilogue); `day` |
 
 The state is read from these events under the locks of the command. A retried command answers from its receipt, so it neither begins nor ends
 a moment again; three unique indexes (V53) refuse a second beginning in one revision, a second telling of one offer and a second end.
+
+**An ending, since P22.11-C** ([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md); written, not built, not run), is a
+moment without choices that has an epilogue. `ENDING_REACHED` directly follows its `MOMENT_BEGAN`, as the last event of the command. A moment
+whose route has ended is not a candidate any more, also when the pinned content no longer has the ending that closed it, and a fourth unique
+index (V55) refuses a second ending of one route. Without room for both events the ending waits for the next command. No command is refused
+because of an ending. A decision and the ending that waits for it can come with the same command: the answer, then the ending.
 
 **Who is told, since P22.11-B** (written, not built, not run). While a moment waits, [the list of
 actions](13-api-and-ui.md#p088-exploration-actions) holds its opening, the choices the gate admits and the number of commands left. The
@@ -1353,7 +1360,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v15`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v16`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as

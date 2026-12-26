@@ -62,6 +62,8 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             that decision and leave it open: never take it, press for it, say what would come of it or offer its choices as \
             suggestions, because the player reads them beside your text. scene.moment.brief says how its author wants it told: \
             follow it, never quote it and never say that it exists. \
+            An event that says the story reaches an ending holds its epilogue: tell it last and whole, add nothing to what it says of \
+            anybody, and never say that the game or the playthrough is over, because the player may go on. \
             A fact whose id starts with note. is an opinion of the player: at most let it decide what the telling dwells on. Never state it \
             as true, never confirm or deny it, and nobody in the scene knows of it. \
             A person may stand under a description, such as "Ferry keeper", because the player's character does not know \

@@ -9,7 +9,7 @@ import {
 } from './campaign-protocol';
 
 /** The parts of the book, in the order the page shows them. */
-export const BOOK_SECTIONS = ['places', 'people', 'things', 'recipes', 'quests', 'tales', 'factions', 'adversaries', 'chronicle'] as const;
+export const BOOK_SECTIONS = ['places', 'people', 'things', 'recipes', 'quests', 'tales', 'factions', 'adversaries', 'endings', 'chronicle'] as const;
 export type BookSection = (typeof BOOK_SECTIONS)[number];
 /** How a fight left an opponent. */
 export const BOOK_FATES = ['standing', 'defeated', 'surrendered', 'escaped'] as const;
@@ -24,6 +24,7 @@ const STATES = {
   tales: ['knows', 'believes', 'rumored', 'suspects', 'doubts', 'common'],
   factions: ['hostile', 'wary', 'neutral', 'friendly', 'trusted'],
   adversaries: ['fighting', ...BOOK_FATES],
+  endings: ['reached'],
   chronicle: ['told'],
 } as const satisfies Record<BookSection, readonly string[]>;
 export type BookState = (typeof STATES)[BookSection][number];
@@ -153,10 +154,10 @@ export interface BookTurn {
   readonly complete: boolean;
   readonly passages: readonly BookPassage[];
 }
-/** One page. Exactly the part that belongs to its section is there; `meetings` is empty outside the adversaries. */
+/** One page. Exactly the part that belongs to its section is there; an ending has only `text`, and `meetings` is empty outside the adversaries. */
 export interface BookPage extends BookReply {
   readonly entry: BookEntry;
-  /** What the pack tells of it, or null. */
+  /** What the pack tells of it, or null; never null for an ending, whose epilogue it is. */
   readonly text: PanelText | null;
   readonly place: BookPlaceFacts | null;
   readonly person: BookPersonFacts | null;
@@ -310,7 +311,8 @@ export function parseBookPage(value: unknown, adventureId: string, campaignId: s
   };
   if (page.entry.ref !== ref) invalid('ref');
   if ((page.mark === null) !== (section === 'chronicle') || (section === 'chronicle' && page.seen !== null)) invalid('mark');
-  // The adversaries have no part of their own but their fights, which were read above.
+  if (section === 'endings' && page.text === null) invalid('text');
+  // The adversaries have no part of their own but their fights, which were read above, and an ending is told by its text.
   const parts = { places: page.place, people: page.person, things: page.thing, recipes: page.recipe, quests: page.quest, tales: page.tale,
     factions: page.faction, chronicle: page.turn };
   if (Object.entries(parts).some(([owner, part]) => (part !== null) !== (owner === section))) invalid('section');

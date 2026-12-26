@@ -270,6 +270,9 @@ event for each offer, one final end ([ADR 0097](adr/0097-a-moment-begins-by-itse
 V54 (P22.11-B) adds no table and no column: `actor_episode.kind` gains `SCENE`, a moment that only told something, and `CHOICE`, what the
 player decided in one. The people of `withActorIds` have it as `TARGET`; a moment that passes is nobody's memory.
 
+V55 (P22.11-C) adds no table and no column. A unique index on `campaign_event` lets a route of the story end once in a campaign, and the
+check of `book_page_mark` knows the section `endings` ([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)).
+
 ### Stream, cancellation and presentation jobs (P07.5)
 
 V11 adds, without backfilling history:
@@ -535,6 +538,8 @@ nothing.
   one each time, and `CHOOSE_MOMENT` answers the open one ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
   No table is added: which one is open, how often it was offered and how it ended is read from `MOMENT_BEGAN` and `MOMENT_ENDED`.
   Since P22.11-B the narrator is told which one waits, and the people it is about, if they are there, remember what the player decided.
+  Since P22.11-C a moment without choices can be an ending: `ENDING_REACHED` holds its epilogue and the route it closes, and the campaign goes
+  on ([ADR 0098](adr/0098-an-ending-closes-a-route-and-the-campaign-goes-on.md)).
 
 ### Faction clocks (P15.2-B)
 
