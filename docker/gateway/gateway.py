@@ -794,6 +794,9 @@ def fetch_once(destination: Destination, method: str, target: str, headers: dict
         response = connection.getresponse()
         status = response.status
         payload = read_upstream_body(response, destination.max_response_bytes) if 200 <= status <= 299 else b""
+        # Linux reports a severed socket as an ordinary end of data, which would pass for a complete head or body.
+        if expired.is_set():
+            raise Refusal(504, "upstream-timeout")
         return status, response.headers, payload
     except Refusal:
         if expired.is_set():

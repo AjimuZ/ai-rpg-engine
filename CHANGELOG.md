@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Replies cut off at the time limit, 26 December 2026
+
+- With services reached over the network, a reply that was cut off at the time limit could be taken for a complete one when the game runs in its
+  containers. It is refused now like any other reply that takes too long, and the game goes on without it or lets you try again.
+- Checked: read, with a new case in the test of the gateway. Not checked: the new test was not executed when this was written.
+
 ## Unreleased — When a fight is lost (P22.12, fourth part), 26 December 2026
 
 - A lost fight no longer has to end where it happened. If the adventure's author wrote it, you come to somewhere else, some time later, perhaps

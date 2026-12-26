@@ -834,6 +834,14 @@ class TimeLimitTest(GatewayCase):
             handler.wfile.flush()
             time.sleep(0.05)
 
+    def drip_open_body(self, handler: http.server.BaseHTTPRequestHandler) -> None:
+        """Drip a body with no declared length, so that a cut looks like its ordinary end."""
+        handler.wfile.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+        for _ in range(100):
+            handler.wfile.write(b"x")
+            handler.wfile.flush()
+            time.sleep(0.05)
+
     def timed(self, path: str) -> tuple[Reply, float]:
         """Return the reply of one call and how long it took."""
         started = time.monotonic()
@@ -844,9 +852,10 @@ class TimeLimitTest(GatewayCase):
         def silent(_handler: http.server.BaseHTTPRequestHandler) -> None:
             self.release.wait(15)
 
-        upstream = self.upstream({"/v1/silent": silent, "/v1/head": self.drip_head, "/v1/body": self.drip_body})
+        upstream = self.upstream({"/v1/silent": silent, "/v1/head": self.drip_head, "/v1/body": self.drip_body,
+                                  "/v1/open": self.drip_open_body})
         self.serve(upstream.url, timeout_seconds=self.BOUND)
-        for path in ("/v1/silent", "/v1/head", "/v1/body"):
+        for path in ("/v1/silent", "/v1/head", "/v1/body", "/v1/open"):
             reply, elapsed = self.timed(path)
             self.assertEqual((504, "upstream-timeout"), (reply.status, reply.code), path)
             self.assertLess(elapsed, 3, path)
