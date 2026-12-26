@@ -306,7 +306,7 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     ['a silent promise', { kind: 'promise', recipientActorId: SPEAKER, text: ' ', kept: 'word', questId: null, seconds: null }, 'EMPTY_TEXT'],
     ['too many words for a promise', { kind: 'promise', recipientActorId: SPEAKER, text: 'a'.repeat(501), kept: 'word', questId: null, seconds: null }, 'PROMISE_TOO_LONG'],
     ['saying that they came back', { kind: 'keep', commitmentId: RETURN_VOW }, 'NOT_LISTED'],
-    ['ending a promise that is not listed', { kind: 'release', commitmentId: OP1 }, 'NOT_LISTED'],
+    ['ending a promise that is not listed', { kind: 'release', commitmentId: SPEAKER }, 'NOT_LISTED'],
     ['another step than the quest allows', { kind: 'quest', questId: 'gate', step: 'suspend' }, 'NOT_LISTED'],
     ['a blocked ability', { kind: 'ability', abilityId: 'surge', targetActorIds: [SPEAKER] }, 'NOT_LISTED'],
     ['a target for a use on oneself', { kind: 'ability', abilityId: 'steady', targetActorIds: [PLAYER] }, 'NOT_LISTED'],

@@ -27,6 +27,15 @@ raises an error instead of passing.
 | `contracts` | Each recorded real-server transcript that frontend specs replay is byte-identical to the golden file a backend test regenerates and compares (`backend/src/test/resources/contracts/campaign-reload-transcript.json` and `frontend/src/app/campaign/contract/campaign-reload-transcript.json`, produced by `CampaignInterfaceContractTest`). A missing file on either side is a finding; findings name the file, never its content. Refresh both with `mvn test -Dtest=CampaignInterfaceContractTest -Dengine.contract.update=true` after an intended protocol change. |
 | `images` | Every external Dockerfile `FROM`, `# syntax=` line, Compose `image:` and root-launcher `readonly *_IMAGE="…"` constant carries an exact tag and an index digest ([ADR 0009](../../docs/adr/0009-toolchain-baseline.md)). Earlier build stages and locally built Compose images are exempt. |
 
+## Named failures in CI
+
+`report_failures.py` runs one command, passes its output and exit status on, and only when the
+command fails adds `::error` lines that name the failed tests: from JUnit reports
+(`--reports GLOB`, written by Surefire and Vitest), from the output of a Python `unittest` run,
+or else the last lines of the output. Annotations of a public run can be read without signing in,
+its log cannot. `ci.yml` wraps the backend build, the frontend's tests and builds and the
+container checks in it. `test_report_failures.py` covers it.
+
 ## Maven Wrapper regression test
 
 `test_maven_wrapper.py` runs the committed `backend/mvnw`, a marked modified copy of

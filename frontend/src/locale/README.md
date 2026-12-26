@@ -149,7 +149,9 @@ loads its targets with `loadTranslations` before any application module is evalu
 renders the routed screens and recorded real campaign replies in Italian. It fails when an
 English-only catalog string, an uncatalogued English phrase, an unnamed control or a broken
 ARIA reference appears in the Italian render, so a new template string without `i18n` or a
-target that silently falls back to English is caught without a browser. Its serializer
+target that silently falls back to English is caught without a browser. A template keeps the
+texts it was first created with, so `angular.json` runs every spec file with modules of its
+own (`isolate`); without that, whichever spec came first decided the language of the others. Its serializer
 mirrors Angular's parser for `ph`, `pc` and ICU text; adding another inline element to the
 catalog makes it throw until the serializer is extended. After compiling, `build:locales`
 runs `tools/localize-index.mjs`, which writes the reviewed `shell.brand` message into each

@@ -11,6 +11,8 @@
 #   * Every third-party action is pinned to a full commit SHA, with the release in
 #     a trailing comment. Refresh pins deliberately (see docs/18-github-publication.md).
 #   * Toolchain versions mirror docs/adr/0009-toolchain-baseline.md.
+#   * Steps with many tests run through tools/repository_checks/report_failures.py, which
+#     changes neither output nor result and names what failed in the public annotations.
 name: CI
 
 on:
@@ -88,15 +90,19 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         working-directory: frontend
-        run: npm test
+        run: >-
+          python3 -B ../tools/repository_checks/report_failures.py --reports .angular/test-results.xml
+          npm test -- --configuration ci
       - name: Production build
         working-directory: frontend
-        run: npm run build
+        run: python3 -B ../tools/repository_checks/report_failures.py npm run build
       # Compile-time locale work is reviewed separately until all screens and
       # safe language reload are ready for the packaged application entry point.
       - name: Localization checker tests and review variants
         working-directory: frontend
-        run: npm run test:i18n && npm run build:locales
+        run: |
+          npm run test:i18n
+          python3 -B ../tools/repository_checks/report_failures.py npm run build:locales
       # Reads the public advisory database only; sends the dependency list, no credentials.
       - name: Audit dependencies
         working-directory: frontend
@@ -141,7 +147,9 @@ jobs:
       # Includes the enforcer rules for JDK 21, Maven 3.10.x and release-only versions.
       - name: Build and test
         working-directory: backend
-        run: ./mvnw -B -ntp verify
+        run: >-
+          python3 -B ../tools/repository_checks/report_failures.py --reports "target/surefire-reports/TEST-*.xml"
+          ./mvnw -B -ntp verify
       - name: Stop disposable PostgreSQL
         if: always()
         run: docker rm --force engine-ci-db
@@ -173,7 +181,9 @@ jobs:
       - name: Check build contexts and Compose boundaries
         env:
           PACKAGING_REQUIRE_DOCKER: "1"
-        run: python -B -m unittest discover -s tools/container_packaging -v
+        run: >-
+          python -B tools/repository_checks/report_failures.py
+          python -B -m unittest discover -s tools/container_packaging -v
       - name: Lint the engine Dockerfile
         run: docker build --check -f docker/engine/Dockerfile .
       - name: Render Compose with the sanitized example environment

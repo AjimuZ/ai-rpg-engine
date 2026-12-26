@@ -411,7 +411,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     registerLocaleData(italianLocaleData);
     modules = await application();
   });
-  afterAll(/** Leave the shared `$localize` without translations for any later file in this worker. */ () => clearTranslations());
+  afterAll(/** Leave `$localize` as it was found. Every spec file has its own modules (`isolate`), so none sees these texts. */ () => clearTranslations());
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
