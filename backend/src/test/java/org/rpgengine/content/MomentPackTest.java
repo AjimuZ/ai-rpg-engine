@@ -22,7 +22,7 @@ class MomentPackTest {
             + "\"effects\":[{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":2}]}";
     private static final String LEAVE = "{\"id\":\"leave\",\"text\":\"Step back.\",\"outcome\":\"The boat drifts off.\"}";
     private static final String DATA = "\"name\":\"A Boat Comes Loose\",\"opening\":\"A boat pulls at its last knot.\","
-            + "\"with\":[\"keeper\"],"
+            + "\"brief\":\"The water is loud.\",\"with\":[\"keeper\"],"
             + "\"place\":\"harbor\",\"partsOfDay\":[\"evening\"],\"when\":{\"visited\":\"market\"},\"priority\":7,\"offers\":2,"
             + "\"exchanges\":3,\"otherwise\":\"The knot gives way.\",\"choices\":[" + TAKE + "," + LEAVE + "]";
     private static final String BOAT = moment("boat", DATA);
@@ -98,13 +98,14 @@ class MomentPackTest {
         assertNotNull(compile(BOAT + "," + GULL));
         assertNotNull(compile(BOAT.replace("\"place\":\"harbor\"", "\"locationTag\":\"quay\"")));
         assertNotNull(compile(moment("bare", "\"name\":\"N\",\"opening\":\"O\",\"choices\":[" + LEAVE + "]")));
+        assertNotNull(compile(GULL.replace("\"name\"", "\"brief\":\"It is not afraid.\",\"name\"")));
     }
 
     /** Every text can be translated within the bounds of its source, and none of them is public before the moment comes. */
     @Test
     void translatesEveryTextAndKeepsItBack() {
         var words = Map.of("/name", "Una barca si scioglie", "/opening", "Una barca tira l'ultimo nodo.", "/otherwise", "Il nodo cede.",
-                "/choices/take/text", "Prendi la corda.", "/choices/take/outcome", "La corda tiene.");
+                "/brief", "L'acqua fa rumore.", "/choices/take/text", "Prendi la corda.", "/choices/take/outcome", "La corda tiene.");
         var pack = compile(BOAT, null, null, words.entrySet().stream().map(text -> translated(text.getKey(), text.getValue()))
                 .collect(Collectors.joining(",")));
         words.forEach((field, text) -> {
@@ -113,8 +114,8 @@ class MomentPackTest {
         });
         assertTrue(pack.localization().resolve("boat", "/choices/leave/text", "it").fallback());
         var most = Map.of("/name", PackCompiler.MOMENT_NAME_MAX, "/opening", PackCompiler.MOMENT_OPENING_MAX, "/otherwise",
-                PackCompiler.MOMENT_OUTCOME_MAX, "/choices/take/text", PackCompiler.MOMENT_CHOICE_MAX, "/choices/take/outcome",
-                PackCompiler.MOMENT_OUTCOME_MAX);
+                PackCompiler.MOMENT_OUTCOME_MAX, "/brief", PackCompiler.MOMENT_BRIEF_MAX, "/choices/take/text",
+                PackCompiler.MOMENT_CHOICE_MAX, "/choices/take/outcome", PackCompiler.MOMENT_OUTCOME_MAX);
         most.forEach((field, max) -> {
             assertNotNull(compile(BOAT, null, null, translated(field, "n".repeat(max))), field);
             assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(BOAT, null, null, translated(field,
@@ -130,6 +131,7 @@ class MomentPackTest {
         assertEquals("SCHEMA", refused("A Boat Comes Loose", "n".repeat(PackCompiler.MOMENT_NAME_MAX + 1)));
         assertEquals("SCHEMA", refused("A boat pulls at its last knot.", "n".repeat(PackCompiler.MOMENT_OPENING_MAX + 1)));
         assertEquals("SCHEMA", refused("The knot gives way.", "n".repeat(PackCompiler.MOMENT_OUTCOME_MAX + 1)));
+        assertEquals("SCHEMA", refused("The water is loud.", "n".repeat(PackCompiler.MOMENT_BRIEF_MAX + 1)));
         assertEquals("SCHEMA", refused("Take the rope.", "n".repeat(PackCompiler.MOMENT_CHOICE_MAX + 1)));
         assertEquals("SCHEMA", refused("The rope holds.", "n".repeat(PackCompiler.MOMENT_OUTCOME_MAX + 1)));
         assertEquals("SCHEMA", refused(",\"outcome\":\"The rope holds.\"", ""));

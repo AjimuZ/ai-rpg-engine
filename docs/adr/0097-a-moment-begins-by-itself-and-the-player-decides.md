@@ -1,6 +1,6 @@
 # ADR 0097: A moment begins by itself, and the player decides
 
-- Status: Accepted (26 December 2026). Implemented in P22.11-A; written, not built and not run
+- Status: Accepted (26 December 2026). Implemented in P22.11-A and P22.11-B; written, not built and not run
 - Builds on [ADR 0086](0086-conditions-read-the-social-world.md) (conditions), [ADR 0095](0095-an-activity-is-what-the-author-offers-at-a-place.md)
   (what something costs and brings outside a fight) and [ADR 0083](0083-bonds-follow-what-the-player-does-not-how-often.md) (what moves a bond)
 
@@ -31,6 +31,15 @@ let the story remember the answer. A narrator that invents such a scene gives it
    person is. A choice counts for the quests and lives of its own command.
 8. **The texts of a moment are secret until it happens**, its name included. They are not in the glossary of public names, and a refusal does
    not tell whether a moment exists.
+9. **The page asks, and the narrator leaves the question open** (P22.11-B). The list of actions shows the open moment before everything else, with
+   its choices and the number of commands left. The narrator is told that it waits and what the choices are, so that the telling fits them,
+   and is instructed never to decide, to press or to say what would follow. A choice with a condition is not named to the narrator: whether it is
+   open is the business of the gate, and prose that hints at a closed one would give its condition away.
+10. **An author can say how a moment is told, not what the narrator may not say.** The `brief` is an instruction that the player never reads. It
+    still can shine through, so the documentation asks for no secrets in it. Somebody in the scene who answers does not get it.
+11. **People remember what was decided, not what passed.** The two events name the people a moment is about, when it begins and when the player
+    chooses. A choice is a lasting memory of theirs; whoever stands by saw it. A moment that is about nobody leaves no memory. One that passes
+    names nobody, because whoever it needed may be the reason.
 
 ## Alternatives
 
@@ -44,11 +53,15 @@ let the story remember the answer. A narrator that invents such a scene gives it
 
 ## Consequences
 
-- Migration V53 adds three unique indexes on `campaign_event` and the cause `MOMENT_CHOSEN`. The backup tool expects V53.
+- Migration V53 adds three unique indexes on `campaign_event` and the cause `MOMENT_CHOSEN`. V54 adds the kinds of memory `SCENE` and
+  `CHOICE`. The backup tool expects both.
 - An author writes only what the player's character can see. The engine does not check that a name in the text is already known.
 - A choice does not teach a fact by itself. A quest or a change of a life that waits for the choice can.
 - `ADVANCE_CHARACTER` and the steps of a fight do not count towards the number of commands, because they evaluate nothing.
 - How far a command moves a bond is reckoned at commit. A moment that needs a companion whom the command may send home waits for the next one.
 - When the pinned content no longer has a moment, its events stay in the chronicle and count for nothing.
-- The page has no control for a choice yet, the narrator is not yet told to leave the answer to the player, and nobody remembers it (P22.11-B).
-  Named endings follow with P22.11-C.
+- The instructions of the narrator and of whoever answers change, so their policy labels become `rpgengine.narration.public-policy.v15` and
+  `rpgengine.narration.character-policy.v4`, which renews their sessions. Whether a model really leaves a decision open can only be seen by
+  playing.
+- Words typed while a moment waits are words, and use up one of the commands. They are not read as a choice.
+- Named endings follow with P22.11-C.

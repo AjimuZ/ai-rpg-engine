@@ -41,6 +41,8 @@ export type ActionChoice =
   | { readonly kind: 'give'; readonly itemId: string; readonly recipientActorId: string | null; readonly quantity: number }
   | { readonly kind: 'rest'; readonly restId: string }
   | { readonly kind: 'activity'; readonly activityId: string }
+  /** What the player decides in the moment that waits for it. */
+  | { readonly kind: 'decide'; readonly momentId: string; readonly choiceId: string }
   | { readonly kind: 'wait'; readonly seconds: number };
 
 /** Waiting times offered, in seconds; only those within the list's limit are shown. */
@@ -84,6 +86,8 @@ export function rowKey(choice: ActionChoice): string {
     case 'give': return `give:${choice.itemId}`;
     case 'rest': return `rest:${choice.restId}`;
     case 'activity': return `activity:${choice.activityId}`;
+    // The moment is a content ID and may contain the separator, so it is encoded before the choice follows it.
+    case 'decide': return `decide:${encodeURIComponent(choice.momentId)}:${choice.choiceId}`;
     case 'wait': return `wait:${choice.seconds}`;
   }
 }
@@ -248,6 +252,8 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
     case 'rest': return listing.rests.some((rest) => rest.restId === choice.restId) ? command('REST', { restId: choice.restId }) : refused('NOT_LISTED');
     case 'activity': return listing.activities.some((known) => known.activityId === choice.activityId && known.blocked === null)
       ? command('DO_ACTIVITY', { activityId: choice.activityId }) : refused('NOT_LISTED');
+    case 'decide': return listing.moment?.momentId === choice.momentId && listing.moment.choices.some((known) => known.choiceId === choice.choiceId && known.blocked === null)
+      ? command('CHOOSE_MOMENT', { momentId: choice.momentId, choiceId: choice.choiceId }) : refused('NOT_LISTED');
     case 'wait': return Number.isInteger(choice.seconds) && choice.seconds >= 1 && choice.seconds <= listing.maxWaitSeconds
       ? command('WAIT', { seconds: choice.seconds }) : refused('NOT_LISTED');
   }

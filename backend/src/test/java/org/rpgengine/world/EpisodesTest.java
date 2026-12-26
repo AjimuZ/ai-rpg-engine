@@ -62,6 +62,8 @@ class EpisodesTest {
             "LIFE_CHANGED|{'subjectActorId':2,'before':'captive','after':'active'}|FREED|2|true",
             "LIFE_CHANGED|{'subjectActorId':2,'before':'active','after':'away'}|WENT_AWAY|2|true",
             "LIFE_CHANGED|{'subjectActorId':2,'before':'away','after':'active'}|CAME_BACK|2|true",
+            "MOMENT_BEGAN|{'actorId':1,'open':false,'withActorIds':[2,3]}|SCENE|2 3|true",
+            "MOMENT_ENDED|{'actorId':1,'over':true,'choiceId':'light','choice':'Light it','withActorIds':[2]}|CHOICE|2|true",
             "ENCOUNTER_SETTLED|{'outcome':'victory'}|FIGHT||true"})
     void readsWhatThereIsToRemember(String type, String payload, Kind kind, String people, boolean open) {
         var named = people == null ? Set.<UUID>of() : Set.copyOf(List.of(people.split(" ")).stream()
@@ -81,6 +83,15 @@ class EpisodesTest {
     void whoIsAbsentRemembersNoMeeting() {
         assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'together'}"));
         assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'absent'}"));
+    }
+
+    /** A moment that asks is remembered by what the player decides, and one that passes is no memory of anybody (P22.11-B). */
+    @Test
+    void aMomentWithoutADecisionIsNoMemory() {
+        assertNull(read("MOMENT_BEGAN", "{'actorId':1,'open':true,'withActorIds':[2]}"));
+        assertNull(read("MOMENT_BEGAN", "{'actorId':1,'withActorIds':[2]}"));
+        assertNull(read("MOMENT_ENDED", "{'actorId':1,'over':false,'withActorIds':[2]}"));
+        assertNull(read("MOMENT_ENDED", "{'actorId':1,'over':true,'choiceId':'otherwise','withActorIds':[2]}"));
     }
 
     /** A payload that says nothing usable gives nothing to remember, and never refuses the commit. */

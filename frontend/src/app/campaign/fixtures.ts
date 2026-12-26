@@ -290,7 +290,7 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
       { questId: 'oil', name: text('Bring Oil'), step: 'resume' }],
     rests: [{ restId: 'camp', name: text('Camp'), seconds: 28_800, interruptionPercent: 25, restores: [{ resourceKey: 'vigor', amount: 4 }] }],
     meetings: [], activities: [],
-    wait: { maxSeconds: 3_600 }, romance: null, ...overrides };
+    wait: { maxSeconds: 3_600 }, romance: null, moment: null, ...overrides };
 }
 
 /** An interpretation of the player's words (P08.8-E) in one status; `proposed` proposes the journey to the grove unless `change` says otherwise. */

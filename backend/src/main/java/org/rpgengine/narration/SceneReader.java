@@ -12,10 +12,12 @@ import java.util.UUID;
 
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.knowledge.KnowledgeLedger;
+import org.rpgengine.narration.SceneCard.Authored;
 import org.rpgengine.narration.SceneCard.Bond;
 import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneCard.Promise;
 import org.rpgengine.narration.SceneCard.Scene;
+import org.rpgengine.narration.SceneCard.Standing;
 import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestStatus;
@@ -31,6 +33,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *   <li>a promise is one the player is party to, with a person present, and still open;</li>
  *   <li>a bond is one with a person present, as {@link BondView} lets the player know it (P22.7-C);</li>
  *   <li>a quest is active, not secret, has an objective still open and a public title;</li>
+ *   <li>an authored moment is the one that waits for the player, or the one this commit told or let the player decide (P22.11-B). A choice
+ *       that depends on a condition is not named;</li>
  *   <li>every authored text is public text of the pinned pack, read through {@link SceneTexts}.</li>
  * </ul>
  * Beliefs, other people's promises, real positions, goals and authored facts are not read. Nothing is written.
@@ -90,7 +94,35 @@ final class SceneReader {
                 content == null ? List.of() : bonds(moment, content, people),
                 content == null ? List.of() : quests(moment, content),
                 content == null ? List.of() : conditions(moment, content),
-                content == null ? WorldCalendar.STANDARD : content.calendar());
+                content == null ? WorldCalendar.STANDARD : content.calendar(), authored(moment, content));
+    }
+
+    /**
+     * The last authored moment, while it waits for the player or when this very commit told it or ended it with a decision. The two events
+     * are its only record, and like the engine this passes over a moment that the pinned content does not have.
+     */
+    private Authored authored(Moment moment, SceneTexts.Content content) {
+        if (content != null && content.moments().isEmpty()) {
+            return null;
+        }
+        record Latest(String id, String name, String locale, boolean asks, long began, Long ended, boolean chosen) { }
+        var latest = jdbc.query("select b.payload ->> 'momentId', b.payload ->> 'name', b.payload ->> 'locale', b.payload ->> 'open' = "
+                + "'true', b.state_revision, e.state_revision, e.payload ->> 'choice' is not null from campaign_event b left join "
+                + "campaign_event e on e.campaign_id = b.campaign_id and e.sequence > b.sequence and e.event_type = 'MOMENT_ENDED' where "
+                + "b.campaign_id = ? and b.event_type = 'MOMENT_BEGAN' order by b.state_revision desc limit 1",
+                (row, index) -> new Latest(row.getString(1), row.getString(2), row.getString(3), row.getBoolean(4), row.getLong(5),
+                        row.getObject(6, Long.class), row.getBoolean(7)), moment.campaign()).stream().findFirst().orElse(null);
+        String name = latest == null ? null : SceneCard.line(latest.name());
+        var staged = latest == null ? null : content == null ? SceneTexts.Staged.UNREAD : content.moments().get(latest.id());
+        if (name == null || staged == null) {
+            return null;
+        }
+        Standing standing = !latest.asks() ? latest.began() == moment.revision() ? Standing.TOLD : null
+                : latest.ended() == null ? Standing.WAITS
+                : latest.chosen() && latest.ended() == moment.revision() ? Standing.DECIDED : null;
+        return standing == null ? null : new Authored(new Text(name, SupportedLocale.fromTag(latest.locale())), standing,
+                standing != Standing.WAITS ? List.of() : staged.choices().stream().map(choice -> choice.get(moment.locale()))
+                        .filter(Objects::nonNull).toList(), staged.brief().get(moment.locale()));
     }
 
     /** What is between the player and the people present, in their order; a bond with nothing to say yet is left out. */

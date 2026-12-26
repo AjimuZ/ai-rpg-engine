@@ -223,7 +223,7 @@ public final class PackLocalization {
             var data = definition.data();
             if (definition.kind().equals("anchor")) {
                 // A moment is read when it happens (P22.11), so like a fact nothing of it is public text of the pack, not even its name.
-                add(definition.id(), "", data, definition.id(), "secret", "anchor", "name", "opening", PackCompiler.OTHERWISE);
+                add(definition.id(), "", data, definition.id(), "secret", "anchor", "name", "opening", "brief", PackCompiler.OTHERWISE);
                 for (var choice : (List<Map<String, Object>>) data.getOrDefault("choices", List.of())) {
                     add(definition.id(), "/choices/" + choice.get("id"), choice, definition.id(), "secret", "anchor", "text", "outcome");
                 }
@@ -412,6 +412,7 @@ public final class PackLocalization {
             return switch (field) {
                 case "/name" -> PackCompiler.MOMENT_NAME_MAX;
                 case "/opening" -> PackCompiler.MOMENT_OPENING_MAX;
+                case "/brief" -> PackCompiler.MOMENT_BRIEF_MAX;
                 default -> field.endsWith("/text") ? PackCompiler.MOMENT_CHOICE_MAX : PackCompiler.MOMENT_OUTCOME_MAX;
             };
         }

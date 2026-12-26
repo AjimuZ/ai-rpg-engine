@@ -25,7 +25,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, arranging a
  * meeting, using an
- * ability or an item, wearing and giving items, taking up or setting aside a quest, and asking for or ending a romance. It says
+ * ability or an item, wearing and giving items, taking up or setting aside a quest, asking for or ending a romance, and deciding in an
+ * open moment. It says
  * what the player of one campaign could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks
  * the command's own gates —
  * the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed
@@ -36,7 +37,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
  * player holds are listed even when they cannot be used now, with the reason, because the player already knows them. So is an
  * activity of this place that the player may do at another hour or once they can pay for it (P22.10-C). A place where somebody could be
- * met is listed even when that person would say no, because only asking tells (P22.10-D).
+ * met is listed even when that person would say no, because only asking tells (P22.10-D). Of an open moment a choice whose condition does
+ * not hold is left out, and one the player cannot pay for is listed with that reason (P22.11-B).
  *
  * <p>Nothing here writes, locks, draws or journals. Both methods run in the caller's transaction, which has already
  * authorized the campaign's scope, and describe the revision that transaction sees.
@@ -268,6 +270,39 @@ public final class ExplorationOptions {
         }
     }
 
+    /**
+     * One thing the player can decide in the open moment (P22.11-B).
+     *
+     * @param choiceId identifier local to the moment
+     * @param text what the player chooses
+     * @param costs resource costs by key order
+     * @param items what it uses up, by item ID
+     * @param blocked why it cannot be chosen now, or null when it can: {@code RESOURCE_INSUFFICIENT}
+     */
+    public record Choice(String choiceId, Words text, List<Cost> costs, List<Units> items, OperationAdmissionFailure.Kind blocked) {
+        /** Freeze the lists. */
+        public Choice {
+            costs = List.copyOf(costs);
+            items = List.copyOf(items);
+        }
+    }
+
+    /**
+     * The authored moment that waits for the player's decision (P22.11-B). What follows from a choice is only told when it is made.
+     *
+     * @param momentId canonical moment ID
+     * @param name what it is called
+     * @param opening what the player read when it began
+     * @param left how many commands the player has for the decision, itself included; at least one
+     * @param choices what the player can decide, in the author's order; never empty
+     */
+    public record Moment(String momentId, Words name, Words opening, int left, List<Choice> choices) {
+        /** Freeze the choices. */
+        public Moment {
+            choices = List.copyOf(choices);
+        }
+    }
+
     /** What the player can do with a quest: exactly one step fits each status that has one. */
     public enum QuestStep {
         /** Take up an available quest. */
@@ -347,10 +382,12 @@ public final class ExplorationOptions {
      * @param maxWaitSeconds longest legal wait, or 0 when the world clock has reached its end; the wait rule's limit, shortened to what
      *        is left of the bounded clock
      * @param romance what the player allows and can ask, or null when nobody in the content can be interested
+     * @param moment the moment that waits for a decision, or null when none does
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
             List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Meeting> meetings, List<Ability> abilities,
-            List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance) {
+            List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance,
+            Moment moment) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
@@ -428,7 +465,7 @@ public final class ExplorationOptions {
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
                 activities(jdbc, campaign, player, content, catalog, location, now),
                 Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now)),
-                romance(jdbc, campaign, player, content, catalog, people, now)), null);
+                romance(jdbc, campaign, player, content, catalog, people, now), moment(jdbc, campaign, player, content, catalog)), null);
     }
 
     /**
@@ -794,9 +831,7 @@ public final class ExplorationOptions {
             var limit = activity.limit();
             listed.add(new Activity(entry.getKey(), words(activity.name().get(locale)),
                     activity.description().isEmpty() ? null : words(activity.description().get(locale)), activity.seconds(),
-                    new TreeMap<>(activity.contract().costs()).entrySet().stream()
-                            .map(cost -> new Cost(cost.getKey(), cost.getValue())).toList(),
-                    activity.items().entrySet().stream().map(item -> new Units(item.getKey(), item.getValue())).toList(),
+                    costs(activity.contract()), units(activity.items()),
                     activity.hours().partNames().stream().map(name -> words(name.in(locale))).toList(),
                     activity.hours().weekdayNames().stream().map(name -> words(name.in(locale))).toList(),
                     limit == null ? null : new Limit(limit.times(), limit.every().token(),
@@ -806,6 +841,41 @@ public final class ExplorationOptions {
             }
         }
         return listed;
+    }
+
+    /**
+     * The open moment with the choices the gate admits, and those the player only cannot pay for. Any other refusal leaves a choice out,
+     * so the page does not hint at a condition.
+     */
+    private static Moment moment(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog) {
+        var open = Moments.open(jdbc, campaign, player, catalog);
+        if (open == null) {
+            return null;
+        }
+        var moment = catalog.moments().get(open.id());
+        String locale = Lessons.locale(jdbc, campaign);
+        var choices = new ArrayList<Choice>();
+        for (Moments.Choice choice : moment.choices()) {
+            var refusal = gate(jdbc, campaign, player, content, new TypedCommand.ChooseMoment(open.id(), choice.id())).orElse(null);
+            if (refusal == null || refusal == OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT) {
+                choices.add(new Choice(choice.id(), words(choice.text().get(locale)), costs(choice.contract()), units(choice.items()),
+                        refusal));
+            }
+        }
+        long turn = Objects.requireNonNull(jdbc.queryForObject("select game_turn from campaign where id = ?", Long.class, campaign));
+        return choices.isEmpty() ? null : new Moment(open.id(), words(moment.name().get(locale)), words(moment.opening().get(locale)),
+                (int) Math.max(1, open.turn() + moment.exchanges() - turn), choices);
+    }
+
+    /** What an activity or a choice costs, by key order. */
+    private static List<Cost> costs(CommandRuleCatalog.Ability contract) {
+        return new TreeMap<>(contract.costs()).entrySet().stream().map(cost -> new Cost(cost.getKey(), cost.getValue())).toList();
+    }
+
+    /** What an activity or a choice uses up, in the order of the rule. */
+    private static List<Units> units(Map<String, Integer> items) {
+        return items.entrySet().stream().map(item -> new Units(item.getKey(), item.getValue())).toList();
     }
 
     private static Words words(TopicRules.Wording wording) {

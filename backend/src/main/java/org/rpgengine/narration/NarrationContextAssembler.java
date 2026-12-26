@@ -68,10 +68,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * character perceives, up to {@value NarrationContext#MAX_SPEAKERS}. The player never does, and neither does somebody who dies or
  * goes away in the narrated commit.
  *
- * <p>The narration stops at a generic free-action decision: local actions resolve to "no pending
- * decision" (P07.4), so the next step is any registered intention and no action suggestion can
- * be offered. A context that cannot be built faithfully is reported as unnarratable with a fixed
- * code; the caller then presents the deterministic receipt.
+ * <p>The narration stops at a generic free-action decision: local actions resolve to "no pending decision" (P07.4), so the next step is
+ * any registered intention and no action suggestion can be offered. An authored moment that waits for a decision (P22.11-B) is a fact of
+ * the scene, and the page lists its choices. A context that cannot be built faithfully is reported as unnarratable with a fixed code; the
+ * caller then presents the deterministic receipt.
  */
 @Component
 public class NarrationContextAssembler {
@@ -79,7 +79,7 @@ public class NarrationContextAssembler {
      * Version label of the public narration audience policy. Its hash is the session-scope policy
      * component (P08.3), so changing the assembly rules renews every narrator session.
      */
-    static final String POLICY = "rpgengine.narration.public-policy.v14";
+    static final String POLICY = "rpgengine.narration.public-policy.v15";
     /** Stable decision reference of the free-action decision. */
     static final String DECISION = "decision.next";
     private static final String POLICY_HASH = sha256(POLICY);

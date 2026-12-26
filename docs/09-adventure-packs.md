@@ -807,13 +807,14 @@ without it the promise is broken, which counts for the causes `promise-kept` and
 promises. The player reads that the NPC said no, but not why: let a topic or a description hint at it. A part of the day that is long is easy to
 keep, a short one is not.
 
-**Moments (P22.11-A; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
+**Moments (P22.11-A and B; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
 begins by itself when everything it needs is so, and that may ask the player for a choice ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). A pack
 has at most 64 (`LIMIT`).
 
 | Field | Meaning | Without it |
 | --- | --- | --- |
 | `name`, `opening` | What it is called (80 characters) and what the player reads when it begins (600) | Required |
+| `brief` | How the narrator should tell it, at most 400 characters: the mood, what to dwell on, what somebody does with their hands (P22.11-B) | The narrator has only the opening |
 | `with` | Up to 4 NPCs of this pack who have to be there. None of them is a secret one (`CONSTRAINT_CONFLICT`) | It needs nobody |
 | `place` or `locationTag`, `partsOfDay`, `weekdays`, `when` | As for an activity | Everywhere, always |
 | `priority` | 0..100. Of several moments that could begin, the higher one does; of equals, the one whose ID comes first | 0 |
@@ -831,7 +832,8 @@ has at most 64 (`LIMIT`).
 
 ```json
 {"id": "lantern", "kind": "anchor", "data": {"name": "The Last Lantern", "with": ["ines"], "place": "bridge", "partsOfDay": ["evening"],
-  "opening": "Ines holds out the last lantern. \"One of us should carry it over.\"", "when": {"spokenWith": "ines"}, "offers": 2,
+  "opening": "Ines holds out the last lantern. \"One of us should carry it over.\"", "brief": "Quiet. The river is louder than they are.",
+  "when": {"spokenWith": "ines"}, "offers": 2,
   "otherwise": "Ines carries the lantern over the bridge alone.", "choices": [
     {"id": "carry", "text": "Carry it yourself", "outcome": "You reach the far side with the light still burning.",
      "costs": [{"resource": "vigor", "amount": 1}]},
@@ -842,8 +844,12 @@ has at most 64 (`LIMIT`).
   and `otherwise` without choices are `CONSTRAINT_CONFLICT` too.
 - A moment passes when the player does other things for `exchanges` commands, leaves the place, or its hours or people are gone, and when a fight
   begins. Then nothing is decided yet, unless it was the last offer.
-- Every text can be translated (`/name`, `/opening`, `/otherwise`, `/choices/<id>/text`, `/choices/<id>/outcome`) within the same limits. None of
-  them is public before the moment comes. Write only what the character can see, and no name the player may not know yet.
+- Every text can be translated (`/name`, `/opening`, `/brief`, `/otherwise`, `/choices/<id>/text`, `/choices/<id>/outcome`) within the same
+  limits. None of them is public before the moment comes. Write only what the character can see, and no name the player may not know yet.
+- The player never reads the `brief`, but the narrator has it while the moment waits, so it can shine through: put no secret in it, and nothing
+  about what a choice brings. The narrator is told of the choices without a `when`. One with a `when` is only on the page, while it is open.
+- The people of `with` remember what the player decided, and a moment that only tells something. One that passes is not remembered,
+  nor is one without `with`, whoever is standing there.
 - What is worth remembering is a condition away: a quest, a topic, a change of a life or another moment can wait for `chose`, and a bond for
   `moment-chosen`. An ID that a playthrough has seen keeps its meaning, so give a rewritten moment a new one.
 - A condition that never stops holding suits a moment better than one about the present, because a player may be elsewhere when it becomes so.

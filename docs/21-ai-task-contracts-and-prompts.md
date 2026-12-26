@@ -175,7 +175,8 @@ Measure cost in provider tasks and latency, not only response length. Avoid an a
 Since P08.5 the narration contract is called by the post-commit presentation job: its context
 is assembled from the committed operation's public events and, since P22.2, the scene the player perceives
 ([ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)) and, since P22.3, up to four earlier things that the player's words or the
-people involved call back ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)), and only accepted output whose
+people involved call back ([ADR 0074](adr/0074-the-narrator-recalls-earlier-scenes-by-words-and-by-people.md)), and, since P22.11-B, the authored
+moment that waits for the player, whose decision the instruction leaves open ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). Only accepted output whose
 binding is still current is published ([docs/07 section 6](07-turn-protocol.md#p085-publication-receipt-fallback-and-narration-only-retry)).
 Since P08.8-E the intent contract is called when the player asks to have typed words read as an action
 ([docs/07](07-turn-protocol.md#p088-e-interpretation-of-typed-words)); its context comes from `IntentContextAssembler`. Richer
@@ -890,7 +891,8 @@ Written on 25 December 2026, not built and not run. The rules behind it are in
 - `listener`: the player's character. `stances`: two of `warm`, `plain`, `guarded` and `cold`, and `refusing` when the person has a
   boundary.
 - `heard`: one to eight public statements, the words first, then what they brought about.
-- `facts`: at most 48. `scene.*` as for the narrator, without quests, conditions, other people's voices and other people's bonds;
+- `facts`: at most 48. `scene.*` as for the narrator, without quests, conditions, other people's voices, other people's bonds and the author's
+  brief for a moment (P22.11-B);
   `recent.*` for what the person said in the latest ten commits; `memory.*` for up to ten of their own memories within 1,500
   estimated tokens; `memory.more` when there are others and `memory.none` when there is none; up to four `belief.*` that the
   player's character has too or that everybody knows.

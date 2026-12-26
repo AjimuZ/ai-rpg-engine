@@ -460,11 +460,15 @@ class LocalActionResolverTest {
         assertFalse(types(result).contains("MOMENT_BEGAN"));
         assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"Gate\",\"locale\":\"en\","
                 + "\"over\":true,\"day\":1,\"choiceId\":\"light\",\"choice\":\"Light it\",\"statement\":\"It burns.\","
-                + "\"statementLocale\":\"en\"}"), payload(result, 0));
+                + "\"statementLocale\":\"en\",\"withActorIds\":[\"" + ALLY + "\"]}"), payload(result, 0));
         assertEquals(List.of(0L, "gate", "light"), List.of(details(result).path("elapsedSeconds").asLong(), details(result).path("momentId")
                 .asString(), details(result).path("choiceId").asString()));
         assertEquals(List.of("leaves AWAY null"), result.lives().stream().map(turn -> turn.changeId() + " " + turn.after() + " "
                 + turn.location()).toList());
+        var alone = stage(8, open(1), leaves).withMoments(new Moments.Stage(8, Map.of("gate", new Moments.Past(1, 1, false)), open(1),
+                Map.of("ally", new Moments.Person(ALLY, LifeStatus.ACTIVE, "grove", null, false, List.of()))));
+        assertEquals(0, payload(LocalActionResolver.resolve(new TypedCommand.ChooseMoment("gate", "light"), alone, catalog, (o, s) -> 1),
+                0).path("withActorIds").size(), "the ally was sent home while the moment waited");
         assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.ChooseMoment("gate", "light"),
                 stage(8, null, leaves), catalog, (o, s) -> 1), "the gate admits only the open moment");
     }
@@ -509,7 +513,7 @@ class LocalActionResolverTest {
         assertEquals(List.of("TIME_PASSED", "MOMENT_BEGAN"), types(begun));
         assertEquals(JSON.readTree("{\"actorId\":\"" + PLAYER + "\",\"momentId\":\"gate\",\"name\":\"Gate\",\"locale\":\"en\","
                 + "\"statement\":\"A lantern.\",\"statementLocale\":\"en\",\"offer\":1,\"open\":true,\"turn\":8,\"day\":1,"
-                + "\"placeId\":\"trailhead\"}"), payload(begun, 1));
+                + "\"placeId\":\"trailhead\",\"withActorIds\":[\"" + ALLY + "\"]}"), payload(begun, 1));
         assertEquals(List.of("TIME_PASSED", "MOMENT_ENDED", "MOMENT_BEGAN"), types(LocalActionResolver.resolve(wait, stage(9, open(1),
                 never), catalog, (o, s) -> 1)), "another one can follow at once");
         assertEquals(List.of("TIME_PASSED"), types(LocalActionResolver.resolve(wait, stage(8, open(1), never), catalog, (o, s) -> 1)));

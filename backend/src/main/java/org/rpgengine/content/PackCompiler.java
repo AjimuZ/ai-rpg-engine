@@ -181,6 +181,8 @@ public final class PackCompiler {
     public static final int MOMENT_OPENING_MAX = 600;
     public static final int MOMENT_CHOICE_MAX = 120;
     public static final int MOMENT_OUTCOME_MAX = 400;
+    /** Longest word of an author to the narrator about how a moment is told. */
+    public static final int MOMENT_BRIEF_MAX = 400;
     /** Most people a moment waits for, most choices it offers, and the highest priority. */
     static final int MOMENT_CAST_MAX = 4;
     public static final int MOMENT_CHOICES_MAX = 4;
@@ -1593,8 +1595,9 @@ public final class PackCompiler {
 
         /**
          * A moment (P22.11, ADR 0097): what the player reads when it begins, who has to be there, where, when and under which condition,
-         * and up to {@value #MOMENT_CHOICES_MAX} choices. One choice at least has neither a condition nor a price, so a player who is asked
-         * can always answer. Without choices it only tells something, and then it is over at once: it has no offers and no way out.
+         * and up to {@value #MOMENT_CHOICES_MAX} choices. A brief tells the narrator how to tell it, and the player never reads it. One
+         * choice at least has neither a condition nor a price, so a player who is asked can always answer. Without choices it only tells
+         * something, and then it is over at once: it has no offers and no way out.
          */
         private void moment(Fields f) {
             if (++moments > MOMENTS_MAX) {
@@ -1602,6 +1605,7 @@ public final class PackCompiler {
             }
             atMost(f, "name", f.text("name", true), MOMENT_NAME_MAX);
             atMost(f, "opening", f.text("opening", true), MOMENT_OPENING_MAX);
+            atMost(f, "brief", f.text("brief", false), MOMENT_BRIEF_MAX);
             for (String person : f.refs("with", Set.of("npc"), MOMENT_CAST_MAX)) {
                 Definition npc = byId.get(person);
                 if (npc == null) {

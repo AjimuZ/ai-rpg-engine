@@ -6,7 +6,7 @@
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
  * result: only costs, times and limits the server listed are stated.
  */
-import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionPromise, ActionSlot, ActionUnits, ActionUse } from './campaign-actions-protocol';
+import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionMoment, ActionPromise, ActionSlot, ActionUnits, ActionUse } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
 import { PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, meetingOf, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
@@ -21,8 +21,17 @@ export interface ActionRow {
   readonly choice: ActionChoice | null;
 }
 
-/** A titled group of rows; `note` says what the player has to do first, or is empty. */
-export interface ActionGroup { readonly id: string; readonly title: string; readonly note: string; readonly rows: readonly ActionRow[] }
+/**
+ * A titled group of rows; `note` says what the player has to do first, or is empty. `intro` is what the player reads before the rows,
+ * one paragraph each, and does not keep anything from being chosen.
+ */
+export interface ActionGroup {
+  readonly id: string;
+  readonly title: Phrase;
+  readonly note: string;
+  readonly intro?: readonly Phrase[];
+  readonly rows: readonly ActionRow[];
+}
 
 /** What the wording needs beside the listing. */
 export interface ActionWording { readonly locale: string; readonly resources: readonly PanelResource[] }
@@ -106,10 +115,10 @@ function blockedMessage(code: string): string {
     : $localize`:@@campaign.actions.blocked:Not possible right now.`;
 }
 
-/** What an activity takes from the player beside time, one sentence each. */
-function activityNeeds(activity: ActionActivity, wording: ActionWording): Phrase[] {
-  return [costsMessage(activity.costs, wording), activity.items.length === 0 ? []
-    : within((items) => $localize`:@@campaign.actions.usesUp:Uses up ${items}:items:.`, unitsPhrase(activity.items, wording.locale))];
+/** What an activity or a decision takes from the player beside time, one sentence each. */
+function needs(taken: { readonly costs: readonly ActionAmount[]; readonly items: readonly ActionUnits[] }, wording: ActionWording): Phrase[] {
+  return [costsMessage(taken.costs, wording), taken.items.length === 0 ? []
+    : within((items) => $localize`:@@campaign.actions.usesUp:Uses up ${items}:items:.`, unitsPhrase(taken.items, wording.locale))];
 }
 
 /**
@@ -118,7 +127,7 @@ function activityNeeds(activity: ActionActivity, wording: ActionWording): Phrase
  */
 function activityDetail(activity: ActionActivity, wording: ActionWording): Phrase {
   if (activity.blocked === null) return plain(takesMessage(activity.seconds, wording.locale));
-  if (activity.blocked !== 'COMMAND_ACTIVITY_CLOSED') return sentences(plain(blockedMessage(activity.blocked)), ...activityNeeds(activity, wording));
+  if (activity.blocked !== 'COMMAND_ACTIVITY_CLOSED') return sentences(plain(blockedMessage(activity.blocked)), ...needs(activity, wording));
   if (activity.limit?.left === 0) {
     return plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityDoneToday:You cannot do this again today.`
       : $localize`:@@campaign.actions.activityDone:You cannot do this again.`);
@@ -225,9 +234,28 @@ function romanceRows(listing: ActionListing): ActionRow[] {
   });
 }
 
+/** How long a moment waits: the decision has to be one of the player's next actions. */
+function leftMessage(left: number, locale: string): string {
+  if (left === 1) return $localize`:@@campaign.actions.sceneLast:Decide with your next action, or the moment passes.`;
+  const count = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(left);
+  return $localize`:@@campaign.actions.sceneLeft:Decide within your next ${count}:count: actions, or the moment passes. It ends sooner if you leave, let too much time go by or begin a fight.`;
+}
+
+/** The scene that waits for a decision, under its own name: what happened, how long it waits, and what the player can do. */
+function sceneGroup(moment: ActionMoment, wording: ActionWording): ActionGroup {
+  return { id: 'scene', note: '',
+    title: within((name) => $localize`:@@campaign.actions.sceneTitle:Your decision: ${name}:name:`, [{ text: moment.name.text, lang: moment.name.locale }]),
+    intro: [[{ text: moment.opening.text, lang: moment.opening.locale }], plain(leftMessage(moment.left, wording.locale))],
+    rows: moment.choices.map((known): ActionRow => {
+      const choice: ActionChoice = { kind: 'decide', momentId: moment.momentId, choiceId: known.choiceId };
+      return { key: rowKey(choice), label: [{ text: known.text.text, lang: known.text.locale }],
+        detail: sentences(plain(known.blocked === null ? '' : blockedMessage(known.blocked)), ...needs(known, wording)), choice: known.blocked === null ? choice : null };
+    }) };
+}
+
 /**
- * The groups of the list, in the order the page shows them: scenes that deepen a bond, romance, questions, talking, promising, meetings, open promises, places,
- * quests, abilities, items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
+ * The groups of the list, in the order the page shows them: a scene that waits for a decision, scenes that deepen a bond, romance,
+ * questions, talking, promising, meetings, open promises, places, quests, abilities, items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
  *   are none
@@ -235,33 +263,34 @@ function romanceRows(listing: ActionListing): ActionRow[] {
 export function actionGroups(listing: ActionListing, draft: string, wording: ActionWording): ActionGroup[] {
   const note = draft.trim() !== '' ? '' : $localize`:@@campaign.actions.sayNeedsDraft:Write your words in the box above first, then choose who hears them.`;
   const groups: ActionGroup[] = [
-    { id: 'moment', title: $localize`:@@campaign.actions.momentTitle:A moment with someone here`, note: '',
+    ...(listing.moment === null ? [] : [sceneGroup(listing.moment, wording)]),
+    { id: 'moment', title: plain($localize`:@@campaign.actions.momentTitle:A moment with someone here`), note: '',
       rows: topicRows(listing, true, plain($localize`:@@campaign.actions.moment:This changes what you are to each other. It happens only once.`)) },
-    { id: 'romance', title: $localize`:@@campaign.actions.romanceTitle:Romance`, note: '', rows: romanceRows(listing) },
-    { id: 'ask', title: $localize`:@@campaign.actions.askTitle:Ask about something`, note: '', rows: topicRows(listing, false) },
-    { id: 'talk', title: $localize`:@@campaign.actions.sayTitle:Talk to someone here`, note,
+    { id: 'romance', title: plain($localize`:@@campaign.actions.romanceTitle:Romance`), note: '', rows: romanceRows(listing) },
+    { id: 'ask', title: plain($localize`:@@campaign.actions.askTitle:Ask about something`), note: '', rows: topicRows(listing, false) },
+    { id: 'talk', title: plain($localize`:@@campaign.actions.sayTitle:Talk to someone here`), note,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
-    { id: 'promise', title: $localize`:@@campaign.actions.promiseTitle:Make a promise`, note,
+    { id: 'promise', title: plain($localize`:@@campaign.actions.promiseTitle:Make a promise`), note,
       rows: listing.pledges.map((pledge) => row({ kind: 'promise', recipientActorId: pledge.actorId, text: draft, kept: 'word', questId: null, seconds: null },
         plain(promiseLabel(personName(listing, pledge.actorId))))) },
-    { id: 'meetings', title: $localize`:@@campaign.actions.meetTitle:Arrange a meeting`, note: '', rows: meetingRows(listing) },
-    { id: 'promises', title: $localize`:@@campaign.actions.promisesTitle:Promises with someone here`, note: '', rows: promiseRows(listing) },
-    { id: 'travel', title: $localize`:@@campaign.actions.travelTitle:Go somewhere`, note: '',
+    { id: 'meetings', title: plain($localize`:@@campaign.actions.meetTitle:Arrange a meeting`), note: '', rows: meetingRows(listing) },
+    { id: 'promises', title: plain($localize`:@@campaign.actions.promisesTitle:Promises with someone here`), note: '', rows: promiseRows(listing) },
+    { id: 'travel', title: plain($localize`:@@campaign.actions.travelTitle:Go somewhere`), note: '',
       rows: listing.destinations.map((place) => row({ kind: 'travel', destinationId: place.destinationId },
         goLabel(named(place.name, place.destinationId)), plain(takesMessage(place.travelSeconds, wording.locale)))) },
-    { id: 'quests', title: $localize`:@@campaign.actions.questTitle:Quests`, note: '',
+    { id: 'quests', title: plain($localize`:@@campaign.actions.questTitle:Quests`), note: '',
       rows: listing.quests.map((quest) => row({ kind: 'quest', questId: quest.questId, step: quest.step },
         questLabel(named(quest.name, quest.questId), quest.step))) },
-    { id: 'abilities', title: $localize`:@@campaign.actions.abilityTitle:Abilities`, note: '',
+    { id: 'abilities', title: plain($localize`:@@campaign.actions.abilityTitle:Abilities`), note: '',
       rows: listing.abilities.map((ability) => row({ kind: 'ability', abilityId: ability.abilityId, targetActorIds: firstTargets(ability, listing) },
         useLabel(named(ability.name, ability.abilityId)), costsMessage(ability.costs, wording), ability.blocked)) },
-    { id: 'items', title: $localize`:@@campaign.actions.itemTitle:Your items`, note: '', rows: listing.items.flatMap((held) => itemRows(held, listing)) },
-    { id: 'activities', title: $localize`:@@campaign.actions.activityTitle:Spend time on something`, note: '',
+    { id: 'items', title: plain($localize`:@@campaign.actions.itemTitle:Your items`), note: '', rows: listing.items.flatMap((held) => itemRows(held, listing)) },
+    { id: 'activities', title: plain($localize`:@@campaign.actions.activityTitle:Spend time on something`), note: '',
       rows: listing.activities.map((activity): ActionRow => {
         const choice: ActionChoice = { kind: 'activity', activityId: activity.activityId };
         return { key: rowKey(choice), label: named(activity.name, activity.activityId), detail: activityDetail(activity, wording), choice: activity.blocked === null ? choice : null };
       }) },
-    { id: 'time', title: $localize`:@@campaign.actions.timeTitle:Let time pass`, note: '',
+    { id: 'time', title: plain($localize`:@@campaign.actions.timeTitle:Let time pass`), note: '',
       rows: [...WAIT_CHOICES.filter((seconds) => seconds <= listing.maxWaitSeconds).map((seconds) => row({ kind: 'wait', seconds }, plain(waitLabel(seconds, wording.locale)))),
         ...listing.rests.map((rest) => row({ kind: 'rest', restId: rest.restId }, restLabel(named(rest.name, rest.restId)),
           plain(takesMessage(rest.seconds, wording.locale))))] },
@@ -316,6 +345,10 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
     }
     case 'rest': return restLabel(nameOf(listing.rests.find((rest) => rest.restId === choice.restId), choice.restId));
     case 'activity': return nameOf(listing.activities.find((known) => known.activityId === choice.activityId), choice.activityId);
+    case 'decide': {
+      const text = listing.moment?.choices.find((known) => known.choiceId === choice.choiceId)?.text ?? null;
+      return named(text, choice.choiceId);
+    }
     case 'wait': return plain(waitLabel(choice.seconds, locale));
   }
 }
@@ -380,13 +413,16 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     const activity = listing.activities.find((known) => known.activityId === choice.activityId);
     if (activity !== undefined) {
       facts.push(activity.description === null ? [] : [{ text: activity.description.text, lang: activity.description.locale }],
-        plain(takesMessage(activity.seconds, wording.locale)), ...activityNeeds(activity, wording));
+        plain(takesMessage(activity.seconds, wording.locale)), ...needs(activity, wording));
       if (activity.limit !== null) {
         const count = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(activity.limit.left);
         facts.push(plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityLeftToday:Times you can still do this today: ${count}:count:.`
           : $localize`:@@campaign.actions.activityLeft:Times you can still do this: ${count}:count:.`));
       }
     }
+  } else if (choice.kind === 'decide') {
+    const decision = listing.moment?.choices.find((known) => known.choiceId === choice.choiceId);
+    if (decision !== undefined) facts.push(plain(takesMessage(0, wording.locale)), ...needs(decision, wording));
   }
   return facts.filter((fact) => fact.length > 0);
 }

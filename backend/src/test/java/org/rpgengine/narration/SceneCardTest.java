@@ -9,13 +9,16 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.content.PackCompiler;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.memory.TokenEstimator;
+import org.rpgengine.narration.SceneCard.Authored;
 import org.rpgengine.narration.SceneCard.Bond;
 import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneCard.Promise;
 import org.rpgengine.narration.SceneCard.Scene;
+import org.rpgengine.narration.SceneCard.Standing;
 import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.narration.SceneCard.Voice;
 import org.rpgengine.presentation.SupportedLocale;
@@ -25,6 +28,7 @@ import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,6 +70,52 @@ class SceneCardTest {
                         null, null, List.of(), promises, List.of(), List.of(), List.of(), calendar)));
         assertEquals("Tempo del mondo: giorno 2, Giorno di mercato, pomeriggio, 4 Frost (testo in inglese) 412.",
                 only(new Scene(SupportedLocale.IT, "Aria", NOON, null, null, List.of(), List.of(), List.of(), List.of(), List.of(), calendar)));
+    }
+
+    /**
+     * A moment that waits is told with what the player can decide, and one that is told or decided only when its author says how; the brief
+     * follows its fact and is not for somebody in the scene (P22.11-B).
+     */
+    @Test
+    void tellsTheAuthoredMoment() {
+        var choices = List.of(en("Light it"), it("Scuoti la testa"));
+        var waiting = new Authored(en("At the Gate"), Standing.WAITS, choices, en("The wind is loud"));
+        String waits = "scene.moment|The scene \"At the Gate\" waits for Aria to decide. The choices: \"Light it\"; \"Scuoti la testa\" "
+                + "(text in Italian).";
+        assertEquals(List.of(waits, "scene.moment.brief|How the author wants it told: The wind is loud."),
+                moment(SupportedLocale.EN, waiting));
+        assertEquals(List.of(waits), moment(SupportedLocale.EN, waiting.withoutBrief()));
+        assertEquals(List.of("scene.moment|La scena \"At the Gate\" (testo in inglese) aspetta una decisione di Aria. Le scelte: \"Light "
+                + "it\" (testo in inglese); \"Scuoti la testa\".", "scene.moment.brief|Come l'autore vuole che sia raccontata (testo in "
+                + "inglese): The wind is loud."), moment(SupportedLocale.IT, waiting));
+        assertEquals(List.of("scene.moment|The scene \"At the Gate\" waits for Aria to decide."), moment(SupportedLocale.EN,
+                new Authored(en("At the Gate"), Standing.WAITS, List.of(), null)));
+
+        var told = Map.of(Standing.TOLD, List.of("The scene \"At the Gate\" leaves Aria nothing to decide.",
+                "Nella scena \"At the Gate\" (testo in inglese) Aria non ha niente da decidere."), Standing.DECIDED, List.of(
+                "The scene \"At the Gate\" is over with the decision of Aria.",
+                "La scena \"At the Gate\" (testo in inglese) è finita con la decisione di Aria."));
+        told.forEach((standing, texts) -> {
+            var authored = new Authored(en("At the Gate"), standing, List.of(), en("Slowly."));
+            assertEquals(List.of("scene.moment|" + texts.getFirst(), "scene.moment.brief|How the author wants it told: Slowly."),
+                    moment(SupportedLocale.EN, authored));
+            assertEquals("scene.moment|" + texts.getLast(), moment(SupportedLocale.IT, authored).getFirst());
+            assertEquals(List.of(), moment(SupportedLocale.EN, authored.withoutBrief()), "the events already say so");
+        });
+    }
+
+    /** What the author asks for is placed before how anybody speaks and looks, even at its longest (P22.11-B). */
+    @Test
+    void givesUpVoicesBeforeTheBrief() {
+        var people = IntStream.range(1, 5).mapToObj(n -> new Person(new UUID(1, n), "Person " + n, null, en("d".repeat(400)),
+                new Voice(en("v".repeat(SceneCard.MAX_MANNER)), null, null, List.of(en("s".repeat(140)))))).toList();
+        var facts = SceneCard.facts(new Scene(SupportedLocale.EN, "Aria", 0, en("Ford Camp"), en("Stones."), people, List.of(), List.of(),
+                List.of(), List.of(), WorldCalendar.STANDARD, new Authored(en("At the Gate"), Standing.WAITS, List.of(en("Light it")),
+                        en("b".repeat(PackCompiler.MOMENT_BRIEF_MAX)))));
+        var ids = facts.stream().map(PublicFact::id).toList();
+        assertTrue(ids.containsAll(List.of("scene.moment", "scene.moment.brief", "scene.person.4")), ids.toString());
+        assertFalse(ids.contains("scene.person.4.voice"), ids.toString());
+        assertTrue(tokens(facts) <= 1_200, "estimated tokens " + tokens(facts));
     }
 
     /**
@@ -326,6 +376,14 @@ class SceneCardTest {
     private static List<String> spoken(SupportedLocale locale, Text description, Voice voice) {
         return rendered(new Scene(locale, "Aria", 0, null, null, List.of(new Person(MARA, "Mara", null, description, voice)),
                 List.of(), List.of(), List.of()));
+    }
+
+    /** The facts about the authored moment in a scene with nothing else but its time. */
+    private static List<String> moment(SupportedLocale locale, Authored authored) {
+        var facts = rendered(new Scene(locale, "Aria", 0, null, null, List.of(), List.of(), List.of(), List.of(), List.of(),
+                WorldCalendar.STANDARD, authored));
+        assertTrue(facts.getFirst().startsWith("scene.time|"), "the moment comes after the time");
+        return facts.subList(1, facts.size());
     }
 
     private static Scene empty(SupportedLocale locale, long now) {

@@ -107,6 +107,7 @@ class ExplorationOptionsTest {
         // The dependency's rest restores a resource of its own vocabulary, which the player does not have.
         assertEquals(List.of(new Rest("breath", 600, 0, List.of(new Cost("vigor", 2)))), options.rests());
         assertEquals(List.of(), options.activities(), "this pack has nothing to spend time on");
+        assertNull(options.moment(), "this pack has no moment");
         assertEquals(WorldClock.MAX_WAIT_SECONDS, options.maxWaitSeconds());
         assertEquals(before, snapshot());
     }

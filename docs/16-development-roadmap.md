@@ -9870,8 +9870,28 @@ old packs working unchanged, and ships in English and Italian.
       commands. A moment could begin with a companion whom the same command sent home. A moment that passed because somebody left did not
       count yet for the one that began with the same command. One new test in `AdvancementCommandsTest` wrote a pack file without its schema
       version, so it could only have failed. Nothing was run.
-    - **Next.** P22.11-B: the page shows the open moment with its choices, the narrator leaves the answer to the player, and the people who
-      were there remember it. P22.11-C: named endings.
+  - P22.11-B, the page, the narrator and the memories of a moment, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The list of actions has the member `moment`, and the page shows it first: the name, what happened, how many actions the
+      player has left, and the choices with their price ([docs/13](13-api-and-ui.md#p088-exploration-actions)). A choice opens the same
+      review as every other action. A choice whose condition does not hold is absent; one the player cannot pay for says so.
+    - An author can write a `brief` for the narrator ([docs/09](09-adventure-packs.md)). The narrator is told which moment waits and what the
+      choices are, and is instructed to leave the decision open; whoever answers in the scene knows of the moment but not of the brief.
+    - The events of a moment name the people it is about (`withActorIds`). They remember what the player decided, and a moment that only
+      tells something. Migration V54 adds the two kinds of memory, and the database backup tool expects it.
+    - Tests (new and changed, not executed): `MomentPackTest`, `SceneCardTest`, `SceneTextsTest`, `EpisodesTest`, `EventStatementsTest`,
+      `LocalActionResolverTest`, `MomentsInPlayTest`, `ActionsHttpTest`, `ExplorationOptionsTest`; `campaign-actions.spec.ts`,
+      `campaign-messages.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; the changed templates are balanced; every page message has its catalog entry (1491
+      units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, V54 on a database, `test_backup.py`, the page in a browser, and whether a model leaves the decision open.
+    - **Left open.** Words typed while a moment waits are not read as a choice. The narrator does not hear of a choice that has a condition.
+    - **Review (26 December 2026).** Separate readings of the engine, the page, the tests and the documents, whose findings were then
+      doubted, found seven defects, now corrected. Somebody sent home while a moment waited was given the memory of a choice made without them.
+      The page went on saying that no decision was waiting while a moment waited, and did not say what ends a moment sooner. One new test
+      asked for an answer that belongs to the narrator, so it could only have failed. Three sentences of the documents promised more than the
+      code does. Nothing was run.
+    - **Next.** P22.11-C: named endings. P22.11-D: Lantern Ford uses moments and an ending.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
   dice, difficulty shown first, and a compile check for three ways to each required discovery.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.

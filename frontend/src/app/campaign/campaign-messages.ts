@@ -157,6 +157,7 @@ export function commandTypeLabel(commandType: string): string {
     case 'RESUME_QUEST': return $localize`:@@campaign.command.resumeQuest:Resume a quest`;
     case 'REST': return $localize`:@@campaign.command.rest:Rest`;
     case 'DO_ACTIVITY': return $localize`:@@campaign.command.doActivity:Spend time on something`;
+    case 'CHOOSE_MOMENT': return $localize`:@@campaign.command.chooseMoment:Make a decision`;
     case 'ARRANGE_MEETING': return $localize`:@@campaign.command.arrangeMeeting:Ask someone to meet you`;
     case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
     case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;

@@ -1046,6 +1046,7 @@ public final class EventStatements {
             add(payload.path(field), actors);
         }
         payload.path("targetActorIds").forEach(entry -> add(entry, actors));
+        payload.path("withActorIds").forEach(entry -> add(entry, actors));
         payload.path("outcomes").forEach(outcome -> add(outcome.path("actorId"), actors));
         return actors;
     }

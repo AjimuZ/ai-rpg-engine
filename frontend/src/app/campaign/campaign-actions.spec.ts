@@ -27,7 +27,7 @@ const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destination
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
 const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], meetings: [], abilities: [], items: [],
-  quests: [], rests: [], activities: [], wait: null };
+  quests: [], rests: [], activities: [], wait: null, moment: null };
 /** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
 const alone = { people: [], topics: [], pledges: [], promises: [], meetings: [] };
 
@@ -70,6 +70,15 @@ const MEETINGS = [{ actorId: SPEAKER, locationId: 'grove', place: word('Quiet Gr
 const placed = (change: Record<string, unknown>) => actionListing({ meetings: [{ ...MEETINGS[0], ...change }] });
 const timed = (change: Record<string, unknown>) => placed({ slots: [{ ...EVENING, ...change }] });
 
+/** A decision that waits: one choice that is free, one that takes something, and one the player cannot pay for. */
+const LIGHT = { choiceId: 'light', text: word('Light it'), costs: [{ resourceKey: 'vigor', amount: 2 }], items: [{ definitionId: 'oil', name: word('Olio', 'it'), quantity: 1 }], blocked: null };
+const MOMENT = { momentId: 'far:pack#dark-lamp', name: word('The Dark Lamp'), opening: word('La lampada è spenta.', 'it'), left: 3, choices: [LIGHT,
+  { choiceId: 'climb', text: word('Climb the post'), costs: [{ resourceKey: 'vigor', amount: 9 }], items: [], blocked: 'COMMAND_RESOURCE_INSUFFICIENT' },
+  { choiceId: 'refuse', text: word('Scuoti la testa', 'it'), costs: [], items: [], blocked: null }] };
+/** The listing with that moment changed, and with its first choice changed. */
+const waiting = (change: Record<string, unknown> = {}) => actionListing({ moment: { ...MOMENT, ...change } });
+const decided = (change: Record<string, unknown>) => waiting({ choices: [{ ...LIGHT, ...change }] });
+
 /** Copies of the listed rest under identities of their own, as several rules and dependency packs can declare. */
 const manyRests = (count: number) => Array.from({ length: count }, (_, index) => ({ ...actionListing().rests[0], restId: `far:pack#camp-${index}` }));
 
@@ -95,6 +104,13 @@ describe('Action listing replies', /** Everything the server sends is checked be
   it('reads where and when somebody can be met', /** Whether they agree is not in it. */ () => {
     expect(parsed().meetings).toEqual([]);
     expect(parsed({ meetings: MEETINGS }).meetings).toEqual(MEETINGS);
+  });
+
+  it('reads the moment that waits for a decision', /** What follows from a choice is not in it. */ () => {
+    expect(parsed().moment).toBeNull();
+    expect(parsed({ moment: MOMENT }).moment).toEqual(MOMENT);
+    // An opening may be as long as the pack format allows.
+    expect(parseActionListing(waiting({ opening: word('o'.repeat(1_200)) }), ADVENTURE, CAMPAIGN).moment!.opening.text).toHaveLength(1_200);
   });
 
   it('reads what the player allows in matters of love and whom it concerns', /** Most adventures have none. */ () => {
@@ -153,6 +169,21 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a time on another day than it names', timed({ day: 2 })],
     ['a time that ends as it begins', timed({ endSeconds: 64_800 })],
     ['a time without a name', timed({ name: null })],
+    ['a listing without the member for a moment', actionListing({ moment: undefined })],
+    ['a moment while nothing is available', actionListing({ ...nothing, moment: MOMENT })],
+    ['a moment without a name', waiting({ name: null })],
+    ['a moment without its opening', waiting({ opening: null })],
+    ['an opening longer than a pack can hold', waiting({ opening: word('o'.repeat(1_201)) })],
+    ['a moment that waits for no action', waiting({ left: 0 })],
+    ['a moment that waits longer than a pack can say', waiting({ left: 13 })],
+    ['a moment without a choice', waiting({ choices: [] })],
+    ['more choices than a moment can have', waiting({ choices: Array.from({ length: 5 }, (_, index) => ({ ...LIGHT, choiceId: `light-${index}` })) })],
+    ['the same choice twice', waiting({ choices: [LIGHT, LIGHT] })],
+    ['a moment that tells the narrator\'s brief', waiting({ brief: 'Slowly.' })],
+    ['a choice without words', decided({ text: null })],
+    ['a choice that says what comes of it', decided({ outcome: 'The lamp burns.' })],
+    ['a choice that uses up nothing of something', decided({ items: [{ definitionId: 'oil', name: null, quantity: 0 }] })],
+    ['a choice refused in words', decided({ blocked: 'No condition holds' })],
     ['a negative journey', changed('destinations', { travelSeconds: -1 })],
     ['a wait of nothing', actionListing({ wait: { maxSeconds: 0 } })],
     ['an available listing with a reason', actionListing({ reason: 'COMMAND_MODE_ILLEGAL' })],
@@ -270,6 +301,16 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     expect(resolveAction(parsed(), night)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
   });
 
+  it('decides only in the moment that waits, and only what is open in it', /** A choice belongs to its moment. */ () => {
+    const listing = parsed({ moment: MOMENT });
+    const light: ActionChoice = { kind: 'decide', momentId: MOMENT.momentId, choiceId: 'light' };
+    expect(resolveAction(listing, light)).toEqual({ ok: true, command: { commandType: 'CHOOSE_MOMENT', payload: { momentId: MOMENT.momentId, choiceId: 'light' } } });
+    for (const other of [{ momentId: 'dark-lamp' }, { choiceId: 'climb' }, { choiceId: 'otherwise' }]) {
+      expect(resolveAction(listing, { ...light, ...other })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    }
+    expect(resolveAction(parsed(), light)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+  });
+
   it('offers nothing without a listing or while the player may not act', /** Fails closed. */ () => {
     expect(resolveAction(null, { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
     expect(resolveAction(parsed(nothing), { kind: 'wait', seconds: 60 })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
@@ -299,6 +340,8 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
       requestKey({ kind: 'keep', commitmentId: VOW }), requestKey({ kind: 'release', commitmentId: VOW }),
       requestKey({ kind: 'court', personActorId: SPEAKER, step: 'interested' }), requestKey({ kind: 'court', personActorId: SPEAKER, step: 'courting' }),
       requestKey({ kind: 'part', personActorId: SPEAKER }), requestKey({ kind: 'rest', restId: 'camp' }), requestKey({ kind: 'activity', activityId: 'camp' }),
+      ...([['lamp', 'light'], ['lamp', 'refuse'], ['gate', 'light'], ['lamp:gate', 'light'], ['lamp', 'gate:light']] as const).map(([momentId, choiceId]) =>
+        requestKey({ kind: 'decide', momentId, choiceId })),
       ...([['grove', 1, 'evening'], ['grove', 1, 'night'], ['grove', 2, 'evening'], ['dock', 1, 'evening']] as const).map(([locationId, day, partOfDay]) =>
         requestKey({ kind: 'meet', personActorId: SPEAKER, locationId, day, partOfDay }))];
     expect(new Set(keys).size).toBe(keys.length);
@@ -783,6 +826,38 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'ARRANGE_MEETING',
       payload: { personActorId: SPEAKER, locationId: 'grove', day: 3, partOfDay: 'night' } });
+  });
+
+  it('puts a waiting decision first, with what happened and how long it waits', /** The author's words keep their own language. */ async () => {
+    server.actionsBody = () => waiting();
+    await open();
+    const scene = () => find('[data-action-group="scene"]')!;
+    expect(root.querySelector('[data-action-group]')!.getAttribute('data-action-group')).toBe('scene');
+    expect(scene().querySelector('h5')!.textContent).toBe('Your decision: The Dark Lamp');
+    expect([...scene().querySelectorAll('[data-action-intro]')].map((line) => line.textContent)).toEqual(['La lampada è spenta.',
+      'Decide within your next 3 actions, or the moment passes. It ends sooner if you leave, let too much time go by or begin a fight.']);
+    expect(scene().querySelector('[data-action-intro] [lang="it"]')!.textContent).toBe('La lampada è spenta.');
+    expect([...scene().querySelectorAll('li')].map((entry) => entry.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Light it · Costs 2 Vigor. Uses up 1 × Olio.',
+      'Climb the post · There are not enough resources for this action. Costs 9 Vigor.', 'Scuoti la testa']);
+    const key = (choiceId: string) => `decide:${encodeURIComponent(MOMENT.momentId)}:${choiceId}`;
+    expect([action(key('climb')), action(key('light'))!.disabled]).toEqual([null, false]);
+
+    await review(key('refuse'));
+    expect(find('[data-action-sentence] [lang="it"]')!.textContent).toBe('Scuoti la testa');
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['Takes no time.']);
+    await review(key('light'));
+    expect(find('[data-action-sentence]')!.textContent).toBe('Light it');
+    expect([...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent)).toEqual(['Takes no time.', 'Costs 2 Vigor.', 'Uses up 1 × Olio.']);
+    server.commandReply = committed;
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'CHOOSE_MOMENT', payload: { momentId: MOMENT.momentId, choiceId: 'light' } });
+  });
+
+  it('says when a decision can wait no longer', /** Anything else the player does lets the moment pass. */ async () => {
+    server.actionsBody = () => waiting({ left: 1 });
+    await open();
+    expect([...root.querySelectorAll('[data-action-intro]')].at(-1)!.textContent).toBe('Decide with your next action, or the moment passes.');
   });
 
   it('repeats a lost action with the same identity while the playthrough stands still', /** Idempotent retry. */ async () => {

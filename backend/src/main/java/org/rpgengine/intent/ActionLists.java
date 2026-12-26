@@ -210,6 +210,29 @@ public class ActionLists {
             List<Cost> costs, List<Units> items, List<PackGlossaries.LocalizedName> partsOfDay,
             List<PackGlossaries.LocalizedName> weekdays, Limit limit, String blocked) { }
 
+    /**
+     * One thing the player can decide in the open moment (P22.11-B).
+     *
+     * @param choiceId identifier to name in the command, local to the moment
+     * @param text what the player chooses
+     * @param costs resource costs by key order
+     * @param items what it uses up
+     * @param blocked the {@code COMMAND_*} code it would be refused with now, or null
+     */
+    public record Choice(String choiceId, PackGlossaries.LocalizedName text, List<Cost> costs, List<Units> items, String blocked) { }
+
+    /**
+     * The authored moment that waits for the player's decision (P22.11-B); what follows from a choice is only told when it is made.
+     *
+     * @param momentId canonical moment ID
+     * @param name what it is called
+     * @param opening what the player read when it began
+     * @param left how many commands the player has for the decision, itself included; at least one
+     * @param choices what the player can decide, in the author's order; never empty
+     */
+    public record Moment(String momentId, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName opening, int left,
+            List<Choice> choices) { }
+
     /** The longest wait that is legal now, in in-world seconds. */
     public record Wait(long maxSeconds) { }
 
@@ -237,11 +260,12 @@ public class ActionLists {
      * @param waiting the wait limit, or null when no time can pass or nothing is available; the wire calls it {@code wait}, a name
      *        that Java forbids for a record component
      * @param romance what the player allows and can ask, or null when nobody in the content can be interested or nothing is available
+     * @param moment the moment that waits for a decision, or null when none does or nothing is available
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
             List<Meeting> meetings, List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests,
-            List<Activity> activities, @JsonProperty("wait") Wait waiting, Romance romance) { }
+            List<Activity> activities, @JsonProperty("wait") Wait waiting, Romance romance, Moment moment) { }
 
     /**
      * List the options of one owned campaign.
@@ -266,7 +290,7 @@ public class ActionLists {
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
                     List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
-                    null);
+                    null, null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
@@ -295,13 +319,26 @@ public class ActionLists {
                         rest.interruptionPercent(), costs(rest.restores()))).toList(),
                 options.activities().stream().map(activity -> new Activity(activity.activityId(), words(activity.name(), locale),
                         words(activity.description(), locale), activity.seconds(), costs(activity.costs()),
-                        activity.items().stream().map(item -> new Units(item.definitionId(), name(adventure, head, item.definitionId()),
-                                item.quantity())).toList(),
+                        units(adventure, head, activity.items()),
                         activity.partsOfDay().stream().map(part -> words(part, locale)).toList(),
                         activity.weekdays().stream().map(day -> words(day, locale)).toList(),
                         activity.limit() == null ? null : new Limit(activity.limit().times(), activity.limit().every(),
                                 activity.limit().left()), code(activity.blocked()))).toList(),
-                options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()));
+                options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()),
+                moment(adventure, head, options.moment(), locale));
+    }
+
+    /** Copy the open moment, or null without one. */
+    private Moment moment(UUID adventure, ActionReader.Head head, ExplorationOptions.Moment moment, String locale) {
+        return moment == null ? null : new Moment(moment.momentId(), words(moment.name(), locale), words(moment.opening(), locale),
+                moment.left(), moment.choices().stream().map(choice -> new Choice(choice.choiceId(), words(choice.text(), locale),
+                        costs(choice.costs()), units(adventure, head, choice.items()), code(choice.blocked()))).toList());
+    }
+
+    /** Copy what something uses up, each with the public name of the item. */
+    private List<Units> units(UUID adventure, ActionReader.Head head, List<ExplorationOptions.Units> items) {
+        return items.stream().map(item -> new Units(item.definitionId(), name(adventure, head, item.definitionId()), item.quantity()))
+                .toList();
     }
 
     /** Copy what the player allows and can ask, or null without anybody who can be interested. */

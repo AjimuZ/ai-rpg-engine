@@ -841,11 +841,21 @@ told, and counts as such from the next command.
 
 | Event (public, v1) | Payload beside `actorId`, `momentId`, `name` and `locale` |
 | --- | --- |
-| `MOMENT_BEGAN` | `statement`, `statementLocale` (the opening), `offer` from 1, `open` (whether a choice is asked for), `turn`, `day`, `placeId` |
-| `MOMENT_ENDED` | `over` (for good or only for now), `day`; when it is over `choiceId`; after a choice `choice` (its words); `statement` and `statementLocale` when the author wrote what follows |
+| `MOMENT_BEGAN` | `statement`, `statementLocale` (the opening), `offer` from 1, `open` (whether a choice is asked for), `turn`, `day`, `placeId`, and since P22.11-B `withActorIds`, the people it is about |
+| `MOMENT_ENDED` | `over` (for good or only for now), `day`; when it is over `choiceId`; after a choice `choice` (its words); `statement` and `statementLocale` when the author wrote what follows; since P22.11-B, only after a choice, `withActorIds`, those of its people who are there |
 
 The state is read from these events under the locks of the command. A retried command answers from its receipt, so it neither begins nor ends
 a moment again; three unique indexes (V53) refuse a second beginning in one revision, a second telling of one offer and a second end.
+
+**Who is told, since P22.11-B** (written, not built, not run). While a moment waits, [the list of
+actions](13-api-and-ui.md#p088-exploration-actions) holds its opening, the choices the gate admits and the number of commands left. The
+narrator has the fact `scene.moment`: the name, and the choices that depend on no condition. A choice with one is not named, because only
+the gate says whether the player is offered it. When the author wrote a `brief`, `scene.moment.brief` follows, also in the commit that tells
+a moment without choices or that answers one. When the answer lets another moment begin with the same command, both facts are about the new
+one. The instruction has the narrator bring the telling up to the decision and leave it open. A person who answers for themselves has
+`scene.moment` without the brief; the words that let a moment begin are answered by the narrator, who tells its beginning. Whoever the
+moment is about and is there remembers the choice (`CHOICE`), or a moment that only told something (`SCENE`), and whoever stands by has seen
+it. A moment that names nobody in `with`, and one that passes, leave no memory.
 
 ### P22.6-A lives
 
@@ -1343,7 +1353,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v12`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v15`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as
@@ -1354,7 +1364,9 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   `scene.bond.*` says for each of them what the bond with the player's character has become, whether something
   stands between the two, and whether they travel along, as the player knows it
   ([ADR 0085](adr/0085-a-bond-is-known-in-words-and-as-of-the-last-meeting.md)). Since P22.7-D it also says where a romance stands while the
-  player has it turned on, and whether the player wants it told with words and small gestures only. The facts
+  player has it turned on, and whether the player wants it told with words and small gestures only. Since P22.11-B `scene.moment` says
+  which authored moment waits for the player's decision, with the choices, or was just told, and `scene.moment.brief` how its
+  author wants it told ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). The facts
   take at most 1,200 estimated tokens, and descriptions are given up first. Goals, personas,
   authored facts, beliefs, hidden quests, concealed people and promises between others are never
   read. The addressed character and everybody perceived may speak, never the player's character and never

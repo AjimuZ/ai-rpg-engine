@@ -87,6 +87,8 @@ in this order, within its budget (*start*: 1,200 tokens). Descriptions are given
 4. the active quests with an open objective, by public title;
 5. the player's conditions. Packs cannot say yet which ones others can see.
 
+Since P22.11-B the authored moment that waits for the player, or was just told, follows the time ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
+
 Every perceived person present may speak, not only the one addressed. Facts are marked as background, so an old or static fact is
 never told as a new event. The policy label and its hash change, which renews the narrator's sessions.
 
@@ -266,9 +268,10 @@ choices with closed effects, a limit of exchanges and a default way out [S1]. Af
 at most one [C2]. It is offered three times at most and never during a fight. A choice is a command: the
 effect is committed first and the prose follows. Endings are named moments with an epilogue, one per route, and the campaign may
 continue after them.
-*Written so far (26 December 2026, not run):* moments and choices with everything above except the brief (P22.11-A,
-[ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). The default way out has no effects, so silence costs nothing by itself.
-Open: the page, the narrator and the memory of those present (P22.11-B), endings (P22.11-C).
+*Written so far (26 December 2026, not run):* moments and choices with everything above (P22.11-A,
+[ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)), and the choices on the page, the brief, the narrator who leaves the decision to the
+player, and the memory of those present (P22.11-B). The default way out has no effects, so silence costs nothing by itself.
+Open: endings (P22.11-C).
 
 **Attempts, contests and investigations (P22.12).** The 2d10 check of [gameplay modules](10-gameplay-modules.md) section 2 becomes
 a command outside fights, with the difficulty shown first. A contest is a short race: goal 4 against pressure 3, where a

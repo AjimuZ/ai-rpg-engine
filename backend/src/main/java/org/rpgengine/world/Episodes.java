@@ -28,7 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the ledger lets both parties know it, and the row says that they were told.
  *
  * <p><b>What.</b> Public events only: what a person says reaches the player, so nobody remembers here what the player could not
- * know. Journeys, quests and what the player's character does with their own things are not remembered by anybody.
+ * know. Journeys, quests and what the player's character does with their own things are not remembered by anybody. Neither is an authored
+ * moment that passes without a decision (P22.11-B).
  */
 public final class Episodes {
     /** Most rows of one commit; whom something happened to comes before who only saw it. */
@@ -76,6 +77,10 @@ public final class Episodes {
         DIED(true, true),
         /** A fight that ended where the person stood. */
         FIGHT(false, false),
+        /** An authored moment that only told something, with the person in it (P22.11-B). */
+        SCENE(false, false),
+        /** What the player's character decided in an authored moment with the person. */
+        CHOICE(true, false),
         /** The person began to travel with the player's character. */
         JOINED(true, false),
         /** The person stopped travelling with them. */
@@ -227,11 +232,12 @@ public final class Episodes {
             case "ROMANCE_ENDED" -> new Moment(sequence, Kind.PARTED, people(payload, "counterpartyActorId"),
                     payload.path("present").asBoolean(false));
             case "ITEM_TRADED" -> new Moment(sequence, Kind.TRADE, people(payload, "actorId", "counterpartyActorId"), true);
-            case "ABILITY_USED", "ITEM_USED" -> {
-                var targets = new LinkedHashSet<UUID>();
-                payload.path("targetActorIds").forEach(target -> add(targets, target));
-                yield new Moment(sequence, Kind.DEED, targets, true);
-            }
+            case "ABILITY_USED", "ITEM_USED" -> new Moment(sequence, Kind.DEED, listed(payload, "targetActorIds"), true);
+            // A moment that asks is remembered by how it ends, and one that passes is no memory (P22.11-B).
+            case "MOMENT_BEGAN" -> payload.path("open").asBoolean(true) ? null
+                    : new Moment(sequence, Kind.SCENE, listed(payload, "withActorIds"), true);
+            case "MOMENT_ENDED" -> token(payload, "choice") == null ? null
+                    : new Moment(sequence, Kind.CHOICE, listed(payload, "withActorIds"), true);
             case "PROMISE_MADE" -> promise(sequence, Kind.PROMISE_MADE, payload, true);
             // Said or done before the person, unless a quest ended elsewhere keeps it.
             case "PROMISE_KEPT" -> promise(sequence, Kind.PROMISE_KEPT, payload, !"quest".equals(token(payload, "basis")));
@@ -333,6 +339,12 @@ public final class Episodes {
         for (String field : fields) {
             add(people, payload.path(field));
         }
+        return people;
+    }
+
+    private static Set<UUID> listed(JsonNode payload, String field) {
+        var people = new LinkedHashSet<UUID>();
+        payload.path(field).forEach(person -> add(people, person));
         return people;
     }
 

@@ -161,7 +161,8 @@ function wordsOf(listing: ActionListing, choice: ActionChoice): { readonly words
         }
         @for (group of groups(); track group.id) {
           <section [attr.data-action-group]="group.id" [attr.aria-labelledby]="'actions-' + group.id">
-            <h5 [id]="'actions-' + group.id">{{ group.title }}</h5>
+            <h5 [id]="'actions-' + group.id"><app-phrase [runs]="group.title" /></h5>
+            @for (line of group.intro ?? []; track $index) { <p data-action-intro><app-phrase [runs]="line" /></p> }
             @if (group.note !== '') { <p class="muted" [id]="'actions-note-' + group.id">{{ group.note }}</p> }
             <ul>
               @for (row of group.rows; track row.key) {

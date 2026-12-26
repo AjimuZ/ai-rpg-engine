@@ -733,5 +733,9 @@ class EventStatementsTest {
         var actors = EventStatements.referencedActors(payload);
         assertTrue(actors.containsAll(List.of(PLAYER, WARDEN)));
         assertEquals(4, actors.size());
+        // The people of an authored moment are named by a list (P22.11-B); a list that is not one names nobody.
+        String moment = "{\"actorId\":\"" + PLAYER + "\",\"withActorIds\":[\"" + WARDEN + "\"]}";
+        assertEquals(List.of(PLAYER, WARDEN), EventStatements.referencedActors(JSON.readTree(moment)));
+        assertEquals(List.of(PLAYER), EventStatements.referencedActors(JSON.readTree(moment.replaceAll("\\[.*\\]", "7"))));
     }
 }

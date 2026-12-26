@@ -7,15 +7,25 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.rpgengine.commands.ExplorationOptions.Choice;
+import org.rpgengine.commands.ExplorationOptions.Cost;
+import org.rpgengine.commands.ExplorationOptions.Moment;
+import org.rpgengine.commands.ExplorationOptions.Words;
 import org.rpgengine.exports.CampaignExports;
 import org.rpgengine.exports.CampaignRestores;
 import org.rpgengine.inference.contract.PublicFact;
+import org.rpgengine.narration.CharacterReplyAssembler;
+import org.rpgengine.presentation.NarrationPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Real PostgreSQL proof that authored moments begin by themselves, one at a time, that a choice has its effects once, and that a moment
@@ -34,6 +44,7 @@ class MomentsInPlayTest extends NarrationCampaign {
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private CampaignExports exports;
     @Autowired private CampaignRestores restores;
+    @Autowired private CharacterReplyAssembler replies;
 
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     MomentsInPlayTest() { }
@@ -54,9 +65,9 @@ class MomentsInPlayTest extends NarrationCampaign {
                 "misc", "maxStack", 5, "rarity", "ordinary", "appearance", Map.of("id", "candle.wax", "summary", "Yellow wax."))));
         put(files, "items.json", items);
         put(files, "moments.json", List.of(
-                moment("gate", Map.of("name", "At the Gate", "opening", "The warden lifts a lantern.", "with", List.of("warden"), "place",
-                        "trailhead", "when", Map.of("spokenWith", "warden"), "offers", 2, "exchanges", 2, "otherwise",
-                        "The warden puts the lantern down.", "choices", List.of(
+                moment("gate", Map.of("name", "At the Gate", "opening", "The warden lifts a lantern.", "brief", "The wind is loud.",
+                        "with", List.of("warden"), "place", "trailhead", "when", Map.of("spokenWith", "warden"), "offers", 2,
+                        "exchanges", 2, "otherwise", "The warden puts the lantern down.", "choices", List.of(
                                 Map.of("id", "light", "text", "Light it", "outcome", "The flame holds.", "costs", List.of(Map.of("resource",
                                         "vigor", "amount", 1)), "effects", List.of(Map.of("type", "createItem", "item", "candle",
                                                 "quantity", 2))),
@@ -111,6 +122,63 @@ class MomentsInPlayTest extends NarrationCampaign {
             execute(new TypedCommand.Wait(14_400));
         }
         assertEquals(List.of("MOMENT_BEGAN gate 1", "MOMENT_ENDED gate light"), moments(), "what was decided does not come back");
+    }
+
+    /**
+     * The narrator is told what waits and how the author wants it told, and that the decision is made; somebody who answers knows only what
+     * waits. A choice that depends on a condition is named to neither (P22.11-B).
+     */
+    @Test
+    void theNarratorKnowsWhatWaitsForThePlayer() {
+        String brief = "scene.moment.brief|How the author wants it told: The wind is loud.";
+        String waits = "scene.moment|The scene \"At the Gate\" waits for Player to decide. The choices: \"Light it\"; \"Climb the post\"; "
+                + "\"Shake your head\".";
+        assertEquals(List.of(), staged(new TypedCommand.Wait(60)));
+        var first = execute(new TypedCommand.Speak(world.warden(), "Good evening."));
+        assertTrue(replies.assemble(answer(first)).isEmpty(), "the narrator tells how the moment begins");
+        assertEquals(List.of(waits, brief), scene(first));
+        var second = execute(new TypedCommand.Speak(world.warden(), "What is it?"));
+        assertEquals(List.of(waits), replies.assemble(answer(second)).orElseThrow().facts().stream()
+                .filter(fact -> fact.id().startsWith("scene.moment")).map(fact -> fact.id() + "|" + fact.text()).toList());
+        assertEquals(List.of(waits, brief), scene(second), "it still waits");
+        assertEquals(List.of("scene.moment|The scene \"At the Gate\" is over with the decision of Player.", brief), staged(LIGHT));
+        assertEquals(List.of(), staged(new TypedCommand.Wait(60)));
+        assertEquals(List.of(), staged(new TypedCommand.Move("grove")), "the owl has no brief, and its event says the rest");
+    }
+
+    /**
+     * The page is told what waits, for how many commands, and what can be decided: a choice whose condition does not hold is left out, and
+     * one the player cannot pay for says so (P22.11-B).
+     */
+    @Test
+    void thePageKnowsWhatCanBeDecided() {
+        assertNull(options().moment());
+        execute(new TypedCommand.Speak(world.warden(), "Good evening."));
+        var expected = new Moment("gate", words("At the Gate"), words("The warden lifts a lantern."), 2, List.of(
+                new Choice("light", words("Light it"), List.of(new Cost("vigor", 1)), List.of(), null),
+                new Choice("climb", words("Climb the post"), List.of(new Cost("vigor", 9)), List.of(),
+                        OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT),
+                new Choice("refuse", words("Shake your head"), List.of(), List.of(), null)));
+        assertEquals(expected, options().moment());
+        execute(new TypedCommand.Wait(60));
+        assertEquals(new Moment("gate", expected.name(), expected.opening(), 1, expected.choices()), options().moment());
+        execute(LIGHT);
+        assertNull(options().moment());
+    }
+
+    /** Whoever the moment is about keeps the decision, who stands by sees it, and a moment that passes is nobody's memory (P22.11-B). */
+    @Test
+    void theDecisionIsRemembered() {
+        execute(new TypedCommand.Speak(world.warden(), "Good evening."));
+        execute(LIGHT);
+        assertEquals(List.of("TARGET TALK noticed pinned", "TARGET CHOICE noticed pinned"), memories(world.warden()));
+        assertEquals(List.of("WITNESS TALK", "WITNESS CHOICE"), memories(world.lurker()));
+        execute(new TypedCommand.Move("grove"));
+        execute(new TypedCommand.Wait(60));
+        execute(new TypedCommand.Wait(60));
+        assertEquals("MOMENT_ENDED stone otherwise", moments().getLast());
+        assertEquals(0, jdbc.queryForObject("select count(*) from actor_episode m join actor a on a.id = m.actor_id where "
+                + "m.campaign_id = ? and a.definition_id = 'hermit'", Integer.class, world.campaign()));
     }
 
     /** Only the open choices of the open moment can be made, and a refusal leaves the moment open. */
@@ -199,6 +267,40 @@ class MomentsInPlayTest extends NarrationCampaign {
         UUID player = jdbc.queryForObject("select actor_id from campaign_event where campaign_id = ? and event_type = 'MOMENT_BEGAN'",
                 UUID.class, copy);
         assertEquals(open, Moments.open(jdbc, copy, player, catalog));
+    }
+
+    private static Words words(String text) {
+        return new Words(text, "en");
+    }
+
+    /** What the player could do now, read as the page reads it. */
+    private ExplorationOptions.Options options() {
+        var content = catalogs.pinned(world.owner(), world.adventure(), world.campaign());
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(snapshot.execute(status -> ExplorationOptions.read(jdbc, world.campaign(), content))).options();
+    }
+
+    /** What one person remembers, in the order it happened: role, kind, whether the player noticed them, whether it is pinned. */
+    private List<String> memories(UUID person) {
+        return jdbc.queryForList("select role || ' ' || kind || case when noticed then ' noticed' else '' end || case when pinned then "
+                + "' pinned' else '' end from actor_episode where actor_id = ? order by event_sequence", String.class, person);
+    }
+
+    /** What asks the person spoken to for an answer to a committed operation. */
+    private NarrationPort.Request answer(OperationAdmissionService.OperationView operation) {
+        return new NarrationPort.Request(world.adventure(), world.campaign(), operation.operationId(), operation.committedRevision(), 1,
+                UUID.randomUUID(), 0);
+    }
+
+    /** Commit a command and read what the narrator is told about the authored moment beside the events. */
+    private List<String> staged(TypedCommand command) {
+        return scene(execute(command));
+    }
+
+    private List<String> scene(OperationAdmissionService.OperationView operation) {
+        return facts(narrated(operation)).stream().filter(fact -> fact.startsWith("scene.moment")).toList();
     }
 
     /** Commit a command and read what the narrator is told about it. */

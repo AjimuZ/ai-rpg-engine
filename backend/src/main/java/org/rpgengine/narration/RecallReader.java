@@ -263,8 +263,8 @@ final class RecallReader {
     }
 
     /**
-     * Earlier operations that name any of the people in a public event, also as one target among others, or let them speak, with
-     * who and when.
+     * Earlier operations that name any of the people in a public event, also as one among several targets or people of a moment, or let
+     * them speak, with who and when.
      */
     private Map<UUID, Map<UUID, Long>> met(Moment moment, Set<UUID> people) {
         var met = new HashMap<UUID, Map<UUID, Long>>();
@@ -275,7 +275,9 @@ final class RecallReader {
         jdbc.query("select e.operation_id, f.value, e.state_revision from campaign_event e cross join lateral "
                 + "(select v.value from jsonb_each_text(e.payload) v union all select t.value from jsonb_array_elements_text(case "
                 + "jsonb_typeof(e.payload -> 'targetActorIds') when 'array' then e.payload -> 'targetActorIds' else '[]'::jsonb "
-                + "end) t(value)) f where e.campaign_id = ? and e.state_revision < ? and e.visibility = 'PUBLIC' "
+                + "end) t(value) union all select w.value from jsonb_array_elements_text(case jsonb_typeof(e.payload -> 'withActorIds') "
+                + "when 'array' then e.payload -> 'withActorIds' else '[]'::jsonb end) w(value)) f "
+                + "where e.campaign_id = ? and e.state_revision < ? and e.visibility = 'PUBLIC' "
                 + "and f.value = any(cast(? as text[])) union select n.operation_id, p.value ->> 'speakerActorId', "
                 + "n.committed_revision from narration_publication n cross join lateral jsonb_array_elements(n.passages) p "
                 + "where n.campaign_id = ? and n.committed_revision < ? and p.value ->> 'speakerActorId' = "

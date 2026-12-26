@@ -1010,7 +1010,8 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, and since P22.10-D `ARRANGE_MEETING`. Trades, drafts, entering a fight and the choices of a moment (P22.11-B) are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, since P22.10-D `ARRANGE_MEETING`, and since
+P22.11-B `CHOOSE_MOMENT`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -1058,7 +1059,12 @@ this order:
   (`times`, `every` `day` or `campaign`, `left`) or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED` or
   `COMMAND_RESOURCE_INSUFFICIENT`. Its texts are the author's and never null. An activity whose condition does not hold is absent;
 - `wait` (`maxSeconds`), or null when no more time can pass;
-- `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance)).
+- `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance));
+- `moment` (P22.11-B, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md); written, not built, not run), or null when no decision
+  waits: `momentId`, `name`, `opening`, `left` (1..12, how many commands the player has for it, the decision included) and `choices` (1..4, in the
+  author's order): `choiceId`, `text`, `costs` and `items` as for an activity, and `blocked`, null or `COMMAND_RESOURCE_INSUFFICIENT`. The
+  `momentId` with a `choiceId` is the payload of `CHOOSE_MOMENT`. Its texts are never null. A choice whose condition does not hold is absent, and
+  what follows from a choice is not said.
 
 The name of a place, ability, item, quest or rest is `{text, locale, fallback}`, or null for a definition without a public name
 and for every definition of a dependency pack. The options come from the admission rules themselves
@@ -1070,7 +1076,11 @@ everything again.
 route once after each read of the playthrough, so also when "Check for updates" finds the same revision. It is not read or shown
 during a fight or while the playthrough is paused, and during a re-read it can be neither read nor used.
 
-- The rows are grouped as moments that deepen a bond, romance, asking, talking, promising, open promises, places, quests, abilities, items and time. Something the player
+- A moment that waits for a decision comes first, under its name, with what happened and how many actions the player has left for it
+  (P22.11-B). Everything else on the page stays usable. Every other action counts as one of those, except spending a point of growth; leaving
+  the place, beginning a fight, or letting its hours or its people go ends the moment at once ([rules](07-turn-protocol.md#p2211-a-moments)).
+- The other rows are grouped as scenes that deepen a bond, romance, asking, talking, promising, meetings, open promises, places, quests,
+  abilities, items, activities and time. Something the player
   has but cannot use now is named with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered
   up to `maxSeconds`.
 - A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks

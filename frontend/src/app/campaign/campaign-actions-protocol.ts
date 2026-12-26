@@ -102,6 +102,27 @@ export interface ActionActivity {
   /** The server's code when it would be refused now: at another hour, done as often as it can be, or without what it takes. */
   readonly blocked: string | null;
 }
+/** One thing the player can decide in an open moment, with what it costs and uses up. */
+export interface ActionMomentChoice {
+  readonly choiceId: string;
+  readonly text: PanelText;
+  readonly costs: readonly ActionAmount[];
+  readonly items: readonly ActionUnits[];
+  /** The server's code when the player cannot pay for it now. */
+  readonly blocked: string | null;
+}
+/**
+ * The scene of the pack that waits for the player's decision (P22.11-B). `left` is how many actions the player has for it, the decision
+ * itself included; what follows from a choice is not said.
+ */
+export interface ActionMoment {
+  readonly momentId: string;
+  readonly name: PanelText;
+  /** What the player read when it began. */
+  readonly opening: PanelText;
+  readonly left: number;
+  readonly choices: readonly ActionMomentChoice[];
+}
 /**
  * What the player can ask or end with one person in matters of love (P22.7-D). `ask` is the step after `standing` while it can be asked
  * for now, else null; `endable` says that the player can step back. One of the two always holds, and only an ending is possible with
@@ -149,16 +170,22 @@ export interface ActionListing {
   readonly maxWaitSeconds: number;
   /** Null when nobody in the adventure can be interested, and while nothing is available. */
   readonly romance: ActionRomance | null;
+  /** Null when no decision is waiting. */
+  readonly moment: ActionMoment | null;
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
 const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, meetings: 64, slots: 28, abilities: 64, items: 256, quests: 64,
-  rests: 64, activities: 64, courtships: 256 } as const;
+  rests: 64, activities: 64, courtships: 256, choices: 4 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
 /** Longest description of an activity in UTF-16 units: 400 characters of at most two units each. */
 const MAX_DESCRIPTION = 800;
+/** Longest opening of a moment in UTF-16 units: 600 characters of at most two units each. */
+const MAX_OPENING = 1_200;
+/** Most actions a moment can wait for its decision. */
+const MAX_EXCHANGES = 12;
 const DAY_SECONDS = 86_400;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Canonical content IDs, `pack#id` for a dependency's definition. */
@@ -217,6 +244,14 @@ function amounts(value: unknown, field: string): readonly ActionAmount[] {
   });
 }
 
+/** What something uses up. */
+function units(value: unknown): readonly ActionUnits[] {
+  return rows(value, MAX_AMOUNTS, 'items', (entry) => {
+    const used = exact(entry, ['definitionId', 'name', 'quantity'], 'items');
+    return { definitionId: match(used['definitionId'], DEFINITION, 'definitionId'), name: named(used['name']), quantity: integer(used['quantity'], 1, 1_000_000, 'quantity') };
+  });
+}
+
 function aim(row: Record<string, unknown>): ActionUse {
   return { targetPolicy: choice(row['targetPolicy'], TARGET_POLICIES, 'targetPolicy'), maxTargets: integer(row['maxTargets'], 1, 64, 'maxTargets'),
     blocked: refusal(row['blocked'], 'blocked') };
@@ -243,11 +278,7 @@ function activity(value: unknown): ActionActivity {
   if (limit?.left === 0 && blocked === null) invalid('limit');
   return { activityId: match(row['activityId'], DEFINITION, 'activityId'), name: named(row['name']) ?? invalid('name'), description: named(row['description'], MAX_DESCRIPTION),
     seconds: integer(row['seconds'], 1, Number.MAX_SAFE_INTEGER, 'seconds'), costs: amounts(row['costs'], 'costs'),
-    items: rows(row['items'], MAX_AMOUNTS, 'items', (entry) => {
-      const used = exact(entry, ['definitionId', 'name', 'quantity'], 'items');
-      return { definitionId: match(used['definitionId'], DEFINITION, 'definitionId'), name: named(used['name']), quantity: integer(used['quantity'], 1, 1_000_000, 'quantity') };
-    }),
-    partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, blocked };
+    items: units(row['items']), partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, blocked };
 }
 
 /** Read one place for a meeting; without a time, or with a time that does not begin on the day it names, it is refused. */
@@ -283,6 +314,19 @@ function romance(value: unknown): ActionRomance {
   return on || people.length === 0 ? { on, farthest, reserved: flag(source['reserved'], 'reserved'), people } : invalid('romance');
 }
 
+/** Read the moment that waits for a decision; without a choice, or with two of the same ID, it is refused. */
+function moment(value: unknown): ActionMoment {
+  const source = exact(value, ['momentId', 'name', 'opening', 'left', 'choices'], 'moment');
+  const choices = rows(source['choices'], MAX_ROWS.choices, 'choices', (entry): ActionMomentChoice => {
+    const row = exact(entry, ['choiceId', 'text', 'costs', 'items', 'blocked'], 'choices');
+    return { choiceId: match(row['choiceId'], DEFINITION, 'choiceId'), text: named(row['text']) ?? invalid('text'), costs: amounts(row['costs'], 'costs'),
+      items: units(row['items']), blocked: refusal(row['blocked'], 'blocked') };
+  });
+  if (choices.length === 0 || new Set(choices.map((known) => known.choiceId)).size !== choices.length) invalid('choices');
+  return { momentId: match(source['momentId'], DEFINITION, 'momentId'), name: named(source['name']) ?? invalid('name'),
+    opening: named(source['opening'], MAX_OPENING) ?? invalid('opening'), left: integer(source['left'], 1, MAX_EXCHANGES, 'left'), choices };
+}
+
 /**
  * Validate a listing against the route's scope.
  *
@@ -292,7 +336,7 @@ function romance(value: unknown): ActionRomance {
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
   const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
-    'meetings', 'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance'], 'listing');
+    'meetings', 'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance', 'moment'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -344,6 +388,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
     activities: rows(source['activities'], MAX_ROWS.activities, 'activities', activity),
     maxWaitSeconds: wait === null ? 0 : integer(wait['maxSeconds'], 1, Number.MAX_SAFE_INTEGER, 'maxSeconds'),
     romance: source['romance'] === null ? null : romance(source['romance']),
+    moment: source['moment'] === null ? null : moment(source['moment']),
   };
   if (listing.available !== (listing.reason === null) || listing.available !== (listing.self !== null)) invalid('available');
   const stranger = (row: { readonly actorId: string }): boolean => !listing.people.some((who) => who.actorId === row.actorId);
@@ -354,6 +399,6 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
   if (listing.romance?.people.some((who) => who.ask !== null && stranger(who))) invalid('romance');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.activities.length + listing.maxWaitSeconds;
-  if (!listing.available && (offered > 0 || listing.romance !== null)) invalid('available');
+  if (!listing.available && (offered > 0 || listing.romance !== null || listing.moment !== null)) invalid('available');
   return listing;
 }

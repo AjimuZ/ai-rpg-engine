@@ -267,6 +267,9 @@ V53 (P22.11-A) adds no table and no column. Three unique indexes on `campaign_ev
 event for each offer, one final end ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
 `relationship_change` gains the cause `MOMENT_CHOSEN`, whose `cause_ref` is the moment.
 
+V54 (P22.11-B) adds no table and no column: `actor_episode.kind` gains `SCENE`, a moment that only told something, and `CHOICE`, what the
+player decided in one. The people of `withActorIds` have it as `TARGET`; a moment that passes is nobody's memory.
+
 ### Stream, cancellation and presentation jobs (P07.5)
 
 V11 adds, without backfilling history:
@@ -531,6 +534,7 @@ nothing.
 - **Moments (P22.11-A; written, not built, not run).** A pack's `anchor` definitions are scenes that begin by themselves after a command, at most
   one each time, and `CHOOSE_MOMENT` answers the open one ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
   No table is added: which one is open, how often it was offered and how it ended is read from `MOMENT_BEGAN` and `MOMENT_ENDED`.
+  Since P22.11-B the narrator is told which one waits, and the people it is about, if they are there, remember what the player decided.
 
 ### Faction clocks (P15.2-B)
 

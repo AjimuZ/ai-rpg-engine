@@ -48,6 +48,7 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     expect(['KEEP_PROMISE', 'RELEASE_PROMISE'].map(commandTypeLabel)).toEqual(['Keep a promise', 'End a promise by agreement']);
     expect(['ASK_ROMANCE', 'END_ROMANCE'].map(commandTypeLabel)).toEqual(['Ask about a romance', 'End a romance']);
     expect(commandTypeLabel('ARRANGE_MEETING')).toBe('Ask someone to meet you');
+    expect(commandTypeLabel('CHOOSE_MOMENT')).toBe('Make a decision');
     expect(commandTypeLabel('CUSTOM_THING')).toBe('CUSTOM_THING');
     expect(fallbackNotice('it')).toContain('Italian');
     expect(fallbackNotice('en')).toContain('English');

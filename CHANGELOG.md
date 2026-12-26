@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Deciding in a moment (P22.11, second part), 26 December 2026
+
+- When a scene of the adventure asks you for a decision, "What you can do here" shows it first: what happened, what you can do and what it
+  costs, and within how many actions you can decide. You can still do anything else; then the moment may pass.
+- The narrator tells the scene up to your decision and is instructed to leave it to you. The people the scene is about remember what you decided.
+- The page no longer says that no decision is waiting as soon as the opening situation is over.
+- For authors: a moment can have a `brief`, up to 400 characters that tell the narrator how to tell it. The player does not read it
+  ([details](docs/09-adventure-packs.md)).
+- The included adventures have no moments yet. The database gets migration V54.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration, no browser showed
+  the page and no model told a moment.
+
 ## Unreleased — Moments with choices (P22.11, first part), 26 December 2026
 
 - For authors: an adventure can contain moments, short scenes that begin by themselves when the right people, place, time and condition come
@@ -8,7 +21,7 @@
   ([details](docs/09-adventure-packs.md)).
 - At most one moment begins after a command, and never during a fight. If you do not choose, it passes without a penalty and can come back
   on a later day; after the last time the story takes the author's default way out.
-- The page does not offer the choices yet; the next part adds that. The included adventures have no moments yet.
+- The page offers the choices since the second part, above. The included adventures have no moments yet.
 - The database gets migration V53.
 - Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
   repository checks pass. Not checked: the new tests were not executed, nothing was built, no database ran the migration and no browser

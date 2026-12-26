@@ -470,7 +470,6 @@ playthrough is paused; `{pack}` and `{version}` are the content pack name and ve
 | --- | --- | --- | --- |
 | view.startingTitle | Starting situation | Situazione iniziale | |
 | view.fallbackLanguage | Text language: {INTERPOLATION} | Lingua del testo: {INTERPOLATION} | |
-| view.noSituation | No decision is waiting for you in this playthrough. | In questa partita non ci sono decisioni in attesa. | |
 | view.loading | Loading the playthrough… | Caricamento della partita… | |
 | view.operations | Actions | Azioni | |
 | view.noOperations | No actions have been recorded for this playthrough in this browser. | In questo browser non sono state registrate azioni per questa partita. | |

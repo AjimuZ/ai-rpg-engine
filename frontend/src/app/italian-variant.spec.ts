@@ -415,7 +415,7 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
   afterEach(/** Destroying fixtures aborts long polls. */ () => TestBed.resetTestingModule());
 
   it('loads every reviewed message and detects English leftovers', /** The detector itself must have something to find. */ () => {
-    expect(CATALOG.size).toBe(1488);
+    expect(CATALOG.size).toBe(1491);
     expect(ENGLISH_MESSAGES.has('Send')).toBe(true);
     expect(ENGLISH_RUNS).toContain(message('campaign.view.composerHelp', {}, 'source'));
     // ICU branches are checked too: an untranslated plural would show "One passage".
@@ -645,7 +645,6 @@ describe('Italian variant with the reviewed catalog', /** Register Italian rende
     expect(normalize(row(WAIT)!.querySelector('p')!.textContent!)).toBe(
       `${message('campaign.command.wait')} · ${message('campaign.status.accepted')}`);
     expect(text('[data-connection]')).toBe(message('campaign.view.live'));
-    expect(root.textContent).toContain(message('campaign.view.noSituation'));
     expect([...englishLeftovers(root), ...englishText(root)]).toEqual([]);
     expect(accessibilityProblems(root)).toEqual([]);
     expect(server.unrecorded).toEqual([]);

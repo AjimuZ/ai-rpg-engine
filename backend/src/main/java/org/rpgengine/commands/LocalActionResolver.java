@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.rpgengine.campaign.CampaignEvent;
@@ -1804,8 +1805,9 @@ final class LocalActionResolver {
             endedChoice = choice.id();
             String locale = snapshot.promises().locale();
             var outcome = choice.outcome().get(locale);
-            endMoment(open.id(), moment, payload().put("choice", choice.text().get(locale).text()).put("statement", outcome.text())
-                    .put("statementLocale", outcome.locale()));
+            endMoment(open.id(), moment, with(moment, payload().put("choice", choice.text().get(locale).text())
+                    .put("statement", outcome.text()).put("statementLocale", outcome.locale()),
+                    person -> Objects.equals(person.location(), snapshot.location())));
             carryOut(choice.contract(), choice.items(), catalog);
         }
 
@@ -1877,10 +1879,25 @@ final class LocalActionResolver {
             var name = moment.name().get(locale);
             var opening = moment.opening().get(locale);
             var before = stage.past().get(id);
-            event("MOMENT_BEGAN", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString()).put("momentId", id)
-                    .put("name", name.text()).put("locale", name.locale()).put("statement", opening.text())
+            event("MOMENT_BEGAN", EventVisibility.PUBLIC, with(moment, payload().put("actorId", snapshot.player().toString())
+                    .put("momentId", id).put("name", name.text()).put("locale", name.locale()).put("statement", opening.text())
                     .put("statementLocale", opening.locale()).put("offer", before == null ? 1 : before.offers() + 1)
-                    .put("open", moment.asks()).put("turn", stage.turn()).put("day", WorldClock.read(now).day()).put("placeId", here));
+                    .put("open", moment.asks()).put("turn", stage.turn()).put("day", WorldClock.read(now).day()).put("placeId", here),
+                    person -> true));
+        }
+
+        /**
+         * Name the people a moment is about, so that they remember it. A moment that passes names nobody: whoever it needed may be the
+         * reason.
+         *
+         * @param there who of them is there. When a moment begins everybody is. A companion can have been sent home while it waited, and
+         *        then the choice is made without them.
+         */
+        private ObjectNode with(Moments.Moment moment, ObjectNode told, Predicate<Moments.Person> there) {
+            var people = told.putArray("withActorIds");
+            moment.with().stream().map(snapshot.moments().cast()::get).filter(Objects::nonNull).filter(there)
+                    .map(person -> person.id().toString()).sorted().forEach(people::add);
+            return told;
         }
 
         /**

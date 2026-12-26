@@ -58,7 +58,7 @@ In this order, because each step needs the one before:
 | Dated events and what is coming | P22.10 | `ComingTest`, `CalendarPackTest`, `LocalActionResolverTest`, `ClockCommandsTest`, `EventWordingTest`; `campaign-panels.spec.ts`; `test_backup.py` (V51) |
 | Activities | P22.10 | `ActivityPackTest`, `ActivitiesTest`, `ClockCommandsTest`, `ActionsHttpTest`, `InventoryModelTest`, `EventStatementsTest`; `campaign-actions.spec.ts` |
 | Meetings | P22.10 | `MeetingPackTest`, `MeetingsTest`, `MeetingsInPlayTest`, `LocalActionResolverTest`, `ActionsHttpTest`, `ComingTest`; `campaign-actions.spec.ts`, `campaign-panels.spec.ts`; `test_backup.py` (V52) |
-| Moments | P22.11 | `MomentPackTest`, `MomentsTest`, `MomentsInPlayTest`, `LocalActionResolverTest`, `SocialConditionsTest`, `EventStatementsTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `TypedCommandTest`, `PackCompilerTest`, `AdvancementCommandsTest`; `campaign-messages.spec.ts`, `campaign-panels.spec.ts`; `test_backup.py` (V53) |
+| Moments | P22.11 | `MomentPackTest`, `MomentsTest`, `MomentsInPlayTest`, `LocalActionResolverTest`, `SocialConditionsTest`, `EventStatementsTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `TypedCommandTest`, `PackCompilerTest`, `AdvancementCommandsTest`, `SceneCardTest`, `SceneTextsTest`, `EpisodesTest`, `ContractSchemaTest`, `ActionsHttpTest`, `ExplorationOptionsTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts`; `test_backup.py` (V53, V54) |
 | An evening in Lantern Ford | P22.10 | `SampleBalanceTest`, `FirstStartProvisioningTest`, `SampleFightsTest`, `ReadyCharactersTest` |
 
 A step written later adds its row in the same commit.

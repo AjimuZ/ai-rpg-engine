@@ -2853,15 +2853,6 @@
       <target>Lingua del testo: <ph id="0" equiv="INTERPOLATION" disp="{{ languageText(situation.locale) }}" /></target>
       </segment>
     </unit>
-    <unit id="campaign.view.noSituation">
-      <notes>
-        <note category="location">src/app/campaign/campaign-view.ts:102,103</note>
-      </notes>
-      <segment>
-        <source>No decision is waiting for you in this playthrough.</source>
-      <target>In questa partita non ci sono decisioni in attesa.</target>
-      </segment>
-    </unit>
     <unit id="campaign.view.loading">
       <notes>
         <note category="location">src/app/campaign/campaign-view.ts:166,168</note>
@@ -12538,6 +12529,42 @@
       <segment>
         <source>To turn it on, confirm that your character is an adult.</source>
       <target>Per attivarle, conferma che il tuo personaggio è una persona adulta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sceneLast">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:239</note>
+      </notes>
+      <segment>
+        <source>Decide with your next action, or the moment passes.</source>
+      <target>Decidi con la prossima azione, altrimenti il momento passa.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sceneLeft">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:241</note>
+      </notes>
+      <segment>
+        <source>Decide within your next <ph id="0" equiv="count" disp="count"/> actions, or the moment passes. It ends sooner if you leave, let too much time go by or begin a fight.</source>
+      <target>Decidi entro le prossime <ph id="0" equiv="count" disp="count"/> azioni, altrimenti il momento passa. Finisce prima se te ne vai, lasci passare troppo tempo o inizi uno scontro.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.sceneTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:247</note>
+      </notes>
+      <segment>
+        <source>Your decision: <ph id="0" equiv="name" disp="name"/></source>
+      <target>La tua decisione: <ph id="0" equiv="name" disp="name"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.chooseMoment">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:160</note>
+      </notes>
+      <segment>
+        <source>Make a decision</source>
+      <target>Prendi una decisione</target>
       </segment>
     </unit>
   </file>

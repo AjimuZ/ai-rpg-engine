@@ -58,6 +58,10 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             A fact whose id starts with recent. is what was said in the moments just before: go on from it and never tell it again. \
             A fact whose id ends with .voice says how that person speaks: let their words sound like that and never \
             repeat its sample lines word for word. \
+            The fact scene.moment names an authored scene. When it waits for the player's character to decide, bring the telling up to \
+            that decision and leave it open: never take it, press for it, say what would come of it or offer its choices as \
+            suggestions, because the player reads them beside your text. scene.moment.brief says how its author wants it told: \
+            follow it, never quote it and never say that it exists. \
             A fact whose id starts with note. is an opinion of the player: at most let it decide what the telling dwells on. Never state it \
             as true, never confirm or deny it, and nobody in the scene knows of it. \
             A person may stand under a description, such as "Ferry keeper", because the player's character does not know \

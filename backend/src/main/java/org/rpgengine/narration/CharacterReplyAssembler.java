@@ -51,7 +51,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ul>
  *
  * <p><b>What the person is given.</b> Their own card with the persona and the boundaries, which no other task reads; what happened just
- * now; the place, the time and who else is there; what the two are to each other and what is open between them; and what {@link PersonalMemoryReader} lets them
+ * now; the place, the time and who else is there; an authored moment that waits for the player's decision, without what its author tells
+ * the narrator (P22.11-B); what the two are to each other and what is open between them; and what {@link PersonalMemoryReader} lets them
  * remember and know. Of what only they know nothing is supplied. The stances they may take are computed here ({@link #stances}).
  *
  * <p>The names inside the persona and the boundaries are the author's: a person the player knows only by a label is called by it here
@@ -60,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class CharacterReplyAssembler {
     /** Version label of this audience policy; its hash is part of the session scope, so a change of the rules renews the sessions. */
-    static final String POLICY = "rpgengine.narration.character-policy.v3";
+    static final String POLICY = "rpgengine.narration.character-policy.v4";
     private static final String POLICY_HASH = NarrationContextAssembler.sha256(POLICY);
     /** What words to one person can do between the two. */
     private static final Set<String> BETWEEN = Set.of("NAME_LEARNED", "FACT_LEARNED", "RUMOR_HEARD", "PROMISE_MADE", "PROMISE_KEPT",
@@ -175,7 +176,7 @@ public class CharacterReplyAssembler {
                 scene.placeDescription(), others.stream().map(person -> new Person(person.actorId(), person.name(), person.role(),
                         null, null, person.captive())).toList(),
                 scenes.promises(moment, List.of(self)), scene.bonds().stream().filter(bond -> bond.actorId().equals(who)).toList(),
-                List.of(), List.of(), scene.calendar())));
+                List.of(), List.of(), scene.calendar(), scene.authored() == null ? null : scene.authored().withoutBrief())));
         facts.addAll(memories.read(moment, operation.said(), self, places.getFirst()[1],
                 others.stream().map(Person::actorId).collect(Collectors.toSet()), content));
         var labels = labels(campaign, player);

@@ -163,7 +163,6 @@ describe('Campaign interface contract against recorded real-server replies', /**
     expect(status(page.root, MOVE)).toBe('COMMITTED_NARRATION_PENDING');
     expect(page.root.textContent).toContain('Moved to grove.');
     expect(page.root.textContent).toContain('Narration is not available yet');
-    expect(page.root.textContent).toContain('No decision is waiting for you');
 
     // Explicit language change: the record verifies with the action still pending, then the IT variant loads.
     let language = TestBed.inject(UiLanguage);

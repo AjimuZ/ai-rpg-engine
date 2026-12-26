@@ -109,7 +109,7 @@ function decided(operation: OperationView): boolean {
                 <span class="muted" i18n="@@campaign.view.fallbackLanguage">Text language: {{ languageText(situation.locale) }}</span></p>
             }
           </section>
-        } @else { <p class="muted" i18n="@@campaign.view.noSituation">No decision is waiting for you in this playthrough.</p> }
+        }
         @if (resume(); as card) {
           <section class="resume-card" aria-labelledby="resume-title" data-resume>
             <h3 id="resume-title" i18n="@@campaign.resume.title">Where you are</h3>

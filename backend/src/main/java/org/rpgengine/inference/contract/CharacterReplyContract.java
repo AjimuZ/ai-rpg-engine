@@ -78,6 +78,8 @@ public final class CharacterReplyContract implements TaskContract<CharacterReply
             memory.more says so. Asked about something CONTEXT does not contain, they do not invent it, confirm it or deny it: they \
             say in their own way that they cannot or will not say. Somebody who stands under a description is called by it: never \
             make a name up. \
+            When scene.moment says that a scene waits for CONTEXT.listener to decide, this person may speak of it and leaves the decision \
+            to them: they never take it for them and never say what would come of it. \
             Words are a promise only when an entry says so: never let anybody make, keep or break another one. This \
             person courts, flirts or speaks of love only when a fact says that there is something between them and CONTEXT.listener, \
             tenderly and never explicitly; to words of love without it they kindly say neither yes nor no. Give nothing, change \

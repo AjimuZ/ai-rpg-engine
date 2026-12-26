@@ -372,8 +372,11 @@ V53 scope (P22.11-A) adds no table and no column: three unique indexes on `campa
 bond in the two checks of `relationship_change`. All of it belongs to the schema part of the dump, so a restore needs no new step.
 `test_backup.py` has not been run on it, and no live V53 dump/restore rehearsal has been run.
 
+V54 scope (P22.11-B) adds no table and no column: the check of `actor_episode` knows two more kinds of memory. The table is dumped whole,
+and a restore needs no new step. `test_backup.py` has not been run on it, and no live V54 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V53 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V54 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

@@ -1,6 +1,7 @@
 package org.rpgengine.narration;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,11 +35,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Public texts and quest rules of a sealed content revision, for the scene card (P22.2). A revision never changes, so the cache
  * needs no invalidation; it keeps at most {@value #CACHE_ENTRIES} revisions and drops the least recently used.
  *
- * <p>{@link Content} holds only fields the pack compiler lists as player text, so an NPC's goals, persona and boundaries and the
- * authored facts of a definition cannot be read from it at all. Since P22.6-C {@link #hidden} gives the persona, the boundaries and the
- * bond of the people apart from it, for the answer of that one person and for nobody else, and the authored facts, which are only
- * compared with that answer and never given to anybody. A revision that cannot be loaded yields {@link Optional#empty()}: the card then
- * states what the campaign itself stores and names no place, role, quest or condition.
+ * <p>{@link Content} holds only fields the pack compiler lists as player text, so an NPC's goals, persona and boundaries and the authored
+ * facts of a definition cannot be read from it at all. Since P22.6-C {@link #hidden} gives the persona, the boundaries and the bond of
+ * the people apart from it, for the answer of that one person and for nobody else, and the authored facts, which are only compared with
+ * that answer and never given to anybody. Of the authored moments (P22.11-B) it gives the narrator the choices that depend on no
+ * condition and the author's brief, by the canonical ID of the moment, and nothing of what would follow. A revision that cannot be loaded
+ * yields {@link Optional#empty()}: the card then states what the campaign itself stores and names no place, role, quest or condition.
  */
 @Service
 class SceneTexts {
@@ -112,7 +114,8 @@ class SceneTexts {
                 try {
                     CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
                     return new Loaded(new Content(QuestRules.from(snapshot), snapshot.root().localization(),
-                            spoken(snapshot.root()), BondView.rules(snapshot), CampaignCalendar.of(snapshot)), new Hidden(minds(snapshot.root()), facts(snapshot)));
+                            spoken(snapshot.root()), BondView.rules(snapshot), CampaignCalendar.of(snapshot), staged(snapshot)),
+                            new Hidden(minds(snapshot.root()), facts(snapshot)));
                 } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
                     // Unsealed or changed bytes or an unavailable ruleset.
                     status.setRollbackOnly();
@@ -160,6 +163,42 @@ class SceneTexts {
             }
         }
         return Map.copyOf(minds);
+    }
+
+    /** What the narrator may know of every moment of a closure, by canonical ID. */
+    static Map<String, Staged> staged(CampaignPackSnapshot snapshot) {
+        var moments = new HashMap<String, Staged>();
+        for (CompiledPack pack : snapshot.packs().values()) {
+            for (var definition : pack.definitions()) {
+                if (!definition.kind().equals("anchor")) {
+                    continue;
+                }
+                var data = definition.data();
+                var choices = new ArrayList<Map<SupportedLocale, SceneCard.Text>>();
+                for (Object entry : data.get("choices") instanceof List<?> declared ? declared : List.of()) {
+                    var choice = (Map<?, ?>) entry;
+                    if (choice.get("when") == null) {
+                        choices.add(words(pack, definition.id(), "/choices/" + choice.get("id") + "/text"));
+                    }
+                }
+                moments.put(snapshot.resolve(pack, definition.id(), "anchor").id(), new Staged(choices,
+                        data.get("brief") == null ? Map.of() : words(pack, definition.id(), "/brief")));
+            }
+        }
+        return Map.copyOf(moments);
+    }
+
+    /** One authored text as one line in every language, or in none when it is not readable. */
+    private static Map<SupportedLocale, SceneCard.Text> words(CompiledPack pack, String definition, String field) {
+        var words = new EnumMap<SupportedLocale, SceneCard.Text>(SupportedLocale.class);
+        for (SupportedLocale locale : SupportedLocale.values()) {
+            var resolved = pack.localization().resolve(definition, field, locale.tag());
+            String line = SceneCard.line(resolved.text());
+            if (line != null) {
+                words.put(locale, new SceneCard.Text(line, SupportedLocale.fromTag(resolved.locale())));
+            }
+        }
+        return Map.copyOf(words);
     }
 
     /** Every fact of a closure, also one that nobody can tell, whatever visibility it declares: a player reads a fact when it is told. */
@@ -236,6 +275,24 @@ class SceneTexts {
     }
 
     /**
+     * What the narrator may know of an authored moment (P22.11-B).
+     *
+     * @param choices what the player can decide, by language, in the author's order. A choice with a condition is left out: only the rule
+     *        gate says whether the player is offered it, and the narrator must not hint at one that is not
+     * @param brief how the author wants it told, by language; empty when the author leaves it to the narrator
+     */
+    record Staged(List<Map<SupportedLocale, SceneCard.Text>> choices, Map<SupportedLocale, SceneCard.Text> brief) {
+        /** A moment of a revision whose texts cannot be read now. */
+        static final Staged UNREAD = new Staged(List.of(), Map.of());
+
+        /** Freeze both parts. */
+        Staged {
+            choices = List.copyOf(choices);
+            brief = Map.copyOf(brief);
+        }
+    }
+
+    /**
      * Detached texts of one revision.
      *
      * @param quests quest rules of the whole pinned closure, which say what is secret
@@ -243,9 +300,10 @@ class SceneTexts {
      * @param voices declared voices of the root pack by definition ID
      * @param bonds relationship rules of the whole closure by canonical NPC definition ID, only for {@link BondView}
      * @param calendar what the closure calls the hour and the day (P22.10)
+     * @param moments what the narrator may know of the authored moments of the whole closure, by canonical ID
      */
     record Content(QuestRules quests, PackLocalization localization, Map<String, Spoken> voices,
-            Map<String, RelationshipRules> bonds, WorldCalendar calendar) {
+            Map<String, RelationshipRules> bonds, WorldCalendar calendar, Map<String, Staged> moments) {
         /**
          * Read how an NPC of the root pack speaks.
          *

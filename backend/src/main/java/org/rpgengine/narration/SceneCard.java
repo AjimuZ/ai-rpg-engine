@@ -23,13 +23,14 @@ import tools.jackson.databind.json.JsonMapper;
  * narrator may use and need not tell. Pure functions over a {@link Scene} that {@link SceneReader} has already limited to what
  * the player may know; nothing here decides visibility.
  *
- * <p><b>Order.</b> The place, the world day and part of the day, up to {@value #MAX_PEOPLE} people, up to
- * {@value #MAX_PROMISES} promises, what is between the player and up to {@value #MAX_PEOPLE} people present, up to
- * {@value #MAX_QUESTS} quests, the player's conditions, and the next thing everybody knows to be coming within a week (P22.10-B).
+ * <p><b>Order.</b> The place, the world day and part of the day, the authored moment that waits for the player or was just told
+ * (P22.11-B), up to {@value #MAX_PEOPLE} people, up to {@value #MAX_PROMISES} promises, what is between the player and up to
+ * {@value #MAX_PEOPLE} people present, up to {@value #MAX_QUESTS} quests, the player's conditions, and the next thing everybody knows to
+ * be coming within a week (P22.10-B).
  *
- * <p><b>Budget.</b> All facts together take at most {@value #MAX_BYTES} UTF-8 bytes as rendered, which the application's
- * estimator counts as 1,200 tokens. The short facts are placed first, in that order; then how the people speak (P22.4, ADR
- * 0075); then the descriptions of the place and of the people fill what is left. A fact that does not fit is left out and the
+ * <p><b>Budget.</b> All facts together take at most {@value #MAX_BYTES} UTF-8 bytes as rendered, which the application's estimator counts
+ * as 1,200 tokens. The short facts are placed first, in that order; then how the author wants the moment told; then how the people speak
+ * (P22.4, ADR 0075); then the descriptions of the place and of the people fill what is left. A fact that does not fit is left out and the
  * next one is tried, so long descriptions go first and never cost a name, a promise or a voice.
  *
  * <p><b>Numbers.</b> Prose may state every digit that occurs in a supplied fact. The hour is therefore told as a part of the day
@@ -64,6 +65,8 @@ final class SceneCard {
     static final int MAX_LINES = 3;
     /** Suffix of the fact that says how the person named by the fact without it speaks. */
     static final String VOICE = ".voice";
+    /** Suffix of the fact that says how the author wants the moment named by the fact without it told. */
+    static final String BRIEF = ".brief";
     /** Suffix of the fact that describes what the fact without it names. */
     static final String ABOUT = ".about";
     private static final Pattern BLANKS = Pattern.compile("[\\s\\p{Cc}]+");
@@ -153,6 +156,38 @@ final class SceneCard {
         }
     }
 
+    /** How far an authored moment has come. */
+    enum Standing {
+        /** It waits for the player's decision. */
+        WAITS,
+        /** It was told in this commit and asks nothing. */
+        TOLD,
+        /** The player decided with this commit. */
+        DECIDED
+    }
+
+    /**
+     * The authored moment the narration is about (P22.11-B).
+     *
+     * @param name what the player reads as its name
+     * @param standing how far it has come
+     * @param choices what the player can decide whatever happened before, in the author's order; empty once nothing is left to decide
+     * @param brief how the author wants it told, which the player never reads, or null
+     */
+    record Authored(Text name, Standing standing, List<Text> choices, Text brief) {
+        /** Freeze the choices. */
+        Authored {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(standing, "standing");
+            choices = List.copyOf(choices);
+        }
+
+        /** @return the same moment for somebody in the scene, who knows nothing of an author */
+        Authored withoutBrief() {
+            return new Authored(name, standing, choices, null);
+        }
+    }
+
     /**
      * Everything one card may state, already filtered for the player.
      *
@@ -167,10 +202,17 @@ final class SceneCard {
      * @param quests public titles of the quests under way
      * @param conditions public names of the player's conditions
      * @param calendar what the adventure calls the hour and the day (P22.10)
+     * @param authored the authored moment that waits for the player or was just told, or null (P22.11-B)
      */
     record Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription,
             List<Person> people, List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions,
-            WorldCalendar calendar) {
+            WorldCalendar calendar, Authored authored) {
+        /** Without an authored moment, the shape used before P22.11-B. */
+        Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription, List<Person> people,
+                List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions, WorldCalendar calendar) {
+            this(locale, player, worldSeconds, place, placeDescription, people, promises, bonds, quests, conditions, calendar, null);
+        }
+
         /** In an adventure without a calendar, the shape used before P22.10. */
         Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription, List<Person> people,
                 List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions) {
@@ -195,16 +237,26 @@ final class SceneCard {
         }
     }
 
-    /** One fact and, when there are any, how the person it names speaks and the description that may follow it. */
-    private record Line(String id, String text, String voice, String about) {
+    /** One fact and, when there are any, how the person it names speaks, the description and the author's brief that may follow it. */
+    private record Line(String id, String text, String voice, String about, String brief) {
+        /** A fact without a brief. */
+        Line(String id, String text, String voice, String about) {
+            this(id, text, voice, about, null);
+        }
+
         /** The text of one part, or null without it; the empty suffix is the fact itself. */
         String part(String suffix) {
-            return suffix.equals(VOICE) ? voice : suffix.equals(ABOUT) ? about : text;
+            return switch (suffix) {
+                case BRIEF -> brief;
+                case VOICE -> voice;
+                case ABOUT -> about;
+                default -> text;
+            };
         }
     }
 
     /** The parts of a line, the most important first; every line is placed in one part before the next part is tried. */
-    private static final List<String> PARTS = List.of("", VOICE, ABOUT);
+    private static final List<String> PARTS = List.of("", BRIEF, VOICE, ABOUT);
 
     /**
      * Word the card.
@@ -250,6 +302,14 @@ final class SceneCard {
                     about(it ? "Descrizione del luogo" : "About the place", scene.placeDescription(), locale)));
         }
         lines.add(new Line("scene.time", time(scene.calendar(), scene.worldSeconds(), locale), null, null));
+        var authored = scene.authored();
+        // The events already say that a moment was told or decided, so without a brief there is nothing to add to them.
+        if (authored != null && (authored.standing() == Standing.WAITS || authored.brief() != null)) {
+            lines.add(new Line("scene.moment", authored(authored, shorten(scene.player(), MAX_LABEL), locale), null, null,
+                    authored.brief() == null ? null : (it ? "Come l'autore vuole che sia raccontata" : "How the author wants it told")
+                            + foreign(authored.brief(), locale) + ": "
+                            + closed(shorten(authored.brief().value(), PackCompiler.MOMENT_BRIEF_MAX))));
+        }
         int index = 0;
         for (Person person : scene.people().stream().limit(MAX_PEOPLE).toList()) {
             // Somebody known by what they do is not introduced twice: "Present: Ferry keeper, Ferry keeper".
@@ -285,6 +345,23 @@ final class SceneCard {
                         : "Everybody knows what comes on day ") + day(scene.calendar(), event.at(), locale) + ": "
                         + closed(called(event.name(), locale)), null, null)));
         return lines;
+    }
+
+    /** The authored moment and what is left to decide in it. */
+    private static String authored(Authored authored, String player, SupportedLocale locale) {
+        boolean it = locale == SupportedLocale.IT;
+        String name = "\"" + shorten(authored.name().value(), MAX_LABEL) + "\"" + foreign(authored.name(), locale);
+        return switch (authored.standing()) {
+            case WAITS -> (it ? "La scena " + name + " aspetta una decisione di " + player + "."
+                    : "The scene " + name + " waits for " + player + " to decide.")
+                    + (authored.choices().isEmpty() ? "" : (it ? " Le scelte: " : " The choices: ") + authored.choices().stream()
+                            .map(choice -> "\"" + shorten(choice.value(), MAX_LABEL) + "\"" + foreign(choice, locale))
+                            .collect(Collectors.joining("; ")) + ".");
+            case TOLD -> it ? "Nella scena " + name + " " + player + " non ha niente da decidere."
+                    : "The scene " + name + " leaves " + player + " nothing to decide.";
+            case DECIDED -> it ? "La scena " + name + " è finita con la decisione di " + player + "."
+                    : "The scene " + name + " is over with the decision of " + player + ".";
+        };
     }
 
     /**
