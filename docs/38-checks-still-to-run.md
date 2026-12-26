@@ -14,8 +14,9 @@ finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever
 | Run | Commit | Result |
 | --- | --- | --- |
 | [51965551262](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51965551262) | `9353b03` | Repository checks passed. Page: type check, tests, production build and localization passed; the audit of the dependencies failed. Backend: it compiled and its tests ran; about twenty failed, and many others could not start because the test contexts used up the connections of the database. Containers: five tests failed, and the two steps after them did not run |
+| [51970976164](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51970976164) | `4e460e3` | Repository checks, page and containers passed, every step of them. Backend: it compiled and its tests ran; one failed, `DefeatsInPlayTest.whatWasNotAtStakeIsNotTaken`, which compared stored JSON as text although the database orders its fields. No other failure was reported |
 
-One of the failed tests showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The
+One of the tests that failed in the first run showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The
 others no longer said what the product does, or had fixtures that no longer fit it.
 
 ## 1. Rules for the day of the tests

@@ -190,7 +190,7 @@ class DefeatsInPlayTest extends NarrationCampaign {
                 world.player());
         execute(new TypedCommand.EquipItem(badge));
         begin("road");
-        assertEquals("[{\"definitionId\":\"coin\",\"quantity\":30}]", latest("ENCOUNTER_STARTED").path("defeatRisks").toString());
+        assertEquals(JSON.readTree("[{\"definitionId\":\"coin\",\"quantity\":30}]"), latest("ENCOUNTER_STARTED").path("defeatRisks"));
         execute(new TypedCommand.ReadyItem(badge, "unequip"));
         accept("give-up", "bandit");
         settle();
