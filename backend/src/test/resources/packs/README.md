@@ -69,9 +69,10 @@ and data plus a `presentation.json` mood policy and two generated music loops. K
 | Skills | Trailcraft, Bladework | Netrunning, Shooting |
 | Starting items | Trail Kit, Sword, Cloak, 20 Ford Marks | Cyberdeck, Machine Pistol, Armored Jacket |
 | People, and what the player calls them before they give their name | Mara (Ferry keeper), Tobin (Man with the reed knife), Wren (Peddler with the handcart) | Ines (Booth clerk), Sorin (Dock technician) |
-| Questions, and what opens the last one | Mara: another way, the far bank, who cuts the reeds (after a visit there). Tobin: his trade, who knows you are here. Wren: the raider's cudgel | Ines: another way, the dock at night, who looks after the racks (after a visit there). Sorin: who knows you are here |
+| Questions, and what opens the later ones | Mara: another way, the far bank, who cuts the reeds (after a visit there), why the lanterns (once their night has begun). Tobin: his trade, who knows you are here. Wren: the raider's cudgel | Ines: another way, the dock at night, who looks after the racks (after a visit there). Sorin: who knows you are here |
 | Encounter | Ford Ambush: raider, offer of a fair crossing | Lane Standoff: enforcer, offer of a toll, one plain step to the rooftop |
 | Growth, loot, shop (P13.6-H) | Second Wind at level two; the raider's cudgel; Wren's tea and cloak | None |
+| Days, work, meetings (P22.10-E) | Begins at 18:30 of a Rope Day; the Night of the Floating Lanterns on day 2; three activities; Tobin at the camp at dusk | Begins at midnight; none |
 | Locales | English only | English source and `locales/it.json` |
 
 The test plays both endings in both languages (the paid passage, an agreement; the climb to the rooftop, an escape),

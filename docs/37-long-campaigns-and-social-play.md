@@ -259,7 +259,7 @@ example studied is a school world without fights [C1].
 *Written so far (26 December 2026, not run):* names for the hours, days and months, and the hour a playthrough begins at (P22.10-A); dated
 events that are told once, and the list of what is coming with the open deadlines (P22.10-B); activities with a place, hours, a duration, a
 price, a result and a limit, and the condition that counts them (P22.10-C); meetings that a person accepts or declines by the author's
-condition, comes to and can be missed (P22.10-D).
+condition, comes to and can be missed (P22.10-D). Lantern Ford begins at dusk and uses all four (P22.10-E).
 
 **Moments (P22.11).** An authored scene says who must be there, where and when, its condition, a brief for the narrator, optional
 choices with closed effects, a limit of exchanges and a default way out [S1]. After a command code selects

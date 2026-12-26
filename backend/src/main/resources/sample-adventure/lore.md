@@ -6,5 +6,10 @@ Mara keeps the ferry at the camp. Tobin cuts reeds on the far bank and brings th
 Wren sells tea and a cloak from a handcart at the camp and buys what you no longer need, for ford marks.
 All three are residents; none has to be met.
 
+The days along the river are Reed Day, Rope Day, Lantern Day, Barter Day and Still Day. You arrive at half past six on the
+evening of a Rope Day. On the next evening people from both banks set paper lanterns on the water.
+There is work for whoever wants it: the ferry rope at the camp, once you know of it, and ember leaves on the far bank.
+Tobin comes over to the camp in the evening for somebody who has asked about his work.
+
 No named protagonist, companion, romance or mandatory personal history is assumed.
 The opening is a pending choice, not an action already taken.

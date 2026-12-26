@@ -24,6 +24,7 @@ import org.rpgengine.campaign.CreatedNpcs;
 import org.rpgengine.characters.ArmoryPack;
 import org.rpgengine.combat.EncounterWriter;
 import org.rpgengine.commands.CommandExecutionService;
+import org.rpgengine.commands.OperationAdmissionFailure;
 import org.rpgengine.commands.OperationAdmissionService;
 import org.rpgengine.commands.OperationStatus;
 import org.rpgengine.commands.TypedCommand;
@@ -110,7 +111,7 @@ class FirstStartProvisioningTest {
         assertEquals(Set.of(fantasy, city), Set.copyOf(
                 jdbc.queryForList("select id from adventure_workspace where owner_id = ?", UUID.class, OWNER)));
         assertEquals(List.of(Map.of("adventure_id", city, "pack_id", "sample:cyberpunk-neon-alley", "pack_version", "1.1.0"),
-                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.2.0")),
+                Map.of("adventure_id", fantasy, "pack_id", "sample:lantern-ford", "pack_version", "1.3.0")),
                 jdbc.queryForList("select adventure_id, pack_id, pack_version from content_revision order by pack_id"));
         assertEquals(2, jdbc.queryForObject("select count(*) from content_revision_report", Integer.class),
                 "both revisions are sealed");
@@ -222,7 +223,7 @@ class FirstStartProvisioningTest {
                 .campaignId();
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, true)),
                 fantasy), provisioning.provision(OWNER));
-        assertEquals(List.of("0.9.0", "1.2.0"), jdbc.queryForList("select pack_version from content_revision where "
+        assertEquals(List.of("0.9.0", "1.3.0"), jdbc.queryForList("select pack_version from content_revision where "
                 + "adventure_id = ? order by pack_version", String.class, fantasy));
         assertEquals(new FirstStartProvisioning.Result(false, List.of(new FirstStartProvisioning.Sample(fantasy, false, false)),
                 fantasy), provisioning.provision(OWNER));
@@ -235,7 +236,7 @@ class FirstStartProvisioningTest {
     /** An earlier image started on a newer installation adds nothing, and neither does the same version with other bytes. */
     @Test
     void anEqualOrLowerSampleIsNeverAdded() throws Exception {
-        for (String version : List.of("9.0.0", "1.2.0")) {
+        for (String version : List.of("9.0.0", "1.3.0")) {
             clear();
             UUID held = installed(version);
             var result = provisioning.provision(OWNER);
@@ -306,7 +307,7 @@ class FirstStartProvisioningTest {
         var pack = listing.packs().getFirst();
         assertEquals(jdbc.queryForObject("select id from content_revision where adventure_id = ?", UUID.class,
                 provisioned.workspaceId()), pack.contentRevisionId());
-        assertEquals(List.of("sample:lantern-ford", "1.2.0", "Lantern Ford", "en", "MIT"),
+        assertEquals(List.of("sample:lantern-ford", "1.3.0", "Lantern Ford", "en", "MIT"),
                 List.of(pack.packId(), pack.packVersion(), pack.title(), pack.sourceLocale(), pack.license()));
         assertEquals(List.of("Project contributors"), pack.authors());
         assertThrows(AdventureLibraryService.ScopeUnavailable.class,
@@ -355,8 +356,9 @@ class FirstStartProvisioningTest {
 
     /**
      * Both samples have people to meet (P15.7-B). The ferry keeper can be spoken to as the first action, is on the resume card by
-     * name from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00, and
-     * nobody has told the player his name (P22.4-B). The peddler, who is at the camp too, has not been spoken to either.
+     * name from then on, and passes on to the reed cutter where the player is; the reed cutter comes to the camp at 06:00 of the
+     * next day, eleven and a half hours after the start at dusk (P22.10-E), and nobody has told the player his name (P22.4-B). The
+     * peddler, who is at the camp too, has not been spoken to either.
      */
     @Test
     void thePeopleOfTheFirstSampleCanBeMet() {
@@ -381,7 +383,9 @@ class FirstStartProvisioningTest {
         assertEquals(1, told.size());
         assertEquals(List.of("ford-camp", KnowledgeChange.Acquisition.TOLD, keeper),
                 List.of(told.getFirst().locationId(), told.getFirst().acquisition(), told.getFirst().informantId()));
-        send(campaign, revision, new TypedCommand.Wait(2 * 3600));
+        revision = send(campaign, revision, new TypedCommand.Wait(4 * 3600)).operation().committedRevision();
+        assertEquals("far-bank", place(campaign, cutter), "it is half past two in the night");
+        send(campaign, revision, new TypedCommand.Wait(7 * 1800));
         assertEquals("ford-camp", place(campaign, cutter), "the reed cutter is at the camp from 06:00");
         assertEquals(Set.of("Mara", "Man with the reed knife", "Peddler with the handcart"),
                 resumeCards.read(OWNER, provisioned.workspaceId(), campaign).presentActors().stream().map(ResumeCards.PresentActor::name).collect(Collectors.toSet()));
@@ -409,6 +413,63 @@ class FirstStartProvisioningTest {
                 new TypedCommand.SellItems(peddler, List.of(new TypedCommand.TradeItems.Line(sword, 1))));
         assertEquals(List.of(31, 49, 1), List.of(held(campaign, player, "ford-mark"), held(campaign, peddler, "ford-mark"),
                 held(campaign, peddler, "sword")));
+    }
+
+    /**
+     * The first sample begins at dusk and has an evening to look forward to (P22.10-E). The rope can be mended once the player knows of
+     * it. The reed cutter comes to the camp for somebody who has asked about his work, and being there keeps the meeting. The night of
+     * the lanterns is told once, however long the player waited for it, and one lantern can then be set on the water.
+     */
+    @Test
+    void theFirstSampleHasAnEveningToLookForwardTo() {
+        UUID campaign = playthrough(provisioning.provision(OWNER).workspaceId(), "Lanterns on the water");
+        UUID player = player(campaign);
+        UUID keeper = CreatedNpcs.id(jdbc, campaign, "ferry-keeper");
+        UUID cutter = CreatedNpcs.id(jdbc, campaign, "reed-cutter");
+        var start = panels(campaign);
+        assertEquals(66_600, start.clock().seconds(), "half past six in the evening");
+        assertEquals(List.of("Dusk", "Rope Day"), List.of(start.calendar().part().text(), start.calendar().weekday().text()));
+        assertEquals(List.of("floating-lanterns ford-camp 151200"), start.coming().events().stream()
+                .map(event -> event.eventId() + " " + event.place().id() + " " + event.clock().seconds()).toList());
+
+        var mend = new TypedCommand.DoActivity("mend-rope");
+        var lantern = new TypedCommand.DoActivity("float-lantern");
+        assertEquals(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE, refusal(campaign, 0, mend), "nobody told of the rope");
+        assertEquals(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE, refusal(campaign, 0, lantern), "not this evening");
+        long vigor = start.resources().getFirst().current();
+        long revision = after(send(campaign, 0, new TypedCommand.Speak(keeper, "Is there another way across?", "other-way")));
+        revision = after(send(campaign, revision, mend));
+        assertEquals(73_800, panels(campaign).clock().seconds(), "two hours of work");
+        assertEquals(vigor - 2, panels(campaign).resources().getFirst().current());
+        assertEquals(23, held(campaign, player, "ford-mark"));
+        assertEquals(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, refusal(campaign, revision, mend), "once a day");
+
+        revision = after(send(campaign, revision, new TypedCommand.Move("far-bank")));
+        var meet = new TypedCommand.ArrangeMeeting(cutter, "ford-camp", 2, "dusk");
+        revision = after(send(campaign, revision, meet));
+        assertEquals(List.of(), promises(campaign), "he says no to somebody who never asked about his work");
+        revision = after(send(campaign, revision, new TypedCommand.Speak(cutter, "Have you always cut reeds here?", "trade")));
+        revision = after(send(campaign, revision, meet));
+        assertEquals(List.of("OPEN Meeting: Ford Camp, day 2 (Lantern Day), Dusk, from 18:00 to 21:00."), promises(campaign));
+
+        revision = after(send(campaign, revision, new TypedCommand.Move("ford-camp")));
+        for (int wait = 0; wait < 5; wait++) {
+            revision = after(send(campaign, revision, new TypedCommand.Wait(4 * 3600)));
+        }
+        assertEquals(0, told(campaign), "it is half past four in the afternoon");
+        assertEquals("far-bank", place(campaign, cutter));
+        revision = after(send(campaign, revision, new TypedCommand.Wait(3 * 1800)));
+        assertEquals(1, told(campaign));
+        assertEquals("ford-camp", place(campaign, cutter));
+        assertEquals(List.of("FULFILLED Meeting: Ford Camp, day 2 (Lantern Day), Dusk, from 18:00 to 21:00."), promises(campaign));
+        assertNull(panels(campaign).coming(), "nothing else is written in the calendar");
+
+        revision = after(send(campaign, revision, lantern));
+        assertEquals(22, held(campaign, player, "ford-mark"));
+        assertEquals(vigor, panels(campaign).resources().getFirst().current());
+        assertEquals(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, refusal(campaign, revision, lantern), "one lantern is enough");
+        send(campaign, revision, new TypedCommand.Speak(keeper, "Why do people set lanterns on the water?", "lanterns"));
+        assertEquals(1, told(campaign), "the night of the lanterns is told once");
     }
 
     /**
@@ -578,6 +639,28 @@ class FirstStartProvisioningTest {
                 new OperationAdmissionService.Command(UUID.randomUUID().toString(), revision, command.type(), command.payload()));
         assertEquals(OperationStatus.COMMITTED, execution.operation().status(), command.toString());
         return execution;
+    }
+
+    /** @return the revision a committed command left behind */
+    private static long after(CommandExecutionService.Execution execution) {
+        return execution.operation().committedRevision();
+    }
+
+    /** @return why a command is refused before anything is written */
+    private OperationAdmissionFailure.Kind refusal(UUID campaign, long revision, TypedCommand command) {
+        return assertThrows(OperationAdmissionFailure.class, () -> send(campaign, revision, command), command.toString()).kind();
+    }
+
+    /** @return status and words of every promise, the oldest first */
+    private List<String> promises(UUID campaign) {
+        return jdbc.queryForList("select status || ' ' || terms from actor_commitment where campaign_id = ? order by "
+                + "made_event_sequence", String.class, campaign);
+    }
+
+    /** @return how many dated events the player was told of */
+    private int told(UUID campaign) {
+        return jdbc.queryForObject("select count(*) from campaign_event where campaign_id = ? and event_type = 'DATED_EVENT'",
+                Integer.class, campaign);
     }
 
     private static Map<?, ?> combat(CommandExecutionService.Execution execution) {

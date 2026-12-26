@@ -2,12 +2,16 @@ package org.rpgengine.commands;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.rpgengine.combat.CombatAbility;
@@ -59,6 +63,39 @@ class SampleBalanceTest {
         assertEquals(new ProgressionRules.QuestReward(major, null), progression.quest("camp-watch", "kept"));
         assertEquals(2, Advancement.Profile.DEFAULT.levelFor(3L * major.xp()));
         assertEquals(Map.of("odd-peddler", new MerchantRules("ford-mark", 1, 999, 120, 50)), catalog.merchants());
+    }
+
+    /**
+     * The fantasy sample lives by its own days (P22.10-E): it begins at dusk, the lanterns go on the water on the next evening, each kind
+     * of work has a limit and pays little, and the reed cutter meets whoever asked about his work.
+     */
+    @Test
+    void theFordSampleDeclaresItsDaysItsWorkAndAMeeting() throws Exception {
+        var catalog = CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(compile("/sample-adventure")));
+        var calendar = catalog.calendar();
+        assertEquals(66_600, calendar.start());
+        assertEquals(List.of("dusk", "rope-day"), List.of(calendar.part(calendar.start()).id(), calendar.weekday(calendar.start()).id()));
+        var lanterns = calendar.ahead(calendar.start()).getFirst();
+        assertEquals(List.of("floating-lanterns", 151_200L, "ford-camp", "dusk", "lantern-day"), List.of(lanterns.id(), lanterns.at(),
+                lanterns.place(), calendar.part(lanterns.at()).id(), calendar.weekday(lanterns.at()).id()));
+
+        var daily = new Activities.Limit(1, Activities.Every.DAY);
+        assertEquals(Map.of("mend-rope", daily, "pick-ember-leaves", daily, "float-lantern",
+                new Activities.Limit(1, Activities.Every.CAMPAIGN)), catalog.activities().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, activity -> activity.getValue().limit())));
+        assertEquals(Map.of("vigor", 2), catalog.activities().get("mend-rope").contract().costs());
+        assertEquals(Map.of("vigor", 1), catalog.activities().get("pick-ember-leaves").contract().costs());
+        var afloat = catalog.activities().get("float-lantern");
+        assertEquals(Map.of("ford-mark", 1), afloat.items());
+        assertFalse(afloat.hours().open(calendar.start()), "a lantern is set on the water on a Lantern Day");
+        assertTrue(afloat.hours().open(lanterns.at()));
+
+        assertEquals(Set.of("reed-cutter"), catalog.meetings().keySet());
+        var meeting = catalog.meetings().get("reed-cutter").getFirst();
+        assertEquals("ford-camp", meeting.location());
+        assertEquals(List.of(2L, 3L, 4L, 5L, 6L, 7L, 8L), Meetings.slots(meeting.hours(), calendar.start()).stream()
+                .map(Meetings.Slot::day).toList(), "every evening of the next week");
+        assertNotNull(meeting.when());
     }
 
     /**

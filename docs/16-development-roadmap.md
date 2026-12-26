@@ -9818,8 +9818,23 @@ old packs working unchanged, and ships in English and Italian.
       units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, V52 on a database, `test_backup.py`, and the page in a browser.
     - **Left open.** Typed words do not propose a meeting, and nobody proposes one to the player. After one wait over a whole meeting the
-      person remembers it as something they were told. The included adventures have none yet.
-    - **Next.** P22.10-E: Lantern Ford begins at dusk and uses what this item added.
+      person remembers it as something they were told.
+  - P22.10-E, an evening in Lantern Ford, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The bundled sample begins at 18:30 of a Rope Day, with four parts of the day and a week of five days. The Night of the
+      Floating Lanterns is announced for 18:00 of day 2. Three activities: mending the ferry rope once the player knows of it, picking ember
+      leaves on the far bank, and setting a lantern on the water on a Lantern Day after that night has begun. The reed cutter agrees to come
+      to the camp at dusk when the player knows of his father, and both a topic of the ferry keeper and his boundaries hint at it.
+    - **Balance.** No new experience. Work has a limit of once a day and costs Vigor: three ford marks for two points, two teas for one.
+    - **Version.** Lantern Ford is 1.3.0 ([ADR 0071](adr/0071-a-newer-bundled-sample-is-added-beside-the-sealed-one.md)): an installation
+      may hold 1.2.0 with other bytes.
+    - Tests (new and changed, not executed): `SampleBalanceTest` reads what the pack declares; `FirstStartProvisioningTest` plays the evening
+      from the ferry rope to the lantern, with the dated event told once over six waits and the meeting kept, and its older test now waits
+      until 06:00 of day 2.
+    - Verification (26 December 2026): read; the pack's files are valid JSON; the static analysis of the backend sources reports no error, and
+      it does not read SQL; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: that the pack compiles, every test, and the evening in a browser.
+    - **Left open for P22.10.** Its exit needs `LocalActionResolverTest`, `ClockCommandsTest` and `MeetingsInPlayTest` to run
+      ([checks still to run](38-checks-still-to-run.md)). The sample is in English only; the Italian one is P22.17.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

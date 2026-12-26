@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — An evening in Lantern Ford (P22.10, fifth part), 26 December 2026
+
+- The included adventure "Lantern Ford" now begins at dusk, as its opening always said, and has its own days and parts of the day. "What is
+  coming" tells of the Night of the Floating Lanterns on the next evening.
+- There is something to do besides the fight: work for a few ford marks at the camp, ember leaves to pick on the far bank, and a lantern to
+  set on the water. The reed cutter may agree to meet you at the camp, if you have shown interest in him.
+- Lantern Ford is now version 1.3.0. The next start adds it beside the version you have. Playthroughs that already exist stay as they are;
+  start a new one to see this. "Neon Alley" does not change: it already begins after midnight.
+- Checked: read; the adventure's files are valid JSON, the static analysis of the backend sources reports no error, and the repository checks
+  pass. Not checked: the adventure was not compiled by the engine, and the new tests were not executed.
+
 ## Unreleased — Meetings (P22.10, fourth part), 26 December 2026
 
 - You can ask somebody to meet you at a place, in a part of one of the next seven days. The person says yes or no; an adventure decides on what
