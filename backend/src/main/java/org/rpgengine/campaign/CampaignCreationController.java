@@ -315,6 +315,7 @@ public class CampaignCreationController {
             case ACTIVITY_CLOSED -> error(422, "COMMAND_ACTIVITY_CLOSED");
             case MEETING_UNAVAILABLE -> error(422, "COMMAND_MEETING_UNAVAILABLE");
             case MOMENT_UNAVAILABLE -> error(422, "COMMAND_MOMENT_UNAVAILABLE");
+            case CONTEST_UNAVAILABLE -> error(422, "COMMAND_CONTEST_UNAVAILABLE");
         };
     }
 

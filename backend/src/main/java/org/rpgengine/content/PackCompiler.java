@@ -184,6 +184,19 @@ public final class PackCompiler {
     /** Authored spellings of how hard an attempt is. */
     private static final Set<String> DIFFICULTIES = java.util.Arrays.stream(CheckRules.Difficulty.values())
             .map(CheckRules.Difficulty::token).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    /** Most contests of one NPC, ways to try and things it wants in one, and days until a lost one can be tried again (P22.12-B). */
+    static final int NPC_CONTESTS_MAX = 4;
+    static final int CONTEST_APPROACHES_MAX = 6;
+    static final int CONTEST_WANTS_MAX = 3;
+    static final int CONTEST_AGAIN_MAX = 30;
+    /**
+     * Longest texts of a contest: what is at stake, how the NPC faces the player, one way to try or thing to offer, and how it ends. The
+     * narrator is told the first, a step, why it offends and the end in one public fact.
+     */
+    public static final int CONTEST_NAME_MAX = 80;
+    public static final int CONTEST_OPENING_MAX = 400;
+    public static final int CONTEST_STEP_MAX = 160;
+    public static final int CONTEST_OUTCOME_MAX = 300;
     /** ID that stands for the default way out of a moment wherever a choice is named (P22.11). */
     public static final String OTHERWISE = "otherwise";
     /** Most moments of one pack, and the longest texts of one: its name, what opens it, a choice, and what follows from one. */
@@ -1566,16 +1579,25 @@ public final class PackCompiler {
             if (check == null) {
                 return;
             }
-            String attribute = check.id("attribute", true);
+            rolled(check);
+            atMost(check, "success", check.text("success", true), ATTEMPT_OUTCOME_MAX);
+            atMost(check, "failure", check.text("failure", true), ATTEMPT_OUTCOME_MAX);
+            program(check, "setback");
+            check.close();
+        }
+
+        /** What is rolled: the attribute and the skill that count, how hard it is, and what helps or hinders. */
+        private void rolled(Fields f) {
+            String attribute = f.id("attribute", true);
             if (!attributes.containsKey(attribute)) {
-                throw check.fail("REFERENCE_UNKNOWN", "attribute", "Unknown attribute '" + attribute + "'");
+                throw f.fail("REFERENCE_UNKNOWN", "attribute", "Unknown attribute '" + attribute + "'");
             }
-            check.ref("skill", SKILL, false);
-            check.choice("difficulty", DIFFICULTIES, null);
+            f.ref("skill", SKILL, false);
+            f.choice("difficulty", DIFFICULTIES, null);
             Set<String> known = new HashSet<>();
-            for (Fields modifier : check.objects("modifiers", 0, ATTEMPT_MODIFIERS_MAX)) {
+            for (Fields modifier : f.objects("modifiers", 0, ATTEMPT_MODIFIERS_MAX)) {
                 if (!known.add(modifier.id("id", true))) {
-                    throw modifier.fail("DUPLICATE", "id", "Modifier ID already defined in this check");
+                    throw modifier.fail("DUPLICATE", "id", "Modifier ID already defined here");
                 }
                 modifier.value("when", true);
                 when(modifier);
@@ -1585,10 +1607,6 @@ public final class PackCompiler {
                 atMost(modifier, "why", modifier.text("why", true), ATTEMPT_WHY_MAX);
                 modifier.close();
             }
-            atMost(check, "success", check.text("success", true), ATTEMPT_OUTCOME_MAX);
-            atMost(check, "failure", check.text("failure", true), ATTEMPT_OUTCOME_MAX);
-            program(check, "setback");
-            check.close();
         }
 
         /** Where and when an activity or a moment is possible: a place or a tag of places, parts of the day, weekdays, a condition. */
@@ -2330,8 +2348,8 @@ public final class PackCompiler {
          *
          * <p>{@code knownAs} is what the player calls the NPC until it learns the name (P22.4-B, ADR 0076). Without it the name is
          * public from the start. {@code topics} is what the player can ask it about, described at {@link #topics}, {@code life}
-         * what can become of it, described at {@link #life}, and {@code meetings} where it agrees to meet the player, described at
-         * {@link #meetings}.
+         * what can become of it, described at {@link #life}, {@code meetings} where it agrees to meet the player, described at
+         * {@link #meetings}, and {@code contests} what the player can win it over for, described at {@link #contests}.
          *
          * <p>Every campaign starts with one actor per NPC. Three situations compile with a warning: a name the campaign has to
          * cut, more NPCs starting at one location than a player there can perceive, and a public text of the NPC that gives away
@@ -2363,6 +2381,7 @@ public final class PackCompiler {
             }
             schedule(f, location);
             meetings(f);
+            Set<String> contests = contests(f, self);
             boolean witness = f.bool("witness", false);
             Set<String> recipients = new HashSet<>();
             for (Fields report : f.objects("reports", 0, NPC_REPORTS_MAX)) {
@@ -2377,7 +2396,7 @@ public final class PackCompiler {
                 // Only a witness records sightings, so a route from anyone else would never carry anything.
                 throw f.fail("CONSTRAINT_CONFLICT", "reports", "Only an NPC marked as a witness can report what it saw");
             }
-            List<String> stages = relationship(f);
+            List<String> stages = relationship(f, contests);
             merchant(f);
             card(f);
             facts(f);
@@ -2448,8 +2467,8 @@ public final class PackCompiler {
         /**
          * Warn when a public text of an NPC with a {@code knownAs} label contains its name, or a part of it written with a capital
          * that the label does not have. The voice counts whole, sample lines included, because the narrator reads it before the
-         * name is learned, and so do the questions of its topics, which are listed before it. Other texts of the pack can name the
-         * NPC too; only the author knows whom they mean.
+         * name is learned, and so do the questions of its topics and the texts of its contests, which are listed before it. Other texts of
+         * the pack can name the NPC too; only the author knows whom they mean.
          */
         private void nameGivenAway(Fields f, Definition self) {
             if (!(self.data().get("knownAs") instanceof String label)) {
@@ -2460,7 +2479,8 @@ public final class PackCompiler {
             var hidden = name.stream().filter(part -> part.length() > 2 && Character.isUpperCase(part.codePointAt(0))
                     && !shown.contains(part)).toList();
             boolean labelled = !name.isEmpty() && Collections.indexOfSubList(shown, name) >= 0;
-            for (String key : List.of("knownAs", "role", "description", "voice", "topics")) {
+            // Of a contest everything counts: what no player reads there is in lower case, which a name is not.
+            for (String key : List.of("knownAs", "role", "description", "voice", "topics", "contests")) {
                 // A topic also holds its condition and the IDs of its facts, which no player reads.
                 Object shownText = key.equals("topics") && self.data().get(key) instanceof List<?> topics
                         ? topics.stream().map(topic -> ((Map<?, ?>) topic).get("ask")).toList() : self.data().get(key);
@@ -2613,9 +2633,10 @@ public final class PackCompiler {
          * pack gets a located MODULE_DISABLED error instead of rules that silently do nothing. {@code stages} and {@code tastes}
          * (P22.7-B) are described at {@link #stages} and {@link #tastes}, and {@code romance} (P22.7-D) at {@link #romance}.
          *
+         * @param contests identifiers of what the NPC can be won over for, which a cause may name
          * @return the stages of the bond in their order, possibly none
          */
-        private List<String> relationship(Fields f) {
+        private List<String> relationship(Fields f, Set<String> contests) {
             if (!f.has("relationship")) {
                 return List.of();
             }
@@ -2654,7 +2675,7 @@ public final class PackCompiler {
                 if (cause.has("limit")) {
                     cause.integer("limit", 1, RelationshipRules.CAUSE_LIMIT, null);
                 }
-                Target target = target(cause, RelationshipRules.Trigger.of(on));
+                Target target = target(cause, RelationshipRules.Trigger.of(on), contests);
                 // "*" stands for any ending; it cannot share a quest or a fight with another cause of the dimension.
                 Set<String> endings = named.computeIfAbsent(on + "|" + dimension + "|" + target.about(), key -> new HashSet<>());
                 if (endings.contains("*") || target.how().equals("*") && !endings.isEmpty() || !endings.add(target.how())) {
@@ -2824,11 +2845,11 @@ public final class PackCompiler {
 
         /**
          * Read what a relationship cause is about (P22.7-A): a quest of this pack with an optional outcome, a fight of this pack with an
-         * optional verdict, a moment of this pack with an optional choice (P22.11), or a deed, which quests and fights of any pack of the
-         * closure may show. A gift may name the taste it counts for
+         * optional verdict, a moment of this pack with an optional choice (P22.11), a contest of this very NPC with an optional result
+         * (P22.12-B), or a deed, which quests and fights of any pack of the closure may show. A gift may name the taste it counts for
          * (P22.7-B). Anything else done to the NPC names nothing more, and the closing check of the cause then refuses these fields.
          */
-        private Target target(Fields cause, RelationshipRules.Trigger on) {
+        private Target target(Fields cause, RelationshipRules.Trigger on, Set<String> contests) {
             switch (on) {
                 case QUEST_ENDED -> {
                     String quest = cause.ref("quest", Set.of("quest"), true);
@@ -2869,6 +2890,13 @@ public final class PackCompiler {
                                 + "'; it can end with " + new TreeSet<>(choices));
                     }
                     return new Target(moment, choice == null ? "*" : choice);
+                }
+                case CONTEST_ENDED -> {
+                    String contest = cause.id("contest", true);
+                    if (!contests.contains(contest)) {
+                        throw cause.fail("REFERENCE_UNKNOWN", "contest", "This NPC declares no contest '" + contest + "'");
+                    }
+                    return new Target(contest, cause.has("result") ? cause.choice("result", Expressions.CONTEST_RESULTS, null) : "*");
                 }
                 case DEED -> {
                     String deed = cause.id("deed", true);
@@ -2961,6 +2989,79 @@ public final class PackCompiler {
                 when(meeting);
                 meeting.close();
             }
+        }
+
+        /**
+         * What the player can win an NPC over for (P22.12-B, ADR 0100): 1..{@value #NPC_CONTESTS_MAX} contests. Each says what is at stake,
+         * how the NPC faces the player, which ways there are to try, what each is rolled with and why it may offend, what the NPC wants,
+         * and what is told and what happens when it is won or lost. One way is always possible and never offends, so that nobody is stuck
+         * or can only lose. A want is something of a fact about this NPC, and it can be given once the player knows that fact.
+         *
+         * @return the identifiers of the contests, possibly none
+         */
+        private Set<String> contests(Fields f, Definition self) {
+            var ids = new HashSet<String>();
+            if (!f.has("contests")) {
+                return ids;
+            }
+            for (Fields contest : f.objects("contests", 1, NPC_CONTESTS_MAX)) {
+                if (!ids.add(contest.id("id", true))) {
+                    throw contest.fail("DUPLICATE", "id", "Contest ID already defined for this NPC");
+                }
+                atMost(contest, "name", contest.text("name", true), CONTEST_NAME_MAX);
+                atMost(contest, "opening", contest.text("opening", true), CONTEST_OPENING_MAX);
+                when(contest);
+                var steps = new HashSet<String>();
+                boolean open = false;
+                for (Fields approach : contest.objects("approaches", 1, CONTEST_APPROACHES_MAX)) {
+                    contestStep(approach, steps);
+                    rolled(approach);
+                    when(approach);
+                    Fields offends = approach.object("offends", false);
+                    if (offends != null) {
+                        atMost(offends, "why", offends.text("why", true), ATTEMPT_WHY_MAX);
+                        when(offends);
+                        offends.close();
+                    }
+                    open |= offends == null && !approach.has("when");
+                    approach.close();
+                }
+                if (!open) {
+                    throw contest.fail("CONSTRAINT_CONFLICT", "approaches", "At least one approach is always possible and never offends: "
+                            + "it has neither 'when' nor 'offends'");
+                }
+                var wanted = new HashSet<String>();
+                for (Fields want : contest.objects("wants", 0, CONTEST_WANTS_MAX)) {
+                    contestStep(want, steps);
+                    String fact = want.id("fact", true);
+                    Map<?, ?> declared = declaredFact(self, fact);
+                    if (declared == null) {
+                        throw want.fail("REFERENCE_UNKNOWN", "fact", "'" + self.id() + "' declares no fact '" + fact + "'");
+                    }
+                    if (declared.get("rumor") instanceof Map<?, ?> rumor && !"true".equals(rumor.get("truth"))) {
+                        throw want.fail("CONSTRAINT_CONFLICT", "fact", "Nobody can know '" + fact + "': as a rumor it is not marked true");
+                    }
+                    if (!wanted.add(fact)) {
+                        throw want.fail("DUPLICATE", "fact", "Each want has its own fact");
+                    }
+                    want.close();
+                }
+                atMost(contest, "success", contest.text("success", true), CONTEST_OUTCOME_MAX);
+                atMost(contest, "failure", contest.text("failure", true), CONTEST_OUTCOME_MAX);
+                program(contest, "effects");
+                program(contest, "setback");
+                contest.integer("againAfterDays", 1, CONTEST_AGAIN_MAX, 1);
+                contest.close();
+            }
+            return ids;
+        }
+
+        /** The identity and the words of an approach or a want, which a command names alike. */
+        private static void contestStep(Fields step, Set<String> known) {
+            if (!known.add(step.id("id", true))) {
+                throw step.fail("DUPLICATE", "id", "The approaches and wants of a contest share their IDs");
+            }
+            atMost(step, "text", step.text("text", true), CONTEST_STEP_MAX);
         }
 
         /**

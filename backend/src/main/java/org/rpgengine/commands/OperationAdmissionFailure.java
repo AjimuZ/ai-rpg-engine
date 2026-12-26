@@ -202,7 +202,13 @@ public final class OperationAdmissionFailure extends RuntimeException {
          * No moment waits for this choice: the moment is not open or has passed, it has no such choice, or the condition of the choice is
          * not met. One category, so a refusal tells nothing of moments to come (HTTP 422, P22.11).
          */
-        MOMENT_UNAVAILABLE;
+        MOMENT_UNAVAILABLE,
+        /**
+         * The person cannot be won over like this now: they have no such contest, it is won or was lost too recently, its condition or that
+         * of the step is not met, or what they want is not known or was given already. One category, so a refusal tells nothing about the
+         * person (HTTP 422, P22.12-B).
+         */
+        CONTEST_UNAVAILABLE;
 
         /**
          * The code the HTTP adapter answers for this outcome, for a projection that names a refusal without submitting

@@ -319,6 +319,39 @@ class EventStatementsTest {
         }
     }
 
+    /** A step says what was tried, whether it helped or offended and what became of it, without a figure (P22.12-B). */
+    @Test
+    void statesHowAContestGoes() {
+        String open = "{\"actorId\":\"" + PLAYER + "\",\"counterpartyActorId\":\"" + WARDEN + "\",\"contestId\":\"warden/key\","
+                + "\"name\":\"The tower key\",\"locale\":\"en\",\"stepId\":\"ask\",\"statement\":\"Ask for it\","
+                + "\"statementLocale\":\"en\",\"round\":1,\"day\":1,\"gained\":0,\"pressed\":1,\"goal\":2,\"pressure\":1}";
+        String en = "Mira talks with Warden; at stake is \"The tower key\": \"Ask for it\".";
+        String it = "Mira parla con Warden, in gioco c'è \"The tower key\": \"Ask for it\".";
+        assertEquals(en + " It does not help. Nothing is decided yet.", state(SupportedLocale.EN, "CONTEST_STEP", open));
+        assertEquals(it + " Non serve. Nulla è ancora deciso.", state(SupportedLocale.IT, "CONTEST_STEP", open));
+        String won = open.replace("\"gained\":0", "\"gained\":1,\"result\":\"won\",\"outcome\":\"It is yours.\"");
+        assertEquals(en + " It helps. In the end it is won: \"It is yours.\"", state(SupportedLocale.EN, "CONTEST_STEP", won));
+        assertEquals(it + " Aiuta. Alla fine il confronto è vinto: \"It is yours.\"", state(SupportedLocale.IT, "CONTEST_STEP", won));
+        String lost = open.replace("\"gained\":0", "\"gained\":2,\"offence\":\"It is loud\",\"result\":\"lost\",\"outcome\":\"Go away.\"");
+        assertEquals(en + " It helps a lot. It offends: \"It is loud\". In the end it is lost: \"Go away.\"",
+                state(SupportedLocale.EN, "CONTEST_STEP", lost));
+        assertEquals(it + " Aiuta molto. Offende: \"It is loud\". Alla fine il confronto è perso: \"Go away.\"",
+                state(SupportedLocale.IT, "CONTEST_STEP", lost));
+        for (String broken : List.of(open.replace("\"gained\":0,", ""), open.replace("\"gained\":0", "\"gained\":-1"),
+                open.replace("\"name\":\"The tower key\",", ""), open.replace("\"statement\":\"Ask for it\",", ""),
+                open.replace("\"counterpartyActorId\":\"" + WARDEN + "\",", ""), won.replace(",\"outcome\":\"It is yours.\"", ""),
+                won.replace("\"result\":\"won\",", ""), won.replace("\"won\"", "\"open\""), lost.replace("\"It is loud\"", "7"))) {
+            assertEquals(null, state(SupportedLocale.EN, "CONTEST_STEP", broken), broken);
+        }
+        // The longest texts a pack can have, and room for the longest names of both.
+        String longest = lost.replace("The tower key", "n".repeat(80)).replace("Ask for it", "s".repeat(160))
+                .replace("It is loud", "w".repeat(80)).replace("Go away.", "o".repeat(300));
+        for (SupportedLocale locale : SupportedLocale.values()) {
+            assertTrue(state(locale, "CONTEST_STEP", longest).length() <= 1_000 - (240 - "MiraWarden".length()),
+                    "what the narrator can be given");
+        }
+    }
+
     /** An activity is told with the author's name and words for it, and what it used up is told like any item (P22.10-C). */
     @Test
     void statesActivitiesInBothLocales() {

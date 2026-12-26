@@ -9948,7 +9948,30 @@ old packs working unchanged, and ships in English and Italian.
       circumstances stopped an import without a message; a certain attempt said that nothing was rolled although an effect may roll; three
       documents did not name a refusal, three fields of an event and the messages of this step. Nothing was run.
     - **Left open.** Typed words do not propose an attempt. The benefit for a margin of six or more (docs/10) is not written. The included
-      adventures have no attempt yet. **Next.** P22.12-B, contests with a person.
+      adventures have no attempt yet.
+  - P22.12-B, contests with a person, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An NPC can have contests ([ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md), [docs/09](09-adventure-packs.md)):
+      four steps of progress win, three of strain lose. An approach is an attempt that may also offend; a success that beats the score by six or
+      more counts twice. What the person wants is one step without dice once the player knows the fact that tells of it.
+    - The list of actions says how a contest stands, what every step is rolled with, why it offends, and the chance to win from here, counted
+      exactly over all pairs of dice. Every step is one command, one event and, when it is rolled, two recorded dice. An undecided contest stays
+      where it is, a won one is over and a lost one can be tried again after the author's number of days.
+    - Both ends can have effects. The condition `contest`, the bond cause `contest-ended` and the memory `CONTEST` read them. The narrator is
+      told how a step went without a figure; the policy label is now version 18. Migration V56 adds a unique index, one kind of memory and one
+      cause, and the database backup tool expects it.
+    - Tests (new and changed, not executed): `ContestRulesTest`, `ContestPackTest`, `ContestsInPlayTest`, `LocalActionResolverTest`,
+      `TypedCommandTest`, `EventStatementsTest`, `EpisodesTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `ActionsHttpTest`;
+      `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the chances named in the documents were worked out a second time by a separate script; the static
+      analysis of the backend sources reports no error, and it does not read SQL; the type check of the page reports nothing in 134 files; every
+      page message has its catalog entry (1527 units); `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - **Review (26 December 2026).** Four separate readings of the change (engine, pack, page, tests and documents), each doubted by another one,
+      found eight defects, all corrected: the fixture of `ContestPackTest` had a rumor nobody starts, so no pack of that test could compile;
+      two Italian texts could be misread; ADR 0100 and three places of the documents were imprecise or incomplete, and one said the opposite
+      of the rule. No defect was found in the rules, the resolver, the migration or the page's code.
+    - Not proven: every test, V56 on a database, `test_backup.py`, the page in a browser, and whether a model leaves an undecided contest open.
+    - **Left open.** A want whose fact nothing teaches is not found when the pack is compiled (P22.12-C). Typed words do not propose a step. The
+      included adventures have no contest yet. **Next.** P22.12-C, investigations.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as

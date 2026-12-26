@@ -677,6 +677,123 @@ class LocalActionResolverTest {
         }
     }
 
+    /**
+     * Two recorded dice decide a step before anything the end of the contest does draws its own. The event says how it went and how the
+     * contest stands, the receipt has the same figures, and only the step that decides has an outcome and its effects (P22.12-B).
+     */
+    @Test
+    void theDiceOfAStepMoveAContest() {
+        var requested = new ArrayList<List<Integer>>();
+        var helped = LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "ask"), disputing(0, 0), climbing(),
+                (ordinal, sides) -> {
+                    requested.add(List.of(ordinal, sides));
+                    return ordinal == 0 ? 7 : 2;
+                });
+        assertEquals(List.of(List.of(0, 10), List.of(1, 10)), requested);
+        assertEquals(List.of("CONTEST_STEP"), types(helped));
+        var told = payload(helped, 0);
+        assertEquals(List.of("ally/toll", "The toll", "ask", "Ask", "2", "1"), List.of("contestId", "name", "stepId", "statement", "round",
+                "day").stream().map(field -> told.path(field).asString()).toList());
+        assertEquals(List.of(1, 0, 1, 0), standing(told));
+        assertEquals(List.of(PLAYER.toString(), ALLY.toString()), List.of(told.path("actorId").asString(),
+                told.path("counterpartyActorId").asString()));
+        for (String absent : List.of("result", "outcome", "offence")) {
+            assertFalse(told.has(absent), absent);
+        }
+        assertEquals(List.of("[7,2]", "72"), List.of(told.path("attempt").path("dice").toString(),
+                told.path("attempt").path("percent").toString()));
+        assertEquals(told.path("attempt"), details(helped).path("attempt"));
+        assertEquals(JSON.readTree("{\"gained\":1,\"pressed\":0,\"goal\":1,\"goalMax\":4,\"pressure\":0,\"pressureMax\":3}"),
+                details(helped).path("contest"));
+        assertEquals(List.of(), helped.resources());
+
+        requested.clear();
+        var won = LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "ask"), disputing(3, 2), climbing(),
+                (ordinal, sides) -> {
+                    requested.add(List.of(ordinal, sides));
+                    return ordinal == 0 ? 7 : ordinal == 1 ? 2 : 3;
+                });
+        assertEquals(List.of(List.of(0, 10), List.of(1, 10), List.of(2, 4)), requested, "the prize draws after the step");
+        assertEquals(List.of("CONTEST_STEP", "EFFECT_RESOLVED"), types(won));
+        assertEquals(List.of("won", "You may pass."), List.of(payload(won, 0).path("result").asString(),
+                payload(won, 0).path("outcome").asString()));
+        assertFalse(details(won).path("contest").has("againAfterDays"));
+        assertEquals(List.of(new ResolvedCommit.ResourceChange(FOCUS, 1, 3)), won.resources());
+
+        var lost = LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "shout"), disputing(3, 2), climbing(),
+                (ordinal, sides) -> 1);
+        assertEquals(List.of(0, 2, 3, 3), standing(payload(lost, 0)));
+        assertEquals(List.of("lost", "Go away.", "It is loud"), List.of(payload(lost, 0).path("result").asString(),
+                payload(lost, 0).path("outcome").asString(), payload(lost, 0).path("offence").asString()));
+        assertEquals(3, details(lost).path("contest").path("againAfterDays").asInt());
+        assertEquals(List.of(new ResolvedCommit.ResourceChange(VIGOR, 7, -1)), lost.resources());
+    }
+
+    /** What the person wants needs no dice; what was not offered, or has no chance, was never admitted. */
+    @Test
+    void aKnownWantDrawsNothing() {
+        var given = LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "rope"), disputing(1, 2), climbing(),
+                (ordinal, sides) -> {
+                    throw new AssertionError("nothing is rolled");
+                });
+        assertEquals(List.of(1, 0, 2, 2), standing(payload(given, 0)));
+        assertFalse(payload(given, 0).has("attempt") || details(given).has("attempt"));
+        for (var never : List.of(new TypedCommand.ContestStep(ALLY, "toll", "swim"), new TypedCommand.ContestStep(ALLY, "tax", "ask"),
+                new TypedCommand.ContestStep(ALLY, "toll", "stare"))) {
+            assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(never, disputing(0, 0), climbing(),
+                    (ordinal, sides) -> 10), never.toString());
+        }
+        assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "ask"),
+                snapshot(), climbing(), (ordinal, sides) -> 10));
+    }
+
+    /** How a contest ended counts with the command that ends it, and not before. */
+    @Test
+    void theEndOfAContestCountsAtOnce() {
+        var goes = living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of(), new Lives.Change("goes", LifeStatus.AWAY, null,
+                new QuestPredicate.Social(Set.of(new SocialFacts.ContestOver("ally/toll", "won"))), told("goes")));
+        for (int goal : List.of(1, 3)) {
+            var lives = LocalActionResolver.resolve(new TypedCommand.ContestStep(ALLY, "toll", "rope"),
+                    among(goes).withContest(disputed(goal, 0)), rules(goes), (ordinal, sides) -> 1).lives();
+            assertEquals(goal == 3 ? List.of("goes") : List.of(), lives.stream().map(turn -> turn.changeId()).toList());
+        }
+    }
+
+    /** The standard snapshot in a contest that stands so. */
+    private static LocalActionResolver.Snapshot disputing(int goal, int pressure) {
+        return snapshot().withContest(disputed(goal, pressure));
+    }
+
+    /** The second round of a contest with the ally: it brings a die of focus when it is won and takes one vigor when it is lost. */
+    private static Contests.Open disputed(int goal, int pressure) {
+        var ask = new Contests.Approach("ask", worded("Ask"), "might", "lore", CheckRules.Difficulty.DEMANDING, List.of(), null, null);
+        var shout = new Contests.Approach("shout", worded("Shout"), "might", null, CheckRules.Difficulty.DEMANDING, List.of(), null,
+                new Contests.Offence(worded("It is loud"), null));
+        var stare = new Contests.Approach("stare", worded("Stare"), "might", null, CheckRules.Difficulty.EXCEPTIONAL, List.of(), null,
+                null);
+        var rope = new Contests.Want("rope", worded("Offer a rope"), new QuestPredicate.Flag(true));
+        var prize = new CommandRuleCatalog.Ability("pack:a", List.of(), Set.of(), Map.of(), "self", 1,
+                List.of(modify("self", "focus", new EffectProgram.Dice(1, 4))));
+        var setback = new CommandRuleCatalog.Ability("pack:a", List.of(), Set.of(), Map.of(), "self", 1,
+                List.of(modify("self", "vigor", constant(-1))));
+        var toll = new Contests.Contest("ally", "toll", worded("The toll"), worded("The ally waits."), null, List.of(ask, shout, stare),
+                List.of(rope), worded("You may pass."), worded("Go away."), prize, setback, 3);
+        return new Contests.Open(toll, 2, new org.rpgengine.rules.ContestRules.Standing(goal, pressure), List.of(
+                tried(ask, 1, null), tried(shout, 0, shout.offence()), tried(stare, 0, null),
+                new Contests.Option("rope", rope.text(), null, null, null)));
+    }
+
+    /** What the player's might and this rank bring to an approach. */
+    private static Contests.Option tried(Contests.Approach approach, int rank, Contests.Offence offence) {
+        return new Contests.Option(approach.id(), approach.text(), approach,
+                new Attempts.Odds(new CheckRules.Figures(2, rank, 0, approach.difficulty()), List.of()), offence);
+    }
+
+    /** What a step gained and strained, and how the contest stands after it. */
+    private static List<Integer> standing(JsonNode told) {
+        return List.of("gained", "pressed", "goal", "pressure").stream().map(field -> told.path(field).asInt()).toList();
+    }
+
     /** The standard snapshot with the figures of an attempt. */
     private static LocalActionResolver.Snapshot attempting(int attribute, int rank, int circumstances, CheckRules.Difficulty difficulty) {
         return snapshot().withAttempt(new Attempts.Odds(new CheckRules.Figures(attribute, rank, circumstances, difficulty), List.of()));

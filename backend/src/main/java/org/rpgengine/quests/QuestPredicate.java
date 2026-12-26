@@ -31,7 +31,8 @@ import org.rpgengine.world.RelationshipRules;
  * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
  * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
  * {@code encounterEnded}, and {@code timesDone} (how often the player did an activity, P22.10-C), and {@code momentOver} and
- * {@code chose} (that a moment is over for good, and how it ended, P22.11). No atom rolls dice
+ * {@code chose} (that a moment is over for good, and how it ended, P22.11), {@code succeeded} (that an attempt succeeded, P22.12-A) and
+ * {@code contest} (how a contest with a person ended, P22.12-B). No atom rolls dice
  * or reads the wall clock, so evaluation is a pure function of the facts and never depends on randomness
  * or real time; the in-world clock moves only when a committed command resolves a duration.
  *
@@ -194,6 +195,11 @@ public sealed interface QuestPredicate {
                         (String) fields.get("choice")));
             }
             case "succeeded" -> Social.of(new SocialFacts.Succeeded(activity(argument, snapshot, pack)));
+            case "contest" -> {
+                var fields = (Map<?, ?>) argument;
+                yield Social.of(new SocialFacts.ContestOver(SocialFacts.ContestOver.key(npc(fields.get("npc"), snapshot, pack),
+                        (String) fields.get("id")), (String) fields.get("result")));
+            }
             case "objective" -> {
                 var fields = (Map<?, ?>) argument;
                 yield new Objective(snapshot.resolve(pack, (String) fields.get("quest"), "quest").id(),

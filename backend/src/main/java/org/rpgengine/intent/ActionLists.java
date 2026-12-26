@@ -97,6 +97,36 @@ public class ActionLists {
     public record Meeting(UUID actorId, String locationId, PackGlossaries.LocalizedName place, List<Slot> slots) { }
 
     /**
+     * One thing the player can do now to win a person over (P22.12-B).
+     *
+     * @param stepId identifier to name in the command, local to the contest
+     * @param text what the character says, does or offers
+     * @param attempt what it would be rolled with, or null for something the person wants, which always helps. A step is rolled also at
+     *        100, because a success far above the score counts twice
+     * @param offends why it strains the person whether it helps or not, or null when it does not
+     * @param blocked the {@code COMMAND_*} code it would be refused with now, or null
+     */
+    public record ContestStep(String stepId, PackGlossaries.LocalizedName text, Attempt attempt, PackGlossaries.LocalizedName offends,
+            String blocked) { }
+
+    /**
+     * What the player can win a listed person over for, and how far it has come (P22.12-B).
+     *
+     * @param actorId the person
+     * @param contestId identifier to name in the command, local to the person
+     * @param name what is at stake
+     * @param opening how the person faces the player
+     * @param goal how far the player has come, below {@code goalMax}
+     * @param goalMax how far it takes to win
+     * @param pressure how strained the person is, below {@code pressureMax}
+     * @param pressureMax how much strain loses it
+     * @param percent how many contests out of a hundred are won from here with the best step every time, as things are now
+     * @param steps what can be tried now; never empty
+     */
+    public record Contest(UUID actorId, String contestId, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName opening,
+            int goal, int goalMax, int pressure, int pressureMax, int percent, List<ContestStep> steps) { }
+
+    /**
      * A place one move reaches.
      *
      * @param destinationId canonical location ID
@@ -273,6 +303,7 @@ public class ActionLists {
      * @param pledges what those people can be promised
      * @param promises open promises with those people that can be ended now
      * @param meetings where and when those people can be asked to meet the player
+     * @param contests what those people can be won over for
      * @param abilities learned abilities
      * @param items held stacks
      * @param quests known quests the player can take up or set aside
@@ -285,8 +316,8 @@ public class ActionLists {
      */
     public record Listing(Scope scope, String locale, boolean available, String reason, String interpretation, Person self,
             List<Destination> destinations, List<Person> people, List<Topic> topics, List<Pledge> pledges, List<Promise> promises,
-            List<Meeting> meetings, List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests,
-            List<Activity> activities, @JsonProperty("wait") Wait waiting, Romance romance, Moment moment) { }
+            List<Meeting> meetings, List<Contest> contests, List<Ability> abilities, List<Item> items, List<Quest> quests,
+            List<Rest> rests, List<Activity> activities, @JsonProperty("wait") Wait waiting, Romance romance, Moment moment) { }
 
     /**
      * List the options of one owned campaign.
@@ -310,8 +341,8 @@ public class ActionLists {
         var options = snapshot.reading().options();
         if (options == null) {
             return new Listing(scope, locale, false, snapshot.reading().unavailable().code(), interpretation, null, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
-                    null, null);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    List.of(), null, null, null);
         }
         return new Listing(scope, locale, true, null, interpretation, person(options.self()),
                 options.destinations().stream().map(place -> new Destination(place.destinationId(),
@@ -327,6 +358,11 @@ public class ActionLists {
                         words(meeting.place(), locale), meeting.slots().stream().map(slot -> new Slot(slot.day(), slot.partOfDay(),
                                 words(slot.name(), locale), words(slot.weekday(), locale), slot.startSeconds(), slot.endSeconds()))
                                 .toList())).toList(),
+                options.contests().stream().map(contest -> new Contest(contest.actorId(), contest.contestId(),
+                        words(contest.name(), locale), words(contest.opening(), locale), contest.goal(), contest.goalMax(),
+                        contest.pressure(), contest.pressureMax(), contest.percent(), contest.steps().stream().map(step ->
+                                new ContestStep(step.stepId(), words(step.text(), locale), attempt(adventure, head, step.attempt(), locale),
+                                        words(step.offends(), locale), code(step.blocked()))).toList())).toList(),
                 options.abilities().stream().map(ability -> new Ability(ability.abilityId(),
                         name(adventure, head, ability.abilityId()), ability.targetPolicy(), ability.maxTargets(),
                         costs(ability.costs()), code(ability.blocked()))).toList(),
@@ -357,7 +393,7 @@ public class ActionLists {
                         costs(choice.costs()), units(adventure, head, choice.items()), code(choice.blocked()))).toList());
     }
 
-    /** Copy what an attempt would be rolled with, or null for an activity that cannot fail. */
+    /** Copy what an attempt would be rolled with, or null for something that cannot fail. */
     private Attempt attempt(UUID adventure, ActionReader.Head head, ExplorationOptions.Attempt attempt, String locale) {
         return attempt == null ? null : new Attempt(attempt.attributeKey(), attempt.attribute(), attempt.skillId(),
                 attempt.skillId() == null ? null : name(adventure, head, attempt.skillId()), attempt.rank(),

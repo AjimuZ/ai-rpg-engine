@@ -161,6 +161,19 @@ export interface ReceiptAdvancement {
 /** How an attempt went (P22.12-A): the dice with the bonus against the score. One that was certain has no dice. */
 export interface ReceiptAttempt { readonly success: boolean; readonly dice: readonly number[]; readonly bonus: number; readonly score: number }
 
+/**
+ * What a step to win somebody over brought (P22.12-B), and how the contest stands after it. `result` is null while it is undecided;
+ * `againAfterDays` is present only for a lost one, which can be tried again after that many days.
+ */
+export interface ReceiptContest {
+  readonly goal: number;
+  readonly goalMax: number;
+  readonly pressure: number;
+  readonly pressureMax: number;
+  readonly result: 'won' | 'lost' | null;
+  readonly againAfterDays: number | null;
+}
+
 /** Player-safe receipt projection; optional fields exist only for locally resolved actions. */
 export interface PublicReceipt {
   readonly stateRevision: number;
@@ -177,6 +190,8 @@ export interface PublicReceipt {
   readonly tacticNotice?: TacticNotice;
   /** Present only when the action was an attempt that could fail. */
   readonly attempt?: ReceiptAttempt;
+  /** Present only when the action was a step to win somebody over. */
+  readonly contest?: ReceiptContest;
   /** Present only when the action changed the player's growth. */
   readonly advancement?: ReceiptAdvancement;
   /** What happened to the player's own items, in the order it happened; present only when something did. */
@@ -211,6 +226,17 @@ function receiptAttempt(value: unknown): ReceiptAttempt {
   const read = { success: flag(row, 'success'), dice, bonus: integer(row, 'bonus'), score: count(row, 'score') };
   const reached = dice.length === 0 || dice.reduce((sum, die) => sum + die, read.bonus) >= read.score;
   return dice.length === 1 || reached !== read.success ? invalid('attempt') : read;
+}
+
+/** Read what a step brought; a result that the standing beside it does not lead to is refused. */
+function receiptContest(value: unknown): ReceiptContest {
+  const row = record(value, 'contest');
+  const [goal, goalMax, pressure, pressureMax] = [count(row, 'goal'), count(row, 'goalMax'), count(row, 'pressure'), count(row, 'pressureMax')];
+  const result = row['result'] === null ? null : choice(row, 'result', ['won', 'lost']);
+  const againAfterDays = row['againAfterDays'] === null ? null : count(row, 'againAfterDays');
+  const reached = goal === goalMax ? 'won' : pressure === pressureMax ? 'lost' : null;
+  return goal > goalMax || pressure > pressureMax || result !== reached || (againAfterDays !== null) !== (result === 'lost') || againAfterDays === 0 ? invalid('contest')
+    : { goal, goalMax, pressure, pressureMax, result, againAfterDays };
 }
 
 /** Read the item lines of a receipt. A kind this page does not know, such as one of a newer server, is left out and never an error. */
@@ -265,6 +291,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
     }),
     ...(notice === undefined ? {} : { tacticNotice: notice }),
     ...('attempt' in source ? { attempt: receiptAttempt(source['attempt']) } : {}),
+    ...('contest' in source ? { contest: receiptContest(source['contest']) } : {}),
     ...('advancement' in source ? { advancement: receiptAdvancement(source['advancement']) } : {}),
     ...(items.length === 0 ? {} : { items }),
   };
@@ -847,7 +874,7 @@ export interface PanelPromise {
 }
 /** What can change a bond, as the server names it (P22.7-C). */
 const BOND_CAUSES = ['spoken-to', 'gift', 'trade', 'promise-kept', 'promise-broken', 'quest-ended', 'encounter-ended', 'deed',
-  'moment-chosen'] as const;
+  'moment-chosen', 'contest-ended'] as const;
 const BOND_EFFECTS = ['better', 'worse', 'mixed'] as const;
 /** How somebody takes a gift, from the best to the worst. */
 export const TASTES = ['loved', 'liked', 'disliked', 'refuses'] as const;

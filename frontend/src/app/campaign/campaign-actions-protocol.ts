@@ -51,6 +51,36 @@ export interface ActionSlot {
 }
 /** A place where a listed person can be asked to meet the player, with at least one time; whether they agree is not said (P22.10-D). */
 export interface ActionMeeting { readonly actorId: string; readonly locationId: string; readonly place: PanelText; readonly slots: readonly ActionSlot[] }
+/** One thing the player can do now to win somebody over: something that is rolled, or something the person wants, which always helps. */
+export interface ActionContestStep {
+  readonly stepId: string;
+  readonly text: PanelText;
+  /** What it would be rolled with, or null for something the person wants. */
+  readonly attempt: ActionAttempt | null;
+  /** Why it strains the person whether it helps or not, or null when it does not. */
+  readonly offends: PanelText | null;
+  /** The server's code when no dice could bring it off. */
+  readonly blocked: string | null;
+}
+/**
+ * What a listed person can be won over for (P22.12-B). It is won when `goal` reaches `goalMax` and lost when `pressure` reaches
+ * `pressureMax`, so both stay below here.
+ */
+export interface ActionContest {
+  readonly actorId: string;
+  readonly contestId: string;
+  readonly name: PanelText;
+  /** How the person faces the player. */
+  readonly opening: PanelText;
+  readonly goal: number;
+  readonly goalMax: number;
+  readonly pressure: number;
+  readonly pressureMax: number;
+  /** How many contests out of a hundred are won from here with the best step every time, as things are now. */
+  readonly percent: number;
+  /** What can be tried now; never empty. */
+  readonly steps: readonly ActionContestStep[];
+}
 export interface ActionDestination { readonly destinationId: string; readonly name: PanelText | null; readonly travelSeconds: number }
 /** An amount of one resource, which an ability charges or a rest restores. */
 export interface ActionAmount { readonly resourceKey: string; readonly amount: number }
@@ -108,7 +138,7 @@ export interface ActionAttempt {
   readonly difficulty: Difficulty;
   readonly score: number;
   readonly bonus: number;
-  /** How many attempts out of a hundred succeed; at 100 it takes no roll to succeed. */
+  /** How many attempts out of a hundred succeed; at 100 an activity takes no roll to succeed, and a step of a contest is rolled all the same. */
   readonly percent: number;
 }
 /** Something the player can spend time on here (P22.10-C), with the author's name for it. */
@@ -188,6 +218,7 @@ export interface ActionListing {
   readonly pledges: readonly ActionPledge[];
   readonly promises: readonly ActionPromise[];
   readonly meetings: readonly ActionMeeting[];
+  readonly contests: readonly ActionContest[];
   readonly abilities: readonly ActionAbility[];
   readonly items: readonly ActionItem[];
   readonly quests: readonly ActionQuest[];
@@ -202,17 +233,19 @@ export interface ActionListing {
 }
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
-const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, meetings: 64, slots: 28, abilities: 64, items: 256, quests: 64,
-  rests: 64, activities: 64, circumstances: 4, courtships: 256, choices: 4 } as const;
+const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, meetings: 64, slots: 28, contests: 32, steps: 9, abilities: 64,
+  items: 256, quests: 64, rests: 64, activities: 64, circumstances: 4, courtships: 256, choices: 4 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
-/** Longest description of an activity in UTF-16 units: 400 characters of at most two units each. */
+/** Longest description of an activity and longest opening of a contest in UTF-16 units: 400 characters of at most two units each. */
 const MAX_DESCRIPTION = 800;
 /** Longest opening of a moment in UTF-16 units: 600 characters of at most two units each. */
 const MAX_OPENING = 1_200;
 /** Largest figure of an attempt this page reads; attributes and ranks stay far below it. */
 const MAX_FIGURE = 1_000;
+/** Most steps this page reads for winning a contest or losing it. */
+const MAX_RACE = 20;
 /** Most actions a moment can wait for its decision. */
 const MAX_EXCHANGES = 12;
 const DAY_SECONDS = 86_400;
@@ -353,6 +386,28 @@ function meeting(value: unknown): ActionMeeting {
     place: named(row['place']) ?? invalid('place'), slots };
 }
 
+/**
+ * Read what one person can be won over for. One that is already decided or offers nothing, something the person wants that offends, and an
+ * open step that no dice could bring off are refused.
+ */
+function contest(value: unknown): ActionContest {
+  const row = exact(value, ['actorId', 'contestId', 'name', 'opening', 'goal', 'goalMax', 'pressure', 'pressureMax', 'percent', 'steps'], 'contest');
+  const goalMax = integer(row['goalMax'], 1, MAX_RACE, 'goalMax');
+  const pressureMax = integer(row['pressureMax'], 1, MAX_RACE, 'pressureMax');
+  const steps = rows(row['steps'], MAX_ROWS.steps, 'steps', (entry): ActionContestStep => {
+    const step = exact(entry, ['stepId', 'text', 'attempt', 'offends', 'blocked'], 'steps');
+    const odds = step['attempt'] === null ? null : attempt(step['attempt']);
+    const offends = named(step['offends']);
+    const blocked = refusal(step['blocked'], 'blocked');
+    if (odds === null ? offends !== null || blocked !== null : odds.percent === 0 && blocked === null) invalid('steps');
+    return { stepId: match(step['stepId'], DEFINITION, 'stepId'), text: named(step['text']) ?? invalid('text'), attempt: odds, offends, blocked };
+  });
+  return steps.length === 0 ? invalid('steps') : { actorId: match(row['actorId'], UUID, 'actorId'), contestId: match(row['contestId'], DEFINITION, 'contestId'),
+    name: named(row['name']) ?? invalid('name'), opening: named(row['opening'], MAX_DESCRIPTION) ?? invalid('opening'),
+    goal: integer(row['goal'], 0, goalMax - 1, 'goal'), goalMax, pressure: integer(row['pressure'], 0, pressureMax - 1, 'pressure'), pressureMax,
+    percent: integer(row['percent'], 0, 100, 'percent'), steps };
+}
+
 /** Read what can be asked and ended in matters of love; a row that contradicts itself or the player's own limits is refused. */
 function romance(value: unknown): ActionRomance {
   const source = exact(value, ['on', 'farthest', 'reserved', 'people'], 'romance');
@@ -389,12 +444,12 @@ function moment(value: unknown): ActionMoment {
  * Validate a listing against the route's scope.
  *
  * @throws CampaignProtocolError `invalid` for another scope, an unknown value, a missing or extra field, too many rows, or a
- *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge, a promise or
- *   a meeting for somebody not listed, a pledge about a quest not listed, or a step of a romance to ask somebody not listed
+ *   listing that is available without an acting player, unavailable with something to do, or that has a question, a pledge, a promise, a
+ *   meeting or a contest for somebody not listed, a pledge about a quest not listed, or a step of a romance to ask somebody not listed
  */
 export function parseActionListing(value: unknown, adventureId: string, campaignId: string): ActionListing {
   const source = exact(value, ['scope', 'locale', 'available', 'reason', 'interpretation', 'self', 'destinations', 'people', 'topics', 'pledges', 'promises',
-    'meetings', 'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance', 'moment'], 'listing');
+    'meetings', 'contests', 'abilities', 'items', 'quests', 'rests', 'activities', 'wait', 'romance', 'moment'], 'listing');
   const scope = exact(source['scope'], ['adventureId', 'campaignId', 'contentRevisionId', 'stateRevision'], 'scope');
   if (scope['adventureId'] !== adventureId || scope['campaignId'] !== campaignId) invalid('scope');
   match(scope['contentRevisionId'], UUID, 'contentRevisionId');
@@ -429,6 +484,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
         words: words(row['words'], 'words', MAX_TERMS), locale: choice(row['locale'], ['en', 'it'], 'locale'), keepable: flag(row['keepable'], 'keepable') };
     }),
     meetings: rows(source['meetings'], MAX_ROWS.meetings, 'meetings', meeting),
+    contests: rows(source['contests'], MAX_ROWS.contests, 'contests', contest),
     abilities: rows(source['abilities'], MAX_ROWS.abilities, 'abilities', (entry) => {
       const row = exact(entry, ['abilityId', 'name', 'targetPolicy', 'maxTargets', 'costs', 'blocked'], 'ability');
       return { ...aim(row), abilityId: match(row['abilityId'], DEFINITION, 'abilityId'), name: named(row['name']), costs: amounts(row['costs'], 'costs') };
@@ -454,6 +510,7 @@ export function parseActionListing(value: unknown, adventureId: string, campaign
   if (listing.pledges.some((pledge) => stranger(pledge) || pledge.quests.some((id) => !listing.quests.some((quest) => quest.questId === id)))) invalid('pledges');
   if (listing.promises.some(stranger)) invalid('promises');
   if (listing.meetings.some(stranger)) invalid('meetings');
+  if (listing.contests.some(stranger)) invalid('contests');
   if (listing.romance?.people.some((who) => who.ask !== null && stranger(who))) invalid('romance');
   const offered = listing.destinations.length + listing.people.length + listing.abilities.length + listing.items.length + listing.quests.length
     + listing.rests.length + listing.activities.length + listing.maxWaitSeconds;

@@ -46,6 +46,7 @@ class TypedCommandTest {
                 new TypedCommand.ResumeQuest("quest.main:1"), new TypedCommand.Rest("night"),
                 new TypedCommand.DoActivity("sweep"), new TypedCommand.DoActivity("dep#sweep"),
                 new TypedCommand.ChooseMoment("gate", "light"), new TypedCommand.ChooseMoment("dep#gate", "light"),
+                new TypedCommand.ContestStep(UUID.randomUUID(), "toll", "ask"),
                 new TypedCommand.Engage("trail-ambush", null), new TypedCommand.Engage("dep#ambush", "raider"),
                 new TypedCommand.Engage("dep#ambush", null, UUID.randomUUID()))) {
             byte[] canonical = CommandCanonicalForm.encode(command.type(), 3, command.payload(), 32_768);
@@ -316,6 +317,35 @@ class TypedCommandTest {
         assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ChooseMoment("gate", null));
         assertEquals("CHOOSE_MOMENT", new TypedCommand.ChooseMoment("gate", "light").type());
         assertEquals(valid, new TypedCommand.ChooseMoment("gate", "light").payload());
+    }
+
+    /** A step names the person, one of their contests and one way to try; how it goes is not the player's to say (P22.12-B). */
+    @Test
+    void rejectsMalformedContestPayloads() {
+        String person = "00000000-0000-0000-0000-00000000000b";
+        assertTrue(TypedCommand.registered("CONTEST_STEP"));
+        var valid = Map.<String, Object>of("personActorId", person, "contestId", "toll", "stepId", "ask");
+        var step = new TypedCommand.ContestStep(UUID.fromString(person), "toll", "ask");
+        assertEquals(step, TypedCommand.decode(CommandCanonicalForm.encode("CONTEST_STEP", 0, valid, 32_768)));
+        assertEquals("CONTEST_STEP", step.type());
+        assertEquals(valid, step.payload());
+        for (String field : valid.keySet()) {
+            for (Object wrong : List.of(7, " ", "x".repeat(257), List.of("ask"))) {
+                var payload = new java.util.HashMap<>(valid);
+                payload.put(field, wrong);
+                assertInvalid("CONTEST_STEP", payload);
+            }
+            var payload = new java.util.HashMap<>(valid);
+            payload.remove(field);
+            assertInvalid("CONTEST_STEP", payload);
+        }
+        for (var extra : Map.<String, Object>of("dice", List.of(10, 10), "result", "won", "goal", 4).entrySet()) {
+            var payload = new java.util.HashMap<>(valid);
+            payload.put(extra.getKey(), extra.getValue());
+            assertInvalid("CONTEST_STEP", payload);
+        }
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ContestStep(null, "toll", "ask"));
+        assertThrows(OperationAdmissionFailure.class, () -> new TypedCommand.ContestStep(UUID.fromString(person), "toll", null));
     }
 
     /** A meeting is whom, where and which part of which day; when that is and what the person says are not the player's (P22.10-D). */

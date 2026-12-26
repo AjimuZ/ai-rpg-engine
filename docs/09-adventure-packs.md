@@ -314,13 +314,15 @@ A wrong reference kind is `REFERENCE_KIND`, and a missing one is `REFERENCE_UNKN
 **NPC relationship rules (P15.1-B).** [ADR 0050](adr/0050-relationship-changes-cite-their-cause-and-companions-follow-the-player.md) adds one optional, closed NPC field, `relationship`. Only a pack whose own manifest lists `{"id": "relationships"}` in `modules` may declare it. In any other pack it is `MODULE_DISABLED`, located at the field. Listing the module with a `configuration` file is `CONSTRAINT_CONFLICT`; the same holds for `romance` (below). The field holds:
 
 - `dimensions`: 1..4 entries `{id, min, max, initial}`. Values lie in -100..100 (outside is `SCHEMA`), and `initial` defaults to 0. A min not below max, or an initial value outside the bounds, is `CONSTRAINT_CONFLICT`. A repeated `id` is `DUPLICATE`.
-- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended`, `deed` or `moment-chosen` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
+- `causes`: 1..16 entries `{on, dimension, delta, limit}`. `on` is `spoken-to`, `gift`, `trade`, `promise-kept`, `promise-broken`, `quest-ended`, `encounter-ended`, `deed`, `moment-chosen` or `contest-ended` (any other value is `SCHEMA`). `dimension` must be declared (`REFERENCE_UNKNOWN`). `delta` is -10..10 and not 0 (`SCHEMA`). `limit` (optional) is 1..200, the most this cause moves the dimension in all. A repeated trigger, target and dimension is `DUPLICATE`. Two causes about the same quest, or the same encounter, that move the dimension the same way count towards each other's limit, whichever ending they name.
   - `quest-ended` needs `quest`, a quest of this pack, and takes an `outcome` of that quest (`REFERENCE_UNKNOWN` when it has none of that name). Without `outcome` any ending counts, and no other cause of the same dimension may name that quest (`DUPLICATE`).
   - `encounter-ended` needs `encounter`, an encounter of this pack, and takes a `verdict`: `victory`, `hostileSurrender`, `objective`, `agreement`, `escape`, `stalemate`, `defeat` or `playerSurrender`. Without `verdict` any counts, as for quests.
   - `deed` needs `deed`, a lowercase identifier that an ending shows (below). When nothing in this pack shows it, the report warns with `DEED_NOT_SHOWN`; another pack of the campaign may show it.
   - `moment-chosen` (P22.11) needs `moment`, a [moment](#7-bounded-expressions-and-effects) of this pack that asks for a choice (`CONSTRAINT_CONFLICT`
     for one that only tells), and takes a `choice` of it, or `otherwise` for the default way out (`REFERENCE_UNKNOWN` for anything else). Without
     `choice` every end counts, the default way out included. A moment that only passes and can come back moves nothing.
+  - `contest-ended` (P22.12) needs `contest`, one of this NPC's own [contests](#7-bounded-expressions-and-effects) (`REFERENCE_UNKNOWN`), and takes
+    the `result` `won` or `lost`. Without `result` both count, as for quests.
   - `gift` takes a `taste` (P22.7-B): `loved`, `liked`, `disliked` or `neutral`. Without it every gift the person takes counts, and no other `gift` cause of the same dimension is allowed (`DUPLICATE`).
   - Any of these fields on another trigger is `SCHEMA`.
 - `companion` (optional): `{dimension, atLeast}`. The dimension must be declared (`REFERENCE_UNKNOWN`). A threshold at or below the initial value, or above the maximum, is `CONSTRAINT_CONFLICT`.
@@ -450,8 +452,8 @@ Write the label like a name, without an article, because it stands where a name 
 Italian overlay `{"id": "ferry-keeper", "field": "/knownAs", "text": "Custode del traghetto"}`. Prefer what anybody can see to a
 trade nobody has told the player: "Man with the reed knife".
 
-`NAME_GIVEN_AWAY` checks the label, the `role`, the `description`, the whole `voice` and the questions of its `topics` for the name, or for a part of it written
-with a capital, in the source language. It cannot check the rest, so the author must: translated texts, places, quests, common
+`NAME_GIVEN_AWAY` checks the label, the `role`, the `description`, the whole `voice`, the questions of its `topics` and the texts of its
+`contests` for the name, or for a part of it written with a capital, in the source language. It cannot check the rest, so the author must: translated texts, places, quests, common
 facts and the identifiers a fight shows can still name somebody the player has not met.
 
 **Topics and facts (P22.5-A; written, not built, not run).** [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)
@@ -691,9 +693,10 @@ these atoms. They work wherever a condition does: in quests, topics, rumors and 
 | `{"momentOver": "lantern"}` | This moment is over for good: the player chose, the default way out holds, or it only told something (P22.11) |
 | `{"chose": {"moment": "lantern", "choice": "light"}}` | The moment ended with this choice; `otherwise` stands for the default way out |
 | `{"succeeded": "climb-wall"}` | The character brought off this activity at least once. It must have a `check` (P22.12-A) |
+| `{"contest": {"npc": "ines", "id": "key", "result": "won"}}` | This contest was `won`, or was `lost` at least once (P22.12-B) |
 
 `met`, `spokenWith`, `promise`, `encounterEnded` and `momentOver` may name people, fights and moments of a dependency; the others only those of
-this pack (`SCHEMA`). A stage, dimension, fact or choice that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
+this pack (`SCHEMA`). A stage, dimension, fact, choice or contest that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
 with somebody who has no `relationship`, and `knows` for a rumor whose `truth` is not `true` are `CONSTRAINT_CONFLICT`, because they
 could never hold. `verdicts` takes the words of `encounter-ended` above, each once.
 
@@ -838,6 +841,48 @@ part of the day lasts, and the NPC is there for as long, whatever its schedule s
 without it the promise is broken, which counts for the causes `promise-kept` and `promise-broken` of a bond and for the condition about
 promises. The player reads that the NPC said no, but not why: let a topic or a description hint at it. A part of the day that is long is easy to
 keep, a short one is not.
+
+**Contests (P22.12-B; written, not built, not run).** An NPC may list 1..4 `contests`, what the player can win them over for
+([ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md)). It is a race: four steps of progress win, three of strain lose. Every step
+is the player's choice among the ways the author wrote, and the page shows how it stands, what each step is rolled with and the chance to win.
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `id`, `name`, `opening` | A lowercase identifier of this NPC's own, what is at stake (80 characters), and how the NPC faces the player (400) | Required |
+| `when` | A condition for the whole contest | It can always be tried |
+| `approaches` | 1..6 ways to try: `id`, `text` (160), then `attribute`, `skill`, `difficulty` and `modifiers` as in a `check` above; optionally `when`, and `offends` with `why` (80) and its own `when` | Required |
+| `wants` | Up to 3 of `{id, text, fact}`: what the player can offer (160) once they know this `fact` of the NPC | Only the dice help |
+| `success`, `failure` | What is told at the end, at most 300 characters each | Required |
+| `effects`, `setback` | What happens when it is won or lost, with the effects an activity may have | Only the words |
+| `againAfterDays` | 1..30 calendar days until a lost contest can be tried again | 1 |
+
+```json
+"facts": [{"id": "debt", "text": "Ines still owes the smith for the lantern.", "visibility": "secret"}],
+"topics": [{"id": "smith", "ask": "Why does the smith ask for you?", "reveals": [{"fact": "debt"}]}],
+"contests": [{"id": "key", "name": "The key of the tower", "opening": "Ines closes her hand around the key.",
+  "approaches": [
+    {"id": "ask", "text": "Say what you need it for", "attribute": "insight", "difficulty": "demanding"},
+    {"id": "threaten", "text": "Say you will take it", "attribute": "might", "difficulty": "routine", "offends": {"why": "Ines was threatened before"}}],
+  "wants": [{"id": "pay", "text": "Offer to settle the debt with the smith", "fact": "debt"}],
+  "success": "Ines puts the key into your hand.", "failure": "Ines pockets the key and turns away.",
+  "effects": [{"type": "createItem", "item": "tower-key", "quantity": 1}], "againAfterDays": 2}]
+```
+
+- One approach needs neither `when` nor `offends` (`CONSTRAINT_CONFLICT` otherwise), so the player always has something to try that offends nobody.
+  Approaches and wants share their identifiers (`DUPLICATE`).
+- With one demanding approach a bonus of 0, 2 or 4 wins 31, 70 or 93 contests out of 100. A known want makes that 46, 80 or 95. An approach that
+  always offends wins only 3, 15 or 38. After three wants one success is enough.
+- Each want has a fact of its own (`DUPLICATE`), not a rumor unless its `truth` is `true` (`CONSTRAINT_CONFLICT`). Let a topic or somebody else
+  tell the fact: a want that nothing teaches is never offered, and the compiler does not notice it yet. The words of a want are read only by a
+  player who knows the fact.
+- An offence strains whether the step helps or not, but not on the step that wins. The player reads `why` before trying. Write it without a full
+  stop and keep secrets out of it; the same holds for the `why` of a modifier.
+- A contest that is not decided stays where it is, also for days. A won one is over for good. A lost one begins again from nothing after
+  `againAfterDays`, wants included. Do not make a contest the only way to something the story needs.
+- `{"contest": …}` and the cause `contest-ended` read how it ended. A step is not speech: `spokenWith` and `spoken-to` do not count it.
+- All texts are read before the NPC's name is learned, so with `knownAs` a name in them is the warning `NAME_GIVEN_AWAY`. They are translated
+  with `/contests/<id>/name`, `/opening`, `/success`, `/failure`, `/approaches/<id>/text`, `/approaches/<id>/offends/why`,
+  `/approaches/<id>/modifiers/<id>/why` and `/wants/<id>/text`.
 
 **Moments (P22.11-A, B and C; written, not built, not run).** A definition of the kind `anchor`, in a file of the category `anchors`, is a short scene that
 begins by itself when everything it needs is so, and that may ask the player for a choice ([ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)). A pack

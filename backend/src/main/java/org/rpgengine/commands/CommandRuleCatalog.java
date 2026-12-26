@@ -41,8 +41,8 @@ import org.rpgengine.world.RelationshipRules;
  * derived only from a sealed, recompiled {@link CampaignPackSnapshot}. The only authored prose it retains is the questions
  * and answers of conversation topics ({@link TopicRules}), the rumors ({@link Rumors}), what becomes of people
  * ({@link Lives}), the names and descriptions of activities ({@link Activities}), the names of the public places where somebody meets
- * the player ({@link Meetings}) and the texts of moments ({@link Moments}), which are bounded and which a resolver or
- * the list of actions reads one at a time; no other secret text, display name or localization is held, so caching it costs
+ * the player ({@link Meetings}) and the texts of contests ({@link Contests}) and moments ({@link Moments}), which are bounded and which a
+ * resolver or the list of actions reads one at a time; no other secret text, display name or localization is held, so caching it costs
  * little memory and cannot leak content. Effect programs hold only types, targets, resource keys and
  * bounded expressions ({@link EffectProgram}). Every identity is canonical: root definitions keep their local
  * ID and dependency definitions use {@code pack#id}, exactly as campaign creation stores
@@ -91,6 +91,7 @@ import org.rpgengine.world.RelationshipRules;
  * @param activities what the player can spend time on, keyed by canonical ID (P22.10-C)
  * @param meetings where and when every NPC definition that says so meets the player, keyed by canonical ID (P22.10-D)
  * @param moments the scenes that begin by themselves, keyed by canonical ID (P22.11)
+ * @param contests what every NPC definition that says so can be won over for, in the author's order, keyed by canonical ID (P22.12-B)
  */
 record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
         Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -100,7 +101,22 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
         Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar,
         Map<String, Activities.Activity> activities, Map<String, List<Meetings.Place>> meetings,
-        Map<String, Moments.Moment> moments) {
+        Map<String, Moments.Moment> moments, Map<String, List<Contests.Contest>> contests) {
+    /** Catalog without contests, the shape used before P22.12-B. */
+    CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
+            Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
+            Map<String, ItemRule> items, CharacterRuleCatalog characters, QuestRules quests,
+            Map<String, RestRules.Policy> rests, CombatRules combat, Map<String, NpcRules> npcs,
+            Map<String, RelationshipRules> relationships, FactionClockRules clocks, Map<String, CreativeProfile> creative,
+            ProgressionRules progression, Map<String, TopicRules> topics, List<Rumors.Rumor> rumors,
+            Map<String, Lives.Rules> lives, Map<String, MerchantRules> merchants, WorldCalendar calendar,
+            Map<String, Activities.Activity> activities, Map<String, List<Meetings.Place>> meetings,
+            Map<String, Moments.Moment> moments) {
+        this(revisionId, locations, actorDefinitions, resourceVocabularies, actorPacks, abilities, items, characters,
+                quests, rests, combat, npcs, relationships, clocks, creative, progression, topics, rumors, lives, merchants,
+                calendar, activities, meetings, moments, Map.of());
+    }
+
     /** Catalog without moments, the shape used before P22.11. */
     CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<String, Boolean> actorDefinitions,
             Map<String, String> resourceVocabularies, Map<String, String> actorPacks, Map<String, Ability> abilities,
@@ -221,11 +237,12 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         activities = Map.copyOf(activities);
         meetings = Map.copyOf(meetings);
         moments = Map.copyOf(moments);
+        contests = Map.copyOf(contests);
     }
 
     /**
      * Whether anything in this content depends on what the player did: a quest, a moment, or a condition of a topic, a rumor, an
-     * activity, a meeting or a change of a life. Only then are visited places recorded and quest facts read.
+     * activity, a meeting, a contest or a change of a life. Only then are visited places recorded and quest facts read.
      *
      * @return true when deeds matter
      */
@@ -234,7 +251,8 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                 || rumors.stream().anyMatch(rumor -> rumor.when() != null)
                 || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null)
                 || activities.values().stream().anyMatch(activity -> activity.conditions().findAny().isPresent())
-                || meetings.values().stream().flatMap(List::stream).anyMatch(place -> place.when() != null);
+                || meetings.values().stream().flatMap(List::stream).anyMatch(place -> place.when() != null)
+                || contests.values().stream().flatMap(List::stream).anyMatch(contest -> contest.conditions().findAny().isPresent());
     }
 
     /** @return what the conditions of this content ask of the social world (P22.8) */
@@ -244,6 +262,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                 rumors.stream().map(Rumors.Rumor::when), activities.values().stream().flatMap(Activities.Activity::conditions),
                 meetings.values().stream().flatMap(List::stream).map(Meetings.Place::when),
                 moments.values().stream().flatMap(Moments.Moment::conditions),
+                contests.values().stream().flatMap(List::stream).flatMap(Contests.Contest::conditions),
                 lives.values().stream().flatMap(life -> life.changes().stream()).map(Lives.Change::when))
                 .flatMap(part -> part).filter(Objects::nonNull));
     }
@@ -337,6 +356,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         var activities = new HashMap<String, Activities.Activity>();
         var meetings = new HashMap<String, List<Meetings.Place>>();
         var moments = new HashMap<String, Moments.Moment>();
+        var contests = new HashMap<String, List<Contests.Contest>>();
         for (CompiledPack pack : snapshot.packs().values()) {
             String packId = pack.parsed().manifest().id();
             for (Definition definition : pack.definitions()) {
@@ -406,6 +426,10 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
                         if (!places.isEmpty()) {
                             meetings.put(id, places);
                         }
+                        var contested = Contests.compile(snapshot, pack, definition.id(), objects(data.get("contests")));
+                        if (!contested.isEmpty()) {
+                            contests.put(id, contested);
+                        }
                         try {
                             MerchantTerms.of(snapshot, pack, definition).ifPresent(terms -> merchants.put(id, terms.rules()));
                         } catch (IllegalArgumentException untradable) {
@@ -436,7 +460,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
                 relationships, new FactionClockRules(clocks, calendar.start()), creative, ProgressionRules.from(snapshot), topics,
-                rumors, lives, merchants, calendar, activities, meetings, moments);
+                rumors, lives, merchants, calendar, activities, meetings, moments, contests);
     }
 
     /**

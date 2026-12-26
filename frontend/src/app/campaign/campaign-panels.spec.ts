@@ -185,6 +185,7 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     expect(text({ ...other, cause: 'encounter-ended' })).toBe('Brought you closer: how a fight ended');
     expect(text({ ...other, cause: 'deed' })).toBe('Brought you closer: what they saw you do');
     expect(text({ ...other, cause: 'moment-chosen', effect: 'worse' })).toBe('Drove you apart: how you handled a moment that asked for a choice');
+    expect(text({ ...other, cause: 'contest-ended' })).toBe('Brought you closer: how it ended when you tried to win them over');
   });
 });
 

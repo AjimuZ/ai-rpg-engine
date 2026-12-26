@@ -26,10 +26,10 @@ const changed = (list: 'items' | 'abilities' | 'rests' | 'quests' | 'destination
   const [first, ...others] = actionListing()[list] as Record<string, unknown>[];
   return actionListing({ [list]: [{ ...first, ...change }, ...others] });
 };
-const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], meetings: [], abilities: [], items: [],
+const nothing = { available: false, reason: 'COMMAND_MODE_ILLEGAL', self: null, destinations: [], people: [], topics: [], pledges: [], promises: [], meetings: [], contests: [], abilities: [], items: [],
   quests: [], rests: [], activities: [], wait: null, moment: null };
 /** Nobody is here, so nobody can be asked, promised something or told that a promise is kept. */
-const alone = { people: [], topics: [], pledges: [], promises: [], meetings: [] };
+const alone = { people: [], topics: [], pledges: [], promises: [], meetings: [], contests: [] };
 
 /** Somebody who is elsewhere, whom only a romance row names. */
 const ABSENT = '00000000-0000-4000-8000-0000000000d3';
@@ -75,6 +75,17 @@ const MEETINGS = [{ actorId: SPEAKER, locationId: 'grove', place: word('Quiet Gr
 /** The listing with the first place changed, and with its first time changed. */
 const placed = (change: Record<string, unknown>) => actionListing({ meetings: [{ ...MEETINGS[0], ...change }] });
 const timed = (change: Record<string, unknown>) => placed({ slots: [{ ...EVENING, ...change }] });
+
+/** What can be tried to win somebody over: with a chance, without a risk but offending, without a chance, and something they want. */
+const STEPS = [{ stepId: 'ask', text: word('Ask for it'), attempt: ODDS, offends: null, blocked: null },
+  { stepId: 'flatter', text: word('Loda la lanterna', 'it'), attempt: { ...ODDS, difficulty: 'routine', score: 7, percent: 100 }, offends: word('Non ama le lodi', 'it'), blocked: null },
+  { stepId: 'stare', text: word('Stare'), attempt: { ...ODDS, difficulty: 'exceptional', score: 26, percent: 0 }, offends: null, blocked: 'COMMAND_PREREQUISITE_UNMET' },
+  { stepId: 'mend', text: word('Offer help'), attempt: null, offends: null, blocked: null }];
+const RACE = { actorId: SPEAKER, contestId: 'key', name: word('The Tower Key'), opening: word('Chi custodisce la torre tace.', 'it'), goal: 1, goalMax: 4, pressure: 2, pressureMax: 3,
+  percent: 64, steps: STEPS };
+/** The listing with that contest changed, and with only one step in it. */
+const raced = (change: Record<string, unknown> = {}) => actionListing({ contests: [{ ...RACE, ...change }] });
+const stepped = (index: number, change: Record<string, unknown>) => raced({ steps: [{ ...STEPS[index], ...change }] });
 
 /** A decision that waits: one choice that is free, one that takes something, and one the player cannot pay for. */
 const LIGHT = { choiceId: 'light', text: word('Light it'), costs: [{ resourceKey: 'vigor', amount: 2 }], items: [{ definitionId: 'oil', name: word('Olio', 'it'), quantity: 1 }], blocked: null };
@@ -185,6 +196,23 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a time on another day than it names', timed({ day: 2 })],
     ['a time that ends as it begins', timed({ endSeconds: 64_800 })],
     ['a time without a name', timed({ name: null })],
+    ['a listing without the member for contests', actionListing({ contests: undefined })],
+    ['a contest while nothing is available', actionListing({ ...nothing, contests: [RACE] })],
+    ['a contest with somebody who is not listed', raced({ actorId: OP1 })],
+    ['more contests than the server lists', actionListing({ contests: Array.from({ length: 33 }, () => RACE) })],
+    ['a contest that is won already', raced({ goal: 4 })],
+    ['a contest that is lost already', raced({ pressure: 3 })],
+    ['a contest that cannot be won', raced({ goal: 0, goalMax: 0 })],
+    ['a contest that says how it ends', raced({ result: 'won' })],
+    ['a contest without an opening', raced({ opening: null })],
+    ['a contest with a chance above certainty', raced({ percent: 101 })],
+    ['a contest with nothing to try', raced({ steps: [] })],
+    ['more steps than a contest can have', raced({ steps: Array.from({ length: 10 }, () => STEPS[0]) })],
+    ['an open step without any chance', stepped(2, { blocked: null })],
+    ['a step that names its dice beforehand', stepped(0, { attempt: { ...ODDS, dice: [7, 5] } })],
+    ['something they want that offends', stepped(3, { offends: word('No') })],
+    ['something they want that is blocked', stepped(3, { blocked: 'COMMAND_PREREQUISITE_UNMET' })],
+    ['a step without words', stepped(0, { text: null })],
     ['a listing without the member for a moment', actionListing({ moment: undefined })],
     ['a moment while nothing is available', actionListing({ ...nothing, moment: MOMENT })],
     ['a moment without a name', waiting({ name: null })],
@@ -325,6 +353,23 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
       expect(resolveAction(listing, { ...night, ...other })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
     }
     expect(resolveAction(parsed(), night)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+  });
+
+  it('reads what somebody can be won over for', /** A step has figures or is something they want; the server decides what is offered. */ () => {
+    expect(parsed().contests).toEqual([]);
+    expect(parsed({ contests: [RACE] }).contests).toEqual([RACE]);
+    expect(parsed({ contests: [{ ...RACE, opening: word('d'.repeat(800)) }] }).contests).toHaveLength(1);
+  });
+
+  it('takes only an offered step of a contest', /** A step belongs to its contest, and a contest to its person. */ () => {
+    const listing = parsed({ contests: [RACE] });
+    const ask: ActionChoice = { kind: 'contest', personActorId: SPEAKER, contestId: 'key', stepId: 'ask' };
+    expect(resolveAction(listing, ask)).toEqual({ ok: true, command: { commandType: 'CONTEST_STEP', payload: { personActorId: SPEAKER, contestId: 'key', stepId: 'ask' } } });
+    expect(resolveAction(listing, { ...ask, stepId: 'mend' }).ok).toBe(true);
+    for (const other of [{ personActorId: NEIGHBOUR }, { contestId: 'door' }, { stepId: 'stare' }, { stepId: 'swim' }]) {
+      expect(resolveAction(listing, { ...ask, ...other })).toEqual({ ok: false, refusal: 'NOT_LISTED' });
+    }
+    expect(resolveAction(parsed(), ask)).toEqual({ ok: false, refusal: 'NOT_LISTED' });
   });
 
   it('decides only in the moment that waits, and only what is open in it', /** A choice belongs to its moment. */ () => {
@@ -873,6 +918,39 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'ARRANGE_MEETING',
       payload: { personActorId: SPEAKER, locationId: 'grove', day: 3, partOfDay: 'night' } });
+  });
+
+  it('shows how a contest stands and what every step can do', /** The figures come first, and the author's words keep their language. */ async () => {
+    server.actionsBody = () => raced();
+    await open();
+    const group = find(`[data-action-group="contest-${SPEAKER}-key"]`)!;
+    expect(group.querySelector('h5')!.textContent).toBe('Win over Trail keeper: The Tower Key');
+    expect([...group.querySelectorAll('[data-action-intro]')].map((line) => line.textContent)).toEqual(['Chi custodisce la torre tace.',
+      'Progress: 1 of 4. Strain: 2 of 3. You win when the progress is complete and lose when the strain is.',
+      'Chance to win from here with the best step every time: 64%.']);
+    expect(group.querySelector('[data-action-intro] [lang="it"]')!.textContent).toBe('Chi custodisce la torre tace.');
+    expect([...group.querySelectorAll('li')].map((entry) => entry.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Ask for it · Chance of success: 85%.',
+      'Loda la lanterna · This cannot go wrong; the roll decides how much it helps. It also offends: Non ama le lodi.',
+      'Stare · This is beyond you for now: no roll could succeed.', 'Offer help · They want this, so it always helps.']);
+    const key = (stepId: string) => `contest:${SPEAKER}:key:${stepId}`;
+    const facts = () => [...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent);
+    expect(action(key('stare'))).toBeNull();
+
+    await review(key('mend'));
+    expect(facts()).toEqual(['They want this, so it always helps.', 'It takes no roll and is one step of progress.', 'Takes no time.']);
+    await review(key('flatter'));
+    expect(facts().slice(2)).toEqual(['This cannot go wrong; the roll decides how much it helps.',
+      'A success is one step of progress, or two when you beat the score by six or more.', 'It also offends: Non ama le lodi.',
+      'That is one more step of strain, unless this wins it.', 'Takes no time.']);
+    await review(key('ask'));
+    expect(find('[data-action-sentence]')!.textContent).toBe('With Trail keeper: Ask for it');
+    expect(facts()).toEqual(['Difficulty: demanding. Two ten-sided dice and your bonus have to reach 12.',
+      'Your bonus is +5: Might +2, Bladework +2, and Il cortile è pulito +1.', 'Chance of success: 85%.',
+      'A success is one step of progress, or two when you beat the score by six or more.', 'A failure is one step of strain.', 'Takes no time.']);
+    server.commandReply = committed;
+    confirm().click();
+    await until(() => server.commands.length === 1);
+    expect(server.commands[0].body).toMatchObject({ commandType: 'CONTEST_STEP', payload: { personActorId: SPEAKER, contestId: 'key', stepId: 'ask' } });
   });
 
   it('puts a waiting decision first, with what happened and how long it waits', /** The author's words keep their own language. */ async () => {

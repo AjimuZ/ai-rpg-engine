@@ -16,7 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What a condition can read of the social world (P22.8, ADR 0086): whom the player's character met and spoke with, what the bonds have
- * become, who travels along, what was promised, what the character heard and knows, how fights ended and what the player chose in a moment.
+ * become, who travels along, what was promised, what the character heard and knows, how fights and contests ended and what the player
+ * chose in a moment.
  *
  * <p>These are the facts as committed. A command adds with {@link #with} what it says and settles itself; what a commit works out
  * afterwards, such as the value of a bond, counts from the next command, like a faction clock.
@@ -47,7 +48,7 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
 
     /** One thing that is so or not. People, places, facts, fights, moments and activities are named by their canonical ID. */
     public sealed interface Fact permits Met, SpokenWith, Companion, Stage, Promise, Heard, Learned, Fight, MomentOver, Chose,
-            Succeeded { }
+            Succeeded, ContestOver { }
 
     /** The character has seen this person. */
     public record Met(String npc) implements Fact { }
@@ -91,6 +92,30 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
 
     /** The character brought off this activity at least once, although it could have failed (P22.12-A). */
     public record Succeeded(String activity) implements Fact { }
+
+    /**
+     * A contest with a person ended like this at least once (P22.12-B).
+     *
+     * @param contest {@link #key}
+     * @param result {@code won} or {@code lost}
+     */
+    public record ContestOver(String contest, String result) implements Fact {
+        /**
+         * Name a contest in a campaign. No ID of a definition has a slash, so the two parts stay apart.
+         *
+         * @param npc canonical ID of the person's definition
+         * @param id identifier local to that person
+         * @return the identity that events keep
+         */
+        public static String key(String npc, String id) {
+            return npc + "/" + id;
+        }
+
+        /** @return the identifier local to the person in a {@link #key} */
+        public static String local(String key) {
+            return key.substring(key.lastIndexOf('/') + 1);
+        }
+    }
 
     /** One dimension of the bond with one person. */
     public record Bond(String npc, String dimension) { }
@@ -292,6 +317,14 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
                     + "any(cast(? as text[]))", row -> {
                         found.add(new Succeeded(row.getString(1)));
                     }, campaign, player, attempts.toArray(new String[0]));
+        }
+        var contests = needs.people(ContestOver.class, ContestOver::contest);
+        if (!contests.isEmpty()) {
+            jdbc.query("select distinct payload ->> 'contestId', payload ->> 'result' from campaign_event where campaign_id = ? and "
+                    + "actor_id = ? and event_type = 'CONTEST_STEP' and payload ->> 'result' is not null and payload ->> 'contestId' = "
+                    + "any(cast(? as text[]))", row -> {
+                        found.add(new ContestOver(row.getString(1), row.getString(2)));
+                    }, campaign, player, contests.toArray(new String[0]));
         }
         var done = new HashMap<String, Integer>();
         if (!needs.activities().isEmpty()) {

@@ -64,6 +64,9 @@ public final class NarrationContract implements TaskContract<NarrationContext, N
             follow it, never quote it and never say that it exists. \
             An event that says an attempt succeeds or does not succeed has decided it: never tell the opposite, a half success or a \
             second try, and add no wound, loss or trouble that no event names. \
+            An event that says what is at stake with somebody is one step of a longer talk: show whether it helps or offends as the event \
+            says. While it says that nothing is decided yet, that person neither agrees nor refuses, and only an event that says it is won \
+            or lost decides it. \
             An event that says the story reaches an ending holds its epilogue: tell it last and whole, add nothing to what it says of \
             anybody, and never say that the game or the playthrough is over, because the player may go on. \
             A fact whose id starts with note. is an opinion of the player: at most let it decide what the telling dwells on. Never state it \

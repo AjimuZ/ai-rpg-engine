@@ -35,8 +35,13 @@ The default situational modifier range is -3 to +3 after combining supported sou
 **Attempts (P22.12-A; written, not built, not run).** The check above works for activities
 ([ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)): an author gives one an attribute, a skill, a difficulty, circumstances and
 both outcomes. The player sees the difficulty, the bonus with its reasons and the exact chance before confirming; at bonus 0, 2 and 4 a
-demanding attempt succeeds 45, 64 and 79 times out of 100. A certain one is not rolled and a hopeless one is refused. The benefit for a margin of
-six or more is not written, and neither are checks for anything the author did not list.
+demanding attempt succeeds 45, 64 and 79 times out of 100. A certain one is not rolled and a hopeless one is refused. Activities have no benefit
+for a margin of six or more, and there are no checks for anything the author did not list.
+
+**Contests (P22.12-B; written, not built, not run).** Winning a person over is a race of several checks: four steps of progress win, three of strain
+lose ([ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md)). A margin of six or more counts as two steps. A way that offends strains
+the person even when it helps, and something the player knows they want is one step without a roll. The chance to win from here is shown, and a
+contest stays where it is until somebody comes back to it.
 
 ## 3. Inventory and economy
 
@@ -125,7 +130,8 @@ Relationship dimensions are pack-defined bounded values, such as trust or respec
   - `encounter-ended`: a fight the rules name ended, with the named verdict or any, wherever the NPC is (P22.7-A);
   - `deed`: a quest or a fight ended in a way its author marked with this word, for example `mercy`, where the NPC stands (P22.7-A);
   - `moment-chosen`: a moment the rules name ended for good, with the named choice, its default way out or any end, wherever the NPC is
-    (P22.11-A, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md)).
+    (P22.11-A, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md));
+  - `contest-ended`: the player won or lost a contest with the NPC (P22.12-B, section 2).
 - `companion` (optional): `{dimension, atLeast}`. The threshold must lie above the initial value.
 
 In every committed command, each declared cause found among that revision's typed events or resolved commitments moves the value of that NPC toward the player (or toward the debtor, for a promise), clamped to its bounds. A change that moves the value is stored as one immutable row that cites the causing event of the same revision, with the values before and after. A clamped no-op stores nothing. At most 256 changes are recorded per commit. An NPC is a companion exactly while its companion value toward the player is at least the threshold; the rows that cross it are marked JOINED or LEFT. A companion that stands where the player's move starts arrives with the player in the same commit, and its schedule does not apply while it is a companion. Since P22.6-A somebody away, held captive or dead does not travel along; the bond stays, and a companion who is free again goes along again ([ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).

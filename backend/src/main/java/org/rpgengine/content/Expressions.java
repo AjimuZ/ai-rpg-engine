@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.rpgengine.rules.ContestRules;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.RelationshipRules;
 
@@ -55,9 +56,11 @@ final class Expressions {
 
     /** Atoms of the social world (P22.8). */
     private static final Set<String> SOCIAL = Set.of("met", "spokenWith", "companion", "bond", "bondStage", "promise", "knows", "heard",
-            "encounterEnded", "momentOver", "chose", "succeeded");
+            "encounterEnded", "momentOver", "chose", "succeeded", "contest");
     /** Authored spellings of where a promise stands; {@code SocialFacts.PromiseState} reads them. */
     static final Set<String> PROMISE_STATES = Set.of("open", "kept", "broken", "released");
+    /** Authored spellings of how a contest ends (P22.12-B). */
+    static final Set<String> CONTEST_RESULTS = Set.of(ContestRules.Result.WON.token(), ContestRules.Result.LOST.token());
 
     private static final Set<String> VARIADIC = Set.of("add", "mul", "min", "max");
     private static final Set<String> BINARY = Set.of("sub", "div");
@@ -476,8 +479,8 @@ final class Expressions {
 
         /**
          * Analyze an atom of the social world (P22.8, ADR 0086). Whom the player met, spoke with or promised something, how a fight
-         * ended and that a moment is over (P22.11) can be asked of a dependency too. A bond, a companion, a fact and a choice are read from
-         * the raw data of this pack, so that a name nobody declares fails here and not in a campaign.
+         * ended and that a moment is over (P22.11) can be asked of a dependency too. A bond, a companion, a fact, a contest (P22.12-B) and
+         * a choice are read from the raw data of this pack, so that a name nobody declares fails here and not in a campaign.
          */
         private Interval social(String name, Object argument, String at) {
             switch (name) {
@@ -543,6 +546,21 @@ final class Expressions {
                     if (!context.attempts().contains(identifier(argument, at))) {
                         throw error("REFERENCE_UNKNOWN", at, "'" + argument + "' is no activity with a check; this pack has "
                                 + new TreeSet<>(context.attempts()));
+                    }
+                }
+                case "contest" -> {
+                    var f = new Fields(document, at, argument, context);
+                    String npc = f.ref("npc", NPC, true);
+                    String contest = f.id("id", true);
+                    f.choice("result", CONTEST_RESULTS, null);
+                    f.close();
+                    Map<?, ?> data = context.data(npc);
+                    if (data == null) {
+                        throw error("SCHEMA", PackDocument.child(at, "npc"), "Contest atoms may only name NPCs defined in this pack");
+                    }
+                    if (entry(data.get("contests"), contest) == null) {
+                        throw error("REFERENCE_UNKNOWN", PackDocument.child(at, "id"),
+                                "'" + npc + "' declares no contest '" + contest + "'");
                     }
                 }
                 case "chose" -> {

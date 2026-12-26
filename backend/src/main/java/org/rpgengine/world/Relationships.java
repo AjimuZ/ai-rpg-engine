@@ -93,7 +93,8 @@ public final class Relationships {
 
     /**
      * One typed fact of this revision that may cause a change. {@code commitment} is set for promises only. The end of a quest or of a
-     * fight has no holder, because everybody whose rules name it holds it, and says what ended and how. A gift says how it was taken.
+     * fight has no holder, because everybody whose rules name it holds it, and says what ended and how. The end of a contest says the same,
+     * and concerns only the person it was with (P22.12-B). A gift says how it was taken.
      */
     private record Occurrence(long sequence, RelationshipRules.Trigger trigger, UUID holder, UUID subject,
             UUID commitment, String ended, String how) {
@@ -311,6 +312,14 @@ public final class Relationships {
                             found.add(new Occurrence(row.getLong(1), trigger, null, player, null, row.getString(3), row.getString(4)));
                         }
                     }, campaign, at.revision(), player);
+            // Only the step that decides a contest names a result (P22.12-B).
+            jdbc.query("select sequence, payload ->> 'counterpartyActorId', payload ->> 'contestId', payload ->> 'result' from "
+                    + "campaign_event where campaign_id = ? and state_revision = ? and actor_id = ? and event_type = 'CONTEST_STEP' and "
+                    + "payload ->> 'result' is not null order by sequence", row -> {
+                        String contest = row.getString(3);
+                        found.add(new Occurrence(row.getLong(1), RelationshipRules.Trigger.CONTEST_ENDED, UUID.fromString(row.getString(2)),
+                                player, null, contest.substring(contest.lastIndexOf('/') + 1), row.getString(4)));
+                    }, campaign, at.revision(), player);
         }
         // A promise that only the debtor says is kept moves no value (P22.5-C, ADR 0079): the engine did not see it kept.
         jdbc.query("select c.resolved_event_sequence, c.status, c.creditor_actor_id, c.debtor_actor_id, c.id from "
@@ -341,7 +350,7 @@ public final class Relationships {
                 if (holder.id.equals(occurrence.subject())) {
                     continue;
                 }
-                var causes = occurrence.holder() == null
+                var causes = occurrence.ended() != null
                         ? holder.rules.causesOf(occurrence.trigger(), occurrence.ended(), occurrence.how())
                         : occurrence.trigger() == RelationshipRules.Trigger.GIFT ? holder.rules.given(occurrence.how())
                         : holder.rules.causesOf(occurrence.trigger());

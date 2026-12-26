@@ -67,6 +67,8 @@ public class CommandRuleCatalogs {
             "ARRANGE_MEETING",
             // And so are the choices of a moment, and what comes of them (P22.11).
             "CHOOSE_MOMENT",
+            // What a person can be won over for is one too (P22.12-B).
+            "CONTEST_STEP",
             // WAIT needs no definition to be legal, but a clock predicate can become true as it passes (P10.4).
             // It uses the catalog when one is available and never fails for lack of it (see Content#optional).
             "WAIT");

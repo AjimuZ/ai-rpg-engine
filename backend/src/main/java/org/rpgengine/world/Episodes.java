@@ -81,6 +81,8 @@ public final class Episodes {
         SCENE(false, false),
         /** What the player's character decided in an authored moment with the person. */
         CHOICE(true, false),
+        /** The person was won over, or will not be for now (P22.12-B). */
+        CONTEST(true, false),
         /** The person began to travel with the player's character. */
         JOINED(true, false),
         /** The person stopped travelling with them. */
@@ -247,6 +249,9 @@ public final class Episodes {
             case "PROMISE_RELEASED" -> "absent".equals(token(payload, "cause")) || "together".equals(token(payload, "cause")) ? null
                     : promise(sequence, Kind.PROMISE_RELEASED, payload, true);
             case "MEETING_DECLINED" -> new Moment(sequence, Kind.TALK, people(payload, "counterpartyActorId"), true);
+            // Until it is decided a contest is talk between the two.
+            case "CONTEST_STEP" -> new Moment(sequence, token(payload, "result") == null ? Kind.TALK : Kind.CONTEST,
+                    people(payload, "counterpartyActorId"), true);
             case "LIFE_CHANGED" -> {
                 var kind = life(token(payload, "before"), token(payload, "after"));
                 yield kind == null ? null : new Moment(sequence, kind, people(payload, "subjectActorId"), true);

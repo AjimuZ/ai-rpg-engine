@@ -366,6 +366,7 @@ advances it.
 | `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `EFFECT_UNSUPPORTED`, `ACTIVITY_CLOSED`, since P22.12-A `PREREQUISITE_UNMET`, `RESOURCE_INSUFFICIENT` or `TIME_ILLEGAL`) |
 | `ARRANGE_MEETING` (P22.10-D) | `personActorId`, `locationId` (1..256), `day` (integer from 1), `partOfDay` (1..256) | [Below](#p2210-d-meetings) (`ACTOR_UNAVAILABLE`, `MEETING_UNAVAILABLE`) |
 | `CHOOSE_MOMENT` (P22.11-A) | `momentId`, `choiceId` (1..256 each) | [Below](#p2211-a-moments) (`MOMENT_UNAVAILABLE`, `EFFECT_UNSUPPORTED` or `RESOURCE_INSUFFICIENT`) |
+| `CONTEST_STEP` (P22.12-B) | `personActorId`, `contestId`, `stepId` (1..256 each) | [Below](#p2212-b-contests) (`ACTOR_UNAVAILABLE`, `CONTEST_UNAVAILABLE`, `EFFECT_UNSUPPORTED` or `PREREQUISITE_UNMET`) |
 
 The rest policy, not the payload, decides the duration, the interruption chance, the restored amounts and
 the conditions removed. A policy with an interruption chance reserves one durable percentile draw: a draw
@@ -876,6 +877,45 @@ one. The instruction has the narrator bring the telling up to the decision and l
 moment is about and is there remembers the choice (`CHOICE`), or a moment that only told something (`SCENE`), and whoever stands by has seen
 it. A moment that names nobody in `with`, and one that passes, leave no memory.
 
+### P22.12-B contests
+
+Decision: [ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md). Written, not built and not run.
+
+`CONTEST_STEP` {`personActorId`, `contestId`, `stepId`} takes one step in a contest that the pack gives a person. `contestId` is the person's own
+name for it, and `stepId` one of its approaches or wants. The gate asks in this order:
+
+1. the person is somebody else and perceived here (`ACTOR_UNAVAILABLE`);
+2. the contest is open and offers this step (`CONTEST_UNAVAILABLE`, one answer for all). The person is `ACTIVE`; the player's character uses the
+   vocabulary of the contest; it was not won, and not lost fewer than `againAfterDays` calendar days ago; its condition and that of the approach
+   hold; the player knows the fact of a want and has not given it in this round;
+3. the engine can carry out what comes of either end (`EFFECT_UNSUPPORTED`);
+4. some pair of dice would bring the approach off (`PREREQUISITE_UNMET`).
+
+The resolver gets the same figures under the locks of the command. For an approach it draws two ten-sided dice, ordinals 0 and 1, before
+anything else draws, also when every pair would succeed; a want draws none.
+
+| Step | Progress | Strain |
+| --- | --- | --- |
+| A success | 1, or 2 when the total beats the score by six or more | 0 |
+| A failure | 0 | 1 |
+| An approach that offends now | as above | 1 more, unless this step wins |
+| A want | 1 | 0 |
+
+Progress 4 wins, else strain 3 loses. Winning runs `effects`, losing runs `setback`. A step takes no world time.
+
+The public event `CONTEST_STEP` (v1) has `actorId`, `counterpartyActorId`, `contestId` (`<definition of the person>/<own name>`), `name` and `locale`,
+`stepId`, `statement` and `statementLocale` (the words of the step), `round` from 1, `day`, `gained`, `pressed`, `goal` and `pressure` (after the
+step), for an approach `attempt` as in [an activity](#p2210-c-activities), `offence` and `offenceLocale` when it offends, and on the step that
+decides `result` (`won` or `lost`), `outcome` and `outcomeLocale`. These events are the only record of a contest: the last ones say its round,
+where it stands, which wants were given and whether it is over. A unique index (V56) refuses the same standing twice in a round. A retried command
+answers from its receipt, which has `attempt` and `contest` (`gained`, `pressed`, `goal`, `goalMax`, `pressure`, `pressureMax`, `result`, `againAfterDays`)
+and names `personActorId`.
+
+The narrator is told what was tried, whether it helped or helped a lot, why it offended, and either how the contest ended or that nothing is
+decided, without a figure. The instruction has it let the person give in or refuse for good only when the statement says so. The person
+remembers a step as talk (`TALK`) and the one that decides as `CONTEST`; whoever stands by has seen it. The condition `contest` and the cause
+`contest-ended` count with the command that decides.
+
 ### P22.6-A lives
 
 Decision: [ADR 0080](adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md). Written, not built and not run.
@@ -929,6 +969,7 @@ operation, never reused by another one and never re-rolled for it.
 | `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C), after a failed attempt the one of its setback (P22.12-A) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `ARRANGE_MEETING` | One open promise, or nothing after a no (P22.10-D) | 0 s | `PROMISE_MADE` or `MEETING_DECLINED` |
 | `CHOOSE_MOMENT` | The open moment is over; exact payment of costs and items, then the effect program (P22.11-A) | 0 s | `MOMENT_ENDED`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
+| `CONTEST_STEP` | Nothing until the contest is decided, then the effect program of that end (P22.12-B) | 0 s | `CONTEST_STEP`, then as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
 | `TRANSFER_ITEM` | Units move to the recipient (reassign, merge or split). Nothing moves when the recipient refuses the item (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)); the receipt line is then `DECLINED` instead of `GIVEN` | 0 s | `ITEM_TRANSFERRED` {fromActorId, toActorId, itemInstanceId, definitionId, quantity} and, when the recipient has a taste for the item, `reception`; or `GIFT_DECLINED` {fromActorId, toActorId, definitionId, quantity} |
 | `TRADE_ITEMS` | Both legs move in one commit, offered first | 0 s | `ITEM_TRADED` {actorId, counterpartyActorId, offered, requested, givenValue, receivedValue} |
@@ -1372,7 +1413,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v17`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v18`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as

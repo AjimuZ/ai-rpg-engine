@@ -249,6 +249,25 @@ public final class PackLocalization {
                 for (var topic : (List<Map<String, Object>>) data.getOrDefault("topics", List.of())) {
                     add(definition.id(), "/topics/" + topic.get("id"), topic, definition.id(), visibility, "npc", "ask");
                 }
+                // What an NPC can be won over for is read when the player can try it (P22.12-B): nothing of it is public text of the pack.
+                for (var contest : entries(data, "contests")) {
+                    String prefix = "/contests/" + contest.get("id");
+                    add(definition.id(), prefix, contest, definition.id(), "secret", "npc", "name", "opening", "success", "failure");
+                    for (var approach : entries(contest, "approaches")) {
+                        String at = prefix + "/approaches/" + approach.get("id");
+                        add(definition.id(), at, approach, definition.id(), "secret", "npc", "text");
+                        for (var modifier : entries(approach, "modifiers")) {
+                            add(definition.id(), at + "/modifiers/" + modifier.get("id"), modifier, definition.id(), "secret", "npc",
+                                    "why");
+                        }
+                        if (approach.get("offends") instanceof Map<?, ?> offence) {
+                            add(definition.id(), at + "/offends", (Map<String, Object>) offence, definition.id(), "secret", "npc", "why");
+                        }
+                    }
+                    for (var want : entries(contest, "wants")) {
+                        add(definition.id(), prefix + "/wants/" + want.get("id"), want, definition.id(), "secret", "npc", "text");
+                    }
+                }
                 // What a bond can become is read when it does (P22.7-B), so like a fact it is no public text of the pack.
                 if (data.get("relationship") instanceof Map<?, ?> bond && bond.get("stages") instanceof Map<?, ?> stages) {
                     for (var stage : (List<Map<String, Object>>) stages.get("steps")) {
@@ -443,6 +462,17 @@ public final class PackLocalization {
             };
         }
 
+        /** Longest text a field of a contest can hold in any language (P22.12-B). */
+        private static int contestLimit(String field) {
+            return switch (field.substring(field.lastIndexOf('/') + 1)) {
+                case "name" -> PackCompiler.CONTEST_NAME_MAX;
+                case "opening" -> PackCompiler.CONTEST_OPENING_MAX;
+                case "text" -> PackCompiler.CONTEST_STEP_MAX;
+                case "why" -> PackCompiler.ATTEMPT_WHY_MAX;
+                default -> PackCompiler.CONTEST_OUTCOME_MAX;
+            };
+        }
+
         /** Compile one overlay, rejecting duplicate keys, policy changes and protected-text rewrites at their source. */
         private void overlay(PackDocument document, String locale) {
             Fields root = fields(document);
@@ -460,6 +490,7 @@ public final class PackLocalization {
                                 : PackCompiler.ACTIVITY_TEXT_MAX
                         : attempt.matches() ? attempt.group(1).endsWith("why") ? PackCompiler.ATTEMPT_WHY_MAX
                                 : PackCompiler.ATTEMPT_OUTCOME_MAX
+                        : key.field().startsWith("/contests/") ? contestLimit(key.field())
                         : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
                         : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX

@@ -43,7 +43,7 @@ class RelationshipRulesTest {
 
     /**
      * An ending is named as the campaign knows it: the quest and the fight by their canonical ID, a deed by every ending of the closure
-     * that shows it. Without an outcome or a verdict every one counts.
+     * that shows it, and a contest by the person's own name for it. Without an outcome, a verdict or a result every one counts.
      */
     @Test
     void readsTheEndingsACauseNames() {
@@ -55,7 +55,9 @@ class RelationshipRulesTest {
                 Map.of("on", "deed", "deed", "mercy", "dimension", "trust", "delta", 4, "limit", 8),
                 Map.of("on", "deed", "deed", "cruelty", "dimension", "trust", "delta", -4),
                 Map.of("on", "moment-chosen", "moment", "gate", "choice", "light", "dimension", "trust", "delta", 5),
-                Map.of("on", "moment-chosen", "moment", "gate", "dimension", "trust", "delta", -1))),
+                Map.of("on", "moment-chosen", "moment", "gate", "dimension", "trust", "delta", -1),
+                Map.of("on", "contest-ended", "contest", "key", "result", "won", "dimension", "trust", "delta", 6),
+                Map.of("on", "contest-ended", "contest", "key", "dimension", "trust", "delta", -2))),
                 id -> "harbor#" + id, Map.of("mercy", Set.of(mercy)), Map.of());
         assertEquals(List.of(1), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "done"));
         assertEquals(List.of(), deltas(rules, Trigger.QUEST_ENDED, "harbor#ferry", "lost"));
@@ -66,6 +68,9 @@ class RelationshipRulesTest {
         assertEquals(List.of(5, -1), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#gate", "light"));
         assertEquals(List.of(-1), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#gate", "otherwise"));
         assertEquals(List.of(), deltas(rules, Trigger.MOMENT_CHOSEN, "harbor#ferry", "light"));
+        assertEquals(List.of(6, -2), deltas(rules, Trigger.CONTEST_ENDED, "key", "won"));
+        assertEquals(List.of(-2), deltas(rules, Trigger.CONTEST_ENDED, "key", "lost"));
+        assertEquals(List.of(), deltas(rules, Trigger.CONTEST_ENDED, "harbor#key", "won"));
         assertEquals(8, rules.causes().get(3).limit());
         assertThrows(IllegalArgumentException.class, () -> new Cause(Trigger.DEED, "trust", 1));
     }

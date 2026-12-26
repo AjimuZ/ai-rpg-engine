@@ -6,10 +6,10 @@
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
  * result: only costs, times, limits and chances the server listed are stated.
  */
-import { ActionActivity, ActionAmount, ActionAttempt, ActionItem, ActionListing, ActionMoment, ActionPromise, ActionSlot, ActionUnits, ActionUse, circumstanceSum, Difficulty } from './campaign-actions-protocol';
+import { ActionActivity, ActionAmount, ActionAttempt, ActionContest, ActionContestStep, ActionItem, ActionListing, ActionMoment, ActionPromise, ActionSlot, ActionUnits, ActionUse, circumstanceSum, Difficulty } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
 import { PanelAttribute, PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
-import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, meetingOf, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
+import { ActionChoice, ActionRefusal, contestOf, firstRecipient, firstTargets, MAX_PROMISE_TEXT, meetingOf, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
 import { Phrase, plain, within } from './phrase';
 
 /** One line of the list: a button when `choice` is present, otherwise something the player has but cannot do now. */
@@ -125,10 +125,14 @@ function needs(taken: { readonly costs: readonly ActionAmount[]; readonly items:
     : within((items) => $localize`:@@campaign.actions.usesUp:Uses up ${items}:items:.`, unitsPhrase(taken.items, wording.locale))];
 }
 
+function percentText(percent: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
+}
+
 /** How many attempts out of a hundred succeed, in words. */
 function chanceMessage(percent: number, locale: string): string {
   if (percent === 100) return $localize`:@@campaign.actions.attemptCertain:This cannot go wrong, so it takes no roll to succeed.`;
-  const chance = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
+  const chance = percentText(percent, locale);
   return $localize`:@@campaign.actions.attemptChance:Chance of success: ${chance}:chance:.`;
 }
 
@@ -143,8 +147,8 @@ function difficultyMessage(difficulty: Difficulty): string {
   }
 }
 
-/** Everything that decides an attempt, one sentence each: how hard it is, what the character adds and why, the chance and what is lost. */
-function attemptFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] {
+/** What something is rolled with, one sentence each: how hard it is, and what the character adds and why. */
+function rollFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] {
   const signed = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0, signDisplay: 'exceptZero' });
   const score = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(attempt.score);
   const difficulty = difficultyMessage(attempt.difficulty);
@@ -156,10 +160,16 @@ function attemptFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] 
   const capped = circumstanceSum(attempt.circumstances) !== attempt.circumstances.reduce((sum, counting) => sum + counting.amount, 0);
   return [plain($localize`:@@campaign.actions.attemptDifficulty:Difficulty: ${difficulty}:difficulty:. Two ten-sided dice and your bonus have to reach ${score}:score:.`),
     within((reasons) => $localize`:@@campaign.actions.attemptBonus:Your bonus is ${bonus}:bonus:: ${reasons}:reasons:.`, listed(parts, wording.locale)),
-    capped ? plain($localize`:@@campaign.actions.attemptCap:What helps or hinders counts for three at most.`) : [],
-    plain(chanceMessage(attempt.percent, wording.locale)),
+    capped ? plain($localize`:@@campaign.actions.attemptCap:What helps or hinders counts for three at most.`) : []];
+}
+
+/** Everything that decides an attempt, one sentence each: what it is rolled with, the chance and what is lost. */
+function attemptFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] {
+  return [...rollFacts(attempt, wording), plain(chanceMessage(attempt.percent, wording.locale)),
     attempt.percent === 100 ? [] : plain($localize`:@@campaign.actions.attemptSpent:If it does not succeed, the time and everything it takes are spent all the same.`)];
 }
+
+function hopelessMessage(): string { return $localize`:@@campaign.actions.attemptHopeless:This is beyond you for now: no roll could succeed.`; }
 
 /**
  * The line beside an activity: how long it takes, with the chance of one that can fail, or, when it cannot begin now, why. The engine
@@ -170,7 +180,7 @@ function activityDetail(activity: ActionActivity, wording: ActionWording): Phras
     return sentences(plain(takesMessage(activity.seconds, wording.locale)), activity.attempt === null ? [] : plain(chanceMessage(activity.attempt.percent, wording.locale)));
   }
   if (activity.blocked === 'COMMAND_PREREQUISITE_UNMET' && activity.attempt !== null) {
-    return plain($localize`:@@campaign.actions.attemptHopeless:This is beyond you for now: no roll could succeed.`);
+    return plain(hopelessMessage());
   }
   if (activity.blocked !== 'COMMAND_ACTIVITY_CLOSED') return sentences(plain(blockedMessage(activity.blocked)), ...needs(activity, wording));
   if (activity.limit?.left === 0) {
@@ -257,6 +267,35 @@ function meetingRows(listing: ActionListing): ActionRow[] {
     meetLabel(personName(listing, meeting.actorId), [{ text: meeting.place.text, lang: meeting.place.locale }])));
 }
 
+/** How a step can go: its chance, or that the person wants it. A step that cannot fail is rolled all the same, because a high roll counts twice. */
+function stepChance(step: ActionContestStep, locale: string): string {
+  if (step.attempt === null) return $localize`:@@campaign.actions.contestWanted:They want this, so it always helps.`;
+  return step.attempt.percent === 100 ? $localize`:@@campaign.actions.contestCertain:This cannot go wrong; the roll decides how much it helps.` : chanceMessage(step.attempt.percent, locale);
+}
+
+/** That a step strains the person, with the author's reason, or nothing when it does not. */
+function offenceMessage(step: ActionContestStep): Phrase {
+  return step.offends === null ? [] : within((why) => $localize`:@@campaign.actions.contestOffends:It also offends: ${why}:why:.`, [{ text: step.offends.text, lang: step.offends.locale }]);
+}
+
+/** What one person can be won over for, under a title with both: how they face the player, how far it has come, and what can be tried. */
+function contestGroup(listing: ActionListing, contest: ActionContest, wording: ActionWording): ActionGroup {
+  const numbers = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 });
+  const [goal, goalMax, pressure, pressureMax] = [contest.goal, contest.goalMax, contest.pressure, contest.pressureMax].map((figure) => numbers.format(figure));
+  const chance = percentText(contest.percent, wording.locale);
+  const name = personName(listing, contest.actorId);
+  return { id: `contest-${contest.actorId}-${encodeURIComponent(contest.contestId)}`, note: '',
+    title: within((stake) => $localize`:@@campaign.actions.contestTitle:Win over ${name}:name:: ${stake}:stake:`, [{ text: contest.name.text, lang: contest.name.locale }]),
+    intro: [[{ text: contest.opening.text, lang: contest.opening.locale }],
+      plain($localize`:@@campaign.actions.contestStanding:Progress: ${goal}:goal: of ${goalMax}:goalMax:. Strain: ${pressure}:pressure: of ${pressureMax}:pressureMax:. You win when the progress is complete and lose when the strain is.`),
+      plain($localize`:@@campaign.actions.contestChance:Chance to win from here with the best step every time: ${chance}:chance:.`)],
+    rows: contest.steps.map((step): ActionRow => {
+      const choice: ActionChoice = { kind: 'contest', personActorId: contest.actorId, contestId: contest.contestId, stepId: step.stepId };
+      return { key: rowKey(choice), label: [{ text: step.text.text, lang: step.text.locale }],
+        detail: sentences(plain(step.blocked === null ? stepChance(step, wording.locale) : hopelessMessage()), offenceMessage(step)), choice: step.blocked === null ? choice : null };
+    }) };
+}
+
 function courtLabel(name: string, step: RomanceStep): string {
   switch (step) {
     case 'interested': return $localize`:@@campaign.actions.courtInterested:Tell ${name}:name: that you like them`;
@@ -300,7 +339,8 @@ function sceneGroup(moment: ActionMoment, wording: ActionWording): ActionGroup {
 
 /**
  * The groups of the list, in the order the page shows them: a scene that waits for a decision, scenes that deepen a bond, romance,
- * questions, talking, promising, meetings, open promises, places, quests, abilities, items, activities, time. A group without a row is left out, so an empty result means nothing is possible here.
+ * questions, what people can be won over for, talking, promising, meetings, open promises, places, quests, abilities, items, activities,
+ * time. A group without a row is left out, so an empty result means nothing is possible here.
  *
  * @param draft the words in the composer; the rows for talking and promising carry them exactly as written and stay unusable while there
  *   are none
@@ -313,6 +353,7 @@ export function actionGroups(listing: ActionListing, draft: string, wording: Act
       rows: topicRows(listing, true, plain($localize`:@@campaign.actions.moment:This changes what you are to each other. It happens only once.`)) },
     { id: 'romance', title: plain($localize`:@@campaign.actions.romanceTitle:Romance`), note: '', rows: romanceRows(listing) },
     { id: 'ask', title: plain($localize`:@@campaign.actions.askTitle:Ask about something`), note: '', rows: topicRows(listing, false) },
+    ...listing.contests.map((contest) => contestGroup(listing, contest, wording)),
     { id: 'talk', title: plain($localize`:@@campaign.actions.sayTitle:Talk to someone here`), note,
       rows: listing.people.map((who) => row({ kind: 'say', recipientActorId: who.actorId, text: draft }, plain(sayLabel(who.name)))) },
     { id: 'promise', title: plain($localize`:@@campaign.actions.promiseTitle:Make a promise`), note,
@@ -374,6 +415,10 @@ export function choiceMessage(listing: ActionListing, choice: ActionChoice, loca
       const place = meetingOf(listing, choice)?.place;
       return meetLabel(personName(listing, choice.personActorId), [{ text: place?.text ?? choice.locationId, lang: place?.locale ?? null }]);
     }
+    case 'contest': {
+      const name = personName(listing, choice.personActorId);
+      return within((step) => $localize`:@@campaign.actions.contestStep:With ${name}:name:: ${step}:step:`, named(contestOf(listing, choice)?.step.text ?? null, choice.stepId));
+    }
     case 'court': return plain(courtLabel(courtedName(listing, choice.personActorId), choice.step));
     case 'part': return plain(partLabel(courtedName(listing, choice.personActorId)));
     case 'travel': return goLabel(nameOf(listing.destinations.find((place) => place.destinationId === choice.destinationId), choice.destinationId));
@@ -430,6 +475,9 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
   } else if (choice.kind === 'meet') {
     facts.push(plain($localize`:@@campaign.actions.meetFact:The answer is yes or no. Asking takes no time.`),
       plain($localize`:@@campaign.actions.meetBinds:A yes is a promise: be there before that time is over, or it is broken.`));
+  } else if (choice.kind === 'contest') {
+    const step = contestOf(listing, choice)?.step;
+    if (step !== undefined) facts.push(...contestFacts(step, wording));
   } else if (choice.kind === 'court') {
     facts.push(plain($localize`:@@campaign.actions.courtFact:The answer is yes, not yet or no. Asking costs nothing.`),
       plain($localize`:@@campaign.actions.courtAgain:After “not yet” you can ask again from the next day. A no is final.`));
@@ -471,6 +519,16 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     if (decision !== undefined) facts.push(plain(takesMessage(0, wording.locale)), ...needs(decision, wording));
   }
   return facts.filter((fact) => fact.length > 0);
+}
+
+/** Everything that decides a step to win somebody over, one sentence each: what it is rolled with, what it can bring and that it takes no time. */
+function contestFacts(step: ActionContestStep, wording: ActionWording): Phrase[] {
+  return [...(step.attempt === null ? [] : rollFacts(step.attempt, wording)), plain(stepChance(step, wording.locale)),
+    step.attempt === null ? plain($localize`:@@campaign.actions.contestWantedFact:It takes no roll and is one step of progress.`)
+      : plain($localize`:@@campaign.actions.contestFact:A success is one step of progress, or two when you beat the score by six or more.`),
+    step.attempt === null || step.attempt.percent === 100 ? [] : plain($localize`:@@campaign.actions.contestStrain:A failure is one step of strain.`),
+    ...(step.offends === null ? [] : [offenceMessage(step), plain($localize`:@@campaign.actions.contestOffendsFact:That is one more step of strain, unless this wins it.`)]),
+    plain(takesMessage(0, wording.locale))];
 }
 
 /** What ends a promise under these terms, one sentence each. */

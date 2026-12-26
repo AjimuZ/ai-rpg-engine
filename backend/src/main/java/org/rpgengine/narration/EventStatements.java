@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.rpgengine.inference.contract.PublicFact;
@@ -245,6 +246,7 @@ public final class EventStatements {
                         : (it ? person + " non accetta di incontrare " + actor : person + " does not agree to meet " + actor)
                                 + ": \"" + terms + "\"";
             }
+            case "CONTEST_STEP" -> contest(it, payload, names);
             case "PROMISE_KEPT", "PROMISE_BROKEN", "PROMISE_RELEASED" -> {
                 String debtor = name(payload, "debtorActorId", names);
                 String creditor = name(payload, "creditorActorId", names);
@@ -793,6 +795,36 @@ public final class EventStatements {
             default -> null;
         };
         return text == null || text.length() > PublicFact.MAX_TEXT ? Optional.empty() : Optional.of(text);
+    }
+
+    /**
+     * State one step in a contest with a person (P22.12-B): what was tried, whether it helped or offended, and either how the contest
+     * ended or that nothing is decided. Neither the dice nor the figures are told.
+     */
+    private static String contest(boolean it, JsonNode payload, Map<UUID, String> names) {
+        String actor = name(payload, "actorId", names);
+        String person = name(payload, "counterpartyActorId", names);
+        String stake = token(payload, "name");
+        String words = token(payload, "statement");
+        Long gained = number(payload, "gained");
+        String offence = payload.has("offence") ? token(payload, "offence") : "";
+        String result = payload.has("result") ? token(payload, "result") : "";
+        String outcome = payload.has("outcome") ? token(payload, "outcome") : "";
+        if (actor == null || person == null || stake == null || words == null || gained == null || gained < 0 || offence == null
+                || result == null || outcome == null || !Set.of("", "won", "lost").contains(result)
+                || result.isEmpty() != outcome.isEmpty()) {
+            return null;
+        }
+        String help = gained == 0 ? it ? " Non serve." : " It does not help." : gained == 1 ? it ? " Aiuta." : " It helps."
+                : it ? " Aiuta molto." : " It helps a lot.";
+        String end = switch (result) {
+            case "won" -> (it ? " Alla fine il confronto è vinto: \"" : " In the end it is won: \"") + outcome + "\"";
+            case "lost" -> (it ? " Alla fine il confronto è perso: \"" : " In the end it is lost: \"") + outcome + "\"";
+            default -> it ? " Nulla è ancora deciso." : " Nothing is decided yet.";
+        };
+        return (it ? actor + " parla con " + person + ", in gioco c'è \"" : actor + " talks with " + person + "; at stake is \"")
+                + stake + "\": \"" + words + "\"." + help
+                + (offence.isEmpty() ? "" : (it ? " Offende: \"" : " It offends: \"") + offence + "\".") + end;
     }
 
     /**

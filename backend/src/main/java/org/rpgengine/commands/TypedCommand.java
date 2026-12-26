@@ -40,7 +40,8 @@ import org.rpgengine.world.RomanceRules;
  * ({@link ReleasePromise}). Since P22.7-D the player can ask somebody for the next step of a romance ({@link AskRomance}) and step
  * back from it ({@link EndRomance}), and since P22.10-C spend time on something the adventure offers at a place
  * ({@link DoActivity}), and since P22.10-D propose a meeting to somebody ({@link ArrangeMeeting}), and since P22.11 choose in a moment
- * that waits for it ({@link ChooseMoment}). Unknown types fail closed.
+ * that waits for it ({@link ChooseMoment}), and since P22.12-B take a step in a contest with somebody ({@link ContestStep}). Unknown
+ * types fail closed.
  * Structural decoding here
  * is followed by current-state rule validation in {@link CommandRules}; resolution
  * remains backend-owned (P07.4). Every value is immutable and can reproduce its exact
@@ -57,7 +58,7 @@ public sealed interface TypedCommand
         TypedCommand.SettleEncounter, TypedCommand.CombatUseDraft, TypedCommand.LearnDraft,
         TypedCommand.AdvanceCharacter, TypedCommand.ClaimLoot, TypedCommand.KeepPromise, TypedCommand.ReleasePromise,
         TypedCommand.AskRomance, TypedCommand.EndRomance, TypedCommand.DoActivity, TypedCommand.ArrangeMeeting,
-        TypedCommand.ChooseMoment {
+        TypedCommand.ChooseMoment, TypedCommand.ContestStep {
     /** @return registered, case-sensitive wire identifier */
     String type();
 
@@ -319,6 +320,11 @@ public sealed interface TypedCommand
                     fields(payload, "momentId", "choiceId");
                     yield new ChooseMoment(text(payload.get("momentId"), 256), text(payload.get("choiceId"), 256));
                 }
+                case "CONTEST_STEP" -> {
+                    fields(payload, "personActorId", "contestId", "stepId");
+                    yield new ContestStep(CampaignCommandJson.uuid(payload.get("personActorId")), text(payload.get("contestId"), 256),
+                            text(payload.get("stepId"), 256));
+                }
                 case "ARRANGE_MEETING" -> {
                     fields(payload, "personActorId", "locationId", "day", "partOfDay");
                     if (!(payload.get("day") instanceof BigInteger day)) {
@@ -343,7 +349,7 @@ public sealed interface TypedCommand
                 "COMBAT_USE_ITEM", "COMBAT_USE_ABILITY", "SET_REACTION_POLICY", "ANSWER_OFFER", "READY_ITEM", "ASSESS",
                 "WITHDRAW", "SETTLE_ENCOUNTER", "COMBAT_USE_DRAFT", "LEARN_DRAFT", "ADVANCE_CHARACTER", "CLAIM_LOOT",
                 "KEEP_PROMISE", "RELEASE_PROMISE", "ASK_ROMANCE", "END_ROMANCE", "DO_ACTIVITY",
-                "ARRANGE_MEETING", "CHOOSE_MOMENT").contains(type);
+                "ARRANGE_MEETING", "CHOOSE_MOMENT", "CONTEST_STEP").contains(type);
     }
 
     /**
@@ -1016,6 +1022,29 @@ public sealed interface TypedCommand
         public String type() { return "CHOOSE_MOMENT"; }
         /** @return the moment and the choice */
         public Map<String, Object> payload() { return Map.of("momentId", momentId, "choiceId", choiceId); }
+    }
+
+    /**
+     * Request to take one step in a contest with a person (P22.12-B). The intention names whom, which contest and which of its ways to try
+     * or known wants; how the contest stands, whether the step is open, its figures and what comes of it are read from the campaign.
+     *
+     * @param personActorId who is to be won over
+     * @param contestId the contest, by its ID within that person's definition
+     * @param stepId the approach or the want, by its ID within that contest
+     */
+    record ContestStep(UUID personActorId, String contestId, String stepId) implements TypedCommand {
+        /** Require bounded stable identities. */
+        public ContestStep {
+            if (personActorId == null) { throw invalid(); }
+            contestId = text(contestId, 256);
+            stepId = text(stepId, 256);
+        }
+        /** @return the fixed identifier */
+        public String type() { return "CONTEST_STEP"; }
+        /** @return the person, the contest and the step */
+        public Map<String, Object> payload() {
+            return Map.of("personActorId", personActorId.toString(), "contestId", contestId, "stepId", stepId);
+        }
     }
 
     /**

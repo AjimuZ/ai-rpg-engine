@@ -11,7 +11,7 @@ const KNOWN = ['LOCAL_ADMISSION_DENIED', 'COMMAND_INPUT_MALFORMED', 'COMMAND_BOD
   'COMMAND_ABILITY_UNAVAILABLE', 'COMMAND_PREREQUISITE_UNMET', 'COMMAND_TARGET_ILLEGAL', 'COMMAND_RESOURCE_INSUFFICIENT',
   'COMMAND_CONTENT_UNAVAILABLE', 'COMMAND_EFFECT_UNSUPPORTED', 'COMMAND_ITEM_UNAVAILABLE', 'COMMAND_EQUIPMENT_ILLEGAL',
   'COMMAND_QUANTITY_ILLEGAL', 'COMMAND_TRADE_REFUSED', 'COMMAND_QUEST_UNAVAILABLE', 'COMMAND_TIME_ILLEGAL', 'COMMAND_REST_UNAVAILABLE', 'COMMAND_ACTIVITY_UNAVAILABLE', 'COMMAND_ACTIVITY_CLOSED', 'COMMAND_MEETING_UNAVAILABLE',
-  'COMMAND_MOMENT_UNAVAILABLE',
+  'COMMAND_MOMENT_UNAVAILABLE', 'COMMAND_CONTEST_UNAVAILABLE',
   'COMMAND_ENCOUNTER_UNAVAILABLE',
   'COMMAND_TURN_UNAVAILABLE', 'COMMAND_ACTION_POINTS_INSUFFICIENT', 'COMMAND_ZONE_UNAVAILABLE', 'COMMAND_SPEECH_LIMIT_REACHED',
   'COMMAND_INTERACTION_UNAVAILABLE', 'COMMAND_ATTACK_UNAVAILABLE', 'COMMAND_GUARD_UNAVAILABLE', 'COMMAND_REACTION_UNAVAILABLE', 'COMMAND_ACTION_PREVENTED', 'COMMAND_OFFER_UNAVAILABLE', 'COMMAND_ADVANCEMENT_UNAVAILABLE', 'COMMAND_LOOT_UNAVAILABLE',
@@ -108,6 +108,26 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
       { success: true, dice: [7, 5, 1], bonus: 4, score: 12 }, { success: 'yes', dice: [7, 5], bonus: 4, score: 12 }]) {
       expect(() => parseReceipt({ ...receipt(2), attempt: broken }), JSON.stringify(broken)).toThrow();
     }
+  });
+
+  it('tells how a contest stands and how it ended', /** P22.12-B: a result the figures do not lead to is refused. */ () => {
+    const plain = parseReceipt(receipt(2));
+    expect('contest' in plain).toBe(false);
+    const open = { gained: 1, pressed: 0, goal: 1, goalMax: 4, pressure: 2, pressureMax: 3, result: null, againAfterDays: null };
+    const lost = { ...open, gained: 0, pressed: 1, pressure: 3, result: 'lost', againAfterDays: 2 };
+    const told = (contest: unknown) => {
+      const before = receiptLines(plain, 'en');
+      return receiptLines(parseReceipt({ ...receipt(2), contest }), 'en').filter((line) => !before.includes(line));
+    };
+    expect(told(open)).toEqual(['Progress: 1 of 4. Strain: 2 of 3.']);
+    expect(told({ ...open, goal: 4, result: 'won' })).toEqual(['Progress: 4 of 4. Strain: 2 of 3.', 'You won them over.']);
+    expect(told(lost)).toEqual(['Progress: 1 of 4. Strain: 3 of 3.', 'You did not win them over. You can try again in 2 days.']);
+    expect(told({ ...lost, againAfterDays: 1 })[1]).toBe('You did not win them over. You can try again tomorrow.');
+    for (const broken of [null, {}, { ...open, result: 'won' }, { ...open, goal: 4 }, { ...open, goal: 5, result: 'won' }, { ...lost, result: 'won' }, { ...lost, pressure: 4 },
+      { ...lost, againAfterDays: null }, { ...lost, againAfterDays: 0 }, { ...open, againAfterDays: 2 }, { ...open, goal: -1 }, { ...open, result: 'open' }]) {
+      expect(() => parseReceipt({ ...receipt(2), contest: broken }), JSON.stringify(broken)).toThrow();
+    }
+    expect(commandTypeLabel('CONTEST_STEP')).toBe('Win someone over');
   });
 
   it('tells once that the standard tactic was played, and nothing for a code it does not know', /** P12.3-B.3: the code never reaches the page. */ () => {

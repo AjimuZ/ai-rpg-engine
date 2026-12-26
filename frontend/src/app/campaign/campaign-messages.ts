@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelCalendar, PanelClock, PanelCondition, PanelDeadline, PanelDiscovery,
-  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, ReceiptAttempt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, ReceiptAttempt, ReceiptContest, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
   TacticNotice,
 } from './campaign-protocol';
 import { Phrase, plain, within } from './phrase';
@@ -52,6 +52,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   COMMAND_ACTIVITY_UNAVAILABLE: () => $localize`:@@campaign.error.activityUnavailable:You cannot do that activity here. Nothing was changed.`,
   COMMAND_ACTIVITY_CLOSED: () => $localize`:@@campaign.error.activityClosed:That activity cannot begin now. Nothing was changed.`,
   COMMAND_MEETING_UNAVAILABLE: () => $localize`:@@campaign.error.meetingUnavailable:That meeting cannot be arranged. Nothing was changed.`,
+  COMMAND_CONTEST_UNAVAILABLE: () => $localize`:@@campaign.error.contestUnavailable:You cannot try that with them now. Nothing was changed.`,
   COMMAND_MOMENT_UNAVAILABLE: () => $localize`:@@campaign.error.momentUnavailable:That choice is not open now. Nothing was changed.`,
   COMMAND_ENCOUNTER_UNAVAILABLE: () => $localize`:@@campaign.error.encounterUnavailable:That encounter cannot begin here and now. Nothing was changed.`,
   COMMAND_TURN_UNAVAILABLE: () => $localize`:@@campaign.error.turnUnavailable:It is not your turn to act. Nothing was changed.`,
@@ -159,6 +160,7 @@ export function commandTypeLabel(commandType: string): string {
     case 'DO_ACTIVITY': return $localize`:@@campaign.command.doActivity:Spend time on something`;
     case 'CHOOSE_MOMENT': return $localize`:@@campaign.command.chooseMoment:Make a decision`;
     case 'ARRANGE_MEETING': return $localize`:@@campaign.command.arrangeMeeting:Ask someone to meet you`;
+    case 'CONTEST_STEP': return $localize`:@@campaign.command.contestStep:Win someone over`;
     case 'KEEP_PROMISE': return $localize`:@@campaign.command.keepPromise:Keep a promise`;
     case 'RELEASE_PROMISE': return $localize`:@@campaign.command.releasePromise:End a promise by agreement`;
     case 'ASK_ROMANCE': return $localize`:@@campaign.command.askRomance:Ask about a romance`;
@@ -243,6 +245,18 @@ function attemptLine(attempt: ReceiptAttempt, locale: string): string {
     : $localize`:@@campaign.receipt.attemptFailed:The attempt did not succeed: dice ${dice}:dice:, bonus ${bonus}:bonus:, total ${total}:total: against ${score}:score:.`;
 }
 
+/** How far a contest came with a step, and how it ended when that decided it. */
+function contestLines(contest: ReceiptContest, locale: string): string[] {
+  const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const [goal, goalMax, pressure, pressureMax] = [contest.goal, contest.goalMax, contest.pressure, contest.pressureMax].map((figure) => numbers.format(figure));
+  const standing = $localize`:@@campaign.receipt.contestStanding:Progress: ${goal}:goal: of ${goalMax}:goalMax:. Strain: ${pressure}:pressure: of ${pressureMax}:pressureMax:.`;
+  if (contest.result === null) return [standing];
+  if (contest.result === 'won') return [standing, $localize`:@@campaign.receipt.contestWon:You won them over.`];
+  if (contest.againAfterDays === 1) return [standing, $localize`:@@campaign.receipt.contestLostTomorrow:You did not win them over. You can try again tomorrow.`];
+  const days = numbers.format(contest.againAfterDays ?? 0);
+  return [standing, $localize`:@@campaign.receipt.contestLost:You did not win them over. You can try again in ${days}:days: days.`];
+}
+
 /**
  * Describe a public receipt as an ordered list of localized sentences.
  *
@@ -272,6 +286,7 @@ export function receiptLines(receipt: PublicReceipt, locale: string): string[] {
   }
   if (receipt.tacticNotice !== undefined) lines.push(tacticNoticeMessage(receipt.tacticNotice));
   if (receipt.attempt !== undefined) lines.push(attemptLine(receipt.attempt, locale));
+  if (receipt.contest !== undefined) lines.push(...contestLines(receipt.contest, locale));
   for (const resource of receipt.resources) {
     const key = resource.resourceKey;
     const before = format(resource.before);
@@ -524,6 +539,7 @@ function bondCauseMessage(reason: PanelBondReason): Phrase {
     case 'encounter-ended': return plain($localize`:@@campaign.panels.bondFight:how a fight ended`);
     case 'deed': return plain($localize`:@@campaign.panels.bondDeed:what they saw you do`);
     case 'moment-chosen': return plain($localize`:@@campaign.panels.bondMoment:how you handled a moment that asked for a choice`);
+    case 'contest-ended': return plain($localize`:@@campaign.panels.bondContest:how it ended when you tried to win them over`);
     case 'quest-ended': return within((quest) => $localize`:@@campaign.panels.bondQuest:how the quest “${quest}:quest:” ended`,
       [{ text: displayName(reason.questName, reason.questId ?? '?'), lang: reason.questName?.locale ?? null }]);
   }

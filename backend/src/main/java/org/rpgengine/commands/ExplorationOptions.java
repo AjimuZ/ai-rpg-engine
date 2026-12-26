@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.rules.ContestRules;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
@@ -24,21 +25,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Read side of the exploration commands: moving, waiting, resting, speaking, promising something and ending a promise, arranging a
- * meeting, using an
- * ability or an item, wearing and giving items, taking up or setting aside a quest, asking for or ending a romance, and deciding in an
- * open moment. It says
- * what the player of one campaign could do now, and whether one such command would be admitted. Like {@link EncounterOffers} it asks
- * the command's own gates —
- * the eligibility of {@link CommandSemantics} and the rules of {@link CommandRules} — rather than a copy of them, so a listed
- * destination or person is one that a submission on the same committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT}
- * and {@code ENGAGE} are not listed here.
+ * meeting, winning a person over, using an ability or an item, wearing and giving items, taking up or setting aside a quest, asking for
+ * or ending a romance, and deciding in an open moment. It says what the player of one campaign could do now, and whether one such command
+ * would be admitted. Like {@link EncounterOffers} it asks the command's own gates — the eligibility of {@link CommandSemantics} and the
+ * rules of {@link CommandRules} — rather than a copy of them, so a listed destination or person is one that a submission on the same
+ * committed state admits. {@code TRADE_ITEMS}, {@code LEARN_DRAFT} and {@code ENGAGE} are not listed here.
  *
  * <p>A destination, person, rest or quest the gates refuse is never named: a blocked route, a secret location, a concealed
  * actor and an undiscovered quest stay unconfirmed, as they do in a refusal. An ability the player has learned and an item the
  * player holds are listed even when they cannot be used now, with the reason, because the player already knows them. So is an
  * activity of this place that the player may do at another hour or once they can pay for it (P22.10-C). A place where somebody could be
- * met is listed even when that person would say no, because only asking tells (P22.10-D). Of an open moment a choice whose condition does
- * not hold is left out, and one the player cannot pay for is listed with that reason (P22.11-B).
+ * met is listed even when that person would say no, because only asking tells (P22.10-D). A way to win a person over whose condition does
+ * not hold is left out, and one that no dice could bring off is listed with that reason (P22.12-B). Of an open moment a choice whose
+ * condition does not hold is left out, and one the player cannot pay for is listed with that reason (P22.11-B).
  *
  * <p>Nothing here writes, locks, draws or journals. Both methods run in the caller's transaction, which has already
  * authorized the campaign's scope, and describe the revision that transaction sees.
@@ -60,6 +59,8 @@ public final class ExplorationOptions {
     public static final int MAX_PROMISES = 64;
     /** Most places for a meeting listed; a longer list holds the first ones by person and then in the author's order. */
     public static final int MAX_MEETINGS = 64;
+    /** Most contests listed; a longer list holds the first ones by person and then in the author's order. */
+    public static final int MAX_CONTESTS = 32;
     /** Words of the probe that asks the gate about a promise; they are never said. */
     private static final String PROBE = "?";
 
@@ -144,6 +145,39 @@ public final class ExplorationOptions {
         /** Freeze the moments. */
         public Meeting {
             slots = List.copyOf(slots);
+        }
+    }
+
+    /**
+     * One thing the player can do now to win a person over (P22.12-B).
+     *
+     * @param stepId identifier to name in the command, local to the contest
+     * @param text what the character says, does or offers
+     * @param attempt what it would be rolled with, or null for something the person wants, which always helps
+     * @param offends why it strains the person whether it helps or not, or null when it does not
+     * @param blocked why it cannot be done now, or null when it can: {@code PREREQUISITE_UNMET} when no dice could bring it off
+     */
+    public record ContestStep(String stepId, Words text, Attempt attempt, Words offends, OperationAdmissionFailure.Kind blocked) { }
+
+    /**
+     * What the player can win a listed person over for, and how far it has come (P22.12-B).
+     *
+     * @param actorId the person
+     * @param contestId identifier to name in the command, local to the person
+     * @param name what is at stake
+     * @param opening how the person faces the player
+     * @param goal how far the player has come, below {@code goalMax}
+     * @param goalMax how far it takes to win
+     * @param pressure how strained the person is, below {@code pressureMax}
+     * @param pressureMax how much strain loses it
+     * @param percent how many contests out of a hundred are won from here with the best step every time, as things are now
+     * @param steps what can be tried now: first what is rolled, then what the person wants, each in the author's order; never empty
+     */
+    public record Contest(UUID actorId, String contestId, Words name, Words opening, int goal, int goalMax, int pressure, int pressureMax,
+            int percent, List<ContestStep> steps) {
+        /** Freeze the steps. */
+        public Contest {
+            steps = List.copyOf(steps);
         }
     }
 
@@ -405,6 +439,7 @@ public final class ExplorationOptions {
      * @param promises open promises with those people, in the order they were made, at most {@link #MAX_PROMISES}
      * @param meetings where and when those people can be asked to meet the player, in their order and the author's, at most
      *        {@link #MAX_MEETINGS}
+     * @param contests what those people can be won over for, in their order and the author's, at most {@link #MAX_CONTESTS}
      * @param abilities learned abilities the pinned content still defines, by ID, at most {@link #MAX_ABILITIES}
      * @param items held stacks the pinned content still defines, by definition ID, at most {@link #MAX_ITEMS}
      * @param quests known quests with their next step, by ID, at most {@link #MAX_QUESTS}
@@ -416,9 +451,9 @@ public final class ExplorationOptions {
      * @param moment the moment that waits for a decision, or null when none does
      */
     public record Options(Person self, String location, List<Destination> destinations, List<Person> people,
-            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Meeting> meetings, List<Ability> abilities,
-            List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities, long maxWaitSeconds, Romance romance,
-            Moment moment) {
+            List<Topic> topics, List<Pledge> pledges, List<OpenPromise> promises, List<Meeting> meetings, List<Contest> contests,
+            List<Ability> abilities, List<Item> items, List<Quest> quests, List<Rest> rests, List<Activity> activities,
+            long maxWaitSeconds, Romance romance, Moment moment) {
         /** Freeze the lists. */
         public Options {
             destinations = List.copyOf(destinations);
@@ -427,6 +462,7 @@ public final class ExplorationOptions {
             pledges = List.copyOf(pledges);
             promises = List.copyOf(promises);
             meetings = List.copyOf(meetings);
+            contests = List.copyOf(contests);
             abilities = List.copyOf(abilities);
             items = List.copyOf(items);
             quests = List.copyOf(quests);
@@ -492,7 +528,8 @@ public final class ExplorationOptions {
                 destinations(jdbc, campaign, player, content, catalog, location), people,
                 topics(jdbc, campaign, player, catalog, people, now), pledges(jdbc, campaign, player, content, people, quests, open, now),
                 promises(jdbc, campaign, player, content, people, open),
-                meetings(jdbc, campaign, player, content, catalog, people, now), abilities(jdbc, campaign, player, content, catalog),
+                meetings(jdbc, campaign, player, content, catalog, people, now),
+                contests(jdbc, campaign, player, content, catalog, people, now), abilities(jdbc, campaign, player, content, catalog),
                 items(jdbc, campaign, player, content, catalog, people), quests, rests(jdbc, campaign, player, content, catalog),
                 activities(jdbc, campaign, player, content, catalog, location, now),
                 Math.max(0, Math.min(WorldClock.MAX_WAIT_SECONDS, WorldClock.END_SECONDS - now)),
@@ -658,6 +695,45 @@ public final class ExplorationOptions {
                         .map(slot -> new Slot(slot.day(), slot.part().id(), words(slot.part().name().in(locale)),
                                 slot.weekday() == null ? null : words(slot.weekday().name().in(locale)), slot.from(), slot.until()))
                         .toList()));
+            }
+        }
+        return listed;
+    }
+
+    /**
+     * What the listed people can be won over for now, with the figures of every step. {@link Contests#open} decides what is offered and
+     * the gate has the last word; a step that no dice could bring off is listed with that reason.
+     */
+    private static List<Contest> contests(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
+            CommandRuleCatalog catalog, List<Person> people, long now) {
+        var listed = new ArrayList<Contest>();
+        if (catalog.contests().isEmpty() || people.isEmpty()) {
+            return listed;
+        }
+        String locale = Lessons.locale(jdbc, campaign);
+        var origins = origins(jdbc, campaign, people.stream().map(Person::actorId).toList());
+        for (Person person : people) {
+            var rules = origins.containsKey(person.actorId()) ? catalog.contests().get(origins.get(person.actorId())) : null;
+            if (rules == null) {
+                continue;
+            }
+            for (Contests.Contest rule : rules) {
+                var open = listed.size() == MAX_CONTESTS ? null : Contests.open(jdbc, campaign, player, rule, catalog, now);
+                if (open == null) {
+                    continue;
+                }
+                // Every step of a contest gets the same answer, but for one that is beyond the character.
+                var refusal = gate(jdbc, campaign, player, content, new TypedCommand.ContestStep(person.actorId(), rule.id(),
+                        open.options().getFirst().id())).orElse(null);
+                if (refusal != null && refusal != OperationAdmissionFailure.Kind.PREREQUISITE_UNMET) {
+                    continue;
+                }
+                listed.add(new Contest(person.actorId(), rule.id(), words(rule.name().get(locale)), words(rule.opening().get(locale)),
+                        open.standing().goal(), ContestRules.GOAL, open.standing().pressure(), ContestRules.PRESSURE, open.percent(),
+                        open.options().stream().map(option -> new ContestStep(option.id(), words(option.text().get(locale)),
+                                option.odds() == null ? null : attempt(option.approach(), option.odds(), locale),
+                                option.offence() == null ? null : words(option.offence().why().get(locale)),
+                                option.hopeless() ? OperationAdmissionFailure.Kind.PREREQUISITE_UNMET : null)).toList()));
             }
         }
         return listed;
@@ -878,8 +954,8 @@ public final class ExplorationOptions {
         return listed;
     }
 
-    /** What a check would be rolled with; the gate refused one without figures before. */
-    private static Attempt attempt(Attempts.Check check, Attempts.Odds odds, String locale) {
+    /** What something would be rolled with; the caller left out what has no figures. */
+    private static Attempt attempt(Attempts.Rolled check, Attempts.Odds odds, String locale) {
         var figures = odds.figures();
         return new Attempt(check.attribute(), figures.attribute(), check.skill(), figures.rank(), odds.counting().stream()
                 .map(counting -> new Circumstance(words(counting.why().get(locale)), counting.amount())).toList(),

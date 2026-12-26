@@ -102,6 +102,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *   <li><b>Moments (P22.11)</b> — {@code CHOOSE_MOMENT} names the one moment that waits for a choice and one of its choices whose
  *       condition is met, otherwise {@code MOMENT_UNAVAILABLE}. What the choice takes and does is checked like an activity's. Whether the
  *       moment passes is never decided here: it did so with an earlier command or it is still open.</li>
+ *   <li><b>Contests (P22.12-B)</b> — {@code CONTEST_STEP} names a free person perceived here, one of their contests that is neither won
+ *       nor lost too recently, and a step that {@link Contests#open} offers now, otherwise {@code CONTEST_UNAVAILABLE}. The engine can
+ *       execute what comes of winning and of losing ({@code EFFECT_UNSUPPORTED}), and some dice could bring the step off
+ *       ({@code PREREQUISITE_UNMET}).</li>
  *   <li><b>Encounter entry (P11.1)</b> — {@code ENGAGE} names a pinned encounter template whose location is the
  *       player's current location and whose pack is the player's vocabulary (its combat profile maps the player's own
  *       attributes and Health pool); the player has every mapped role attribute as an integer in the supported role
@@ -238,6 +242,10 @@ final class CommandRules {
             case TypedCommand.ArrangeMeeting ask -> {
                 check.arrange(ask);
                 participants.add(ask.personActorId());
+            }
+            case TypedCommand.ContestStep step -> {
+                check.contest(step);
+                participants.add(step.personActorId());
             }
             case TypedCommand.TradeItems trade -> {
                 if (trade.counterpartyActorId().equals(player)) {
@@ -1105,6 +1113,32 @@ final class CommandRules {
             if (place == null || Meetings.slot(place, ask, now()) == null || travelsAlong(person)
                     || !Meetings.room(Promises.open(jdbc, campaign, player), player, person)) {
                 throw fail(OperationAdmissionFailure.Kind.MEETING_UNAVAILABLE);
+            }
+        }
+
+        /** The person is here and free, and {@link Contests#open} offers this step. How it goes is not decided here. */
+        void contest(TypedCommand.ContestStep step) {
+            UUID person = step.personActorId();
+            if (person.equals(player)) {
+                throw fail(OperationAdmissionFailure.Kind.ACTOR_UNAVAILABLE);
+            }
+            perceivable(person);
+            // Read only after the person was perceived, so the row exists.
+            String origin = jdbc.queryForObject("select case when life_status = 'ACTIVE' then definition_id end from actor where "
+                    + "campaign_id = ? and id = ?", String.class, campaign, person);
+            var contest = origin == null ? null : Contests.named(catalog().contests().get(origin), step.contestId());
+            // An attribute key belongs to a pack, like the resource of a cost: another pack's means something else.
+            var open = contest == null || !contest.prize().pack().equals(vocabulary()) ? null
+                    : Contests.open(jdbc, campaign, player, contest, catalog(), now());
+            var option = open == null ? null : open.option(step.stepId());
+            if (option == null) {
+                throw fail(OperationAdmissionFailure.Kind.CONTEST_UNAVAILABLE);
+            }
+            // Both ends have to be possible from the first step on, because dice decide which one comes.
+            runnable(contest.prize(), 0, CheckRules.DICE);
+            runnable(contest.setback(), 0, CheckRules.DICE);
+            if (option.hopeless()) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
         }
 

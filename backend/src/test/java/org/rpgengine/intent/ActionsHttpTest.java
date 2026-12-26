@@ -79,8 +79,8 @@ class ActionsHttpTest {
     void listsTheOptionsInAFixedShape() throws Exception {
         JsonNode body = listing(world.campaign());
         assertEquals(List.of("scope", "locale", "available", "reason", "interpretation", "self", "destinations", "people",
-                "topics", "pledges", "promises", "meetings", "abilities", "items", "quests", "rests", "activities", "wait", "romance",
-                "moment"), names(body));
+                "topics", "pledges", "promises", "meetings", "contests", "abilities", "items", "quests", "rests", "activities", "wait",
+                "romance", "moment"), names(body));
         assertEquals(JSON.readTree("{\"adventureId\":\"" + world.adventure() + "\",\"campaignId\":\"" + world.campaign()
                 + "\",\"contentRevisionId\":\"" + world.revision() + "\",\"stateRevision\":0}"), body.get("scope"));
         assertEquals(List.of("adventureId", "campaignId", "contentRevisionId", "stateRevision"), names(body.get("scope")));
@@ -97,6 +97,7 @@ class ActionsHttpTest {
                 + "\"maxSeconds\":2592000}]", body.get("pledges").toString());
         assertEquals("[]", body.get("promises").toString());
         assertEquals("[]", body.get("meetings").toString(), "nobody in this pack meets the player");
+        assertEquals("[]", body.get("contests").toString(), "and there is nothing to win anybody over for");
         assertEquals("{\"abilityId\":\"focus\",\"name\":{\"text\":\"Ability focus\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"targetPolicy\":\"single\",\"maxTargets\":1,\"costs\":[{\"resourceKey\":\"vigor\",\"amount\":3}],"
                 + "\"blocked\":null}", ability(body, "focus").toString());
@@ -194,8 +195,8 @@ class ActionsHttpTest {
         assertEquals(code, body.get("reason").asText());
         assertTrue(body.get("self").isNull() && body.get("wait").isNull() && body.get("romance").isNull()
                 && body.get("moment").isNull());
-        for (String list : List.of("destinations", "people", "topics", "pledges", "promises", "meetings", "abilities", "items",
-                "quests", "rests", "activities")) {
+        for (String list : List.of("destinations", "people", "topics", "pledges", "promises", "meetings", "contests", "abilities",
+                "items", "quests", "rests", "activities")) {
             assertEquals("[]", body.get(list).toString(), list);
         }
     }

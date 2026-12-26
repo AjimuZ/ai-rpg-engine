@@ -127,6 +127,17 @@ public final class CommandReceipts {
                 entry.put("score", attempt.path("score").asInt());
                 view.put("attempt", java.util.Collections.unmodifiableMap(entry));
             }
+            if (details.path("contest").isObject()) {
+                // Present only for a step in a contest (P22.12-B), so earlier receipt shapes stay byte-identical. Its event has the words.
+                var contest = details.path("contest");
+                var entry = new LinkedHashMap<String, Object>();
+                for (String figure : List.of("gained", "pressed", "goal", "goalMax", "pressure", "pressureMax")) {
+                    entry.put(figure, contest.path(figure).asInt());
+                }
+                entry.put("result", contest.path("result").asString(null));
+                entry.put("againAfterDays", contest.path("againAfterDays").isInt() ? contest.path("againAfterDays").asInt() : null);
+                view.put("contest", java.util.Collections.unmodifiableMap(entry));
+            }
             if (details.path("rest").isObject()) {
                 // Present only for a rest, so earlier receipt shapes stay byte-identical. The interruption draw
                 // itself is listed with the committed draws; nothing here is another actor's state.

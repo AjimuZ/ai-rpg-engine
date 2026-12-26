@@ -62,6 +62,7 @@ In this order, because each step needs the one before:
 | An evening in Lantern Ford | P22.10 | `SampleBalanceTest`, `FirstStartProvisioningTest`, `SampleFightsTest`, `ReadyCharactersTest` |
 | The endings of Lantern Ford | P22.11 | `SampleBalanceTest`, `FirstStartProvisioningTest`, `AdventureIndependenceTest`, `SampleFightsTest`, `RuntimeImageRequestsTest` |
 | Attempts | P22.12 | `CheckRulesTest`, `ActivityPackTest`, `ActivitiesTest`, `ClockCommandsTest`, `LocalActionResolverTest`, `EventStatementsTest`, `QuestPredicateTest`, `ActionsHttpTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `italian-variant.spec.ts` |
+| Contests | P22.12 | `ContestRulesTest`, `ContestPackTest`, `ContestsInPlayTest`, `LocalActionResolverTest`, `TypedCommandTest`, `EventStatementsTest`, `EpisodesTest`, `RelationshipRulesTest`, `QuestPredicateTest`, `ActionsHttpTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts`; `test_backup.py` (V56) |
 
 A step written later adds its row in the same commit.
 

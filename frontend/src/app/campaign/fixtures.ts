@@ -289,7 +289,7 @@ export function actionListing(overrides: Record<string, unknown> = {}, stateRevi
     quests: [{ questId: 'survey', name: text('Find the Waystone'), step: 'suspend' }, { questId: 'gate', name: text('Light the Gate'), step: 'accept' },
       { questId: 'oil', name: text('Bring Oil'), step: 'resume' }],
     rests: [{ restId: 'camp', name: text('Camp'), seconds: 28_800, interruptionPercent: 25, restores: [{ resourceKey: 'vigor', amount: 4 }] }],
-    meetings: [], activities: [],
+    meetings: [], contests: [], activities: [],
     wait: { maxSeconds: 3_600 }, romance: null, moment: null, ...overrides };
 }
 

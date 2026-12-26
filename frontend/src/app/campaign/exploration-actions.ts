@@ -6,7 +6,7 @@
  * and no command, so nothing leaves the page for it. The server decides legality and every effect again; this module only keeps the
  * page from sending what the list already rules out.
  */
-import { ActionListing, ActionMeeting, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
+import { ActionContest, ActionContestStep, ActionListing, ActionMeeting, ActionPerson, ActionPledge, ActionUse, QuestStep } from './campaign-actions-protocol';
 import { PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ReplyRefusal, speakCommand } from './campaign-story-model';
 import { TacticalCommand } from './combat-actions';
@@ -28,6 +28,8 @@ export type ActionChoice =
   | { readonly kind: 'release'; readonly commitmentId: string }
   /** Ask somebody to meet the player at a place, in one part of one day of the listed times; the person answers by the rules of the pack. */
   | { readonly kind: 'meet'; readonly personActorId: string; readonly locationId: string; readonly day: number; readonly partOfDay: string }
+  /** One step to win somebody over; how it goes is rolled, or certain for something the person wants. */
+  | { readonly kind: 'contest'; readonly personActorId: string; readonly contestId: string; readonly stepId: string }
   /** Ask somebody for the next step of a romance, or tell them that one is over; the person answers a question by the rules of the pack. */
   | { readonly kind: 'court'; readonly personActorId: string; readonly step: RomanceStep }
   | { readonly kind: 'part'; readonly personActorId: string }
@@ -76,6 +78,7 @@ export function rowKey(choice: ActionChoice): string {
     case 'keep': return `keep:${choice.commitmentId}`;
     case 'release': return `release:${choice.commitmentId}`;
     case 'meet': return `meet:${choice.personActorId}:${choice.locationId}`;
+    case 'contest': return `contest:${choice.personActorId}:${encodeURIComponent(choice.contestId)}:${choice.stepId}`;
     case 'court': return `court:${choice.personActorId}`;
     case 'part': return `part:${choice.personActorId}`;
     case 'travel': return `travel:${choice.destinationId}`;
@@ -137,6 +140,14 @@ export function pledgeOf(listing: ActionListing, choice: ActionChoice): ActionPl
 /** The listed place of a meeting, or undefined when the choice is no meeting or it is not offered now. */
 export function meetingOf(listing: ActionListing, choice: ActionChoice): ActionMeeting | undefined {
   return choice.kind === 'meet' ? listing.meetings.find((known) => known.actorId === choice.personActorId && known.locationId === choice.locationId) : undefined;
+}
+
+/** The listed contest of a step with the step itself, or undefined when the choice is no such step or it is not offered now. */
+export function contestOf(listing: ActionListing, choice: ActionChoice): { readonly contest: ActionContest; readonly step: ActionContestStep } | undefined {
+  if (choice.kind !== 'contest') return undefined;
+  const contest = listing.contests.find((known) => known.actorId === choice.personActorId && known.contestId === choice.contestId);
+  const step = contest?.steps.find((known) => known.stepId === choice.stepId);
+  return contest === undefined || step === undefined ? undefined : { contest, step };
 }
 
 /** Who the choice can be aimed at, or null when it names nobody or its person is already part of the row. */
@@ -216,6 +227,8 @@ export function resolveAction(listing: ActionListing | null, choice: ActionChoic
     case 'meet': return meetingOf(listing, choice)?.slots.some((slot) => slot.day === choice.day && slot.partOfDay === choice.partOfDay)
       ? command('ARRANGE_MEETING', { personActorId: choice.personActorId, locationId: choice.locationId, day: choice.day, partOfDay: choice.partOfDay })
       : refused('NOT_LISTED');
+    case 'contest': return contestOf(listing, choice)?.step.blocked === null
+      ? command('CONTEST_STEP', { personActorId: choice.personActorId, contestId: choice.contestId, stepId: choice.stepId }) : refused('NOT_LISTED');
     case 'court': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.ask === choice.step)
       ? command('ASK_ROMANCE', { personActorId: choice.personActorId, step: choice.step }) : refused('NOT_LISTED');
     case 'part': return listing.romance?.people.some((who) => who.actorId === choice.personActorId && who.endable)

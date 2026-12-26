@@ -49,6 +49,7 @@ import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.CheckRules;
+import org.rpgengine.rules.ContestRules;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldCalendar;
@@ -280,6 +281,7 @@ final class LocalActionResolver {
      * @param announced identities of the dated events the campaign has already told (P22.10-B)
      * @param moments what became of the moments so far, which one waits for a choice and the people they need (P22.11)
      * @param attempt the figures of the activity this command attempts (P22.12-A), or null when nothing can fail
+     * @param contest the contest this command takes a step in, with what can be tried (P22.12-B), or null for every other intention
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -288,33 +290,40 @@ final class LocalActionResolver {
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
             Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced, Moments.Stage moments,
-            Attempts.Odds attempt) {
+            Attempts.Odds attempt, Contests.Open contest) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named, prices, announced, moments, attempt);
+                    lessons, promises, people, bond, society, growth, named, prices, announced, moments, attempt, contest);
         }
 
         /** @return the same facts in a campaign that has already told these dated events */
         Snapshot withAnnounced(Set<String> events) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, events, moments, attempt);
+                    lessons, promises, people, bond, society, growth, plan, prices, events, moments, attempt, contest);
         }
 
         /** @return the same facts in a campaign where the moments stand like this */
         Snapshot withMoments(Moments.Stage stage) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage, attempt);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage, attempt, contest);
         }
 
         /** @return the same facts for a command that attempts something with these figures */
         Snapshot withAttempt(Attempts.Odds odds) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, odds);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, odds, contest);
+        }
+
+        /** @return the same facts for a command that takes a step in this contest */
+        Snapshot withContest(Contests.Open open) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, attempt, open);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -326,7 +335,7 @@ final class LocalActionResolver {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
                     List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of(),
-                    Moments.Stage.NONE, null);
+                    Moments.Stage.NONE, null, null);
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -339,7 +348,7 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE, null);
+                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE, null, null);
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -657,6 +666,8 @@ final class LocalActionResolver {
         private boolean momentOver;
         /** Whether this command is an attempt that succeeded (P22.12-A). */
         private boolean succeeded;
+        /** How the contest of this command ended (P22.12-B); null while it is undecided. */
+        private SocialFacts.ContestOver contestOver;
         /** What conditions read once the quests of this command are settled; null while nothing in the content has a condition. */
         private QuestPredicate.Facts facts;
         private final InventoryModel inventory;
@@ -762,6 +773,7 @@ final class LocalActionResolver {
                 }
                 case TypedCommand.AskRomance ask -> answered(ask.personActorId());
                 case TypedCommand.ArrangeMeeting ask -> arranged(ask.personActorId());
+                case TypedCommand.ContestStep step -> contested(step, Objects.requireNonNull(catalog, "catalog"));
                 case TypedCommand.EndRomance end -> {
                     details.put("personActorId", end.personActorId().toString());
                     event("ROMANCE_ENDED", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
@@ -1515,6 +1527,9 @@ final class LocalActionResolver {
             if (snapshot.promises().proposal() != null && snapshot.promises().proposal().accepted()) {
                 said.add(new SocialFacts.Promise(snapshot.promises().proposal().person(), SocialFacts.PromiseState.OPEN));
             }
+            if (contestOver != null) {
+                said.add(contestOver);
+            }
             snapshot.lessons().forEach(lesson -> said.add(lesson.hearsay() ? new SocialFacts.Heard(lesson.factRef())
                     : new SocialFacts.Learned(lesson.factRef())));
             if (progress != null && snapshot.society().settled() != null) {
@@ -1814,19 +1829,96 @@ final class LocalActionResolver {
                 throw new IllegalStateException("validated attempt has no chance");
             }
             var figures = odds.figures();
+            var cast = figures.certain() ? new Cast(List.of(), List.of()) : cast();
+            succeeded = figures.certain() || cast.succeeds(figures);
+            return attempt(check, figures, cast, succeeded);
+        }
+
+        /** The dice of one roll and their ordinals within the operation; both are empty when nothing was rolled. */
+        private record Cast(List<Integer> dice, List<Integer> ordinals) {
+            /** Whether these dice reach the difficulty; only for a roll. */
+            private boolean succeeds(CheckRules.Figures figures) {
+                return figures.succeeds(dice.getFirst(), dice.getLast());
+            }
+        }
+
+        /** Draw the dice of one attempt. */
+        private Cast cast() {
             var dice = new ArrayList<Integer>();
             var drawn = new ArrayList<Integer>();
-            while (!figures.certain() && dice.size() < CheckRules.DICE) {
+            while (dice.size() < CheckRules.DICE) {
                 dice.add(die(CheckRules.SIDES, drawn));
             }
-            succeeded = figures.certain() || figures.succeeds(dice.getFirst(), dice.getLast());
-            var attempt = payload().put("success", succeeded).put("difficulty", figures.difficulty().token())
-                    .put("score", figures.difficulty().score()).put("attributeKey", check.attribute())
-                    .put("attribute", figures.attribute()).put("skillId", check.skill()).put("rank", figures.rank())
+            return new Cast(dice, drawn);
+        }
+
+        /** Record what counted in a roll, the dice and how it went. */
+        private ObjectNode attempt(Attempts.Rolled rolled, CheckRules.Figures figures, Cast cast, boolean success) {
+            var attempt = payload().put("success", success).put("difficulty", figures.difficulty().token())
+                    .put("score", figures.difficulty().score()).put("attributeKey", rolled.attribute())
+                    .put("attribute", figures.attribute()).put("skillId", rolled.skill()).put("rank", figures.rank())
                     .put("circumstances", figures.circumstances()).put("bonus", figures.bonus()).put("percent", figures.percent());
-            attempt.set("dice", numbers(dice));
-            attempt.set("drawOrdinals", numbers(drawn));
+            attempt.set("dice", numbers(cast.dice()));
+            attempt.set("drawOrdinals", numbers(cast.ordinals()));
             return attempt;
+        }
+
+        /**
+         * One step in a contest with a person (P22.12-B). An approach is rolled also when it cannot fail, because a success far above its
+         * score counts twice; giving the person what they want is not. The event says what was tried, how it went and how the contest
+         * stands then, and it is the contest's only record. The step that decides it also tells how it ended, and has the effects of that
+         * end. It takes no time.
+         */
+        private void contested(TypedCommand.ContestStep command, CommandRuleCatalog catalog) {
+            var open = snapshot.contest();
+            var option = open == null || !open.contest().id().equals(command.contestId()) ? null : open.option(command.stepId());
+            if (option == null || option.hopeless()) {
+                throw new IllegalStateException("validated step belongs to no open contest");
+            }
+            var contest = open.contest();
+            String locale = snapshot.promises().locale();
+            var name = contest.name().get(locale);
+            var text = option.text().get(locale);
+            var told = payload().put("actorId", snapshot.player().toString())
+                    .put("counterpartyActorId", command.personActorId().toString()).put("contestId", contest.key())
+                    .put("name", name.text()).put("locale", name.locale()).put("stepId", option.id())
+                    .put("statement", text.text()).put("statementLocale", text.locale()).put("round", open.round())
+                    .put("day", WorldClock.read(snapshot.worldTimeSeconds()).day());
+            ContestRules.Step step;
+            if (option.odds() == null) {
+                step = ContestRules.known(open.standing());
+            } else {
+                var figures = option.odds().figures();
+                var cast = cast();
+                step = ContestRules.tried(open.standing(), option.rolled(), cast.dice().getFirst(), cast.dice().getLast());
+                var attempt = attempt(option.approach(), figures, cast, cast.succeeds(figures));
+                told.set("attempt", attempt);
+                details.set("attempt", attempt.deepCopy());
+                if (option.offence() != null) {
+                    var why = option.offence().why().get(locale);
+                    told.put("offence", why.text()).put("offenceLocale", why.locale());
+                }
+            }
+            var after = step.after();
+            told.put("gained", step.gained()).put("pressed", step.pressed()).put("goal", after.goal()).put("pressure", after.pressure());
+            details.put("personActorId", command.personActorId().toString());
+            var line = details.putObject("contest").put("gained", step.gained()).put("pressed", step.pressed())
+                    .put("goal", after.goal()).put("goalMax", ContestRules.GOAL).put("pressure", after.pressure())
+                    .put("pressureMax", ContestRules.PRESSURE);
+            boolean won = after.result() == ContestRules.Result.WON;
+            if (after.result() != ContestRules.Result.OPEN) {
+                contestOver = new SocialFacts.ContestOver(contest.key(), after.result().token());
+                var words = (won ? contest.success() : contest.failure()).get(locale);
+                told.put("result", contestOver.result()).put("outcome", words.text()).put("outcomeLocale", words.locale());
+                line.put("result", contestOver.result());
+                if (!won) {
+                    line.put("againAfterDays", contest.againAfterDays());
+                }
+            }
+            event("CONTEST_STEP", EventVisibility.PUBLIC, told);
+            if (contestOver != null) {
+                runEffects(won ? contest.prize() : contest.setback(), List.of(), catalog);
+            }
         }
 
         /**
@@ -2019,8 +2111,11 @@ final class LocalActionResolver {
                             rules.causesOf(RelationshipRules.Trigger.PROMISE_KEPT));
                     case "PROMISE_BROKEN" -> toward(id, told.path("creditorActorId"),
                             rules.causesOf(RelationshipRules.Trigger.PROMISE_BROKEN));
+                    case "CONTEST_STEP" -> contestOver == null ? Stream.<RelationshipRules.Cause>empty()
+                            : toward(id, told.path("counterpartyActorId"), rules.causesOf(RelationshipRules.Trigger.CONTEST_ENDED,
+                                    SocialFacts.ContestOver.local(contestOver.contest()), contestOver.result()));
                     case "QUEST_COMPLETED", "QUEST_FAILED", "ENCOUNTER_SETTLED", "MOMENT_ENDED" -> rules.causes().stream()
-                            .filter(cause -> cause.on().ends());
+                            .filter(cause -> cause.on().ends() && cause.on() != RelationshipRules.Trigger.CONTEST_ENDED);
                     default -> Stream.<RelationshipRules.Cause>empty();
                 };
             }).anyMatch(cause -> cause.dimension().equals(rules.companion().dimension()) && cause.delta() > 0 != person.along());

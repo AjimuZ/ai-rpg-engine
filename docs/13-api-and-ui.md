@@ -378,7 +378,9 @@ false for GET. `receipt` is the player-safe projection of a committed operation:
 commands `commandType`, `elapsedSeconds`, `turnAdvanced`, `destinationId` (moves only),
 `resources` (the player's own net `resourceKey`/`before`/`after` changes), `calculations`
 (`path`, `kind`, `value`, `drawOrdinals`), since P22.12-A for an attempt `attempt` (`success`, `dice`, `bonus`,
-`score`; no dice when it was certain), then `randomDraws` (`ordinal`, `sides`,
+`score`; no dice when it was certain), since P22.12-B for a step to win somebody over also `contest` (`gained`, `pressed`,
+`goal`, `goalMax`, `pressure`, `pressureMax`, `result` null, `won` or `lost`, and `againAfterDays` after a lost one, else null),
+then `randomDraws` (`ordinal`, `sides`,
 `value`). Stored receipt details, other actors' values, speech text, clarifications,
 payloads, hashes, draw identities/seeds and lease/holder/fence values are excluded. An
 operation status is stored progress, not evidence that a worker is currently alive.
@@ -397,7 +399,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTOR_UNAVAILABLE` | Missing creation player; or a recipient/target that is missing, foreign, the speaker itself, not co-present or concealed |
 | 422 | `COMMAND_DESTINATION_UNAVAILABLE` | Destination unknown, concealed, current, unlinked or blocked, or the player has no current location |
 | 422 | `COMMAND_ABILITY_UNAVAILABLE` | Ability not pinned or not learned by the acting player |
-| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing; since P13.6-D also one of the ability a player wants to unlock; since P22.12-A also an attempt that no roll could bring off |
+| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing; since P13.6-D also one of the ability a player wants to unlock; since P22.12-A also an attempt that no roll could bring off, and since P22.12-B such a step of a contest |
 | 422 | `COMMAND_TARGET_ILLEGAL` | Target count violates the ability's policy, or the policy needs encounter zones; since P11.2 also an encounter participant who cannot be addressed (missing, the player, of a side the declared action does not admit, not standing or beyond speaking range); since P11.3 also an attack target the attack cannot reach (not a standing opponent, out of range, no line of sight, full cover) and an item target who is not the player or a standing ally in the player's zone; since P11.4 also an ability's targets when they are not of its side, not standing, out of its range or sight, too many, or named by a self ability |
 | 422 | `COMMAND_RESOURCE_INSUFFICIENT` | A declared cost exceeds the player's current resource above its minimum, or belongs to another pack's vocabulary. P17.1-D.3: or the player has too little money for a purchase |
 | 422 | `COMMAND_CONTENT_UNAVAILABLE` | The pinned content closure cannot be loaded by this engine build for a rule that needs it |
@@ -414,6 +416,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTIVITY_CLOSED` | P22.10-C: the activity cannot begin at this hour or on this day, or was done as often as it can be for now |
 | 422 | `COMMAND_MEETING_UNAVAILABLE` | P22.10-D: that person does not meet the player at that place and time, is not free, or there is no room for one more meeting; the reasons are not told apart. A person who says no is no refusal |
 | 422 | `COMMAND_MOMENT_UNAVAILABLE` | P22.11-A: that moment is not open, has no such choice, or the condition of the choice does not hold; the reasons are not told apart |
+| 422 | `COMMAND_CONTEST_UNAVAILABLE` | P22.12-B: the person has no such contest, it is won, was lost too recently or waits for something, or it does not offer that step now; the reasons are not told apart |
 | 422 | `COMMAND_ENCOUNTER_UNAVAILABLE` | P11.1: the encounter is unknown, belongs to another location or vocabulary, the player is defeated (Health at its minimum) or has a mapped role attribute that is missing, not an integer or outside the supported range 0..6, an encounter is already active, or the declared opening strike is forbidden by the template or names no hostile participant. P13.2-C.5: or the named prepared fight is not one of this campaign for that encounter at its present revision |
 | 422 | `COMMAND_TURN_UNAVAILABLE` | P11.2: the tactical intention is not legal now: initiative is already rolled, there is no active encounter, or it is not the player's own decision (another participant acts or the round has closed); nothing is queued |
 | 422 | `COMMAND_ACTION_POINTS_INSUFFICIENT` | P11.2: the move or declared action costs more action points than remain in the player's activation |
@@ -613,7 +616,7 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
   character has dealt with and there is something to tell about, companions first, then the latest, at most 100. Each has `actorId`, `name`
   (what the player calls them), `companion`, `stage` (the author's name in the language it began in, or null), `strained` (only with a
   stage), since P22.7-D `romance` ([below](#p227-d-romance)), up to three `reasons`, newest first, and up to 64 `tastes`. A reason has `cause` (`spoken-to`, `gift`, `trade`, `promise-kept`,
-  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`, since P22.11-A `moment-chosen`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
+  `promise-broken`, `quest-ended`, `encounter-ended`, `deed`, since P22.11-A `moment-chosen`, since P22.12-B `contest-ended`), `effect` (`better`, `worse`, `mixed`), `questId` and `questName` for
   `quest-ended` only, and `clock`. A taste has `itemId`, `name` and `taste` (`loved`, `liked`, `disliked`, `refuses`). All of it is as of the
   last time the two dealt with each other. Values and dimensions are never sent. Empty without relationship rules and while the pinned content
   cannot be loaded. The player export holds the same list.
@@ -1014,8 +1017,8 @@ prepared for you" has one button, "Prepare a suited fight":
 `GET /api/v1/campaigns/{campaignId}/actions?adventureId={uuid}` (P08.8-B, `ActionLists`) lists what the player can do now with
 the exploration commands `MOVE`, `SPEAK`, `USE_ABILITY` and `WAIT` and, since P08.8-C, `USE_ITEM`, `EQUIP_ITEM`,
 `UNEQUIP_ITEM`, `TRANSFER_ITEM`, `ACCEPT_QUEST`, `SUSPEND_QUEST`, `RESUME_QUEST` and `REST`, and since P22.5-C a promise in
-`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, since P22.10-D `ARRANGE_MEETING`, and since
-P22.11-B `CHOOSE_MOMENT`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
+`SPEAK`, `KEEP_PROMISE` and `RELEASE_PROMISE`, since P22.7-D `ASK_ROMANCE` and `END_ROMANCE`, since P22.10-C `DO_ACTIVITY`, since P22.10-D `ARRANGE_MEETING`, since
+P22.11-B `CHOOSE_MOMENT`, and since P22.12-B `CONTEST_STEP`. Trades, drafts and entering a fight are not listed. It uses the admission, `no-store`
 policy and error codes of the other campaign reads (400 `CAMPAIGN_READ_INPUT_INVALID`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`; 403 from admission). It answers 200 from one repeatable-read snapshot, with these members in
 this order:
@@ -1045,6 +1048,13 @@ this order:
   `slots` has 1..28 times, the next one first: `day`, `partOfDay` and its `name`, nullable `weekday`, `startSeconds`, `endSeconds`. The person
   and place of a row with the `day` and `partOfDay` of one of its times are the payload of `ARRANGE_MEETING`. Whether the person would agree is
   not said. Somebody the player has a meeting with already is absent;
+- `contests` (`actorId`, `contestId`, `name`, `opening`, `goal`, `goalMax`, `pressure`, `pressureMax`, `percent`, `steps`; P22.12-B,
+  [ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md); written, not built, not run): what a listed person can be won over for now, at most
+  32, by person and then in the author's order. `percent` is the chance to win from here with the best step every time, counting only what is
+  offered now. `steps` has 1..9 rows, first what is rolled and then what the person wants: `stepId`, `text`, `attempt` as for an activity below, or
+  null for a want, `offends` (why it strains the person) or null, and `blocked`: null or `COMMAND_PREREQUISITE_UNMET` when no dice could bring it
+  off. `actorId`, `contestId` and `stepId` are the payload of `CONTEST_STEP`. The page shows each contest as a group of its own, with how it stands
+  and what a step can do before the player confirms. What the person wants is not mentioned until the player knows it;
 - `destinations` (`destinationId`, `name`, `travelSeconds`): the places one move reaches;
 - `abilities` (`abilityId`, `name`, `targetPolicy`, `maxTargets`, `costs` of `resourceKey` and `amount`, `blocked`): the learned
   abilities, at most 64. `maxTargets` is the most targets one use is admitted with: the authored limit, or fewer when the units
@@ -1087,8 +1097,8 @@ during a fight or while the playthrough is paused, and during a re-read it can b
 - A moment that waits for a decision comes first, under its name, with what happened and how many actions the player has left for it
   (P22.11-B). Everything else on the page stays usable. Every other action counts as one of those, except spending a point of growth; leaving
   the place, beginning a fight, or letting its hours or its people go ends the moment at once ([rules](07-turn-protocol.md#p2211-a-moments)).
-- The other rows are grouped as scenes that deepen a bond, romance, asking, talking, promising, meetings, open promises, places, quests,
-  abilities, items, activities and time. Something the player
+- The other rows are grouped as scenes that deepen a bond, romance, asking, winning somebody over (one group for each contest, P22.12-B),
+  talking, promising, meetings, open promises, places, quests, abilities, items, activities and time. Something the player
   has but cannot use now is named with the reason and has no button. Waits of 10 and 30 minutes and of 1, 4 and 8 hours are offered
   up to `maxSeconds`.
 - A row only opens a review card. The card states the action, its cost or time as listed, and for speech the exact words. It asks

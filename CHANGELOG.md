@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Winning somebody over (P22.12, second part), 26 December 2026
+
+- You can now try to win a person over for something, if the adventure's author wrote it. It is a short race: you choose what to say or do step by
+  step, and the page shows how far you are, how strained they are, the chance of each step and the chance to win from here.
+- Some ways offend, and you read why before you try. Something you have learned that the person wants helps without a roll, so getting to know
+  somebody is the best preparation. You can break off and come back later. If you lose, you can try again some days later.
+- How it ended can change what a person feels about you, open quests and topics, and the person remembers it.
+- For authors: `contests` of an NPC, the condition `contest` and the cause `contest-ended` ([details](docs/09-adventure-packs.md)).
+- The included adventures have no contest yet. The database is updated at the next start (V56); no table is added.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, the database change ran on no database, no browser
+  showed the page and no model told a contest.
+
 ## Unreleased — Attempts (P22.12, first part), 26 December 2026
 
 - Something you spend time on can now fail, if the adventure's author says so. Before you confirm, the page shows how hard it is, what your

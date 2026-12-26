@@ -401,6 +401,10 @@ public class CommandExecutionService {
         // The figures of an attempt, worked out as they were shown (P22.12-A); the rule gate admitted it under the same locks.
         var check = command instanceof TypedCommand.DoActivity activity ? catalog.activities().get(activity.activityId()).check() : null;
         var attempt = check == null ? null : Attempts.read(jdbc, campaign, player, check, catalog);
+        // So is the contest a step belongs to, as it stands and with what can be tried (P22.12-B).
+        var contest = command instanceof TypedCommand.ContestStep step ? Contests.open(jdbc, campaign, player, Contests.named(
+                catalog.contests().get(jdbc.queryForObject("select definition_id from actor where campaign_id = ? and id = ?", String.class,
+                        campaign, step.personActorId())), step.contestId()), catalog, clock) : null;
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
@@ -408,7 +412,7 @@ public class CommandExecutionService {
                 people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null,
                 command instanceof TypedCommand.Shopping deal ? catalog.merchants().get(jdbc.queryForObject("select definition_id "
                         + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null,
-                announced, moments, attempt);
+                announced, moments, attempt, contest);
     }
 
     /**

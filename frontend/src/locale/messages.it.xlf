@@ -12729,5 +12729,167 @@
       <target>Il tentativo non è riuscito: dadi <ph id="0" equiv="dice" disp="dice"/>, bonus <ph id="1" equiv="bonus" disp="bonus"/>, totale <ph id="2" equiv="total" disp="total"/> contro <ph id="3" equiv="score" disp="score"/>.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.contestWanted">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:272</note>
+      </notes>
+      <segment>
+        <source>They want this, so it always helps.</source>
+      <target>È ciò che vuole questa persona, quindi aiuta sempre.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestCertain">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:273</note>
+      </notes>
+      <segment>
+        <source>This cannot go wrong; the roll decides how much it helps.</source>
+      <target>Non può andare storto; il tiro decide quanto aiuta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestOffends">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:278</note>
+      </notes>
+      <segment>
+        <source>It also offends: <ph id="0" equiv="why" disp="why"/>.</source>
+      <target>In più offende: <ph id="0" equiv="why" disp="why"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestTitle">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:288</note>
+      </notes>
+      <segment>
+        <source>Win over <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="stake" disp="stake"/></source>
+      <target>Convincere <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="stake" disp="stake"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestStanding">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:290</note>
+      </notes>
+      <segment>
+        <source>Progress: <ph id="0" equiv="goal" disp="goal"/> of <ph id="1" equiv="goalMax" disp="goalMax"/>. Strain: <ph id="2" equiv="pressure" disp="pressure"/> of <ph id="3" equiv="pressureMax" disp="pressureMax"/>. You win when the progress is complete and lose when the strain is.</source>
+      <target>Progressi: <ph id="0" equiv="goal" disp="goal"/> su <ph id="1" equiv="goalMax" disp="goalMax"/>. Tensione: <ph id="2" equiv="pressure" disp="pressure"/> su <ph id="3" equiv="pressureMax" disp="pressureMax"/>. Vinci quando i progressi sono completi e perdi quando lo è la tensione.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestChance">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:291</note>
+      </notes>
+      <segment>
+        <source>Chance to win from here with the best step every time: <ph id="0" equiv="chance" disp="chance"/>.</source>
+      <target>Probabilità di vincere da qui scegliendo sempre il passo migliore: <ph id="0" equiv="chance" disp="chance"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestStep">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:420</note>
+      </notes>
+      <segment>
+        <source>With <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="step" disp="step"/></source>
+      <target>Con <ph id="0" equiv="name" disp="name"/>: <ph id="1" equiv="step" disp="step"/></target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestWantedFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:527</note>
+      </notes>
+      <segment>
+        <source>It takes no roll and is one step of progress.</source>
+      <target>Non si tira nessun dado e vale un passo avanti.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:528</note>
+      </notes>
+      <segment>
+        <source>A success is one step of progress, or two when you beat the score by six or more.</source>
+      <target>Una riuscita vale un passo avanti, o due se superi il punteggio di sei o più.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestStrain">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:529</note>
+      </notes>
+      <segment>
+        <source>A failure is one step of strain.</source>
+      <target>Se non riesce, la tensione sale di uno.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.contestOffendsFact">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:530</note>
+      </notes>
+      <segment>
+        <source>That is one more step of strain, unless this wins it.</source>
+      <target>La tensione sale di un altro punto, a meno che questo basti a vincere.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.contestUnavailable">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:55</note>
+      </notes>
+      <segment>
+        <source>You cannot try that with them now. Nothing was changed.</source>
+      <target>Ora non puoi fare questo tentativo con questa persona. Non è stato modificato nulla.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.command.contestStep">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:163</note>
+      </notes>
+      <segment>
+        <source>Win someone over</source>
+      <target>Convincere qualcuno</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.contestStanding">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:252</note>
+      </notes>
+      <segment>
+        <source>Progress: <ph id="0" equiv="goal" disp="goal"/> of <ph id="1" equiv="goalMax" disp="goalMax"/>. Strain: <ph id="2" equiv="pressure" disp="pressure"/> of <ph id="3" equiv="pressureMax" disp="pressureMax"/>.</source>
+      <target>Progressi: <ph id="0" equiv="goal" disp="goal"/> su <ph id="1" equiv="goalMax" disp="goalMax"/>. Tensione: <ph id="2" equiv="pressure" disp="pressure"/> su <ph id="3" equiv="pressureMax" disp="pressureMax"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.contestWon">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:254</note>
+      </notes>
+      <segment>
+        <source>You won them over.</source>
+      <target>Ce l’hai fatta: questa persona è convinta.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.contestLostTomorrow">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:255</note>
+      </notes>
+      <segment>
+        <source>You did not win them over. You can try again tomorrow.</source>
+      <target>Questa persona non si è lasciata convincere. Puoi riprovare domani.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.contestLost">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:257</note>
+      </notes>
+      <segment>
+        <source>You did not win them over. You can try again in <ph id="0" equiv="days" disp="days"/> days.</source>
+      <target>Questa persona non si è lasciata convincere. Puoi riprovare tra <ph id="0" equiv="days" disp="days"/> giorni.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.panels.bondContest">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:542</note>
+      </notes>
+      <segment>
+        <source>how it ended when you tried to win them over</source>
+      <target>come è finita quando hai cercato di convincere questa persona</target>
+      </segment>
+    </unit>
   </file>
 </xliff>
