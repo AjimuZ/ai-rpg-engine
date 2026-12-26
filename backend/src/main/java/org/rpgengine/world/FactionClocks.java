@@ -139,6 +139,7 @@ public final class FactionClocks {
     /** Mutable working state of one clock during planning. */
     private static final class Work {
         private final FactionClockRules.Clock rules;
+        private final long start;
         private int value;
         private Long firstDue;
         private Long lastTick;
@@ -146,8 +147,9 @@ public final class FactionClocks {
         private final Set<String> quests;
         private final Set<FactionClockRules.Key> sources;
 
-        private Work(FactionClockRules.Clock rules, History history) {
+        private Work(FactionClockRules.Clock rules, long start, History history) {
             this.rules = rules;
+            this.start = start;
             value = history.value();
             firstDue = history.firstDue();
             lastTick = history.lastTick();
@@ -166,7 +168,7 @@ public final class FactionClocks {
             if (tick == null || completed()) {
                 return;
             }
-            Long origin = tick.from() == FactionClockRules.Origin.START ? Long.valueOf(0) : firstDue;
+            Long origin = tick.from() == FactionClockRules.Origin.START ? Long.valueOf(start) : firstDue;
             if (origin == null) {
                 return;
             }
@@ -208,7 +210,7 @@ public final class FactionClocks {
             throw new IllegalArgumentException("limit must not be negative");
         }
         var work = new TreeMap<FactionClockRules.Key, Work>();
-        rules.clocks().forEach((key, clock) -> work.put(key, new Work(clock, recorded.getOrDefault(key,
+        rules.clocks().forEach((key, clock) -> work.put(key, new Work(clock, rules.start(), recorded.getOrDefault(key,
                 History.EMPTY))));
         var ended = new HashMap<String, Ending>();
         endings.forEach(ending -> ended.put(ending.quest(), ending));

@@ -696,6 +696,12 @@ export type PromiseCondition = (typeof PROMISE_CONDITIONS)[number];
 export interface PanelText { readonly text: string; readonly locale: 'en' | 'it'; readonly fallback: boolean }
 /** The in-world clock: total seconds and the calendar reading the server computed. */
 export interface PanelClock { readonly seconds: number; readonly day: number; readonly hour: number; readonly minute: number; readonly second: number }
+/** The current moment in the words of the adventure's calendar (P22.10); without a week or months those parts are null. */
+export interface PanelCalendar {
+  readonly part: PanelText;
+  readonly weekday: PanelText | null;
+  readonly date: { readonly day: number; readonly month: PanelText; readonly year: number | null } | null;
+}
 export interface PanelAttribute { readonly key: string; readonly name: PanelText | null; readonly base: number; readonly effective: number }
 export interface PanelSkill { readonly key: string; readonly name: PanelText | null; readonly rank: number }
 export interface PanelCharacter {
@@ -844,6 +850,8 @@ export interface PlayPanels {
   readonly locale: 'en' | 'it';
   readonly contentAvailable: boolean;
   readonly clock: PanelClock;
+  /** What the adventure calls this moment, or null when it declares no calendar (P22.10). */
+  readonly calendar: PanelCalendar | null;
   readonly character: PanelCharacter | null;
   readonly resources: readonly PanelResource[];
   readonly conditions: readonly PanelCondition[];
@@ -895,6 +903,21 @@ export function panelBond(value: unknown): PanelBond {
       const item = record(entry, 'tastes');
       return { itemId: token(item, 'itemId', 260), name: panelText(item, 'name'), taste: choice(item, 'taste', TASTES) };
     }) };
+}
+
+/** Read the calendar member of the panels; a part or a month without a name cannot be shown. */
+function panelCalendar(value: unknown): PanelCalendar {
+  const row = record(value, 'calendar');
+  const part = panelText(row, 'part');
+  if (part === null) invalid('part');
+  let date: PanelCalendar['date'] = null;
+  if (row['date'] !== null && row['date'] !== undefined) {
+    const day = record(row['date'], 'date');
+    const month = panelText(day, 'month');
+    if (month === null) invalid('month');
+    date = { day: count(day, 'day'), month, year: optionalCount(day, 'year') };
+  }
+  return { part, weekday: panelText(row, 'weekday'), date };
 }
 
 /** Read the growth member of the panels. */
@@ -1027,6 +1050,8 @@ export function parsePlayPanels(value: unknown, adventureId: string, campaignId:
     locale: choice(source, 'locale', ['en', 'it'] as const),
     contentAvailable: flag(source, 'contentAvailable'),
     clock: panelClock(source['clock'], 'clock'),
+    // Absent, not null, like the two at the end, when the adventure does not declare it.
+    calendar: 'calendar' in source ? panelCalendar(source['calendar']) : null,
     character,
     resources: rows('resources').map((row) => ({ key: token(row, 'key'), name: panelText(row, 'name'), minimum: integer(row, 'minimum'),
       current: integer(row, 'current'), maximum: integer(row, 'maximum') })),

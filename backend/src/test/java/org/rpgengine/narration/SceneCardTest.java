@@ -19,6 +19,7 @@ import org.rpgengine.narration.SceneCard.Scene;
 import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.narration.SceneCard.Voice;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.RomanceRules;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,6 +51,21 @@ class SceneCardTest {
                 "scene.promise.1|Open promise of Mara to Aria: \"I will row you across.\".",
                 "scene.quest.1|Quest under way: Cross the Ford.", "scene.conditions|Conditions of Aria: Chilled, Dazed."),
                 rendered(scene));
+    }
+
+    /** The adventure's own words for the hour, the day and the date; a deadline names its day too (P22.10). */
+    @Test
+    void tellsTheTimeInTheWordsOfTheCalendar() {
+        var day = new WorldCalendar.Name(new WorldCalendar.Word("Market Day", "en"), new WorldCalendar.Word("Giorno di mercato", "it"));
+        var untranslated = new WorldCalendar.Name(new WorldCalendar.Word("Frost", "en"), new WorldCalendar.Word("Frost", "en"));
+        var calendar = new WorldCalendar(0, WorldCalendar.STANDARD.parts(), List.of(new WorldCalendar.Weekday("market", day),
+                new WorldCalendar.Weekday("rest", day)), 1, List.of(new WorldCalendar.Month("frost", untranslated, 30)), 0, 3, 412);
+        var promises = List.of(new Promise(CommitmentKind.PROMISE, MARA, "Mara", ARIA, "Aria", en("I will row you across."), NOON + 1));
+        assertEquals(List.of("scene.time|World time: day 2, Market Day, afternoon, 4 Frost 412.", "scene.promise.1|Open promise of Mara to "
+                + "Aria: \"I will row you across.\". It is due by day 2, Market Day."), rendered(new Scene(SupportedLocale.EN, "Aria", NOON,
+                        null, null, List.of(), promises, List.of(), List.of(), List.of(), calendar)));
+        assertEquals("Tempo del mondo: giorno 2, Giorno di mercato, pomeriggio, 4 Frost (testo in inglese) 412.",
+                only(new Scene(SupportedLocale.IT, "Aria", NOON, null, null, List.of(), List.of(), List.of(), List.of(), List.of(), calendar)));
     }
 
     /**

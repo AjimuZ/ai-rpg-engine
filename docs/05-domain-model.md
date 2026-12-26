@@ -495,6 +495,11 @@ only in an update that also advances `state_revision`, by at most 86,400 seconds
 canonical commit, from the resolved plan's elapsed time; every read leaves it alone. `WorldClock` converts it to
 a calendar reading (day from 1, hour, minute, second) for presentation.
 
+Since P22.10 a new campaign begins at the hour its pack's calendar sets, 0 without one
+([ADR 0094](adr/0094-a-calendar-names-the-moments-of-the-one-clock.md)). The counter still says what the clock shows; time played is the
+difference from that start, which conditions and faction clocks use. `WorldCalendar` reads the counter in the pack's words and stores
+nothing.
+
 - **Travel.** A location link's `minutes` is the elapsed time of a move along it. `ACTOR_MOVED` records `seconds`.
 - **Waiting.** At most four hours per command.
 - **Rest.** `REST` applies a pack `rest` policy: recovery per resource (clamped to the pool maximum), removal

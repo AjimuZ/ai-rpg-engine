@@ -248,14 +248,15 @@ It waits between moments, expires quietly and never punishes the player for not 
 value or stage, whom the player met and spoke with, a fact heard or known, the state of a promise, a companion and how a fight ended. One
 evaluator serves quests, topics, rumors and lives, and later moments, activities and endings. What waits is also looked at after plain
 words and after a settled fight. What a command itself says or settles counts at once; what its commit works out counts from the next one.
-A threshold fires when it is crossed, once [Y3]. Moments seen and choices made follow with P22.11, the part of the day
-and the weekday with P22.10.
+A threshold fires when it is crossed, once [Y3]. The part of the day and the weekday can be read since P22.10-A
+(written, not run). Moments seen and choices made follow with P22.11.
 
 **Calendar and activities (P22.10).** A pack may name parts of the day, weekdays, months and dated events over the existing
 clock, which stays the only time authority. Two commands follow: do an activity (place, part of the day, duration, cost, result)
 and arrange a meeting (the person accepts or declines by rule; missing it breaks a promise). The screen shows "Tuesday evening,
 five days to the festival" and at most three open deadlines, each with what happens if it is missed. The best structured
 example studied is a school world without fights [C1].
+*Written so far (26 December 2026, not run):* names for the hours, days and months, and the hour a playthrough begins at (P22.10-A).
 
 **Moments (P22.11).** An authored scene says who must be there, where and when, its condition, a brief for the narrator, optional
 choices with closed effects, a limit of exchanges and a default way out [S1]. After a command code selects

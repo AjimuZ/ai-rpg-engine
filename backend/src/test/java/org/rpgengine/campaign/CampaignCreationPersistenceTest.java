@@ -276,6 +276,27 @@ class CampaignCreationPersistenceTest {
         assertEquals(0, count("actor_sighting"));
     }
 
+    /** The clock shows the hour the pack's calendar begins at, and people are where they are at that hour (P22.10). */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aCalendarSetsTheHourAPlaythroughStartsAt() throws Exception {
+        var ferrier = new TreeMap<>(npc("ferrier", "Ferrier", "trailhead", null));
+        var data = new TreeMap<>((Map<String, Object>) ferrier.get("data"));
+        data.put("schedule", List.of(Map.of("from", "00:00", "location", "trailhead"), Map.of("from", "17:00", "location", "grove")));
+        ferrier.put("data", data);
+        var files = withNpcs(fixture("fantasy-exploration"), ferrier);
+        var rules = document(files, "rules.json");
+        ((List<Object>) rules.get("definitions")).add(Map.of("id", "rules.calendar", "kind", "rule", "data",
+                Map.of("ruleType", "calendar", "start", Map.of("time", "18:30"))));
+        files.put("rules.json", JsonMapper.builder().build().writeValueAsBytes(rules));
+        var root = registerVariant(files, "test:dusk", "1.0.0", List.of());
+        var created = service.create(owner, adventure, request(root.revisionId(), UUID.randomUUID()));
+        assertEquals(66_600L, jdbc.queryForObject("select world_time_seconds from campaign where id = ? and state_revision = 0",
+                Long.class, created.campaignId()));
+        assertEquals("grove", jdbc.queryForObject("select location_id from actor where campaign_id = ? and definition_id = 'ferrier'",
+                String.class, created.campaignId()));
+    }
+
     /**
      * A merchant owns its goods and its money from revision zero as ordinary items (P17.1-D.2). They are no created items of a
      * played campaign, so the creation ledger stays empty, and a repeated request adds nothing.

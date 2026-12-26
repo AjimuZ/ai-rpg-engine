@@ -54,6 +54,7 @@ In this order, because each step needs the one before:
 | Bonds and romance | P22.7 | `RelationshipRulesTest`, `BondViewTest`, `RomanceRulesTest`, `RomanceInPlayTest` |
 | Conditions over the social world | P22.8 | `SocialConditionsTest` |
 | The in-game book | P22.9 | `BookTest`, `BookOfPeopleTest`, `BookMarksTest`; `campaign-book.spec.ts` |
+| Calendar and start hour | P22.10 | `CalendarPackTest`, `WorldCalendarTest`, `CampaignCreationPersistenceTest`, `NpcPlacementTest`, `SceneCardTest`; `campaign-panels.spec.ts` |
 
 A step written later adds its row in the same commit.
 

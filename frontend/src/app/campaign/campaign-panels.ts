@@ -18,12 +18,12 @@ import { ArtThumb } from './art-thumb';
 import { BondFacts } from './bond-facts';
 import { ArtworkIndex, frameFor, GalleryCategory } from './campaign-artwork';
 import { ItemArt } from './item-art';
-import { JournalEntry, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
+import { JournalEntry, PanelCalendar, PanelClock, PanelQuest, PanelText, PlayPanels } from './campaign-protocol';
 import {
-  attributeMessage, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
+  attributeMessage, calendarPhrase, clockMessage, conditionMessage, displayName, fallbackNotice, informantMessage,
   promiseConditionMessage, promiseDueMessage, promiseMessage, questStatusMessage, stanceMessage,
 } from './campaign-messages';
-import { PhraseText } from './phrase';
+import { Phrase, PhraseText } from './phrase';
 import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
 
 /** Show the panels of one revision; the parent re-reads them whenever the world revision advances. */
@@ -33,7 +33,7 @@ import { fallbackLocale, QuestFacts, questTexts } from './quest-facts';
     @if (panels(); as current) {
       <section class="play-panels" data-panels aria-labelledby="panels-title">
         <h3 id="panels-title" i18n="@@campaign.panels.title">Character, belongings and journal</h3>
-        <p data-clock><strong i18n="@@campaign.panels.clockLabel">In-world time</strong>: {{ clock(current) }}</p>
+        <p data-clock><strong i18n="@@campaign.panels.clockLabel">In-world time</strong>: {{ clock(current) }}@if (current.calendar; as named) { <span data-calendar> · <app-phrase [runs]="calendar(named)" /></span> }</p>
         @if (!current.contentAvailable) {
           <p class="notice" role="note" data-content-missing i18n="@@campaign.panels.contentMissing">Adventure names and quests cannot be shown because the adventure content is unavailable. The numbers below are exact.</p>
         }
@@ -275,6 +275,9 @@ export class CampaignPanels {
 
   /** Localized clock reading of the panels or of one journal entry. */
   clock(source: { readonly clock: PanelClock }): string { return clockMessage(source.clock, this.locale); }
+
+  /** This moment in the adventure's own words. */
+  calendar(named: PanelCalendar): Phrase { return calendarPhrase(named); }
 
   /** Localized attribute value with its base when a condition changed it. */
   attributeText(attribute: Parameters<typeof attributeMessage>[0]): string { return attributeMessage(attribute, this.locale); }

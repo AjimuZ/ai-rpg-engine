@@ -55,6 +55,42 @@ class NpcPlacementTest {
                 .map(NpcPlacement.Placed::name).toList());
     }
 
+    /**
+     * Somebody with a routine starts where it puts them when the campaign begins, which a calendar decides (P22.10); a captive stays where
+     * it is held. Two packs that both name the days start no campaign.
+     */
+    @Test
+    void placesPeopleWhereTheyAreAtTheHourTheCampaignBegins() throws Exception {
+        var routine = List.of(Map.of("from", "00:00", "location", "trailhead"), Map.of("from", "17:00", "location", "grove"));
+        var warden = with(npc("warden", "Warden", "trailhead", null), "schedule", routine);
+        var held = with(with(npc("held", "Held", "trailhead", null), "schedule", routine), "life", Map.of("starts", "captive"));
+        assertEquals(List.of("held trailhead", "warden trailhead"), starts(CampaignPackSnapshot.local(pack("test:root",
+                List.of(warden, held)))));
+        assertEquals(List.of("held trailhead", "warden grove"), starts(CampaignPackSnapshot.local(pack("test:root", List.of(warden, held),
+                "18:00"))));
+        assertEquals(64_800, NpcPlacement.calendar(CampaignPackSnapshot.local(pack("test:root", List.of(), "18:00"))).start());
+        var root = pack("test:root", List.of(), "18:00");
+        var both = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", pack("test:dep", List.of(), "06:00")));
+        assertEquals(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED, assertThrows(CampaignCreationFailure.class,
+                () -> NpcPlacement.resolve(both, SupportedLocale.EN)).kind());
+        var one = new CampaignPackSnapshot(root, Map.of("test:root", root, "test:dep", pack("test:dep", List.of())));
+        assertEquals(64_800, NpcPlacement.calendar(one).start());
+    }
+
+    /** Where everybody starts. */
+    private static List<String> starts(CampaignPackSnapshot snapshot) {
+        return NpcPlacement.resolve(snapshot, SupportedLocale.EN).stream().map(placed -> placed.definitionId() + " " + placed.locationId())
+                .toList();
+    }
+
+    /** The definition with one more field of its data. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> with(Map<String, Object> npc, String field, Object value) {
+        var data = new LinkedHashMap<>((Map<String, Object>) npc.get("data"));
+        data.put(field, value);
+        return Map.of("id", npc.get("id"), "kind", "npc", "data", data);
+    }
+
     /** The label the player uses until it learns the name follows the campaign's language like the name does. */
     @Test
     void placesTheLabelOfANameToBeLearned() throws Exception {
@@ -210,12 +246,24 @@ class NpcPlacementTest {
     }
 
     /** The bundled fantasy fixture under another ID with these NPCs; its Italian overlay names every {@code warden}. */
-    @SuppressWarnings("unchecked")
     private static CompiledPack pack(String id, List<Map<String, Object>> npcs) throws Exception {
+        return pack(id, npcs, null);
+    }
+
+    /** The same with a calendar that begins the campaign at an hour, unless it is null. */
+    @SuppressWarnings("unchecked")
+    private static CompiledPack pack(String id, List<Map<String, Object>> npcs, String begins) throws Exception {
         var files = new TreeMap<>(new PackStaging(PackStaging.Limits.standard()).directory(
                 Path.of(NpcPlacementTest.class.getResource("/packs/fantasy-exploration").toURI())).files());
         var manifest = (Map<String, Object>) JSON.readValue(files.get("adventure.json"), Map.class);
         manifest.put("id", id);
+        if (begins != null) {
+            var rules = (Map<String, Object>) JSON.readValue(files.get("rules.json"), Map.class);
+            var definitions = new ArrayList<>((List<Object>) rules.get("definitions"));
+            definitions.add(Map.of("id", "rules.calendar", "kind", "rule", "data", Map.of("ruleType", "calendar", "start",
+                    Map.of("time", begins))));
+            files.put("rules.json", JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "definitions", definitions)));
+        }
         if (!npcs.isEmpty()) {
             var listed = new ArrayList<>((List<Object>) manifest.get("files"));
             listed.add(Map.of("path", "npcs.json", "category", "npcs"));

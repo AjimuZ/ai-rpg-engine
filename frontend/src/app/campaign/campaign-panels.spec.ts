@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { LIBRARY_FETCH } from '../library/saved-library-client';
 import { STORY_DRAFT_STORAGE } from '../preview/story-input-state';
 import { CampaignProtocolError, parsePlayPanels } from './campaign-protocol';
-import { bondReasonMessage, clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
+import { bondReasonMessage, calendarPhrase, clockMessage, conditionMessage, informantMessage, promiseConditionMessage, promiseDueMessage, promiseMessage, stanceMessage } from './campaign-messages';
 import { ADVENTURE, CAMPAIGN, CampaignServer, MemoryStore, NEIGHBOUR, panelsBody, syncProvider } from './fixtures';
 
 /** Wait until the routed screen satisfies a predicate. */
@@ -46,6 +46,18 @@ describe('Panels parser', /** Every shape the server sends is checked; nothing p
     expect(panels.resources[0].name).toBeNull();
   });
 
+  it('reads the calendar an adventure declares', /** The member is absent, not null, without one (P22.10). */ () => {
+    expect(parsePlayPanels(panelsBody(), ADVENTURE, CAMPAIGN).calendar).toBeNull();
+    const name = (text: string) => ({ text, locale: 'en', fallback: false });
+    const calendar = { part: name('Dusk'), weekday: name('Market Day'), date: { day: 3, month: name('Frost'), year: 412 } };
+    expect(parsePlayPanels(mutate((body) => { body['calendar'] = calendar; }), ADVENTURE, CAMPAIGN).calendar).toEqual(calendar);
+    const bare = { part: name('Dusk'), weekday: null, date: null };
+    expect(parsePlayPanels(mutate((body) => { body['calendar'] = bare; }), ADVENTURE, CAMPAIGN).calendar).toEqual(bare);
+    for (const broken of [null, { ...bare, part: null }, { ...bare, date: { day: 3, month: null, year: null } }, { ...bare, date: { day: -1, month: name('Frost'), year: null } }]) {
+      expect(() => parsePlayPanels(mutate((body) => { body['calendar'] = broken; }), ADVENTURE, CAMPAIGN)).toThrow(CampaignProtocolError);
+    }
+  });
+
   it.each<[string, (body: Record<string, any>) => void]>([
     ['a foreign campaign', (body) => { body['scope']['campaignId'] = '00000000-0000-4000-8000-0000000000ff'; }],
     ['an unknown quest status', (body) => { body['quests'][0]['status'] = 'undiscovered'; }],
@@ -81,6 +93,15 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
   it('numbers days from one and pads the time', /** Matches the server's calendar reading. */ () => {
     expect(clockMessage({ seconds: 0, day: 1, hour: 0, minute: 0, second: 0 }, 'en')).toBe('Day 1, 00:00');
     expect(clockMessage({ seconds: 93_660, day: 2, hour: 2, minute: 1, second: 0 }, 'en')).toBe('Day 2, 02:01');
+  });
+
+  it('tells the moment in the words of the adventure', /** Every name keeps the language it is written in (P22.10). */ () => {
+    const part = { text: 'Dusk', locale: 'en', fallback: true } as const;
+    const weekday = { text: 'Giorno di mercato', locale: 'it', fallback: false } as const;
+    const text = (calendar: Parameters<typeof calendarPhrase>[0]) => calendarPhrase(calendar).map((run) => run.text).join('');
+    expect(text({ part, weekday, date: { day: 3, month: part, year: 412 } })).toBe('Giorno di mercato, Dusk, 3 Dusk 412');
+    expect(text({ part, weekday: null, date: { day: 3, month: part, year: null } })).toBe('Dusk, 3 Dusk');
+    expect(calendarPhrase({ part, weekday, date: null })).toEqual([{ text: 'Giorno di mercato', lang: 'it' }, { text: ', ', lang: null }, { text: 'Dusk', lang: 'en' }]);
   });
 
   it('describes conditions, stances and promises without claiming truth', /** Stances name how the player holds a statement. */ () => {

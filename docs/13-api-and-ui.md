@@ -577,6 +577,9 @@ admission). It answers 200 with exactly one consistent snapshot ([ADR 0027](adr/
 - `scope` (adventure, campaign and content revision IDs, `stateRevision`), `locale` (the campaign's narrative
   language, in which the event statements are worded), `contentAvailable` (false when the pinned content cannot be
   loaded: no names, no quests) and `clock` (`seconds`, `day` from 1, `hour`, `minute`, `second`).
+- `calendar` (P22.10, [ADR 0094](adr/0094-a-calendar-names-the-moments-of-the-one-clock.md); written, not built, not run): the current
+  moment in the adventure's words, `part`, nullable `weekday` and nullable `date` (`day`, `month`, nullable `year`). The page shows it
+  after the clock: "Day 1, 18:30 · Market Day, Dusk, 3 Frost 412". The member is absent when no pack declares a calendar.
 - `character` (null for a legacy save without a player): `actorId`, `name`, `role`, `location` (`id`, nullable
   public `name`), `attributes` (`key`, `name`, stored `base` and `effective` value after active conditions),
   `skills`, and `derived` statistics recomputed from the pinned rules. `resources` (`key`, `name`, `minimum`,

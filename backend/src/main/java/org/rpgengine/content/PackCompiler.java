@@ -19,6 +19,7 @@ import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.rules.ZoneGraph;
 import org.rpgengine.world.FactionClockRules;
@@ -162,6 +163,8 @@ public final class PackCompiler {
             .map(FactionClockRules.Origin::token).collect(java.util.stream.Collectors.toUnmodifiableSet());
     /** A time of day on the 24-hour clock, {@code HH:MM}. */
     private static final java.util.regex.Pattern DAY_TIME = java.util.regex.Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
+    /** What {@link #DAY_TIME} expects, as an author reads it. */
+    private static final String DAY_TIME_TEXT = "Expected a time of day HH:MM from 00:00 to 23:59";
     /** Hands available when a pack's equipment rule does not say otherwise (docs/10 section 3). */
     static final int DEFAULT_HANDS = 2;
     /** Most hands a pack may declare; larger values would make hand occupancy uninformative. */
@@ -236,6 +239,8 @@ public final class PackCompiler {
         private final Set<String> derivedStats = new HashSet<>();
         /** The pack's resolved combat profile (P11.1), or null until its "combat" rule is validated. */
         private CombatProfile combatProfile;
+        /** Whether a "calendar" rule was already validated; a pack declares at most one (P22.10). */
+        private boolean calendarDeclared;
         /** Whether a "creative" rule was already validated; a pack declares at most one (P15.4-B). */
         private boolean creativeDeclared;
         /** Whether the pack declares a progression definition anywhere; experience is refused without one (P13.6-A). */
@@ -638,7 +643,7 @@ public final class PackCompiler {
         /** Register the rule vocabularies; unknown rule types fail closed rather than being ignored. */
         private void rule(Fields f) {
             String type = f.choice("ruleType", Set.of("attributes", "resources", "rarityTiers",
-                    "derivedStats", "equipment", "rest", "combat", "creative"), null);
+                    "derivedStats", "equipment", "rest", "combat", "creative", CampaignCalendar.RULE_TYPE), null);
             switch (type) {
                 case "attributes" -> {
                     for (Fields a : f.objects("attributes", 1, 16)) {
@@ -671,6 +676,7 @@ public final class PackCompiler {
                 case "rest" -> rest(f);
                 case "combat" -> combat(f);
                 case "creative" -> creative(f);
+                case CampaignCalendar.RULE_TYPE -> calendar(f);
                 default -> {
                     for (Fields t : f.objects("tiers", 1, 16)) {
                         String id = t.id("id", true);
@@ -1460,6 +1466,107 @@ public final class PackCompiler {
                     throw policy.fail("DUPLICATE", "id", "Rest policy ID already defined");
                 }
             }
+        }
+
+        /**
+         * The pack's calendar (P22.10, ADR 0094): the parts of a day, the days of a week, the months, and when a playthrough begins. It
+         * only names the moments of the one world clock. What it leaves out keeps the engine's own reading, and {@code start} may only
+         * name a day the calendar has. A pack has at most one, and an empty one is refused because it would say nothing.
+         */
+        private void calendar(Fields f) {
+            if (calendarDeclared) {
+                throw f.fail("DUPLICATE", "ruleType", "A pack may define one calendar");
+            }
+            calendarDeclared = true;
+            int previous = -1;
+            var parts = new HashSet<String>();
+            // An absent list keeps the engine's parts of the day; one part alone would not divide a day.
+            for (Fields part : f.has("partsOfDay") ? f.objects("partsOfDay", 2, WorldCalendar.MAX_PARTS) : List.<Fields>of()) {
+                parts.add(named(part, parts));
+                int from = CampaignCalendar.minute(part.matching("from", DAY_TIME, true, DAY_TIME_TEXT));
+                if (from <= previous) {
+                    throw part.fail("CONSTRAINT_CONFLICT", "from", "Parts of the day begin in strictly increasing order");
+                }
+                previous = from;
+                part.close();
+            }
+            var weekdays = new HashSet<String>();
+            for (Fields day : f.has("weekdays") ? f.objects("weekdays", 2, WorldCalendar.MAX_WEEKDAYS) : List.<Fields>of()) {
+                weekdays.add(named(day, weekdays));
+                day.close();
+            }
+            var months = new LinkedHashMap<String, Integer>();
+            for (Fields month : f.has("months") ? f.objects("months", 1, WorldCalendar.MAX_MONTHS) : List.<Fields>of()) {
+                String id = named(month, months.keySet());
+                months.put(id, month.integer("days", 1, WorldCalendar.MAX_MONTH_DAYS, null));
+                month.close();
+            }
+            Fields start = f.object("start", false);
+            if (start != null) {
+                start.matching("time", DAY_TIME, false, DAY_TIME_TEXT);
+                known(start, "weekday", weekdays, "weekdays");
+                String month = known(start, "month", months.keySet(), "months");
+                if (months.isEmpty() && (start.has("day") || start.has("year"))) {
+                    throw start.fail("CONSTRAINT_CONFLICT", start.has("day") ? "day" : "year", "A date needs the calendar's months");
+                }
+                start.integer("day", 1, months.isEmpty() ? 1 : month == null ? months.values().iterator().next() : months.get(month), 1);
+                if (start.has("year")) {
+                    start.integer("year", 0, WorldCalendar.MAX_YEAR, null);
+                }
+                start.close();
+            } else if (parts.isEmpty() && weekdays.isEmpty() && months.isEmpty()) {
+                throw f.fail("start", "A calendar must name a start, parts of the day, weekdays or months");
+            }
+        }
+
+        /** Read the identity and the short name of one entry of a calendar; an identity not yet known names one entry of its list. */
+        private String named(Fields entry, Set<String> known) {
+            String id = entry.id("id", true);
+            if (known.contains(id)) {
+                throw entry.fail("DUPLICATE", "id", "The calendar already has '" + id + "'");
+            }
+            if (entry.text("name", true).length() > WorldCalendar.NAME_MAX) {
+                throw entry.fail("name", "Expected at most " + WorldCalendar.NAME_MAX + " characters");
+            }
+            return id;
+        }
+
+        /** Read an optional entry of a calendar's list by identity. */
+        private static String known(Fields f, String key, Set<String> ids, String list) {
+            String id = f.id(key, false);
+            if (id != null && !ids.contains(id)) {
+                throw f.fail("REFERENCE_UNKNOWN", key, "Unknown entry '" + id + "'; the calendar's " + list + ": " + new TreeSet<>(ids));
+            }
+            return id;
+        }
+
+        /** Parts of the day of this pack's calendar read from raw data (P22.10), or the engine's own when it names none. */
+        @Override
+        public Set<String> partsOfDay() {
+            var declared = calendarIds("partsOfDay");
+            return declared.isEmpty() ? WorldCalendar.STANDARD.parts().stream().map(WorldCalendar.Part::id)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet()) : declared;
+        }
+
+        /** Days of the week of this pack's calendar read from raw data (P22.10). */
+        @Override
+        public Set<String> weekdays() {
+            return calendarIds("weekdays");
+        }
+
+        /** Identities of one list of the pack's calendar; a malformed entry is read as missing here and reported at the calendar. */
+        private Set<String> calendarIds(String list) {
+            var ids = new HashSet<String>();
+            byId.values().stream().filter(CampaignCalendar::declares).forEach(rule -> {
+                if (rule.data().get(list) instanceof List<?> entries) {
+                    for (Object entry : entries) {
+                        if (entry instanceof Map<?, ?> map && map.get("id") instanceof String id) {
+                            ids.add(id);
+                        }
+                    }
+                }
+            });
+            return ids;
         }
 
         /**
@@ -2438,8 +2545,7 @@ public final class PackCompiler {
             String atMidnight = null;
             String last = null;
             for (Fields entry : entries) {
-                String from = entry.matching("from", DAY_TIME, true, "Expected a time of day HH:MM from 00:00 to 23:59");
-                int minute = Integer.parseInt(from.substring(0, 2)) * 60 + Integer.parseInt(from.substring(3));
+                int minute = CampaignCalendar.minute(entry.matching("from", DAY_TIME, true, DAY_TIME_TEXT));
                 if (minute <= previous) {
                     throw entry.fail("CONSTRAINT_CONFLICT", "from", "Schedule entries start in strictly increasing order");
                 }

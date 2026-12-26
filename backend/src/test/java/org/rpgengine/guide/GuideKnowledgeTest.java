@@ -70,6 +70,13 @@ class GuideKnowledgeTest {
                 List.of(), new PlayPanels.Journal(List.of(), null), null, null);
         assertEquals(List.of("clock:now"), GuideKnowledge.facts(HELP, bare, SupportedLocale.EN).stream()
                 .map(GuideKnowledge.Entry::id).toList());
+        // The adventure's own words follow the hour (P22.10).
+        var named = new PlayPanels.Panels(null, "en", true, new PlayPanels.Clock(64_800, 1, 18, 0, 0), null, List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), new PlayPanels.Knowledge(0, List.of(), 0, List.of()), List.of(),
+                new PlayPanels.Journal(List.of(), null), null, null, new PlayPanels.Calendar(text("Dusk"), text("Market Day"),
+                        new PlayPanels.Date(3, text("Frost"), 412)));
+        assertEquals("Day 1, 18:00. Market Day, Dusk, 3 Frost 412.", GuideKnowledge.facts(HELP, named, SupportedLocale.EN).getFirst()
+                .text());
     }
 
     /** A public name can be looked up in the pack's terminology; an identifier shown for want of one cannot. */

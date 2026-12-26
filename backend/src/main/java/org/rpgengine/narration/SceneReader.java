@@ -19,6 +19,7 @@ import org.rpgengine.narration.SceneCard.Scene;
 import org.rpgengine.narration.SceneCard.Text;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestStatus;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -88,7 +89,8 @@ final class SceneReader {
                 content == null ? null : content.text(locale, here, "/description"), people, promises,
                 content == null ? List.of() : bonds(moment, content, people),
                 content == null ? List.of() : quests(moment, content),
-                content == null ? List.of() : conditions(moment, content));
+                content == null ? List.of() : conditions(moment, content),
+                content == null ? WorldCalendar.STANDARD : content.calendar());
     }
 
     /** What is between the player and the people present, in their order; a bond with nothing to say yet is left out. */

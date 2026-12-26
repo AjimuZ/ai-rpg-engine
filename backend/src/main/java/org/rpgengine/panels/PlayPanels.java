@@ -26,6 +26,7 @@ import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.rules.CharacterSheet;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@link Panels#contentAvailable()} as false. Bonds are what {@link BondView} lets the player know.
  *
  * <p><b>Growth and loot (P13.6-F).</b> {@link GrowthPanels} adds what the player reached and can buy, and the items defeated
- * opponents left here. Both keys are absent for content that declares neither, so its replies keep their bytes.
+ * opponents left here. Both keys are absent for content that declares neither, so its replies keep their bytes. The same holds for the
+ * words of the adventure's calendar (P22.10).
  *
  * <p><b>Bounds.</b> Each list holds at most {@value #MAX_ROWS} rows (more fails the read instead of
  * truncating), the journal returns at most {@value #MAX_EVENT_PAGE} events per page, and discoveries and promises are capped at
@@ -158,6 +160,8 @@ public class PlayPanels {
         SupportedLocale locale = SupportedLocale.fromTag((String) head[3]);
         Scope scope = new Scope(adventure, campaign, (UUID) head[0], revision);
         Clock clock = Clock.of(WorldClock.read((long) head[2]));
+        Calendar calendar = content == null || content.calendar() == null ? null
+                : Calendar.of(content.calendar(), clock.seconds(), locale);
         var players = jdbc.query("select a.id, a.display_name, a.location_id, s.attributes::text, s.skills::text, "
                 + "s.role, a.definition_id from campaign_creation cc "
                 + "join actor a on a.campaign_id = cc.campaign_id and a.id = cc.actor_id "
@@ -170,7 +174,7 @@ public class PlayPanels {
         if (players.isEmpty()) {
             // A legacy campaign has no creation-bound player: only the clock and public history exist.
             return new Panels(scope, locale.tag(), content != null, clock, null, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal, null, null);
+                    List.of(), List.of(), List.of(), Knowledge.EMPTY, List.of(), journal, null, null, calendar);
         }
         Object[] row = players.getFirst();
         UUID player = (UUID) row[0];
@@ -236,7 +240,7 @@ public class PlayPanels {
                 inventory, equipment, quests(campaign, content, locale, revision),
                 knowledge(campaign, player, revision, content), bonds(campaign, player, content, locale), journal,
                 GrowthPanels.growth(jdbc, campaign, player, (String) row[6], content, locale),
-                GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale));
+                GrowthPanels.loot(jdbc, campaign, here, (boolean) head[4], content, locale), calendar);
     }
 
     /** The bonds the player knows of; without loadable content nothing says what a stored bond means, so none is listed. */
@@ -430,6 +434,43 @@ public class PlayPanels {
         }
     }
 
+    /**
+     * What the adventure's calendar calls the current moment (P22.10).
+     *
+     * @param part the part of the day
+     * @param weekday the day of the week, or null when the calendar has no week
+     * @param date the date, or null when the calendar has no months
+     */
+    public record Calendar(Text part, Text weekday, Date date) {
+        /** Read a moment in the words of a calendar. */
+        static Calendar of(WorldCalendar calendar, long seconds, SupportedLocale locale) {
+            var weekday = calendar.weekday(seconds);
+            var date = calendar.date(seconds);
+            return new Calendar(text(calendar.part(seconds).name(), locale), weekday == null ? null : text(weekday.name(), locale),
+                    date == null ? null : new Date(date.day(), text(date.month().name(), locale), date.year()));
+        }
+
+        private static Text text(WorldCalendar.Name name, SupportedLocale locale) {
+            var word = name.in(locale.tag());
+            return new Text(word.text(), word.locale(), !word.locale().equals(locale.tag()));
+        }
+
+        /** @return the moment in the adventure's own words, such as {@code Market Day, dusk, 3 Harvestmoon 412} */
+        public String words() {
+            return (weekday == null ? "" : weekday.text() + ", ") + part.text() + (date == null ? "" : ", " + date.day() + " "
+                    + date.month().text() + (date.year() == null ? "" : " " + date.year()));
+        }
+    }
+
+    /**
+     * A date of the adventure's calendar.
+     *
+     * @param day day of the month, from 1
+     * @param month name of the month
+     * @param year the year, or null when the calendar counts none
+     */
+    public record Date(int day, Text month, Integer year) { }
+
     /** A location by canonical identity with its public name when the pack has one. */
     public record Place(String id, Text name) { }
 
@@ -590,12 +631,23 @@ public class PlayPanels {
      * @param advancement levels, points and choices; null, and then absent from the reply, without a growth profile
      * @param loot lots the player could claim here now, empty during a fight; null, and then absent, when no opponent of the
      *     content carries anything
+     * @param calendar the moment in the words of the adventure's calendar; null, and then absent, when it declares none (P22.10)
      */
     public record Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
             List<Resource> resources, List<Condition> conditions, List<Ability> abilities,
             List<Item> inventory, List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds,
             Journal journal, @JsonInclude(JsonInclude.Include.NON_NULL) Growth advancement,
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<Lot> loot) { }
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Lot> loot,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Calendar calendar) {
+        /** Without a calendar, the shape used before P22.10. */
+        public Panels(Scope scope, String locale, boolean contentAvailable, Clock clock, Character character,
+                List<Resource> resources, List<Condition> conditions, List<Ability> abilities, List<Item> inventory,
+                List<Worn> equipment, List<Quest> quests, Knowledge knowledge, List<Bond> bonds, Journal journal, Growth advancement,
+                List<Lot> loot) {
+            this(scope, locale, contentAvailable, clock, character, resources, conditions, abilities, inventory, equipment, quests,
+                    knowledge, bonds, journal, advancement, loot, null);
+        }
+    }
 
     /** Uniform missing, foreign or mismatched scope signal; retains no identities or diagnostics. */
     public static final class ScopeUnavailable extends RuntimeException {

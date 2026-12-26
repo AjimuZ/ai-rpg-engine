@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
+
+import org.rpgengine.rules.WorldCalendar;
 
 /**
  * Compile optional EN/IT overlays into a separate immutable text catalog, never definition patches.
@@ -16,6 +19,8 @@ import java.util.TreeMap;
  */
 public final class PackLocalization {
     private static final List<String> LOCALES = List.of("en", "it");
+    /** Fields of the names of a calendar, which are shown beside the time (P22.10). */
+    private static final Pattern CALENDAR = Pattern.compile("/(?:partsOfDay|weekdays|months)/[^/]+/name");
     private final String sourceLocale;
     private final List<String> sourceFiles;
     private final Map<Key, SourceText> sources;
@@ -248,7 +253,7 @@ public final class PackLocalization {
                         definition.id(), visibility, "item", "summary");
             }
             List<String> groups = switch (definition.kind()) {
-                case "rule" -> List.of("attributes", "resources", "tiers", "policies");
+                case "rule" -> List.of("attributes", "resources", "tiers", "policies", "partsOfDay", "weekdays", "months");
                 case "creation" -> List.of("archetypes");
                 case "quest" -> List.of("objectives", "outcomes");
                 // Encounter zone, participant, objective and declared action names are public text like quest
@@ -393,7 +398,8 @@ public final class PackLocalization {
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
                 int limit = key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
-                        : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX : Integer.MAX_VALUE;
+                        : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX
+                        : CALENDAR.matcher(key.field()).matches() ? WorldCalendar.NAME_MAX : Integer.MAX_VALUE;
                 if (text.length() > limit) {
                     throw entry.fail("text", "Expected at most " + limit + " characters");
                 }

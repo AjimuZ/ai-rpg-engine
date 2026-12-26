@@ -9758,6 +9758,19 @@ old packs working unchanged, and ships in English and Italian.
     - **Next.** The exit of P22.9 needs the tests to run and a measurement on 500 turns.
 - [ ] P22.10 Add parts of the day, a calendar, activities and appointments over the existing clock, and let a pack set the hour a
   playthrough starts at. Exit: a dated event fires once across a long wait, and a missed meeting is explained.
+  - P22.10-A, the calendar and the start hour, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The rule type `calendar` with parts of the day, weekdays, months and the first moment of a playthrough
+      ([ADR 0094](adr/0094-a-calendar-names-the-moments-of-the-one-clock.md), [docs/09](09-adventure-packs.md)). A new campaign starts its clock
+      at that hour, with people where their schedule puts them. The conditions `partOfDay` and `weekday`. The page, the guide and the
+      narrator's scene card tell the current moment in the adventure's words.
+    - `worldTime` and the faction clocks that tick from the start keep meaning time since the campaign began.
+    - Tests (new and changed, not executed): `WorldCalendarTest`, `CalendarPackTest`, `QuestPredicateTest`, `FactionClocksTest`,
+      `NpcPlacementTest`, `CampaignCreationPersistenceTest`, `SceneCardTest`, `GuideKnowledgeTest`; `campaign-panels.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error; the type check of the page reports
+      nothing in 134 files, and it does not read templates; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, a campaign that really starts at dusk, and the page in a browser.
+    - **Left open.** The journal and the book still tell past moments as "Day 2, 02:01". The included adventures have no calendar yet.
+    - **Next.** P22.10-B, dated events that happen once and a list of what is coming.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

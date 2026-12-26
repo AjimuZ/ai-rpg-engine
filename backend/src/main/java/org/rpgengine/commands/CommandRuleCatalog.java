@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 
 import org.rpgengine.characters.CharacterRuleCatalog;
 import org.rpgengine.combat.CombatRules;
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
@@ -362,7 +363,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         }
         return new CommandRuleCatalog(revisionId, locations, actors, vocabularies, origins, abilities, items,
                 CharacterRuleCatalog.from(snapshot), QuestRules.from(snapshot), rests, CombatRules.from(snapshot), npcs,
-                relationships, new FactionClockRules(clocks), creative, ProgressionRules.from(snapshot), topics, rumors,
+                relationships, new FactionClockRules(clocks, CampaignCalendar.of(snapshot).start()), creative, ProgressionRules.from(snapshot), topics, rumors,
                 lives, merchants);
     }
 
@@ -459,17 +460,8 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
      * bounds and the midnight entry, so the value constructors only repeat structural checks.
      */
     private static NpcRules npc(CampaignPackSnapshot snapshot, CompiledPack pack, Map<String, Object> data) {
-        NpcSchedule schedule = null;
-        var entries = new ArrayList<NpcSchedule.Entry>();
-        for (Map<?, ?> entry : objects(data.get("schedule"))) {
-            String from = (String) entry.get("from");
-            int minute = Integer.parseInt(from.substring(0, 2)) * 60 + Integer.parseInt(from.substring(3));
-            entries.add(new NpcSchedule.Entry(minute,
-                    snapshot.resolve(pack, (String) entry.get("location"), "location").id()));
-        }
-        if (!entries.isEmpty()) {
-            schedule = new NpcSchedule(entries);
-        }
+        NpcSchedule schedule = NpcSchedule.declared(data.get("schedule"),
+                location -> snapshot.resolve(pack, location, "location").id());
         var reports = new ArrayList<NpcRules.Report>();
         for (Map<?, ?> report : objects(data.get("reports"))) {
             reports.add(new NpcRules.Report(snapshot.resolve(pack, (String) report.get("to"), "npc").id(),

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — A calendar and a start hour for adventures (P22.10, first part), 26 December 2026
+
+- An adventure can name its parts of the day, weekdays and months. The page then shows, for example, "Day 1, 18:30 · Market Day, Dusk,
+  3 Frost 412", and the narrator uses the same words.
+- An adventure can set the hour a playthrough begins at. Until now every playthrough began at midnight.
+- For authors: the rule type `calendar`, and the conditions `partOfDay` and `weekday` ([details](docs/09-adventure-packs.md)).
+- Nothing changes in playthroughs you already have. The included adventures do not have a calendar yet.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built and no browser showed the page.
+
 ## Unreleased — Growth, loot and a peddler in Lantern Ford (P13.6-H), 25 December 2026
 
 - The included adventure "Lantern Ford" now shows what characters can become. Settling the fight at the ford, reaching the far bank and a new

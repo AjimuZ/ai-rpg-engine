@@ -7,18 +7,22 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
 import org.rpgengine.content.MerchantTerms;
 import org.rpgengine.content.PackCompiler;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.LifeStatus;
+import org.rpgengine.world.NpcSchedule;
 
 /**
  * Decides which NPCs exist when a campaign starts, and where: one for every {@code npc} definition of the campaign's pinned
- * packs, at the definition's own {@code location}. The compiler already requires that location to be the one a schedule gives
- * at 00:00, the world time of every new campaign. An NPC with a {@code merchant} block also gets its goods and its money
+ * packs, where its schedule puts it when the campaign begins, or at the definition's own {@code location} without a schedule. The
+ * compiler already requires that location to be the one a schedule gives at 00:00, when a campaign without a calendar begins; a
+ * calendar can set another hour (P22.10). An NPC with a {@code merchant} block also gets its goods and its money
  * (P17.1-D.2); nobody else owns anything.
  *
  * <p>Pure: it reads the compiled packs and writes nothing, so a refusal leaves no partial campaign. Secret NPCs are placed
@@ -71,11 +75,12 @@ final class NpcPlacement {
      * @param locale narrative language of the new campaign, which decides the stored names
      * @return the NPCs ordered by canonical definition ID; empty when no pack declares one
      * @throws CampaignCreationFailure {@code CONTENT_UNSUPPORTED} when the closure declares more than {@link #MAX_NPCS} NPCs,
-     *         an ID longer than an actor stores, or a merchant whose goods from a dependency cannot be traded
+     *         an ID longer than an actor stores, a merchant whose goods from a dependency cannot be traded, or two calendars
      */
     static List<Placed> resolve(CampaignPackSnapshot snapshot, SupportedLocale locale) {
         Objects.requireNonNull(snapshot, "snapshot");
         Objects.requireNonNull(locale, "locale");
+        long start = calendar(snapshot).start();
         var placed = new ArrayList<Placed>();
         for (CompiledPack pack : snapshot.packs().values()) {
             for (Definition definition : pack.definitions()) {
@@ -88,6 +93,12 @@ final class NpcPlacement {
                 String place = life == LifeStatus.CAPTIVE && ((Map<?, ?>) definition.data().get("life")).get("at") instanceof String held
                         ? held : (String) definition.data().get("location");
                 String location = life.placed() ? snapshot.resolve(pack, place, "location").id() : null;
+                // Only somebody who lives their life follows a routine, as during play.
+                var routine = life == LifeStatus.ACTIVE ? NpcSchedule.declared(definition.data().get("schedule"),
+                        named -> snapshot.resolve(pack, named, "location").id()) : null;
+                if (routine != null) {
+                    location = routine.locationAt(start);
+                }
                 if (placed.size() == MAX_NPCS || id.length() > MAX_ID || location != null && location.length() > MAX_ID) {
                     throw new CampaignCreationFailure(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED);
                 }
@@ -100,6 +111,21 @@ final class NpcPlacement {
         // The closure is an unordered map, so the order is fixed here.
         placed.sort(Comparator.comparing(Placed::definitionId));
         return List.copyOf(placed);
+    }
+
+    /**
+     * The calendar a new campaign lives by.
+     *
+     * @param snapshot compiled closure of the pinned revision
+     * @return the calendar, which says what the clock shows when the campaign begins
+     * @throws CampaignCreationFailure {@code CONTENT_UNSUPPORTED} when more than one pack of the closure declares one
+     */
+    static WorldCalendar calendar(CampaignPackSnapshot snapshot) {
+        try {
+            return CampaignCalendar.of(snapshot);
+        } catch (IllegalArgumentException several) {
+            throw new CampaignCreationFailure(CampaignCreationFailure.Kind.CONTENT_UNSUPPORTED);
+        }
     }
 
     /**

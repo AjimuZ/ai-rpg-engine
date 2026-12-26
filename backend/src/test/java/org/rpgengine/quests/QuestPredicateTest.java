@@ -65,6 +65,27 @@ class QuestPredicateTest {
         assertThrows(IllegalStateException.class, () -> new QuestPredicate.WorldTime("days").test(FACTS));
     }
 
+    /** A campaign that began in the evening has played only since then (P22.10); before its start nothing has passed. */
+    @Test
+    void worldTimeIsCountedFromTheStart() {
+        assertEquals(8, new QuestPredicate.WorldTime("hours", 18 * 3_600).value(FACTS));
+        assertEquals(0, new QuestPredicate.WorldTime("days", 18 * 3_600).value(FACTS));
+        assertEquals(0, new QuestPredicate.WorldTime("seconds", 200_000).value(FACTS));
+    }
+
+    /** The parts of the day and the days of the week read the clock, which shows day 2 at two o'clock (P22.10). */
+    @Test
+    void partsOfTheDayAndWeekdaysReadTheClock() {
+        assertTrue(new QuestPredicate.PartOfDay(22 * 60, 5 * 60).test(FACTS), "a part that lasts past midnight");
+        assertTrue(new QuestPredicate.PartOfDay(2 * 60, 3 * 60).test(FACTS));
+        assertFalse(new QuestPredicate.PartOfDay(3 * 60, 22 * 60).test(FACTS));
+        assertFalse(new QuestPredicate.PartOfDay(22 * 60, 2 * 60).test(FACTS), "a part ends where the next one begins");
+        assertTrue(new QuestPredicate.Weekday(1, 7).test(FACTS));
+        assertFalse(new QuestPredicate.Weekday(0, 7).test(FACTS));
+        assertThrows(IllegalStateException.class, () -> new QuestPredicate.Weekday(1, 7).value(FACTS));
+        assertThrows(IllegalStateException.class, () -> new QuestPredicate.PartOfDay(0, 60).value(FACTS));
+    }
+
     /** The reputation atom is a number read from the standing toward exactly its faction (P15.2-A). */
     @Test
     void reputationReadsTheFactionStanding() {

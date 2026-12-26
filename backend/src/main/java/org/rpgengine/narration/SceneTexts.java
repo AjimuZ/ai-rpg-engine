@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.PackLocalization;
@@ -19,6 +20,7 @@ import org.rpgengine.inference.contract.CharacterReplyContext.Persona;
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.RelationshipRules;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
@@ -110,7 +112,7 @@ class SceneTexts {
                 try {
                     CampaignPackSnapshot snapshot = packs.loadForCampaign(adventure, revision);
                     return new Loaded(new Content(QuestRules.from(snapshot), snapshot.root().localization(),
-                            spoken(snapshot.root()), BondView.rules(snapshot)), new Hidden(minds(snapshot.root()), facts(snapshot)));
+                            spoken(snapshot.root()), BondView.rules(snapshot), CampaignCalendar.of(snapshot)), new Hidden(minds(snapshot.root()), facts(snapshot)));
                 } catch (IllegalArgumentException | IllegalStateException | ClassCastException unavailable) {
                     // Unsealed or changed bytes or an unavailable ruleset.
                     status.setRollbackOnly();
@@ -240,9 +242,10 @@ class SceneTexts {
      * @param localization compiled text of the root pack
      * @param voices declared voices of the root pack by definition ID
      * @param bonds relationship rules of the whole closure by canonical NPC definition ID, only for {@link BondView}
+     * @param calendar what the closure calls the hour and the day (P22.10)
      */
     record Content(QuestRules quests, PackLocalization localization, Map<String, Spoken> voices,
-            Map<String, RelationshipRules> bonds) {
+            Map<String, RelationshipRules> bonds, WorldCalendar calendar) {
         /**
          * Read how an NPC of the root pack speaks.
          *

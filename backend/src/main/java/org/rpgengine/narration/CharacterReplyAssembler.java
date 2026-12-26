@@ -175,7 +175,7 @@ public class CharacterReplyAssembler {
                 scene.placeDescription(), others.stream().map(person -> new Person(person.actorId(), person.name(), person.role(),
                         null, null, person.captive())).toList(),
                 scenes.promises(moment, List.of(self)), scene.bonds().stream().filter(bond -> bond.actorId().equals(who)).toList(),
-                List.of(), List.of())));
+                List.of(), List.of(), scene.calendar())));
         facts.addAll(memories.read(moment, operation.said(), self, places.getFirst()[1],
                 others.stream().map(Person::actorId).collect(Collectors.toSet()), content));
         var labels = labels(campaign, player);

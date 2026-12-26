@@ -191,7 +191,8 @@ Approved fields are `$pack` `/title`, `/summary`, `/entrypoint/situation`;
 existing definition `/name`, `/description`, `/summary`; NPC `/role`; and item
 `/appearance/summary`. Nested fields use child IDs, never numeric offsets:
 rule `/attributes/<id>/name`, `/resources/<id>/name`, `/tiers/<id>/name` and, since
-P08.8-C, the rest policy `/policies/<id>/name`;
+P08.8-C, the rest policy `/policies/<id>/name` and, since P22.10, the calendar's
+`/partsOfDay/<id>/name`, `/weekdays/<id>/name` and `/months/<id>/name`, each at most 40 characters;
 creation `/archetypes/<id>/name`; quest `/objectives/<id>/description` and
 `/outcomes/<id>/description`. Only existing source leaves qualify. Overlay text
 cannot change IDs, costs, formulas, rarity tokens, references, predicates,

@@ -23,8 +23,8 @@ import org.rpgengine.world.RelationshipRules;
  *
  * <p>Scopes keep evaluation deterministic and side-effect free: {@link Scope#ACTOR} expressions
  * read an acting character (attributes, resources, skill ranks, dice); {@link Scope#WORLD}
- * predicates read canonical world state (visited locations, possessions, quest status, objectives, the bounded world clock,
- * standings, faction clocks and, since P22.8, whom the player met and spoke with, bonds, companions, promises, facts and how fights
+ * predicates read canonical world state (visited locations, possessions, quest status, objectives, the bounded world clock and, since
+ * P22.10, what the pack's calendar calls the hour and the day, standings, faction clocks and, since P22.8, whom the player met and spoke with, bonds, companions, promises, facts and how fights
  * ended) and may not roll dice, so quest progress never depends on randomness.
  *
  * <p>Failure behavior: the first violation throws a located {@link PackException} with code
@@ -130,6 +130,12 @@ final class Expressions {
          * malformed part is read as missing here and reported where it is declared.
          */
         Map<?, ?> data(String ref);
+
+        /** Identities of the parts of the day this pack's conditions can name (P22.10); never empty. */
+        Set<String> partsOfDay();
+
+        /** Identities of the days of the week this pack's calendar names (P22.10); empty without a week. */
+        Set<String> weekdays();
     }
 
     /**
@@ -318,7 +324,7 @@ final class Expressions {
         private Interval atom(String name, Object argument, String at, boolean required) {
             boolean actor = Set.of("attribute", "resource", "skill", "dice").contains(name);
             boolean world = SOCIAL.contains(name) || Set.of("visited", "possesses", "questStatus", "objective", "worldTime",
-                    "reputation", "clock").contains(name);
+                    "partOfDay", "weekday", "reputation", "clock").contains(name);
             if (!actor && !world) {
                 throw error("SCHEMA", at, "Unknown operator or atom '" + name + "'");
             }
@@ -368,6 +374,16 @@ final class Expressions {
                         throw error("SCHEMA", at, "Expected one of the clock units " + CLOCK_UNITS);
                     }
                     return new Interval(Type.NUMBER, 0, WorldClock.maxUnits(unit));
+                }
+                case "partOfDay", "weekday" -> {
+                    // What this pack calls the hour and the day (P22.10); only the parts of the day have names without a calendar.
+                    Set<String> known = name.equals("weekday") ? context.weekdays() : context.partsOfDay();
+                    if (!known.contains(identifier(argument, at))) {
+                        throw error("REFERENCE_UNKNOWN", at, known.isEmpty() ? "This pack's calendar names no weekdays"
+                                : "Unknown " + (name.equals("weekday") ? "weekday" : "part of the day") + " '" + argument + "'; this pack has "
+                                        + new TreeSet<>(known));
+                    }
+                    return Interval.bool();
                 }
                 case "reputation" -> {
                     // The player's standing with a faction, derived from ended quests and clamped (P15.2-A).

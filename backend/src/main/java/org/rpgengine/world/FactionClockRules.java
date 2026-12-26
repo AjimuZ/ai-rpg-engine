@@ -14,8 +14,9 @@ import java.util.TreeMap;
  * completes at most once in a campaign.
  *
  * @param clocks every declared clock by identity, in ascending identity order; at most {@value #MAX_CLOCKS}
+ * @param start world time the campaign begins at (P22.10), from which {@link Origin#START} counts
  */
-public record FactionClockRules(Map<Key, Clock> clocks) {
+public record FactionClockRules(Map<Key, Clock> clocks, long start) {
     /** A closure without clocks; campaigns pinned to it never read or write clock state. */
     public static final FactionClockRules NONE = new FactionClockRules(Map.of());
     /** Largest target of one clock; equal to the pack compiler's bound and the database's check. */
@@ -30,6 +31,11 @@ public record FactionClockRules(Map<Key, Clock> clocks) {
     public static final int MAX_TICK_MINUTES = 10_080;
     /** Most clocks a closure may hold; more fails the projection instead of silently skipping clocks. */
     public static final int MAX_CLOCKS = 64;
+
+    /** Clocks of a campaign that begins at midnight, the shape used before P22.10. */
+    public FactionClockRules(Map<Key, Clock> clocks) {
+        this(clocks, 0);
+    }
 
     /** Freeze the clocks in identity order and require each entry to sit under its own key. */
     public FactionClockRules {
@@ -75,7 +81,7 @@ public record FactionClockRules(Map<Key, Clock> clocks) {
 
     /** Where a clock's time ticks are counted from. */
     public enum Origin {
-        /** From world time zero, when the campaign begins. */
+        /** From when the campaign begins. */
         START("start"),
         /** From the world time at which a quest or clock cause first advanced the clock. */
         ADVANCE("advance");

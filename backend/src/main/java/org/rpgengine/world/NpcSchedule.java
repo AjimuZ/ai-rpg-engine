@@ -1,8 +1,11 @@
 package org.rpgengine.world;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.rules.WorldClock;
 
 /**
@@ -47,6 +50,22 @@ public record NpcSchedule(List<Entry> entries) {
                 throw new IllegalArgumentException("schedule entries start in strictly increasing order");
             }
         }
+    }
+
+    /**
+     * Read the routine an NPC definition declares; the compiler has checked its order and bounds.
+     *
+     * @param schedule the definition's {@code schedule}, or null
+     * @param location canonical ID of a location the pack names
+     * @return the routine, or null when the definition declares none
+     */
+    public static NpcSchedule declared(Object schedule, UnaryOperator<String> location) {
+        if (!(schedule instanceof List<?> declared) || declared.isEmpty()) {
+            return null;
+        }
+        return new NpcSchedule(declared.stream().map(entry -> (Map<?, ?>) entry)
+                .map(entry -> new Entry(CampaignCalendar.minute((String) entry.get("from")),
+                        location.apply((String) entry.get("location")))).toList());
     }
 
     /**

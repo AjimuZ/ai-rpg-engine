@@ -9,9 +9,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.knowledge.KnowledgeRefs;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.world.RelationshipRules;
 
@@ -23,7 +25,8 @@ import org.rpgengine.world.RelationshipRules;
  *
  * <p>Atoms: {@code visited} (a location the player has stood in), {@code possesses} (units of an item
  * definition the player holds), {@code questStatus} and {@code objective} (a satisfied objective of a
- * quest), {@code worldTime} (whole elapsed units of the bounded in-world clock), {@code reputation}
+ * quest), {@code worldTime} (whole units of in-world time since the campaign began), {@code partOfDay} and {@code weekday}
+ * (what the pack's calendar calls the hour and the day, P22.10), {@code reputation}
  * (the player's standing with a faction, derived from ended quests, P15.2-A), {@code clock} (segments filled
  * on a faction clock by earlier commits, P15.2-B) and those of the social world ({@link SocialFacts}, P22.8): {@code met},
  * {@code spokenWith}, {@code companion}, {@code bond}, {@code bondStage}, {@code promise}, {@code knows}, {@code heard} and
@@ -56,7 +59,7 @@ public sealed interface QuestPredicate {
         /** @return whether the objective of the canonical quest has been satisfied (it stays satisfied) */
         boolean satisfied(String quest, String objective);
 
-        /** @return in-world seconds elapsed since the campaign began, as the bounded world clock reads after this commit */
+        /** @return the bounded world clock as it reads after this commit; a pack's calendar says where it began (P22.10) */
         long worldTime();
 
         /**
@@ -144,7 +147,9 @@ public sealed interface QuestPredicate {
                         QuestStatus.parse((String) fields.get("status")).orElseThrow(
                                 () -> new IllegalArgumentException("unknown quest status")));
             }
-            case "worldTime" -> new WorldTime((String) argument);
+            case "worldTime" -> new WorldTime((String) argument, CampaignCalendar.of(snapshot).start());
+            case "partOfDay" -> PartOfDay.of(CampaignCalendar.own(pack), (String) argument);
+            case "weekday" -> Weekday.of(CampaignCalendar.own(pack), (String) argument);
             case "reputation" -> new Standing(snapshot.resolve(pack, (String) argument, "faction").id());
             case "clock" -> {
                 var fields = (Map<?, ?>) argument;
@@ -277,18 +282,71 @@ public sealed interface QuestPredicate {
     }
 
     /**
-     * The bounded in-world clock read in whole units, rounded down. Numeric; combine it with a
+     * How long the campaign has lasted in whole units, rounded down. Numeric; combine it with a
      * comparison, for example {@code {"ge": [{"worldTime": "hours"}, 8]}}.
      *
      * @param unit one of {@code seconds}, {@code minutes}, {@code hours}, {@code days}
+     * @param start world time the campaign began at (P22.10), so that an hour of play stays an hour whatever the clock showed at first
      */
-    record WorldTime(String unit) implements QuestPredicate {
+    record WorldTime(String unit, long start) implements QuestPredicate {
         /** Require a unit the clock can express. */
         public WorldTime {
             WorldClock.inUnits(0, Objects.requireNonNull(unit, "unit"));
         }
+
+        /** The time of a campaign that began at midnight, as every campaign did before P22.10. */
+        public WorldTime(String unit) {
+            this(unit, 0);
+        }
         @Override public boolean test(Facts facts) { throw boolean_(); }
-        @Override public long value(Facts facts) { return WorldClock.inUnits(facts.worldTime(), unit); }
+        @Override public long value(Facts facts) { return WorldClock.inUnits(Math.max(0, facts.worldTime() - start), unit); }
+    }
+
+    /**
+     * It is this part of the day (P22.10).
+     *
+     * @param from its first minute of the day
+     * @param to first minute of the part that follows; not after {@code from} when midnight lies between the two
+     */
+    record PartOfDay(int from, int to) implements QuestPredicate {
+        /** Find a part in the calendar its condition was written against. */
+        static PartOfDay of(WorldCalendar calendar, String id) {
+            var parts = calendar.parts();
+            for (int index = 0; index < parts.size(); index++) {
+                if (parts.get(index).id().equals(id)) {
+                    return new PartOfDay(parts.get(index).from(), parts.get((index + 1) % parts.size()).from());
+                }
+            }
+            throw new IllegalArgumentException("unknown part of the day");
+        }
+
+        @Override
+        public boolean test(Facts facts) {
+            long minute = facts.worldTime() % WorldClock.DAY / WorldClock.MINUTE;
+            return from < to ? minute >= from && minute < to : minute >= from || minute < to;
+        }
+        @Override public long value(Facts facts) { throw numeric(); }
+    }
+
+    /**
+     * It is this day of the week (P22.10); a day begins at midnight.
+     *
+     * @param offset days from campaign day 1 to the first such day, 0..{@code length} - 1
+     * @param length days of a week
+     */
+    record Weekday(int offset, int length) implements QuestPredicate {
+        /** Find a day in the calendar its condition was written against. */
+        static Weekday of(WorldCalendar calendar, String id) {
+            int length = calendar.weekdays().size();
+            for (int index = 0; index < length; index++) {
+                if (calendar.weekdays().get(index).id().equals(id)) {
+                    return new Weekday(Math.floorMod(index - calendar.firstWeekday(), length), length);
+                }
+            }
+            throw new IllegalArgumentException("unknown day of the week");
+        }
+        @Override public boolean test(Facts facts) { return facts.worldTime() / WorldClock.DAY % length == offset; }
+        @Override public long value(Facts facts) { throw numeric(); }
     }
 
     /**

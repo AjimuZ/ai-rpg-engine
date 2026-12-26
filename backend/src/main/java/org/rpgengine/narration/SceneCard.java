@@ -14,6 +14,7 @@ import org.rpgengine.content.PackCompiler;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.knowledge.KnowledgeChange.CommitmentKind;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -163,9 +164,18 @@ final class SceneCard {
      * @param bonds bonds with people present, in the order of the people
      * @param quests public titles of the quests under way
      * @param conditions public names of the player's conditions
+     * @param calendar what the adventure calls the hour and the day (P22.10)
      */
     record Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription,
-            List<Person> people, List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions) {
+            List<Person> people, List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions,
+            WorldCalendar calendar) {
+        /** In an adventure without a calendar, the shape used before P22.10. */
+        Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription, List<Person> people,
+                List<Promise> promises, List<Bond> bonds, List<Text> quests, List<Text> conditions) {
+            this(locale, player, worldSeconds, place, placeDescription, people, promises, bonds, quests, conditions,
+                    WorldCalendar.STANDARD);
+        }
+
         /** Without bonds, the shape used before P22.7-C. */
         Scene(SupportedLocale locale, String player, long worldSeconds, Text place, Text placeDescription, List<Person> people,
                 List<Promise> promises, List<Text> quests, List<Text> conditions) {
@@ -179,6 +189,7 @@ final class SceneCard {
             bonds = List.copyOf(bonds);
             quests = List.copyOf(quests);
             conditions = List.copyOf(conditions);
+            Objects.requireNonNull(calendar, "calendar");
         }
     }
 
@@ -236,7 +247,7 @@ final class SceneCard {
             lines.add(new Line("scene.place", (it ? "Luogo" : "Place") + labelled(scene.place(), locale), null,
                     about(it ? "Descrizione del luogo" : "About the place", scene.placeDescription(), locale)));
         }
-        lines.add(new Line("scene.time", time(scene.worldSeconds(), it), null, null));
+        lines.add(new Line("scene.time", time(scene.calendar(), scene.worldSeconds(), locale), null, null));
         int index = 0;
         for (Person person : scene.people().stream().limit(MAX_PEOPLE).toList()) {
             // Somebody known by what they do is not introduced twice: "Present: Ferry keeper, Ferry keeper".
@@ -249,7 +260,7 @@ final class SceneCard {
         }
         index = 0;
         for (Promise promise : scene.promises().stream().limit(MAX_PROMISES).toList()) {
-            lines.add(new Line("scene.promise." + ++index, promise(promise, scene.worldSeconds(), locale), null,
+            lines.add(new Line("scene.promise." + ++index, promise(promise, scene.calendar(), scene.worldSeconds(), locale), null,
                     null));
         }
         index = 0;
@@ -324,18 +335,33 @@ final class SceneCard {
                 : " Tone: words and small gestures only.");
     }
 
-    /** The day as a number and the hour as a part of the day; see the class description for why. */
-    private static String time(long worldSeconds, boolean it) {
-        var now = WorldClock.read(worldSeconds);
-        String part = now.hour() < 5 || now.hour() >= 22 ? it ? "notte" : "night"
-                : now.hour() < 12 ? it ? "mattina" : "morning"
-                : now.hour() < 18 ? it ? "pomeriggio" : "afternoon" : it ? "sera" : "evening";
-        return it ? "Tempo del mondo: giorno " + now.day() + ", " + part + "."
-                : "World time: day " + now.day() + ", " + part + ".";
+    /**
+     * The day as a number and the hour as a part of the day, in the adventure's own words where it has them, with the date when it counts
+     * one; see the class description for why no hour is told.
+     */
+    private static String time(WorldCalendar calendar, long worldSeconds, SupportedLocale locale) {
+        boolean it = locale == SupportedLocale.IT;
+        var date = calendar.date(worldSeconds);
+        return (it ? "Tempo del mondo: giorno " : "World time: day ") + day(calendar, worldSeconds, locale) + ", "
+                + called(calendar.part(worldSeconds).name(), locale) + (date == null ? "" : ", " + date.day() + " "
+                        + called(date.month().name(), locale) + (date.year() == null ? "" : " " + date.year())) + ".";
+    }
+
+    /** The number of a day, with the day of the week when the adventure has one. */
+    private static String day(WorldCalendar calendar, long worldSeconds, SupportedLocale locale) {
+        var weekday = calendar.weekday(worldSeconds);
+        return WorldClock.read(worldSeconds).day() + (weekday == null ? "" : ", " + called(weekday.name(), locale));
+    }
+
+    /** A name of the calendar in the language of the narration, or marked as being in another one. */
+    private static String called(WorldCalendar.Name name, SupportedLocale locale) {
+        var word = name.in(locale.tag());
+        String text = line(word.text());
+        return text == null ? "?" : text + foreign(new Text(text, SupportedLocale.fromTag(word.locale())), locale);
     }
 
     /** One commitment with its exact wording; the due time is told by day, and as passed once it is over. */
-    private static String promise(Promise promise, long worldSeconds, SupportedLocale locale) {
+    private static String promise(Promise promise, WorldCalendar calendar, long worldSeconds, SupportedLocale locale) {
         boolean it = locale == SupportedLocale.IT;
         String debtor = shorten(promise.debtor(), MAX_LABEL);
         String creditor = shorten(promise.creditor(), MAX_LABEL);
@@ -349,8 +375,7 @@ final class SceneCard {
         };
         String due = promise.due() == null ? "" : worldSeconds > promise.due()
                 ? it ? " Il termine è passato." : " Its time has passed."
-                : it ? " Il termine è il giorno " + WorldClock.read(promise.due()).day() + "."
-                        : " It is due by day " + WorldClock.read(promise.due()).day() + ".";
+                : (it ? " Il termine è il giorno " : " It is due by day ") + day(calendar, promise.due(), locale) + ".";
         return made + foreign(promise.terms(), locale) + ": \"" + shorten(promise.terms().value(), MAX_TERMS) + "\"." + due;
     }
 

@@ -99,9 +99,9 @@ public class CampaignCreationService {
         UUID actorId = UUID.randomUUID();
         // The marker records waiting for player input; prose stays in the immutable pinned pack.
         jdbc.update("insert into campaign (id, adventure_id, content_revision_id, title, seed_identity, mode, "
-                + "pending_decision, created_at, updated_at) values (?, ?, ?, ?, ?, 'EXPLORATION', ?::jsonb, now(), now())",
-                campaignId, adventureId, request.contentRevisionId(), request.title(), UUID.randomUUID().toString(),
-                StartingDecision.STORED_JSON);
+                + "pending_decision, world_time_seconds, created_at, updated_at) values (?, ?, ?, ?, ?, 'EXPLORATION', ?::jsonb, ?, "
+                + "now(), now())", campaignId, adventureId, request.contentRevisionId(), request.title(), UUID.randomUUID().toString(),
+                StartingDecision.STORED_JSON, NpcPlacement.calendar(pack).start());
         jdbc.update("insert into presentation_campaign_settings (campaign_id, narrative_locale, updated_at) "
                 + "values (?, ?, now())", campaignId, request.narrativeLocale().tag());
         jdbc.update("insert into actor (id, campaign_id, kind, definition_id, display_name, location_id, "
@@ -146,7 +146,8 @@ public class CampaignCreationService {
         jdbc.update("insert into campaign_creation (adventure_id, request_id, payload_hash, campaign_id, actor_id, "
                 + "profile_id, choices, created_at) values (?, ?, ?, ?, ?, ?, ?::jsonb, now())", adventureId,
                 request.requestId(), hash, campaignId, actorId, initial.profileId(), json.writeValueAsString(request.choices()));
-        // Creation is revision zero: no action, event, draw, narration job or world-time advance.
+        // Creation is revision zero: no action, event, draw or narration job. The clock shows when the pack's calendar says the
+        // campaign begins (P22.10); that is where time starts, not an advance.
         return new CreatedCampaign(campaignId, actorId, request.contentRevisionId());
     }
 

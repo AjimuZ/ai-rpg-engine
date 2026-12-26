@@ -11,7 +11,7 @@
  * compiled locale; identifiers such as resource keys and destinations stay literal.
  */
 import {
-  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelClock, PanelCondition, PanelDiscovery,
+  AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelCalendar, PanelClock, PanelCondition, PanelDiscovery,
   PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
   TacticNotice,
 } from './campaign-protocol';
@@ -334,6 +334,14 @@ export function clockMessage(clock: PanelClock, locale: string): string {
   const day = numbers.format(clock.day);
   const time = `${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}`;
   return $localize`:@@campaign.panels.clock:Day ${day}:day:, ${time}:time:`;
+}
+
+/** Return a moment in the words of the adventure's calendar, each in the language it is written in: "Market Day, dusk, 3 Harvestmoon 412". */
+export function calendarPhrase(calendar: PanelCalendar): Phrase {
+  const run = (name: PanelText) => ({ text: name.text, lang: name.locale });
+  const { part, weekday, date } = calendar;
+  return [...(weekday === null ? [] : [run(weekday), ...plain(', ')]), run(part),
+    ...(date === null ? [] : [...plain(`, ${date.day} `), run(date.month), ...(date.year === null ? [] : plain(` ${date.year}`))])];
 }
 
 /** Return the localized status of a discovered quest. */

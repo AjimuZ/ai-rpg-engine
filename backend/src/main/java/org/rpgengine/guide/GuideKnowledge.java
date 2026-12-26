@@ -112,7 +112,8 @@ public final class GuideKnowledge {
         }
         var clock = panels.clock();
         facts.add(entry(help, locale, "clock:now", "clock", help.label(locale, "clock.title"),
-                help.label(locale, "clock.text", "day", clock.day(), "time", time(clock.hour(), clock.minute())), null));
+                help.label(locale, "clock.text", "day", clock.day(), "time", time(clock.hour(), clock.minute()))
+                        + (panels.calendar() == null ? "" : " " + panels.calendar().words() + "."), null));
         if (panels.advancement() != null) {
             var growth = panels.advancement();
             facts.add(entry(help, locale, "growth:now", "growth", help.label(locale, "growth.title"),

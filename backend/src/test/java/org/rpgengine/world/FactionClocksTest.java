@@ -41,6 +41,16 @@ class FactionClocksTest {
                 FactionClockRules.Origin.START), List.of());
     }
 
+    /** A campaign that begins in the evening counts its first tick from then and not from midnight (P22.10). */
+    @Test
+    void ticksAreCountedFromWhenTheCampaignBegins() {
+        var clock = ticking("a", 2, 2 * HOUR);
+        var evening = new FactionClockRules(Map.of(clock.key(), clock), 18 * HOUR);
+        assertEquals(List.of(), FactionClocks.plan(evening, Map.of(), List.of(), 19 * HOUR, 8));
+        assertEquals(List.of(20 * HOUR), FactionClocks.plan(evening, Map.of(), List.of(), 21 * HOUR, 8).stream()
+                .map(FactionClocks.Change::due).toList());
+    }
+
     /** Fold recorded changes into histories the way the database read does. */
     private static Map<FactionClockRules.Key, FactionClocks.History> fold(
             Map<FactionClockRules.Key, FactionClocks.History> start, List<FactionClocks.Change> changes) {

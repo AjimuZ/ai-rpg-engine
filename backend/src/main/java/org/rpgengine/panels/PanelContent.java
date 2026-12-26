@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.rpgengine.characters.CharacterRuleCatalog;
+import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.CompiledPack;
 import org.rpgengine.content.Definition;
@@ -19,6 +20,7 @@ import org.rpgengine.narration.BondView;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.progression.ProgressionRules;
 import org.rpgengine.quests.QuestRules;
+import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.RelationshipRules;
 
 /**
@@ -40,10 +42,11 @@ import org.rpgengine.world.RelationshipRules;
  * @param terms text field of the name of each negotiation term, by {@code encounter/term}, for the root pack (P22.9)
  * @param disclosed canonical IDs of the people and factions of the closure that the pack does not keep secret (P22.9-B)
  * @param progression growth profiles and carried lots; {@link ProgressionRules#NONE} for content that declares neither
+ * @param calendar what the closure calls the hour and the day (P22.10), or null when no pack of it declares a calendar
  */
 record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLocalization localization,
         Map<String, String> ruleOwners, Map<String, RelationshipRules> bonds, Map<String, Place> places, Map<String, String> terms,
-        Set<String> disclosed, ProgressionRules progression) {
+        Set<String> disclosed, ProgressionRules progression, WorldCalendar calendar) {
     /** Nested groups of a rule definition whose entries carry a localized name. */
     private static final List<String> GROUPS = List.of("attributes", "resources", "tiers", "policies");
 
@@ -97,7 +100,8 @@ record PanelContent(QuestRules quests, CharacterRuleCatalog characters, PackLoca
             }
         }
         return new PanelContent(QuestRules.from(snapshot), CharacterRuleCatalog.from(snapshot), root.localization(), owners,
-                BondView.rules(snapshot), places(snapshot), terms(root), disclosed(snapshot), ProgressionRules.from(snapshot));
+                BondView.rules(snapshot), places(snapshot), terms(root), disclosed(snapshot), ProgressionRules.from(snapshot),
+                CampaignCalendar.declared(snapshot) ? CampaignCalendar.of(snapshot) : null);
     }
 
     /** The people and factions of the closure that are no secret. */

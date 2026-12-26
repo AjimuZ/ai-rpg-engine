@@ -49,7 +49,8 @@ contract already accepts public facts that the narrator may cite and need not te
 
 - A narration request grows by at most 1,200 estimated tokens for the card, plus one line for each person who may speak.
 - A playthrough starts at 00:00 of day 1, and the card says "night". A pack whose opening text says otherwise contradicts the clock
-  that its own page already shows. Lantern Ford opens at dusk. P22.10 lets a pack set its first hour.
+  that its own page already shows. Lantern Ford opens at dusk. Since P22.10 a pack can set its first hour
+  ([ADR 0094](0094-a-calendar-names-the-moments-of-the-one-clock.md)).
 - A place, role or quest without a translation is told in the source language, and the card names that language.
 - Conditions, places and quests of a dependency pack have no public name here and are left out.
 - When the pack cannot be loaded, also because storage is slow or failing at that moment, the card has only what the campaign's own
