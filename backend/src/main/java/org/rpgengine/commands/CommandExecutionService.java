@@ -377,10 +377,13 @@ public class CommandExecutionService {
             bond = Bonds.gift(jdbc, campaign, gift.recipientActorId(), item, catalog);
         }
         // What the player promised, which a command may make, keep or run out of time for; a fight leaves it as it is (P22.5-C).
-        var promises = still ? Promises.Ledger.NONE
-                : new Promises.Ledger(Promises.open(jdbc, campaign, player), Lessons.locale(jdbc, campaign),
-                        command instanceof TypedCommand.ArrangeMeeting ask ? Meetings.answer(jdbc, campaign, player, ask, catalog, clock)
-                                : null);
+        var promises = Promises.Ledger.NONE;
+        if (!still) {
+            var open = Promises.open(jdbc, campaign, player);
+            promises = new Promises.Ledger(open, Lessons.locale(jdbc, campaign), command instanceof TypedCommand.ArrangeMeeting ask
+                    ? Meetings.answer(jdbc, campaign, player, ask, catalog, clock) : null, catalog == null ? Set.of()
+                            : Promises.along(jdbc, campaign, player, open, catalog.relationships()));
+        }
         // Everybody whose life can still change; a fight changes nobody's (P22.6-A).
         var people = still || catalog == null ? List.<Lives.Person>of() : Lives.people(jdbc, campaign, player, catalog);
         // What the conditions ask of the social world, and whom or which fight this command is about (P22.8).

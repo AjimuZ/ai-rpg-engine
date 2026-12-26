@@ -819,6 +819,10 @@ public final class EventStatements {
                 return it ? creditor + " non viene all'incontro con " + debtor + ", e la promessa finisce senza colpa"
                         : creditor + " does not come to the meeting with " + debtor + ", and the promise ends without blame";
             }
+            if ("together".equals(token(payload, "cause"))) {
+                return it ? creditor + " è già in viaggio con " + debtor + ", e la promessa finisce senza colpa"
+                        : creditor + " already travels with " + debtor + ", and the promise ends without blame";
+            }
             return it ? creditor + " scioglie " + debtor + " da questa promessa" : creditor + " lets " + debtor + " off this promise";
         }
         String how = token(payload, type.equals("PROMISE_KEPT") ? "basis" : "cause");

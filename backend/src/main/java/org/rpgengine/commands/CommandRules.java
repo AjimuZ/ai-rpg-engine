@@ -150,7 +150,7 @@ final class CommandRules {
      * Most units one operation may create across all recipients. It keeps the instance mutations,
      * ledger entries and announcing events of a single commit far below the plan bounds.
      */
-    static final int MAX_CREATED_UNITS = 64;
+    static final int MAX_CREATED_UNITS = org.rpgengine.content.PackCompiler.CREATED_UNITS_MAX;
 
     /** Static transaction participant with no lifecycle or external clients. */
     private CommandRules() { }

@@ -76,9 +76,10 @@ class EpisodesTest {
         assertNull(read(type, "{'actorId':2,'targetActorIds':[2]}"));
     }
 
-    /** Whoever could not come to a meeting does not know who waited there (P22.10-D). */
+    /** Whoever could not come to a meeting does not know who waited there, and a companion had nobody to wait for (P22.10-D). */
     @Test
     void whoIsAbsentRemembersNoMeeting() {
+        assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'together'}"));
         assertNull(read("PROMISE_RELEASED", "{'debtorActorId':1,'creditorActorId':2,'cause':'absent'}"));
     }
 

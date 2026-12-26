@@ -211,6 +211,10 @@ class EventStatementsTest {
                 state(SupportedLocale.EN, "PROMISE_RELEASED", end + ",\"cause\":\"absent\"}"));
         assertEquals("Warden non viene all'incontro con Mira, e la promessa finisce senza colpa: \"Meeting: Grove.\"",
                 state(SupportedLocale.IT, "PROMISE_RELEASED", end + ",\"cause\":\"absent\"}"));
+        assertEquals("Warden already travels with Mira, and the promise ends without blame: \"Meeting: Grove.\"",
+                state(SupportedLocale.EN, "PROMISE_RELEASED", end + ",\"cause\":\"together\"}"));
+        assertEquals("Warden è già in viaggio con Mira, e la promessa finisce senza colpa: \"Meeting: Grove.\"",
+                state(SupportedLocale.IT, "PROMISE_RELEASED", end + ",\"cause\":\"together\"}"));
     }
 
     /**

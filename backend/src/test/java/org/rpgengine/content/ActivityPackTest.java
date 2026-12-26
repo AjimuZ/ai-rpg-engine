@@ -108,6 +108,20 @@ class ActivityPackTest {
         assertEquals("SCHEMA", refused(made, "{\"type\":\"applyCondition\",\"condition\":\"dazed\"}"));
     }
 
+    /** What no command could take, make or heal is refused here, and not only when the player tries it. */
+    @Test
+    void refusesWhatNoCommandCanDo() {
+        String taken = "{\"item\":\"rope\",\"quantity\":%d}";
+        assertNotNull(compile(NETS.replace("{\"item\":\"rope\"}", taken.formatted(48)), null, null, null), "sixteen stacks of three");
+        assertEquals("RANGE", refused("{\"item\":\"rope\"}", taken.formatted(49)));
+        String made = "{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":2}";
+        String many = made.replace(":2", ":" + PackCompiler.CREATED_UNITS_MAX);
+        assertNotNull(compile(NETS.replace(made, many), null, null, null));
+        assertEquals("RANGE", refused(made, made.replace(":2", ":" + (PackCompiler.CREATED_UNITS_MAX + 1))));
+        assertEquals("RANGE", refused(made, many + "," + made), "all effects together");
+        assertEquals("CONSTRAINT_CONFLICT", refused(made, "{\"type\":\"heal\",\"amount\":1}"));
+    }
+
     /** Places, things, resources, hours and days are those of the pack; without a week there is no day to name. */
     @Test
     void refusesWhatThePackDoesNotHave() {

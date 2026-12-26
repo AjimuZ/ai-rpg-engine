@@ -236,8 +236,9 @@ public final class Episodes {
             // Said or done before the person, unless a quest ended elsewhere keeps it.
             case "PROMISE_KEPT" -> promise(sequence, Kind.PROMISE_KEPT, payload, !"quest".equals(token(payload, "basis")));
             case "PROMISE_BROKEN" -> promise(sequence, Kind.PROMISE_BROKEN, payload, false);
-            // Whoever could not come to a meeting does not know who was there (P22.10-D).
-            case "PROMISE_RELEASED" -> "absent".equals(token(payload, "cause")) ? null
+            // Whoever could not come to a meeting does not know who was there, and two who travel together have nothing to remember of it
+            // (P22.10-D).
+            case "PROMISE_RELEASED" -> "absent".equals(token(payload, "cause")) || "together".equals(token(payload, "cause")) ? null
                     : promise(sequence, Kind.PROMISE_RELEASED, payload, true);
             case "MEETING_DECLINED" -> new Moment(sequence, Kind.TALK, people(payload, "counterpartyActorId"), true);
             case "LIFE_CHANGED" -> {

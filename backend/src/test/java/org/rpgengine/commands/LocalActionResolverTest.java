@@ -391,7 +391,7 @@ class LocalActionResolverTest {
                 (o, s) -> 1);
         assertEquals(List.of("TIME_PASSED", "DATED_EVENT", "DATED_EVENT", "PROMISE_BROKEN"), types(waited));
         assertEquals("{\"eventId\":\"bell\",\"name\":\"Nome bell\",\"locale\":\"it\",\"at\":1030,\"statement\":\"Testo bell\","
-                + "\"placeId\":\"grove\"}", waited.events().get(1).body().payload());
+                + "\"statementLocale\":\"it\",\"placeId\":\"grove\"}", waited.events().get(1).body().payload());
         assertEquals("{\"eventId\":\"comet\",\"name\":\"Nome comet\",\"locale\":\"it\",\"at\":1060}",
                 waited.events().get(2).body().payload());
         assertEquals(EventVisibility.PUBLIC, waited.events().get(1).visibility());
@@ -538,6 +538,22 @@ class LocalActionResolverTest {
         assertFalse(missed.events().getLast().body().payload().contains("absent"));
     }
 
+    /** Two who travel together by now do not miss each other: the meeting ends without blame, but being there still keeps it. */
+    @Test
+    void whoeverTravelsAlongMissesNoMeeting() {
+        for (var told : Map.of("grove", "PROMISE_RELEASED", "trailhead", "PROMISE_KEPT").entrySet()) {
+            var base = owing(1_960);
+            var snapshot = new LocalActionResolver.Snapshot(base.player(), base.location(), base.playerRowVersion(), base.attributes(),
+                    base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
+                    base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
+                    base.recipes(), List.of(), List.of(),
+                    new Promises.Ledger(List.of(meeting(told.getKey(), true)), "it", null, Set.of(ALLY)));
+            var result = LocalActionResolver.resolve(new TypedCommand.Wait(60), snapshot, null, (o, s) -> 1);
+            assertEquals(List.of("TIME_PASSED", told.getValue()), types(result), told.getKey());
+            assertEquals(told.getKey().equals("grove") ? "together" : "", payload(result, 1).path("cause").asString(""));
+        }
+    }
+
     /** The answer is public either way; only a yes is a promise, with the place, the beginning and the end. Asking takes no time. */
     @Test
     void theAnswerToAMeetingIsAPromiseOrOnlySaid() {
@@ -553,7 +569,7 @@ class LocalActionResolverTest {
                     base.skills(), base.pools(), base.vocabularies(), base.operationId(), base.stacks(), base.stored(),
                     base.worldTimeSeconds(), base.conditions(), base.worn(), base.encounter(), base.learned(), base.wornInstances(),
                     base.recipes(), List.of(), List.of(),
-                    new Promises.Ledger(List.of(), "it", new Meetings.Proposal("ally", place, slot, yes)));
+                    new Promises.Ledger(List.of(), "it", new Meetings.Proposal("ally", place, slot, yes), Set.of()));
             var result = LocalActionResolver.resolve(ask, snapshot, null, (o, s) -> 1);
             assertEquals(List.of(yes ? "PROMISE_MADE" : "MEETING_DECLINED"), types(result));
             assertEquals(EventVisibility.PUBLIC, result.events().getFirst().visibility());

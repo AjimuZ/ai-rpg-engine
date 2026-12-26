@@ -28,9 +28,12 @@ accepts or declines by rule, that they keep, and whose missing is explained.
    and the time.
 6. **A person who cannot come releases the player.** When the player is there and the person is captive, gone or dead, the promise ends without
    blame. When the player is not there it is missed all the same, in the same words, so that the text gives nothing away about the person.
-7. **One refusal for everything but perception.** A place, a day or a part that is not offered, a second meeting or no room is
+7. **Who travels along misses nobody.** A person can become a companion after they agreed. When the time then passes elsewhere, the promise
+   ends without blame, with the cause `together`. Being at the place still keeps it, and a companion who was elsewhere comes there. The same
+   holds for somebody whom the kept meeting itself makes a companion.
+8. **One refusal for everything but perception.** A place, a day or a part that is not offered, a second meeting or no room is
    `MEETING_UNAVAILABLE`. The list names the places also when the person would say no, because only asking tells.
-8. **The words are the engine's.** Nobody said them, so the promise is not marked as quoted. They hold the place and the hours in the language
+9. **The words are the engine's.** Nobody said them, so the promise is not marked as quoted. They hold the place and the hours in the language
    of the campaign and are never rewritten.
 
 ## Alternatives

@@ -716,7 +716,7 @@ have at least one of these parts:
 | `partsOfDay` | 2..8 of `{id, name, from}`, `from` as `HH:MM` in strictly increasing order. The last one lasts past midnight until the first one begins | `morning` 05:00, `afternoon` 12:00, `evening` 18:00, `night` 22:00 |
 | `weekdays` | 2..14 of `{id, name}` in their order | Days have only a number |
 | `months` | 1..24 of `{id, name, days}`, `days` 1..400. After the last month a new year begins | No dates |
-| `start` | `time` (`HH:MM`), `weekday`, `month`, `day` of the month and `year` (0..99,999) of the first day, each optional. `weekday` needs `weekdays`; the others need `months` | 00:00, the first weekday, the first day of the first month, years not counted |
+| `start` | `time` (`HH:MM`), `weekday`, `month`, `day` of the month and `year` (0..99,999) of the first day, each optional. `weekday` needs `weekdays`; the others need `months`. An empty `start` is refused | 00:00, the first weekday, the first day of the first month, years not counted |
 | `events` | 1..64 of `{id, name, description?, day, time?, announce?, place?}`, below | Nothing happens by date |
 
 ```json
@@ -764,8 +764,8 @@ player can spend time on at a place ([ADR 0095](adr/0095-an-activity-is-what-the
 | `partsOfDay`, `weekdays` | Names of the pack's calendar (or the engine's parts of the day) in which it can begin | It can begin at any time |
 | `when` | A condition like that of a quest. Until it holds nobody hears of the activity | It is always offered |
 | `costs` | Up to 8 of `{resource, amount}`, at least 1 | It costs nothing |
-| `items` | Up to 4 of `{item, quantity}`, 1..999 units used up, 1 by default. A worn item is never taken | It uses up nothing |
-| `effects` | What comes of it for the character: `heal`, `modifyResource`, `createItem` and `conditional` | Only time passes |
+| `items` | Up to 4 of `{item, quantity}`, 1..999 units used up, 1 by default, and at most 16 full stacks of the item (`RANGE`). A worn item is never taken | It uses up nothing |
+| `effects` | What comes of it for the character: `heal`, `modifyResource`, `createItem` and `conditional`. `heal` needs a `combat` rule in this pack (`CONSTRAINT_CONFLICT`). All branches together create at most 64 units (`RANGE`) | Only time passes |
 | `limit` | `{times, every}`: 1..99 times each `day` or in the whole `campaign` | As often as the player likes |
 
 ```json
@@ -778,6 +778,8 @@ player can spend time on at a place ([ADR 0095](adr/0095-an-activity-is-what-the
 Name and description are translated (`/activities/<id>/name`, `/activities/<id>/description`). An activity of this place that is closed now is
 listed with the reason: its hours, its limit, or what is missing. Conditions count it with `timesDone`, for example for a quest that ends when
 the player helped three times. Give anything that pays more than it costs a limit, because nothing else keeps it from being repeated.
+The weekday is that of the moment an activity begins, so after midnight it is the next day's; a meeting goes by the day on which its part of
+the day begins. Costs and healing work for characters of the same pack only, as with abilities.
 
 **Meetings (P22.10-D; written, not built, not run).** An NPC with a `schedule` may list 1..4 `meetings`, the places where it agrees to meet the
 player ([ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md)). Without a schedule the field is `CONSTRAINT_CONFLICT`,

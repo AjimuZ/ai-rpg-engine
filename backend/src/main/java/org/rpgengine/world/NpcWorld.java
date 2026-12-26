@@ -102,7 +102,8 @@ public final class NpcWorld {
 
     /**
      * Apply schedules, witnesses and reports for one committing operation, leaving the schedules of companions
-     * aside (P15.1-B): a companion travels with the player instead of keeping its routine.
+     * aside (P15.1-B): a companion travels with the player instead of keeping its routine. It still comes to a meeting that this
+     * operation keeps (P22.10-D).
      *
      * @param following NPC actors that are companions of the acting player after this commit
      * @return the query scopes written, as {@link #advanceWithin(JdbcTemplate, UUID, Map, UUID,
@@ -122,7 +123,7 @@ public final class NpcWorld {
             return scopes;
         }
         List<Npc> actors = load(jdbc, campaign, npcs);
-        follow(jdbc, campaign, actors, at.worldTime(), following, scopes);
+        follow(jdbc, campaign, actors, at, following, scopes);
         if (actingPlayer != null) {
             witness(jdbc, campaign, actors, actingPlayer, at, scopes);
         }
@@ -147,16 +148,21 @@ public final class NpcWorld {
         return actors;
     }
 
-    /** Place every scheduled NPC except companions where a meeting or its routine puts it now; unchanged rows are not written. */
-    private static void follow(JdbcTemplate jdbc, UUID campaign, List<Npc> actors, long worldTime,
+    /**
+     * Place every scheduled NPC where a meeting or its routine puts it now; unchanged rows are not written. A companion has no routine: it
+     * stays where it is, unless this very commit kept a meeting with it. Then it has come there, also when that made it a companion.
+     */
+    private static void follow(JdbcTemplate jdbc, UUID campaign, List<Npc> actors, KnowledgeLedger.Provenance at,
             Set<UUID> following, Set<String> scopes) {
-        var meetings = meetings(jdbc, campaign, worldTime);
+        var meetings = meetings(jdbc, campaign, at.worldTime());
+        var met = following.isEmpty() ? Map.<UUID, String>of() : met(jdbc, campaign, at.revision());
         for (Npc npc : actors) {
-            if (npc.rules.schedule() == null || !npc.free || following.contains(npc.id)) {
+            if (npc.rules.schedule() == null || !npc.free) {
                 continue;
             }
-            String target = meetings.getOrDefault(npc.id, npc.rules.schedule().locationAt(worldTime));
-            if (target.equals(npc.location)) {
+            String target = following.contains(npc.id) ? met.getOrDefault(npc.id, npc.location)
+                    : meetings.getOrDefault(npc.id, npc.rules.schedule().locationAt(at.worldTime()));
+            if (target == null || target.equals(npc.location)) {
                 continue;
             }
             if (jdbc.update("update actor set location_id = ?, row_version = row_version + 1 where campaign_id = ? "
@@ -179,6 +185,17 @@ public final class NpcWorld {
                 + "made_event_sequence", row -> {
                     places.put(row.getObject(1, UUID.class), row.getString(2));
                 }, campaign, worldTime, worldTime);
+        return places;
+    }
+
+    /** Where the meetings were that this revision kept, by the person who came; that is where the player is after it. */
+    private static Map<UUID, String> met(JdbcTemplate jdbc, UUID campaign, long revision) {
+        var places = new HashMap<UUID, String>();
+        jdbc.query("select creditor_actor_id, substr(subject_ref, length('location:') + 1) from actor_commitment where campaign_id = ? "
+                + "and resolved_revision = ? and from_world_time is not null and status = 'FULFILLED' order by resolved_event_sequence",
+                row -> {
+                    places.put(row.getObject(1, UUID.class), row.getString(2));
+                }, campaign, revision);
         return places;
     }
 

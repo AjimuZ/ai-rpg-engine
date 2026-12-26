@@ -4,11 +4,15 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.rpgengine.commands.TypedCommand.Promise.Kept;
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.RelationshipRules;
+import org.rpgengine.world.Relationships;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -99,19 +103,21 @@ public final class Promises {
      * @param open open promises the player is party to, in the order they were made
      * @param locale language the campaign is told in, which is the language of a new promise
      * @param proposal the meeting this command proposes, with the answer (P22.10-D), or null
+     * @param along the people of the open meetings who travel with the player already ({@link #along})
      */
-    record Ledger(List<Open> open, String locale, Meetings.Proposal proposal) {
+    record Ledger(List<Open> open, String locale, Meetings.Proposal proposal, Set<UUID> along) {
         /** No promise, for a calculation that cannot make or end one. */
         static final Ledger NONE = new Ledger(List.of(), "en");
 
         /** What a command that proposes no meeting reads. */
         Ledger(List<Open> open, String locale) {
-            this(open, locale, null);
+            this(open, locale, null, Set.of());
         }
 
-        /** Freeze the list. */
+        /** Freeze the collections. */
         Ledger {
             open = List.copyOf(open);
+            along = Set.copyOf(along);
             Objects.requireNonNull(locale, "locale");
         }
     }
@@ -183,6 +189,25 @@ public final class Promises {
             case QUEST -> KnowledgeRefs.require(DEFINITION + promise.questId(), "subjectRef");
             case MEETING -> throw new IllegalArgumentException("a meeting is arranged and not said");
         };
+    }
+
+    /**
+     * Who of those the player is to meet travels along by now. They agreed before they joined, so the meeting has lost its purpose and
+     * nobody misses it.
+     *
+     * @param jdbc JDBC access joined to the caller's transaction
+     * @param campaign campaign scope
+     * @param player the player's actor
+     * @param open open promises the player is party to
+     * @param relationships relationship rules by canonical NPC definition ID
+     * @return their actors; nothing is read without an open meeting
+     */
+    static Set<UUID> along(JdbcTemplate jdbc, UUID campaign, UUID player, List<Open> open, Map<String, RelationshipRules> relationships) {
+        return open.stream().filter(promise -> promise.meeting() != null).map(Open::creditor).distinct().filter(person -> {
+            var origin = jdbc.queryForList("select definition_id from actor where campaign_id = ? and id = ? and definition_id is not null",
+                    String.class, campaign, person);
+            return !origin.isEmpty() && Relationships.accompanies(jdbc, campaign, relationships.get(origin.getFirst()), person, player);
+        }).collect(Collectors.toUnmodifiableSet());
     }
 
     /**

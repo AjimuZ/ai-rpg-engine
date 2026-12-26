@@ -884,7 +884,8 @@ final class LocalActionResolver {
 
         /**
          * Settle a meeting. It is kept once the character was at the place while it lasted, and missed once it is over. When the character
-         * comes and the person cannot, nobody is to blame and the promise simply ends.
+         * comes and the person cannot, or when the time passes for two who travel together already, nobody is to blame and the promise
+         * simply ends.
          */
         private void met(Promises.Open promise, TypedCommand command, long now) {
             var meeting = promise.meeting();
@@ -897,7 +898,11 @@ final class LocalActionResolver {
                     ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload().put("cause", "absent"));
                 }
             } else if (promise.late(now)) {
-                broken(promise, "missed");
+                if (snapshot.promises().along().contains(promise.creditor())) {
+                    ended(promise, KnowledgeChange.CommitmentStatus.RELEASED, "PROMISE_RELEASED", payload().put("cause", "together"));
+                } else {
+                    broken(promise, "missed");
+                }
             }
         }
 
@@ -1332,7 +1337,8 @@ final class LocalActionResolver {
                 WorldCalendar.Word name = due.name().in(locale);
                 var happened = payload().put("eventId", due.id()).put("name", name.text()).put("locale", name.locale()).put("at", due.at());
                 if (due.description() != null) {
-                    happened.put("statement", due.description().in(locale).text());
+                    var description = due.description().in(locale);
+                    happened.put("statement", description.text()).put("statementLocale", description.locale());
                 }
                 if (due.place() != null) {
                     happened.put("placeId", due.place());
@@ -1731,7 +1737,8 @@ final class LocalActionResolver {
                     .put("name", name.text()).put("locale", name.locale()).put("seconds", elapsed)
                     .put("day", WorldClock.read(snapshot.worldTimeSeconds()).day());
             if (!activity.description().isEmpty()) {
-                done.put("statement", activity.description().get(locale).text());
+                var description = activity.description().get(locale);
+                done.put("statement", description.text()).put("statementLocale", description.locale());
             }
             event("ACTIVITY_DONE", EventVisibility.PUBLIC, done);
             pay(activity.contract());

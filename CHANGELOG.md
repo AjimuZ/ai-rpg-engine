@@ -4,6 +4,10 @@
 
 - A meeting that began before midnight and still goes on is shown as "Already begun", no longer as "Today".
 - A place with a very long name no longer hides "What you can do here", and an event with a very long identifier no longer hides the panels.
+- Somebody who decides to travel with you because you kept a meeting now stands beside you. You no longer break a promise to meet somebody who
+  travels with you already: it ends without blame.
+- For authors: a pack is refused when an activity uses up or creates more than one command can, or heals without a `combat` rule, and when a
+  calendar's `start` is empty.
 - Checked: read; the static analysis of the backend sources and the type check of the page report no error; the repository checks pass. Not
   checked: no test was executed and no browser showed the page.
 

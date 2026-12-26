@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -25,13 +26,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Real PostgreSQL proof that somebody comes to a meeting at the agreed time and goes home afterwards, that being there keeps the
  * promise, and that a missed one is explained (P22.10-D, ADR 0096). The story starts at midnight of day 1; the grove is half an hour
  * from the trailhead and the way back takes no time. The warden meets the player in the grove by day, and at the trailhead in the
- * evening once the player has seen the grove. The hermit agrees to come to the trailhead, but leaves for good after two hours.
+ * evening once the player has seen the grove. The hermit agrees to come to the trailhead, but leaves for good after two hours. The
+ * ranger of the grove also comes to the trailhead, and travels along after the first talk or the first kept meeting.
  */
 @SpringBootTest
 class MeetingsInPlayTest extends NarrationCampaign {
     private static final String MORNING = "Meeting: Lantern Grove, day 1, morning, from 05:00 to 12:00.";
+    private static final String AT_THE_TRAILHEAD = "Meeting: Mosslight Trailhead, day 1, morning, from 05:00 to 12:00.";
     private static final long FIVE = 18_000;
     private static final long NOON = 43_200;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired private CommandExecutionService service;
     @Autowired private CommandRuleCatalogs catalogs;
     @Autowired private PlayPanels panels;
@@ -54,7 +58,17 @@ class MeetingsInPlayTest extends NarrationCampaign {
                         "meetings", List.of(Map.of("place", "trailhead")),
                         "facts", List.of(Map.of("id", "left", "text", "The hut is empty.", "visibility", "secret")),
                         "life", Map.of("changes", List.of(Map.of("id", "leaves", "to", "away", "fact", "left", "when",
-                                Map.of("ge", List.of(Map.of("worldTime", "hours"), 2)))))))));
+                                Map.of("ge", List.of(Map.of("worldTime", "hours"), 2))))))),
+                npc("ranger", Map.of("name", "Ranger", "role", "Scout", "location", "grove", "schedule", home("grove"),
+                        "meetings", List.of(Map.of("place", "trailhead")), "relationship", Map.of(
+                                "dimensions", List.of(Map.of("id", "trust", "min", 0, "max", 10)),
+                                "causes", List.of(Map.of("on", "spoken-to", "dimension", "trust", "delta", 4),
+                                        Map.of("on", "promise-kept", "dimension", "trust", "delta", 4)),
+                                "companion", Map.of("dimension", "trust", "atLeast", 3))))));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> manifest = JSON.readValue(files.get("adventure.json"), Map.class);
+        manifest.put("modules", List.of(Map.of("id", "relationships")));
+        files.put("adventure.json", JSON.writeValueAsBytes(manifest));
     }
 
     private static Map<String, Object> npc(String id, Map<String, Object> data) {
@@ -122,6 +136,39 @@ class MeetingsInPlayTest extends NarrationCampaign {
                 + "day 1, morning, from 05:00 to 12:00.\"", told(new TypedCommand.Wait(3_600)).getLast());
         assertEquals(List.of("RELEASED"), ended());
         assertNull(place(hermit));
+    }
+
+    /** Whoever travels along because the meeting was kept has come to it, and does not go home when it is over. */
+    @Test
+    void whoeverJoinsAtTheMeetingIsThere() {
+        UUID ranger = ranger();
+        execute(new TypedCommand.Move("grove"));
+        execute(meet(ranger, "trailhead", 1, "morning"));
+        execute(new TypedCommand.Move("trailhead"));
+        execute(new TypedCommand.Wait(14_400));
+        assertEquals("grove", place(ranger));
+        assertEquals("Player and Ranger meet as agreed: \"" + AT_THE_TRAILHEAD + "\"", told(new TypedCommand.Wait(3_600)).getLast());
+        assertEquals("trailhead", place(ranger));
+        execute(new TypedCommand.Wait(14_400));
+        execute(new TypedCommand.Wait(14_400));
+        assertEquals("trailhead", place(ranger), "a companion has no routine to go back to");
+    }
+
+    /** Two who travel together before the time comes do not miss each other, wherever they are. */
+    @Test
+    void whoeverTravelsAlongMissesNothing() {
+        UUID ranger = ranger();
+        execute(new TypedCommand.Move("grove"));
+        execute(meet(ranger, "trailhead", 1, "morning"));
+        execute(new TypedCommand.Speak(ranger, "Walk with me."));
+        for (int wait = 0; wait < 2; wait++) {
+            execute(new TypedCommand.Wait(14_400));
+        }
+        assertEquals("grove", place(ranger), "nobody is expected where the player is not");
+        assertEquals("Ranger already travels with Player, and the promise ends without blame: \"" + AT_THE_TRAILHEAD + "\"",
+                told(new TypedCommand.Wait(14_400)).getLast());
+        assertEquals(List.of("RELEASED"), ended());
+        assertEquals("grove", place(ranger));
     }
 
     /** A no is said and changes nothing: no time passes, no promise is made, and the same question can be answered otherwise later. */
@@ -230,6 +277,11 @@ class MeetingsInPlayTest extends NarrationCampaign {
                         command.payload())));
         assertEquals(kind, failure.kind(), command.toString());
         assertEquals(before, revision());
+    }
+
+    /** The scout, who stands in the grove. */
+    private UUID ranger() {
+        return jdbc.queryForObject("select id from actor where campaign_id = ? and definition_id = 'ranger'", UUID.class, world.campaign());
     }
 
     /** Where somebody is, or null for whoever is in no place. */

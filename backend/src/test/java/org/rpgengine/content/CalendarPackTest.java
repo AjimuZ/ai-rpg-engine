@@ -132,6 +132,8 @@ class CalendarPackTest {
         assertEquals("CONSTRAINT_CONFLICT", refused(PARTS.replace("21:00", "18:00")));
         assertEquals("CONSTRAINT_CONFLICT", refused("\"start\":{\"day\":2}"));
         assertEquals("CONSTRAINT_CONFLICT", refused("\"start\":{\"year\":412}"));
+        assertEquals("SCHEMA", refused("\"start\":{}"), "a start that names nothing says nothing");
+        assertEquals("SCHEMA", refused(WEEK + ",\"start\":{}"));
         assertEquals("REFERENCE_UNKNOWN", refused(FULL.replace("\"weekday\":\"market-day\"", "\"weekday\":\"feast\"")));
         assertEquals("REFERENCE_UNKNOWN", refused(FULL.replace("\"month\":\"frost\"", "\"month\":\"harvest\"")));
         assertEquals("REFERENCE_UNKNOWN", refused("\"start\":{\"weekday\":\"toil\"}"));

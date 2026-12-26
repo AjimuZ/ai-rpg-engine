@@ -376,6 +376,7 @@ class ClockCommandsTest {
                 List.of(told.get("actorId").asString(), told.get("activityId").asString(), told.get("name").asString(),
                         told.get("locale").asString(), told.get("statement").asString(), told.get("seconds").toString(),
                         told.get("day").toString()));
+        assertEquals("en", told.get("statementLocale").asString());
         assertEquals(List.of(sweep(1, null)), options().activities());
 
         execute(new TypedCommand.AcceptQuest("yard"));

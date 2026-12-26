@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.rpgengine.content.PackRegistry;
@@ -97,7 +98,7 @@ public class PresentationScopeResolver implements PresentationScopePort {
     private record Event(String type, JsonNode payload) {
         /** @return whether the people it names were together */
         private boolean faceToFace() {
-            return !type.equals("PROMISE_BROKEN") && !payload.path("cause").asString("").equals("absent")
+            return !type.equals("PROMISE_BROKEN") && !Set.of("absent", "together").contains(payload.path("cause").asString(""))
                     && !(type.equals("PROMISE_KEPT") && payload.path("basis").asString("").equals("quest"));
         }
     }

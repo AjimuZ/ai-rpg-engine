@@ -9840,6 +9840,13 @@ old packs working unchanged, and ships in English and Italian.
       page uncut and could make it refuse the whole list of actions; an event ID of more than 120 characters made it refuse the panels; a
       meeting that began before midnight was still announced for "today"; and four documents said that every campaign begins at 00:00 with
       everybody at their `location`. The reading found no error in the sample. Nothing was run.
+    - **Review of the calendar, the activities and the meetings (26 December 2026).** Two more separate readings, of the server side, found six
+      defects, now corrected. A person who joins the player by keeping a meeting did not come to it. A meeting was broken as "missed" while the
+      person travelled with the player; it now ends without blame, with the cause `together`. An activity could ask for more units than
+      one command takes, create more than one command makes, or heal in a pack without a combat rule: each compiled and could never be
+      done, and is now refused. An empty `start` of a calendar was accepted. The events of a date and of an activity did not say in which
+      language their description is (`statementLocale`). Known and left: after one wait over a whole meeting the person counts as seen
+      there although they are home again, and a change of life in the same long command is judged by how it ends. Nothing was run.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

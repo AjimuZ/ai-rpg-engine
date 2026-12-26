@@ -712,7 +712,7 @@ tactical commands and reads settle nothing, and what somebody else owes is never
 | `PROMISE_MADE` | `basis` (`word`, `return`, `quest`) and, with a time, `dueWorldTime`. The words are in the `SPEECH_DELIVERED` of the same command. For the `basis` `meeting` (P22.10-D) also `fromWorldTime`, `statement` and `locale`, because nobody said them |
 | `PROMISE_KEPT` | `statement`, `locale`, `basis` (since P22.10-D also `meeting`) |
 | `PROMISE_BROKEN` | `statement`, `locale`, `cause` (`late`, `failed`, and since P22.10-D `missed`) |
-| `PROMISE_RELEASED` | `statement`, `locale`, and since P22.10-D the `cause` `absent` when the person could not come to a meeting |
+| `PROMISE_RELEASED` | `statement`, `locale`, and since P22.10-D the `cause` `absent` when the person could not come to a meeting, or `together` when they travelled with the player already |
 
 ### P22.7-D romance
 
@@ -801,9 +801,11 @@ Every later command settles the meeting with the other promises:
 | It leaves the player at the place, not before the beginning, and the player arrived or was there not after the end | `FULFILLED`, `PROMISE_KEPT` with `basis` `meeting` |
 | The same, but the person is not `ACTIVE` | `RELEASED`, `PROMISE_RELEASED` with `cause` `absent` |
 | It ends after the meeting without that | `BROKEN`, `PROMISE_BROKEN` with `cause` `missed` |
+| The same, but the person was a companion of the player before the command | `RELEASED`, `PROMISE_RELEASED` with `cause` `together` |
 
 `RELEASE_PROMISE` calls a meeting off, face to face; `KEEP_PROMISE` refuses it. After the commit, people with a schedule are placed: whoever has
-an open or kept meeting that lasts at that moment is at its place, everybody else where the schedule says.
+an open or kept meeting that lasts at that moment is at its place, everybody else where the schedule says. A companion stays where it is, except
+that it comes to the place of a meeting this very command kept.
 
 ### P22.6-A lives
 

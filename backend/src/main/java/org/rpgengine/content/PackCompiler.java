@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeView;
@@ -173,6 +174,8 @@ public final class PackCompiler {
     static final int ACTIVITY_ITEMS_MAX = 4;
     static final int ACTIVITY_UNITS_MAX = 999;
     static final int ACTIVITY_TIMES_MAX = 99;
+    /** Most units the effects of one command create, over every branch and recipient. */
+    public static final int CREATED_UNITS_MAX = 64;
     /** What can come of an activity: the effects that work outside a fight and are aimed at nobody else. */
     private static final Set<String> ACTIVITY_EFFECTS = Set.of("heal", "modifyResource", "createItem", "conditional");
     /** A time of day on the 24-hour clock, {@code HH:MM}. */
@@ -288,6 +291,8 @@ public final class PackCompiler {
         private final List<PackWarning> warnings = new ArrayList<>();
         /** Effect nodes counted so far in the current ability effect list or condition tick list. */
         private int effectNodes;
+        /** Units that the effects read since the last reset create, over every branch. */
+        private int createdUnits;
         /** Effect types the current list may use. */
         private Set<String> effectTypes = EFFECT_TYPES;
         /** Activity IDs, unique within the pack (P22.10-C). */
@@ -329,7 +334,7 @@ public final class PackCompiler {
             progressionDeclared = all.stream().anyMatch(definition -> definition.kind().equals("progression"));
             // Rules first: they define the attribute/resource/rarity vocabularies others reference.
             // Derived statistics read attributes and rest policies read resources, so both follow the other
-            // rules whatever the file order; a creative profile reads the combat profile, so it comes last (P15.4-B).
+            // rules whatever the file order; a creative profile and the activities read the combat profile, so they come last (P15.4-B).
             for (int pass = 0; pass <= 2; pass++) {
                 for (Definition definition : all) {
                     if (definition.kind().equals("rule") && rulePass(definition) == pass) {
@@ -632,11 +637,11 @@ public final class PackCompiler {
 
         /**
          * The pass a rule definition is validated in: 0 for the vocabularies, 1 for the rules that read them, 2 for a creative
-         * profile, which reads the combat profile of pass 1.
+         * profile and for the activities, which read the combat profile of pass 1.
          */
         private static int rulePass(Definition definition) {
             Object type = definition.data().get("ruleType");
-            return "creative".equals(type) ? 2 : Set.of("derivedStats", "rest", "combat", ACTIVITIES).contains(type) ? 1 : 0;
+            return "creative".equals(type) || ACTIVITIES.equals(type) ? 2 : Set.of("derivedStats", "rest", "combat").contains(type) ? 1 : 0;
         }
 
         /** Dispatch one definition to its kind-specific validator. */
@@ -1517,16 +1522,26 @@ public final class PackCompiler {
                 costs(activity, 1);
                 Set<String> used = new HashSet<>();
                 for (Fields item : activity.objects("items", 0, ACTIVITY_ITEMS_MAX)) {
-                    if (!used.add(item.ref("item", ITEM, true))) {
+                    String thing = item.ref("item", ITEM, true);
+                    if (!used.add(thing)) {
                         throw item.fail("DUPLICATE", "item", "An activity names an item it uses up once");
                     }
-                    item.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1);
+                    int most = spendable(thing);
+                    if (item.integer("quantity", 1, ACTIVITY_UNITS_MAX, 1) > most) {
+                        throw item.fail("RANGE", "quantity", "One command takes at most " + InventoryModel.MAX_SPENT_STACKS
+                                + " stacks of an item, which are " + most + " units of this one");
+                    }
                     item.close();
                 }
                 effectNodes = 0;
+                createdUnits = 0;
                 effectTypes = ACTIVITY_EFFECTS;
                 effects(activity, "effects", 0, null, 1, null);
                 effectTypes = EFFECT_TYPES;
+                if (createdUnits > CREATED_UNITS_MAX) {
+                    throw activity.fail("RANGE", "effects", "One command creates at most " + CREATED_UNITS_MAX
+                            + " units, counting every branch; these effects name " + createdUnits);
+                }
                 Fields limit = activity.object("limit", false);
                 if (limit != null) {
                     limit.integer("times", 1, ACTIVITY_TIMES_MAX, null);
@@ -1535,6 +1550,17 @@ public final class PackCompiler {
                 }
                 activity.close();
             }
+        }
+
+        /** Most units of an item one command can use up; an item of a dependency has no local stack size to count with. */
+        private int spendable(String reference) {
+            var definition = byId.get(reference);
+            if (definition == null) {
+                return ACTIVITY_UNITS_MAX;
+            }
+            // The item itself is validated later, so its stack is still what the author wrote.
+            int stack = definition.data().get("maxStack") instanceof Number declared ? declared.intValue() : 1;
+            return Math.min(ACTIVITY_UNITS_MAX, InventoryModel.MAX_SPENT_STACKS * Math.min(ACTIVITY_UNITS_MAX, stack));
         }
 
         /** Read a list of names of the calendar; an absent or empty one names none. */
@@ -1584,6 +1610,9 @@ public final class PackCompiler {
             Fields start = f.object("start", false);
             long begins = 0;
             if (start != null) {
+                if (f.value("start", true) instanceof Map<?, ?> named && named.isEmpty()) {
+                    throw f.fail("start", "A start must name a time, a weekday, a month, a day or a year");
+                }
                 begins = CampaignCalendar.moment(1, start.matching("time", DAY_TIME, false, DAY_TIME_TEXT));
                 known(start, "weekday", weekdays, "weekdays");
                 String month = known(start, "month", months.keySet(), "months");
@@ -2966,6 +2995,10 @@ public final class PackCompiler {
                 return;
             }
             e.choice("target", Set.of("self", "target", "targets"), "target");
+            if (type.equals("heal") && effectTypes == ACTIVITY_EFFECTS && combatProfile == null) {
+                throw e.fail("CONSTRAINT_CONFLICT", "type",
+                        "Healing restores the Health that this pack's combat rule names, and it has none");
+            }
             boolean amount = type.equals("damage") || type.equals("heal") || type.equals("modifyResource");
             if (amount) {
                 // Amounts are expressions; their proven bounds must stay inside the value bound,
@@ -2993,7 +3026,7 @@ public final class PackCompiler {
             if (type.equals("createItem")) {
                 e.ref("item", ITEM, true);
                 // Units created per recipient; the resolver splits them into stacks (docs/10 section 3).
-                e.integer("quantity", 1, MAX_CREATED_QUANTITY, 1);
+                createdUnits += e.integer("quantity", 1, MAX_CREATED_QUANTITY, 1);
             }
             if (type.equals("move")) {
                 e.ref("destination", LOCATION, true);
