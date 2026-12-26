@@ -191,7 +191,8 @@ reaches ranking, selection, rendering or a digest.
 English legend for the labels present. Admitted canonical records are `state`, `event`, `fact`
 (privileged: truth and interval), `common-knowledge` and `obligation`. Perspectives are
 `belief` and `last-known`, which may be wrong. `narration` is text already told to the player,
-not a source of truth. `assumption` is a planner's private, unverified hypothesis, never
+not a source of truth. `milestone` (P22.13-A) is a list of turning points, each stated from a
+committed event. `assumption` is a planner's private, unverified hypothesis, never
 admitted and never public. `fact` and `assumption` are privileged-only. Assumptions live only
 in the `planning` section. A limited-audience envelope containing either is refused at
 selection and again at construction: an assembler defect throws, it is never filtered silently.
@@ -410,7 +411,8 @@ session carries a continuity block in front of its own instructions:
    pending decision as `starting-situation`, `free-input` or `other`, and the number of committed
    actions whose narration is pending), `checkpoint` (verification status and revision),
    `basis` and `context`: a `ContextAssembler` envelope for exactly the session's role and
-   audience under a 4,000-token budget, with the audience's newest usable summary included;
+   audience under a 6,400-token budget (4,000 before P22.13-A), with the audience's newest usable
+   summary and the turning points of the story included;
 3. `END OF SESSION RENEWAL`.
 
 The checkpoint is used only when `verify` reports `VALID` at the resume revision and its snapshot
@@ -555,6 +557,14 @@ the count of newer events, the text and the obligation and uncertainty notes, an
 individual events and narration. It is never mandatory, so state and focus events always win the
 budget. A stale summary is never assembled. A public summary never reaches a privileged context
 and the reverse.
+
+**Turning points** (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md); written, not built, not run). For the same two
+audiences `panels.Milestones` adds one optional `history` item with standing `milestone` and the
+reference `milestones:<newest event>`. It needs no summary and no model: whether an event is a
+turning point follows from its type and stored values. `list` holds `event`, `at` and `what` for
+each, oldest first; `leftOut` counts those there was no room for. At most 24 with 2,400 bytes of
+text are chosen, the heaviest first and among equals the newest. The item ranks above the
+summary. A request that leaves out the summary leaves it out too, so the summarizer never reads it.
 
 **Explicit invalidation.** `MemorySummaries.invalidate(campaign, reason, refs)` appends to
 `memory_invalidation` with a fixed reason code (for example `CORRECTION`) and up to 64

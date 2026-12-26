@@ -17,6 +17,7 @@ finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever
 | [51970976164](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51970976164) | `4e460e3` | Repository checks, page and containers passed, every step of them. Backend: it compiled and its tests ran; one failed, `DefeatsInPlayTest.whatWasNotAtStakeIsNotTaken`, which compared stored JSON as text although the database orders its fields. No other failure was reported |
 | [51972201855](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51972201855) | `eb33eae` | **All four jobs passed, every step of them**: repository checks; type check, tests, production build, localization and dependency audit of the page; build and tests of the backend on PostgreSQL; containers |
 | [51975084254](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51975084254) | `9c70015` | Repository checks, page and containers passed, every step of them. Backend: it compiled and its tests ran; one failed, a test of the text model's residency that wanted a turn to start on one certain thread, although the scheduler may also start it on the thread that asked. The test is corrected; no failure touched the debts of P22.12-D2 |
+| [51976700115](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51976700115) | `0e8d879` | **All four jobs passed, every step of them**, with the corrected test |
 
 So the automatic tests written up to P22.12-D2 have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
 say what was true when they were written.
@@ -50,7 +51,7 @@ In this order, because each step needs the one before:
 - Migrations V39 and later on an empty database, and on a copy that stopped at V38 and holds playthroughs.
 - `CanonicalMigrationUpgradeTest` covers versions 1 to 32 only; the upgrade from 38 needs a case.
 - A backup taken before the upgrade, restored after it, and a playthrough continued from it.
-- The time of a page of the book, and of a command, on a playthrough of 500 turns.
+- The time of a page of the book, of its turning points, and of a command, on a playthrough of 500 turns.
 
 ## 4. Suites that prove each part
 
@@ -82,6 +83,7 @@ In this order, because each step needs the one before:
 | Investigations | P22.12 | `DiscoveryPackTest`, `InvestigationsInPlayTest`, `LocalActionResolverTest`, `ClockCommandsTest`, `EventStatementsTest`, `GuideKnowledgeTest`, `PackCompilerTest`, `ContestPackTest`; `campaign-actions.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts` |
 | Defeats | P22.12 | `DefeatPackTest`, `DefeatsInPlayTest`, `EventStatementsTest`, `EpisodesTest`, `InventoryModelTest`, `CombatPanelTest`, `SettlementCommandsTest`, `EncounterPlansTest`; `combat-entry.spec.ts`, `campaign-messages.spec.ts`, `encounter-plan-protocol.spec.ts`, `italian-variant.spec.ts` |
 | Debts after a defeat | P22.12 | `DefeatPackTest`, `DefeatsTest`, `DefeatsInPlayTest`, `LocalActionResolverTest`, `TypedCommandTest`, `EventStatementsTest`, `EpisodesTest`, `PresentationScopeResolverTest`, `InventoryModelTest`, `ActionsHttpTest`; `combat-entry.spec.ts`, `campaign-actions.spec.ts`, `campaign-panels.spec.ts`, `italian-variant.spec.ts` |
+| Turning points | P22.13 | `MilestonesTest`, `MilestonesInPlayTest`, `RomanceInPlayTest`, `BookTest`, `PlayPanelsTest`, `NamesLearnedInPlayTest`, `ContextAssemblerTest`, `MemoryContinuityTest`; `campaign-book.spec.ts`, `italian-variant.spec.ts` |
 
 A step written later adds its row in the same commit.
 

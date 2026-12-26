@@ -47,7 +47,7 @@ documentation-only work: no rule, pack, prompt or page changes with it, and no b
 tests must be run. [Checks still to run](38-checks-still-to-run.md) lists them in order. Until then a finished step is recorded as
 "written, not built and not run" and its box stays unchecked. Since the same day every commit is pushed to `main`, where the hosted
 workflow builds it and runs the automatic tests; that page keeps the results. On the same day the run for commit `eb33eae` was the first in
-which everything passed, and in the next one a single test failed, which had nothing to do with its step and is corrected. So the automatic
+which everything passed, and in the next one a single test failed, which had nothing to do with its step and is corrected; the run after it passed again. So the automatic
 tests of the steps up to P22.12-D2 have been executed. Their boxes stay unchecked where the exit also
 asks for a browser, a model or a person.
 
@@ -10046,6 +10046,30 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** The compiler does not check that the person can be reached or the item earned. The included adventures have no debt yet.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
+  - P22.13-A, milestones, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The turning points of a playthrough are computed from its public events and from what people remember, with one scale of
+      three weights ([ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)): endings, deaths, quests that ended, promises, romance, what became of people, bonds, who
+      travels along, answers to quests, contests, choices, fights, first meetings, levels. No model chooses them and nothing is stored, so there
+      is no migration and playthroughs that exist already have theirs. First meetings and who travels along are known only since people remember
+      (P22.6-B).
+    - The book shows the chronicle with them alone, with the same search, parts and links to whole turns ([docs/13](13-api-and-ui.md#p229-in-game-book)).
+    - The block a renewed AI session starts with has at most 24 of them, the weightiest, oldest first, with their event references and a count
+      of what was left out ([docs/08](08-memory-and-continuity.md)). Its budget grows from 4,000 to 6,400 estimated tokens. It needs no summary, and
+      summaries stay off by default.
+    - Tests (new and changed, not executed): `MilestonesTest`, `MilestonesInPlayTest`, `RomanceInPlayTest`, `BookTest`, `PlayPanelsTest`;
+      `campaign-book.spec.ts`, `italian-variant.spec.ts`.
+    - Review (26 December 2026), by reading, each finding checked a second time. Corrected before the commit: somebody who only left before the
+      character's eyes counted as met; in older playthroughs somebody known for long was met again; romance was told while turned off; a
+      couple stayed one after the other person had stepped back; a death kept words that were corrected since; a long line lost its end, where
+      its outcome stands; the budget had no room for anything beside the list; the page said that no line has the searched words
+      although only the turning points were searched; the test pack would not have compiled, and one expected text was wrong.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; every page message has its catalog entry (1544 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the query on a database and its time after 500 turns, the page in a browser, and whether a model tells a better
+      story with the list.
+    - **Left open.** Chapters, books, when to summarize, and the setting. Nothing reminds whoever adds an event type that it could be a turning
+      point.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
   themselves, with a stance and one order.
   **Requires tasks:** P22.16.

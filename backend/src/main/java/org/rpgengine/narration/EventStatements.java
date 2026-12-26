@@ -38,6 +38,20 @@ public final class EventStatements {
     }
 
     /**
+     * State what became of somebody without the author's words, for a reader who knows that those were corrected since.
+     *
+     * @param locale selected narrative locale
+     * @param payload stored payload of a {@code LIFE_CHANGED} event
+     * @param names what the audience calls the campaign actors
+     * @return the statement, or empty when it cannot be stated faithfully
+     */
+    public static Optional<String> life(SupportedLocale locale, JsonNode payload, Map<UUID, String> names) {
+        String person = name(payload, "subjectActorId", names);
+        return person == null ? Optional.empty() : Optional.ofNullable(lifeChange(locale == SupportedLocale.IT, token(payload, "before"),
+                token(payload, "after"), person));
+    }
+
+    /**
      * State one public event.
      *
      * @param locale selected narrative locale
@@ -913,6 +927,17 @@ public final class EventStatements {
             return it ? minutes + (minutes == 1 ? " minuto" : " minuti") : minutes + (minutes == 1 ? " minute" : " minutes");
         }
         return it ? seconds + (seconds == 1 ? " secondo" : " secondi") : seconds + (seconds == 1 ? " second" : " seconds");
+    }
+
+    /**
+     * Say when something happened, to the minute.
+     *
+     * @param locale language
+     * @param seconds world time
+     * @return for example {@code 08:30 on day 2}, or null outside the clock
+     */
+    public static String when(SupportedLocale locale, long seconds) {
+        return moment(locale == SupportedLocale.IT, seconds);
     }
 
     /** A moment of the world clock to the minute, or null when it is missing or outside the clock. */

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — The turning points of the story (P22.13, first part), 26 December 2026
+
+- The chronicle in the book has a new button, "Only the turning points". It leaves out walking, waiting and small talk and shows what the story
+  rests on: whom you got to know, promises and how they ended, quests, decisions, deaths, who travels with you, how fights ended.
+- You can search the turning points like the chronicle and open the whole turn of each. Playthroughs you already have show theirs too; in those
+  begun before people had memories, earlier first meetings and companions are missing.
+- When a model has to start a new conversation in the middle of a playthrough, it is now given these turning points, so an old promise or a death
+  is not forgotten because it lies far back. This asks nothing more of a model and works with summaries off.
+- Nothing is a turning point before your character knows of it. The database does not change.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed when this was written, no browser showed the page, and no model was given the list.
+
 ## Unreleased — Owing something after a lost fight (P22.12, fifth part), 26 December 2026
 
 - A lost fight can leave you owing somebody something, if the adventure's author wrote it. You read it before the fight: to whom, what, and how

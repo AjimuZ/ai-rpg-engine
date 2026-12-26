@@ -140,11 +140,12 @@ export class CampaignTransport {
 
   /**
    * Read one part of a section of the in-game book (P22.9), with the entries that hold every word of `query`. `cursor` is the `next` of
-   * the part before; reading never advances time or writes anything.
+   * the part before; reading never advances time or writes anything. `turning` asks for the turning points of the chronicle alone
+   * (P22.13-A) and is ignored for every other section.
    */
-  async book(scope: CampaignScope, section: BookSection, query: string, cursor: number | null, signal: AbortSignal): Promise<BookIndex> {
+  async book(scope: CampaignScope, section: BookSection, query: string, cursor: number | null, signal: AbortSignal, turning = false): Promise<BookIndex> {
     const asked = (query === '' ? '' : `&q=${encodeURIComponent(query)}`) + (cursor === null ? '' : `&cursor=${cursor}`);
-    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${section}?adventureId=${scope.adventureId}${asked}`, signal);
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/book/${turning && section === 'chronicle' ? 'chronicle/turning-points' : section}?adventureId=${scope.adventureId}${asked}`, signal);
     return parseBookIndex(body, scope.adventureId, scope.campaignId, section);
   }
 

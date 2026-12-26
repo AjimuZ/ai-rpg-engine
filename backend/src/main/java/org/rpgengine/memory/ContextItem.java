@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>The {@link Standing} is the label a model must see to keep categories apart: an admitted
  * canonical record ({@link Standing#STATE}, {@link Standing#EVENT}, {@link Standing#FACT},
- * {@link Standing#COMMON_KNOWLEDGE}, {@link Standing#OBLIGATION}), what one character holds
+ * {@link Standing#COMMON_KNOWLEDGE}, {@link Standing#OBLIGATION}, {@link Standing#MILESTONE}), what one character holds
  * ({@link Standing#BELIEF}, {@link Standing#LAST_KNOWN}), what was told to the player
  * ({@link Standing#NARRATION}), what a planner privately assumed ({@link Standing#ASSUMPTION}) and a
  * derived continuity summary of earlier events ({@link Standing#SUMMARY}).
@@ -87,7 +87,9 @@ public record ContextItem(String ref, Section section, Standing standing, boolea
          * A derived, lossy continuity summary of the listed events for the same audience (P09.3);
          * never a source of truth, and current state and events win over it.
          */
-        SUMMARY(false, false);
+        SUMMARY(false, false),
+        /** The turning points of the story, each stated from a committed event (P22.13-A); a choice of events, never all of them. */
+        MILESTONE(true, false);
 
         private final boolean admitted;
         private final boolean privilegedOnly;

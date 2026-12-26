@@ -133,7 +133,8 @@ made 1509 units. Contests with a person (P22.12-B) add eleven `campaign.actions.
 `campaign.command.*`, `campaign.error.*` and `campaign.panels.*`, which made 1527 units. Investigations (P22.12-C) add two `campaign.actions.*` and
 one `campaign.panels.*` message, which made 1530 units. What a defeat puts at stake (P22.12-D) adds five `combat.*` and one
 `campaign.receipt.*` message, which made 1536 units. What is owed after a defeat (P22.12-D2) adds two `combat.*`, three `campaign.actions.*` and
-one `campaign.panels.*` message, so the catalog now holds 1542 units, under the same terms.
+one `campaign.panels.*` message, which made 1542 units. The turning points in the in-game book (P22.13-A) add one `campaign.book.*` message, so
+the catalog now holds 1544 units, under the same terms.
 P14.5-B rewords `saved.readOnly` again without adding a unit. Its new target had one author pass and no independent review,
 so the review of 28 October 2026 described below does not cover it.
 The Italian targets of those 77 messages (plus the

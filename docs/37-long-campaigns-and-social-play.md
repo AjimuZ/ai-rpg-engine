@@ -314,6 +314,10 @@ P22.13 completes [memory and continuity](08-memory-and-continuity.md):
   boundary, after the narration is published [L2]. At most two jobs per turn, with a daily ceiling.
 - Characters never receive a chapter that covers an event they did not witness.
 
+*Written so far (26 December 2026, not run):* the milestones (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). They are
+in the block a renewed session starts with, and the book can show its chronicle with them alone. Chapters, books, pressure and the setting are
+still to come.
+
 Estimated cost at 500 significant actions: about 35 to 60 light calls for summaries and 12 for chapters, zero when off. Turning it
 on by default waits for live measurements, as docs/08 requires.
 

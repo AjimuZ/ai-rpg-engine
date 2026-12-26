@@ -107,9 +107,11 @@ public class SessionRehydration implements Rehydrator {
     }
 
     /**
-     * Rehydration budget: 4,000 input tokens (well under the standard 12,000, because the task's
-     * own context follows), with room for state, obligations, a little knowledge and history,
-     * and no planning assumptions (planners receive their plans through their own contract).
+     * Rehydration budget: 6,400 input tokens (well under the standard 12,000, because the task's
+     * own context follows), with room for state, obligations, a little knowledge, a history that holds
+     * the turning points beside a summary (P22.13-A), and no planning assumptions (planners receive
+     * their plans through their own contract). About 1,000 of them are the fixed parts of an envelope; without that room the
+     * history, which gives way first, could not hold the list and anything beside it.
      *
      * @return the budget of one continuity envelope
      */
@@ -118,9 +120,9 @@ public class SessionRehydration implements Rehydrator {
         allowances.put(Section.STATE, 1_200);
         allowances.put(Section.OBLIGATIONS, 800);
         allowances.put(Section.KNOWLEDGE, 500);
-        allowances.put(Section.HISTORY, 1_300);
+        allowances.put(Section.HISTORY, 2_600);
         allowances.put(Section.PLANNING, 0);
-        return new ContextBudget(4_000, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
+        return new ContextBudget(6_400, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
     }
 
     @Override

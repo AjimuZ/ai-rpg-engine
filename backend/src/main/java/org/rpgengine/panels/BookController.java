@@ -27,6 +27,8 @@ import tools.jackson.core.JacksonException;
  * <ul>
  *   <li>{@code GET /api/v1/campaigns/{campaignId}/book/{section}?adventureId=...&q=...&cursor=...&limit=...} reads one part of an
  *       index;</li>
+ *   <li>{@code GET /api/v1/campaigns/{campaignId}/book/chronicle/turning-points?adventureId=...&q=...&cursor=...&limit=...} reads one
+ *       part of the chronicle with the turning points of the story alone;</li>
  *   <li>{@code GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId=...&ref=...&before=...&limit=...} reads one page;</li>
  *   <li>{@code POST /api/v1/campaigns/{campaignId}/book/{section}/opened?adventureId=...} records how far the player has read;</li>
  *   <li>{@code POST /api/v1/campaigns/{campaignId}/book/{section}/mark?adventureId=...} replaces the bookmark and the note of a page.</li>
@@ -82,6 +84,25 @@ public class BookController {
             @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "" + Book.DEFAULT_PART) String limit) {
         return answer(request, owner -> ResponseEntity.ok(book.index(owner, CampaignCommandJson.uuid(adventureId),
                 CampaignCommandJson.uuid(campaignId), section(section), q, position(cursor), Integer.parseInt(limit))));
+    }
+
+    /**
+     * Read one part of the turning points of the story.
+     *
+     * @param request admitted HTTP request with the owner attribute
+     * @param campaignId canonical campaign UUID
+     * @param adventureId canonical adventure UUID that must own the campaign
+     * @param q words to search for; absent lists everything
+     * @param cursor {@code next} of the part before; absent starts with the newest
+     * @param limit most events
+     * @return the part, in the form of the chronicle's index, or a fixed error code
+     */
+    @GetMapping("/api/v1/campaigns/{campaignId}/book/chronicle/turning-points")
+    public ResponseEntity<?> turningPoints(HttpServletRequest request, @PathVariable String campaignId,
+            @RequestParam(required = false) String adventureId, @RequestParam(required = false) String q,
+            @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "" + Book.DEFAULT_PART) String limit) {
+        return answer(request, owner -> ResponseEntity.ok(book.turningPoints(owner, CampaignCommandJson.uuid(adventureId),
+                CampaignCommandJson.uuid(campaignId), q, position(cursor), Integer.parseInt(limit))));
     }
 
     /**

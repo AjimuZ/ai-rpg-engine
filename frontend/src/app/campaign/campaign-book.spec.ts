@@ -456,6 +456,66 @@ describe('The book on its own', /** The screen follows the replies. */ () => {
     expect([...root.querySelectorAll('[data-event]')].map((row) => row.querySelector('[data-fresh]') !== null)).toEqual([true, false]);
   });
 
+  it('shows the turning points of the chronicle alone', /** The server picks them; a part of the chronicle is not the whole of it. */ async () => {
+    replies['chronicle'] = index('chronicle', [event(5, 'Event 5.')], { seen: 1 });
+    replies['chronicle/turning-points'] = index('chronicle', [{ ...event(8, 'A promise is kept.'), stateRevision: 2 }], { next: 8, seen: 1 });
+    replies['chronicle/turning-points&cursor=8'] = index('chronicle', [event(2, 'A quest begins.')], { seen: 1 });
+    replies['chronicle/turning-points&q=quest'] = index('chronicle', [event(2, 'A quest begins.')], { seen: 1 });
+    replies['places&q=quest'] = index('places', []);
+    replies['chronicle&q=quest'] = index('chronicle', []);
+    await start();
+    expect(root.querySelector('[data-book-turning]')).toBeNull();
+    const pressed = () => root.querySelector('[data-book-turning]')?.getAttribute('aria-pressed') ?? null;
+    click('[data-book-section="chronicle"]');
+    await settle(() => root.querySelector('[data-event="5"]') !== null);
+    expect(pressed()).toBe('false');
+    click('[data-book-turning]');
+    await settle(() => pressed() === 'true');
+    expect(root.querySelector('[data-event="5"]')).toBeNull();
+    click('[data-book-more]');
+    await settle(() => root.querySelectorAll('[data-event]').length === 2);
+    // Only a part was shown, so what is new there is not marked as read.
+    expect(root.querySelector('[data-event="8"] [data-fresh]')).not.toBeNull();
+    expect(server.bookWrites).toEqual([]);
+    // A search keeps to them, says so when it finds none, and another section has none.
+    replies['chronicle/turning-points&q=waiting'] = index('chronicle', []);
+    (root.querySelector('#book-words') as HTMLInputElement).value = 'waiting';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle(() => words('[data-book-empty]') === 'No turning point found.');
+    (root.querySelector('#book-words') as HTMLInputElement).value = 'quest';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle(() => root.querySelectorAll('[data-event]').length === 1);
+    expect(pressed()).toBe('true');
+    click('[data-book-section="places"]');
+    await settle(() => root.querySelector('[data-book-index="places"]') !== null);
+    click('[data-book-section="chronicle"]');
+    await settle(() => pressed() === 'false');
+    expect(asked.at(-1)).toBe('chronicle&q=quest');
+  });
+
+  it('keeps the turning points through a page, a failure and the next turn', /** The choice changes only with a reply. */ async () => {
+    await start();
+    click('[data-book-section="chronicle"]');
+    await settle(() => root.querySelector('[data-event="5"]') !== null);
+    // Nothing answers yet, so everything stays as it was.
+    click('[data-book-turning]');
+    await settle(() => root.querySelector('[data-book-error]') !== null);
+    expect(root.querySelector('[data-book-turning]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(root.querySelector('[data-event="5"]')).not.toBeNull();
+    replies['chronicle/turning-points'] = index('chronicle', [event(3, 'A promise is kept.')]);
+    click('[data-book-turning]');
+    await settle(() => root.querySelectorAll('[data-event]').length === 1);
+    click('[data-book-ref="3"]');
+    await settle(() => root.querySelector('[data-book-index]') === null);
+    replies['chronicle/turning-points'] = index('chronicle', [event(9, 'A quest ends.'), event(3, 'A promise is kept.')], { revision: 3 });
+    replies['chronicle/page&ref=3'] = turn(3, 1, 5);
+    click('[data-book-back]');
+    await settle(() => root.querySelector('[data-book-index="chronicle"]') !== null);
+    fixture.componentRef.setInput('revision', 3);
+    await settle(() => root.querySelectorAll('[data-event]').length === 2);
+    expect(root.querySelector('[data-book-turning]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('keeps a bookmark and a note, and shares the note only when told to', /** The player reads what sharing means beside the choice. */ async () => {
     await start();
     click('[data-book-ref="grove"]');

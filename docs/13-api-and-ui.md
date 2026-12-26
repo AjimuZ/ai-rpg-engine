@@ -293,7 +293,7 @@ schema versions for persisted/imported data.
 | `GET /api/v1/campaigns` | Owner's campaigns | Scope to local owner |
 | `GET /api/v1/campaigns/{id}/state` | Player projection at one revision | No advancement |
 | `GET /api/v1/campaigns/{id}/panels` | Player panels and journal at one revision (P10.5): clock, sheet, conditions, inventory and worn equipment, discovered quests, typed knowledge and promises, cursor-paged public event history; since P13.6-F also levels, priced choices and open lots | No advancement or write; public pack text only, no hidden quests or internal events ([details](#p105-panels-and-journal)) |
-| `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal` | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
+| `GET /api/v1/campaigns/{id}/book/{section}`, `GET /api/v1/campaigns/{id}/book/{section}/page`, `GET /api/v1/campaigns/{id}/book/chronicle/turning-points` | The in-game book (P22.9; written, not built, not run): the index of what the character knows, with a search, and one page. `chronicle` is the search of the past that was planned as `GET …/journal`; since P22.13-A it can be read with the turning points alone | No advancement or write; something unknown is as absent as something that does not exist ([details](#p229-in-game-book)) |
 | `POST /api/v1/campaigns/{id}/book/{section}/opened`, `POST /api/v1/campaigns/{id}/book/{section}/mark` | How far the player has read, a bookmark and a note (P22.9-C; written, not built, not run) | The player's own marks: no revision, event or world time changes; only a note the player shares reaches the narrator ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/romance` | What the player allows in matters of love (P22.7-D; written, not built, not run) | The player's own setting: no revision, event or world time changes. Off by default ([details](#p227-d-romance)) |
@@ -681,7 +681,7 @@ definitions by identifier.
 
 *Written, not built and not run.*
 
-Two reads answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
+Two reads, and since P22.13-A a third, answer from what play has stored ([ADR 0087](adr/0087-the-book-is-read-from-what-play-has-stored.md),
 [ADR 0089](adr/0089-the-book-knows-people-as-the-character-last-knew-them.md)), and two writes keep what is the player's own
 ([ADR 0090](adr/0090-what-the-player-keeps-beside-the-book-is-not-part-of-the-world.md)). The reads use the admission and
 the `no-store` policy of the other campaign reads, and the codes 400 `CAMPAIGN_READ_INPUT_INVALID`, 403, 404 `CAMPAIGN_SCOPE_UNAVAILABLE`
@@ -695,6 +695,10 @@ and 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`. `{section}` is `places`, `people`, 
   most 100 characters) keeps the entries whose texts hold every word, whatever their case and accents. `total` counts what was found and is
   null in the chronicle, whose lines are in `events`, newest first. `next` is the cursor of the next part or null; in the chronicle it can be
   there after a part in which nothing was found, because one request examines at most 1,000 stored events.
+- `GET /api/v1/campaigns/{campaignId}/book/chronicle/turning-points?adventureId={uuid}[&q={words}][&cursor={next}][&limit={1..100}]` (P22.13-A)
+  answers with the same form as the index of `chronicle`, whose `section` it has, and with those events alone the rest of the story stands on
+  ([ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). A line can say more than the same event does in the chronicle: whom the character
+  got to know with it, who began or stopped travelling along, and the words of a promise.
 - `GET /api/v1/campaigns/{campaignId}/book/{section}/page?adventureId={uuid}&ref={ref}[&before={nextBefore}][&limit={1..100}]` answers 200
   with `scope`, `locale`, `contentAvailable`, `section`, `entry`, the public `text`, exactly one of `place`, `person`, `thing`, `recipe`, `quest`,
   `tale`, `faction`, `meetings` and `turn` as the section asks (none for an ending), `events`, `nextBefore`, `seen` (as it was before this reading) and
@@ -737,7 +741,8 @@ The playthrough view has a closed section, "Book". Opening it reads the places. 
 Back returns the same way with the focus on the entry it was opened from. New lines and events say "New"; showing a page or the chronicle
 reports the reading, and "Mark all as read" does it for a section. Under each page are the bookmark button, the note and the choice to tell it
 to the narrator, with a sentence that it is sent to the configured service. Words that were not saved stay while the book is open. What is open stays until the next reply is there, also when a read
-fails, and is read again when the playthrough moves to a newer revision.
+fails, and is read again when the playthrough moves to a newer revision. The chronicle has a button "Only the turning points" (P22.13-A) that
+says whether it is pressed; a search then looks at them alone, another section releases it, and showing them reports no reading.
 
 ### P17.1-D.4 shops
 

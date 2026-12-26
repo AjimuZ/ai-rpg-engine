@@ -28,6 +28,7 @@ import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.intent.RomanceController;
 import org.rpgengine.narration.NarrationContextAssembler;
+import org.rpgengine.panels.Book;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.SupportedLocale;
@@ -62,6 +63,7 @@ class RomanceInPlayTest {
     @Autowired private RomanceSettings settings;
     @Autowired private RomanceController controller;
     @Autowired private PlayPanels panels;
+    @Autowired private Book book;
     @Autowired private NarrationContextAssembler narrator;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
@@ -227,6 +229,36 @@ class RomanceInPlayTest {
         assertEquals("interested not-yet time", said().getLast());
     }
 
+    /** The turning points say that two became a couple and that it is over, whoever chose so, and nothing of it while it is turned off. */
+    @Test
+    void isATurningPointOnlyWhileItMayBeTold() throws Exception {
+        start(true);
+        allow(true, Step.TOGETHER);
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        run(new TypedCommand.AskRomance(guide, Step.INTERESTED));
+        sleep();
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        run(new TypedCommand.AskRomance(guide, Step.COURTING));
+        run(new TypedCommand.AskRomance(guide, Step.TOGETHER));
+        String couple = "Guide says yes to Player: from now on they are together.";
+        assertEquals(couple, turning().getFirst());
+        allow(false, Step.TOGETHER);
+        assertEquals(List.of("Player gets to know Guide."), turning());
+        allow(true, Step.TOGETHER);
+        assertEquals(4, turning().size());
+
+        // Two words broken in one day and a third on the next cost more trust than there is.
+        for (long due : List.of(90_000L, 90_000L, 180_000L)) {
+            run(new TypedCommand.Speak(guide, "I will be back in time.", null, new TypedCommand.Promise(TypedCommand.Promise.Kept.WORD,
+                    null, due)));
+        }
+        for (int day = 0; day < 3; day++) {
+            sleep();
+        }
+        assertEquals("left", between(guide));
+        assertTrue(turning().contains(couple + " It is over now, as Guide chose."), turning().toString());
+    }
+
     /** Turned off, a romance is neither offered nor told; turned on again it is where it was, in the tone and up to the step allowed. */
     @Test
     void canBeTurnedOffAtAnyTime() throws Exception {
@@ -336,6 +368,12 @@ class RomanceInPlayTest {
                 adventure, campaign, operation, revision(), 1, UUID.randomUUID(), 0)));
         return assembled.context().facts().stream()
                 .filter(fact -> fact.id().startsWith("scene.bond.")).map(PublicFact::text).toList();
+    }
+
+    /** The turning points in the book, the newest first. */
+    private List<String> turning() {
+        return book.turningPoints(owner, adventure, campaign, null, null, Book.MAX_PART).events().stream().map(Book.Event::statement)
+                .toList();
     }
 
     /** The current trust of somebody in the player. */

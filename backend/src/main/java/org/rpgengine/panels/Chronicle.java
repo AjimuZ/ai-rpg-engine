@@ -116,7 +116,8 @@ final class Chronicle {
             var people = new LinkedHashSet<UUID>();
             rows.forEach(row -> people.addAll(EventStatements.referencedActors(row.payload())));
             var names = KnownNames.of(jdbc, teller.campaign(), teller.player(), people);
-            var wording = new EventWording(teller.locale(), teller.content(), teller.hero(), fights(teller.campaign(), rows));
+            var wording = new EventWording(teller.locale(), teller.content(), teller.hero(), fights(jdbc, teller.campaign(),
+                    rows.stream().map(Stored::payload).toList()));
             for (Stored row : rows) {
                 examined++;
                 cursor = row.sequence();
@@ -142,12 +143,19 @@ final class Chronicle {
                 values.toArray()));
     }
 
-    /** The templates of the fights some events refer to, by encounter identity. */
-    private Map<String, String> fights(UUID campaign, List<Stored> rows) {
+    /**
+     * The templates of the fights some events refer to.
+     *
+     * @param jdbc JDBC access joined to the caller's snapshot
+     * @param campaign campaign of the events
+     * @param payloads what the events hold
+     * @return the templates by encounter identity
+     */
+    static Map<String, String> fights(JdbcTemplate jdbc, UUID campaign, List<JsonNode> payloads) {
         var referred = new LinkedHashSet<String>();
-        rows.forEach(row -> {
-            if (row.payload().path("encounterId").isString()) {
-                referred.add(row.payload().path("encounterId").asString());
+        payloads.forEach(payload -> {
+            if (payload.path("encounterId").isString()) {
+                referred.add(payload.path("encounterId").asString());
             }
         });
         var fights = new HashMap<String, String>();

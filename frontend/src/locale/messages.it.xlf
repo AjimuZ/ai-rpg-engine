@@ -13026,5 +13026,23 @@
       <target>È mantenuta quando dai di persona a <ph id="0" equiv="creditor" disp="creditor"/> quanto devi</target>
       </segment>
     </unit>
+    <unit id="campaign.book.turningPoints">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:305</note>
+      </notes>
+      <segment>
+        <source>Only the turning points</source>
+      <target>Solo i punti di svolta</target>
+      </segment>
+    </unit>
+    <unit id="campaign.book.noTurningPoint">
+      <notes>
+        <note category="location">src/app/campaign/campaign-book.ts:325</note>
+      </notes>
+      <segment>
+        <source>No turning point found.</source>
+      <target>Nessun punto di svolta trovato.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

@@ -90,6 +90,7 @@ public class Book {
     private final PanelContents contents;
     private final PlayPanels panels;
     private final Chronicle chronicle;
+    private final Milestones milestones;
     private final KnownPeople acquaintances;
     private final KnownTales learned;
 
@@ -137,11 +138,13 @@ public class Book {
      * @param manager transaction manager
      * @param contents pinned content cache
      * @param panels reader of the quests a player may see
+     * @param milestones reader of the turning points
      */
-    Book(JdbcTemplate jdbc, PlatformTransactionManager manager, PanelContents contents, PlayPanels panels) {
+    Book(JdbcTemplate jdbc, PlatformTransactionManager manager, PanelContents contents, PlayPanels panels, Milestones milestones) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.contents = Objects.requireNonNull(contents, "contents");
         this.panels = Objects.requireNonNull(panels, "panels");
+        this.milestones = Objects.requireNonNull(milestones, "milestones");
         chronicle = new Chronicle(jdbc);
         acquaintances = new KnownPeople(jdbc);
         learned = new KnownTales(jdbc);
@@ -169,18 +172,11 @@ public class Book {
      */
     public Index index(UUID owner, UUID adventure, UUID campaign, Section section, String query, Long cursor, int limit) {
         Objects.requireNonNull(section, "section");
-        String asked = query == null ? "" : query.strip();
         bounded(cursor, limit);
-        if (asked.length() > MAX_QUERY) {
-            throw new IllegalArgumentException("the search is too long");
-        }
+        var search = Search.of(query);
         return within(owner, adventure, campaign, head -> {
-            var search = new Search(asked);
             if (section == Section.CHRONICLE) {
-                var part = chronicle.read(head.teller(), cursor, limit, Chronicle.Only.ALL,
-                        line -> search.finds(List.of(line.statement(), title(head, head.journey().at(line.sequence())))));
-                return new Index(head.scope(), head.locale().tag(), head.content() != null, section.wire(), null, null,
-                        head.kept().seen(section, ""), List.of(), events(head, part.lines()), part.nextBefore());
+                return past(head, search, wanted -> chronicle.read(head.teller(), cursor, limit, Chronicle.Only.ALL, wanted));
             }
             var all = known(head, section);
             var known = all.stream().filter(entry -> search.finds(entry.words())).toList();
@@ -190,6 +186,35 @@ public class Book {
                     (int) all.stream().filter(entry -> entry.entry().fresh()).count(), null,
                     known.subList(from, to).stream().map(Known::entry).toList(), List.of(), to < known.size() ? (long) to : null);
         });
+    }
+
+    /**
+     * Read one part of the chronicle with the turning points of the story alone (P22.13-A, {@link Milestones}).
+     *
+     * @param owner locally admitted owner
+     * @param adventure adventure that must own the campaign
+     * @param campaign campaign identity
+     * @param query words every listed event must contain, as in {@link #index}
+     * @param cursor {@link Index#next} of the part before, or null for the first
+     * @param limit most events, 1 to {@value #MAX_PART}
+     * @return the part, in the form of the chronicle's index
+     * @throws PlayPanels.ScopeUnavailable for a missing, foreign or mismatched scope
+     * @throws IllegalArgumentException for an invalid query, cursor or limit
+     * @throws IllegalStateException inside an ambient transaction
+     * @throws org.springframework.dao.DataAccessException for storage failures
+     */
+    public Index turningPoints(UUID owner, UUID adventure, UUID campaign, String query, Long cursor, int limit) {
+        bounded(cursor, limit);
+        var search = Search.of(query);
+        return within(owner, adventure, campaign, head -> past(head, search, wanted -> milestones.part(head.teller(), cursor, limit,
+                wanted)));
+    }
+
+    /** Some of the past as an index: events whose sentence, or the place where they happened, holds the words of a search. */
+    private static Index past(Head head, Search search, Function<Predicate<Chronicle.Line>, Chronicle.Part> read) {
+        var part = read.apply(line -> search.finds(List.of(line.statement(), title(head, head.journey().at(line.sequence())))));
+        return new Index(head.scope(), head.locale().tag(), head.content() != null, Section.CHRONICLE.wire(), null, null,
+                head.kept().seen(Section.CHRONICLE, ""), List.of(), events(head, part.lines()), part.nextBefore());
     }
 
     /**
@@ -956,6 +981,15 @@ public class Book {
     private record Search(List<String> words) {
         Search(String query) {
             this(query.isEmpty() ? List.of() : List.of(plain(query).split("\\s+")));
+        }
+
+        /** @throws IllegalArgumentException for more than {@value Book#MAX_QUERY} characters */
+        static Search of(String query) {
+            String asked = query == null ? "" : query.strip();
+            if (asked.length() > MAX_QUERY) {
+                throw new IllegalArgumentException("the search is too long");
+            }
+            return new Search(asked);
         }
 
         /** Whether some texts together hold every word. */

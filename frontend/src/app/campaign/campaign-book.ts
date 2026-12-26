@@ -7,7 +7,8 @@
  * something is missing. Reading changes nothing in the playthrough and sends nothing to a model. After a page or the chronicle is shown,
  * the server is told how far the player has read; when that fails, a line only stays marked as new. The screen changes only when a reply has arrived: until then, and after
  * a failed read, what was open stays open beside a sentence that says so. Only the newest request may answer. When the playthrough moves
- * on, what is open is read again; an index read before that is read again when the player returns to it.
+ * on, what is open is read again; an index read before that is read again when the player returns to it. What happened can be shown whole
+ * or as the turning points alone (P22.13-A), which the server picks out.
  */
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, LOCALE_ID, output, signal, untracked,
@@ -300,6 +301,9 @@ export class BookLinks {
             <input #words id="book-words" type="search" maxlength="100" autocomplete="off" [value]="query()" />
             <button type="submit" i18n="@@campaign.book.search">Search</button>
           </form>
+          @if (list.section === 'chronicle') {
+            <p><button type="button" data-book-turning [attr.aria-pressed]="turning()" [attr.aria-disabled]="loading()" (click)="turn()" i18n="@@campaign.book.turningPoints">Only the turning points</button></p>
+          }
           @if (list.fresh) {
             <p data-book-news>{{ freshText(list.fresh) }} <button type="button" data-book-read-all [attr.aria-disabled]="loading()" (click)="readAll()" i18n="@@campaign.book.readAll">Mark all as read</button></p>
           }
@@ -318,6 +322,7 @@ export class BookLinks {
           @if (list.events.length > 0) { <app-book-events [events]="list.events" [locale]="list.locale" [seen]="list.seen" (opened)="openTurn($event)" /> }
           @if (list.entries.length === 0 && list.events.length === 0) {
             @if (list.next !== null) { <p class="muted" data-book-empty i18n="@@campaign.book.nothingYet">Nothing found in the events searched so far.</p> }
+            @else if (turning()) { <p class="muted" data-book-empty i18n="@@campaign.book.noTurningPoint">No turning point found.</p> }
             @else if (query() !== '') { <p class="muted" data-book-empty i18n="@@campaign.book.nothingFound">Nothing in this section contains these words.</p> }
             @else { <p class="muted" data-book-empty i18n="@@campaign.book.empty">Nothing is written here yet.</p> }
           }
@@ -344,6 +349,8 @@ export class CampaignBook {
   readonly index = signal<BookIndex | null>(null);
   /** The words {@link index} was searched for. */
   readonly query = signal('');
+  /** Whether {@link index} has the turning points alone; true only for the chronicle. */
+  readonly turning = signal(false);
   /** The open page with every part of its events read so far, or null while the index is shown. */
   readonly page = signal<BookPage | null>(null);
   readonly loading = signal(false);
@@ -405,6 +412,7 @@ export class CampaignBook {
           this.index.set(null);
           this.page.set(null);
           this.query.set('');
+          this.turning.set(false);
           this.failure.set('');
           this.loading.set(false);
         }
@@ -414,14 +422,21 @@ export class CampaignBook {
     });
   }
 
-  /** Show another section, with the words of the search kept. */
-  choose(section: BookSection): void { void this.run((signal) => this.list(section, this.query(), signal)); }
+  /** Show another section, whole, with the words of the search kept. */
+  choose(section: BookSection): void { void this.run((signal) => this.list(section, this.query(), false, signal)); }
+
+  /** Show the turning points of the chronicle alone, or everything again, with the words of the search kept. */
+  turn(): void {
+    if (this.loading()) return;
+    const turning = !this.turning();
+    void this.run((signal) => this.list('chronicle', this.query(), turning, signal));
+  }
 
   /** Search the shown section; blank words list everything again. */
   search(event: Event, field: HTMLInputElement): void {
     event.preventDefault();
     const words = field.value.trim();
-    void this.run((signal) => this.list(this.section(), words, signal));
+    void this.run((signal) => this.list(this.section(), words, this.turning(), signal));
   }
 
   /** Open a page over what is shown now. */
@@ -447,7 +462,7 @@ export class CampaignBook {
       this.close();
       this.focus(ref);
     } else {
-      void this.run(async (signal) => { await this.list(this.section(), this.query(), signal); if (!signal.aborted) this.focus(ref); });
+      void this.run(async (signal) => { await this.list(this.section(), this.query(), this.turning(), signal); if (!signal.aborted) this.focus(ref); });
     }
   }
 
@@ -457,10 +472,10 @@ export class CampaignBook {
     if (this.loading() || shown === null || shown.next === null) return;
     const { section, next } = shown;
     void this.run(async (signal) => {
-      const part = await this.transport.book(this.scope(), section, this.query(), next, signal);
+      const part = await this.transport.book(this.scope(), section, this.query(), next, signal, this.turning());
       if (signal.aborted) return;
       // Entries are ordered as a whole, so a part of a later state does not continue the shown list; events are, so it does.
-      if (section !== 'chronicle' && part.stateRevision !== shown.stateRevision) return this.list(section, this.query(), signal);
+      if (section !== 'chronicle' && part.stateRevision !== shown.stateRevision) return this.list(section, this.query(), false, signal);
       this.index.set({ ...part, stateRevision: shown.stateRevision, seen: shown.seen, entries: [...shown.entries, ...part.entries], events: [...shown.events, ...part.events] });
       const first = part.entries[0]?.ref ?? part.events[0]?.sequence;
       if (first !== undefined) this.focus(String(first));
@@ -574,7 +589,7 @@ export class CampaignBook {
   private refresh(): void {
     const spot = this.trail.at(-1);
     void this.run(async (signal) => {
-      if (spot === undefined) return this.list(this.section(), this.query(), signal);
+      if (spot === undefined) return this.list(this.section(), this.query(), this.turning(), signal);
       const page = await this.transport.bookPage(this.scope(), spot.section, spot.ref, null, signal);
       if (!signal.aborted) this.show(page);
     });
@@ -613,14 +628,15 @@ export class CampaignBook {
   }
 
   /** Read the first part of an index and show it in place of any page. */
-  private async list(section: BookSection, query: string, signal: AbortSignal): Promise<void> {
-    const index = await this.transport.book(this.scope(), section, query, null, signal);
+  private async list(section: BookSection, query: string, turning: boolean, signal: AbortSignal): Promise<void> {
+    const index = await this.transport.book(this.scope(), section, query, null, signal, turning);
     if (signal.aborted) return;
     this.index.set(index);
     this.query.set(query);
+    this.turning.set(turning);
     this.close();
-    // Only the newest events, unsearched, are the chronicle as a whole.
-    if (section === 'chronicle' && query === '' && index.events.length > 0 && later(index.events, index.seen)) {
+    // Only the newest events, unsearched and unfiltered, are the chronicle as a whole.
+    if (section === 'chronicle' && query === '' && !turning && index.events.length > 0 && later(index.events, index.seen)) {
       void this.read(section, null, index.stateRevision);
     }
   }

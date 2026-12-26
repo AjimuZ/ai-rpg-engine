@@ -24,6 +24,8 @@
  *
  * <p>Since P22.9 {@link org.rpgengine.panels.Book} gives a page to each place, thing, quest and adversary the player's character
  * knows, and tells the past turn by turn. {@link org.rpgengine.panels.Chronicle} words public events for both the panels and the
- * book, with the public names of things in place of their identities.
+ * book, with the public names of things in place of their identities. Since P22.13-A
+ * {@link org.rpgengine.panels.Milestones} picks the turning points of the story out of them, for the book and for a model that has lost
+ * its conversation.
  */
 package org.rpgengine.panels;

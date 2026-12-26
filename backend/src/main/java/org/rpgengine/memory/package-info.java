@@ -34,5 +34,8 @@
  * {@link org.rpgengine.memory.MemoryStartupReconciliation} before HTTP; and
  * {@link org.rpgengine.memory.ResumeCards} with its controller serves the short factual resume
  * card, read from committed state without advancing time. Neither writes canonical state.
+ *
+ * <p>P22.13-A adds the turning points of the story ({@link org.rpgengine.panels.Milestones}) to the contexts of the public and privileged
+ * audiences, as one labelled {@code milestone} item that needs no summary.
  */
 package org.rpgengine.memory;

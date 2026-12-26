@@ -315,6 +315,8 @@ class PlayPanelsTest {
         assertEquals("here", JSON.readTree(get(pages + "?adventureId=" + adventure).body()).at("/entries/0/state").asText());
         assertEquals("trailhead", JSON.readTree(get(pages + "/page?adventureId=" + adventure + "&ref=trailhead").body())
                 .at("/entry/ref").asText());
+        assertEquals("chronicle", JSON.readTree(get("/api/v1/campaigns/" + campaign + "/book/chronicle/turning-points?adventureId="
+                + adventure).body()).get("section").asText());
         var absent = get(pages + "/page?adventureId=" + adventure + "&ref=no-such-place");
         assertEquals(404, absent.status());
         assertEquals("BOOK_PAGE_UNAVAILABLE", JSON.readTree(absent.body()).get("code").asText());

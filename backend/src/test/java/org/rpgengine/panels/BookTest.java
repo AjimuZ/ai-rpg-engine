@@ -511,6 +511,20 @@ class BookTest {
             assertEquals(Map.of("code", "CAMPAIGN_READ_INPUT_INVALID"), refused.getBody());
         }
         assertEquals(403, controller.index(new MockHttpServletRequest(), id, "places", scope, null, null, "25").getStatusCode().value());
+
+        // The turning points are read with the same admission and the same limits (P22.13-A).
+        var turning = controller.turningPoints(request, id, scope, null, null, "25");
+        assertEquals(200, turning.getStatusCode().value());
+        assertEquals("chronicle", ((Book.Index) turning.getBody()).section());
+        assertEquals(404, controller.turningPoints(request, id, UUID.randomUUID().toString(), null, null, "25").getStatusCode().value());
+        for (var refused : List.of(controller.turningPoints(request, "not-a-uuid", scope, null, null, "25"),
+                controller.turningPoints(request, id, null, null, null, "25"),
+                controller.turningPoints(request, id, scope, null, "0", "25"),
+                controller.turningPoints(request, id, scope, null, null, "101"),
+                controller.turningPoints(request, id, scope, "x".repeat(101), null, "25"))) {
+            assertEquals(400, refused.getStatusCode().value());
+        }
+        assertEquals(403, controller.turningPoints(new MockHttpServletRequest(), id, scope, null, null, "25").getStatusCode().value());
     }
 
     // --- helpers -------------------------------------------------------------------------------------------

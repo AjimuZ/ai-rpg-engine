@@ -1,5 +1,6 @@
 package org.rpgengine.memory;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -25,6 +26,7 @@ import org.rpgengine.memory.ContextItem.Section;
 import org.rpgengine.memory.ContextItem.Standing;
 import org.rpgengine.memory.ContextItem.Tier;
 import org.rpgengine.narration.EventStatements;
+import org.rpgengine.panels.Milestones;
 import org.rpgengine.preparation.PlanAssumptions;
 import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.SupportedLocale;
@@ -76,6 +78,12 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code behind}). It never replaces state or events; a request may exclude it, as the summarizer
  * does.
  *
+ * <p><b>Turning points</b> (P22.13-A, ADR 0104): the same two audiences may also be given the events the story rests on
+ * ({@link Milestones}) as one optional history item labelled {@link Standing#MILESTONE}, oldest first, each in the words of the present
+ * and with the {@code event:} reference it comes from. They are read from committed events, so they are there without any summary. When
+ * they do not all fit, the lightest and then the oldest are left out and {@code leftOut} counts them. It comes and goes with the summary:
+ * a summary is written from events, not from a choice of them.
+ *
  * <p><b>Mandatory material</b> is the audience's own state, the actors it currently sees at its
  * location, the open commitments it is party to and the focus operation's public events. It is
  * never dropped; if it does not fit the budget the result is {@link TooLarge}.
@@ -98,6 +106,10 @@ public class ContextAssembler {
     static final int RECENT_NARRATIONS = 16;
     /** Most full-text matches per source. */
     static final int TEXT_MATCHES = 16;
+    /** Most turning points in one context. */
+    static final int MAX_MILESTONES = 24;
+    /** Most UTF-8 bytes their moments and sentences take together. */
+    static final int MAX_MILESTONE_BYTES = 2_400;
     /** Separates importance from recency inside one score. */
     private static final long IMPORTANCE = 1L << 40;
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
@@ -113,15 +125,17 @@ public class ContextAssembler {
     private final JdbcTemplate jdbc;
     private final KnowledgeView knowledge;
     private final PackGlossaries glossaries;
+    private final Milestones milestones;
     private final TransactionTemplate snapshot;
     private final TransactionTemplate check;
 
-    /** Wire storage, the knowledge views and the glossary binder; missing beans fail startup. */
+    /** Wire storage, the knowledge views, the glossary binder and the turning points; missing beans fail startup. */
     public ContextAssembler(JdbcTemplate jdbc, PlatformTransactionManager manager, KnowledgeView knowledge,
-            PackGlossaries glossaries) {
+            PackGlossaries glossaries, Milestones milestones) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
         this.glossaries = Objects.requireNonNull(glossaries, "glossaries");
+        this.milestones = Objects.requireNonNull(milestones, "milestones");
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -148,7 +162,9 @@ public class ContextAssembler {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("context assembly requires an independent snapshot");
         }
-        Gathered gathered = Objects.requireNonNull(snapshot.execute(status -> gather(request)));
+        var texts = request.story() && request.audience().kind() != Audience.Kind.CHARACTER
+                ? milestones.texts(request.adventureId(), request.campaignId()) : Milestones.Texts.NONE;
+        Gathered gathered = Objects.requireNonNull(snapshot.execute(status -> gather(request, texts)));
         boolean privileged = request.audience().kind() == Audience.Kind.PRIVILEGED;
         // Terminology is bound once for every candidate's definitions. Each item is charged for the
         // glossary entries of the definitions it names, so a term costs budget only when an item that
@@ -318,7 +334,7 @@ public class ContextAssembler {
     }
 
     /** Read every candidate inside the snapshot; see the class description for what may be read. */
-    private Gathered gather(Request request) {
+    private Gathered gather(Request request, Milestones.Texts texts) {
         UUID campaign = request.campaignId();
         var tokens = jdbc.query("select c.state_revision, c.recovery_generation, c.world_time_seconds, "
                 + "c.content_revision_id, r.content_hash, r.ruleset_hash, coalesce(p.narrative_locale, w.source_locale), "
@@ -386,8 +402,9 @@ public class ContextAssembler {
         }
         if (history) {
             history(campaign, request.operationId(), locale, holder, query, focus, drafts);
-            if (request.summaries()) {
+            if (request.story()) {
                 summary(campaign, audience, drafts);
+                turningPoints(campaign, holder, locale, (long) token[0], texts, drafts);
             }
         }
         var items = new ArrayList<ContextItem>();
@@ -739,6 +756,33 @@ public class ContextAssembler {
         });
     }
 
+    /**
+     * The turning points of the story as one item, ranked above the summary because they are stated facts and a summary is not. Those
+     * that matter most are chosen first and told oldest first.
+     */
+    private void turningPoints(UUID campaign, UUID holder, SupportedLocale locale, long revision, Milestones.Texts texts,
+            List<Draft> drafts) {
+        var told = milestones.within(campaign, locale, revision, texts, actors -> names(campaign, holder, actors));
+        var chosen = new TreeMap<Long, Map<String, Object>>();
+        int room = MAX_MILESTONE_BYTES;
+        for (var point : told.list()) {
+            String at = EventStatements.when(locale, point.seconds());
+            int size = (at + point.statement()).getBytes(StandardCharsets.UTF_8).length;
+            if (size > room || chosen.size() == MAX_MILESTONES) {
+                break;
+            }
+            room -= size;
+            chosen.put(point.sequence(), fields("event", "event:" + point.sequence(), "at", at, "what", point.statement()));
+        }
+        if (!chosen.isEmpty()) {
+            long newest = told.list().stream().filter(point -> chosen.containsKey(point.sequence()))
+                    .mapToLong(Milestones.Milestone::revision).max().orElseThrow();
+            drafts.add(new Draft("milestones:" + chosen.lastKey(), Section.HISTORY, Standing.MILESTONE, false, locale.tag(),
+                    fields("list", List.copyOf(chosen.values()), "leftOut", told.total() - chosen.size()), List.of(), Set.of(), newest,
+                    null, 4));
+        }
+    }
+
     /** @return stored summary notes as ordered {@code ref}/{@code note} maps */
     private static List<Map<String, Object>> notes(JsonNode notes) {
         var out = new ArrayList<Map<String, Object>>();
@@ -996,13 +1040,14 @@ public class ContextAssembler {
      * @param instructionTokens estimated tokens of the task instructions rendered around the context
      * @param budget input budget
      * @param policyHash audience policy hash of the caller
-     * @param summaries whether the audience's newest usable continuity summary is a candidate; the
-     *        summarizer itself passes false so a summary is never built from an earlier summary
+     * @param story whether the audience's newest usable continuity summary and the turning points are
+     *        candidates; the summarizer itself passes false so a summary is never built from an earlier
+     *        summary or from a choice of events
      */
     public record Request(UUID adventureId, UUID campaignId, AiRole role, Audience audience, UUID operationId,
             List<String> focusRefs, String query, int instructionTokens, ContextBudget budget, String policyHash,
-            boolean summaries) {
-        /** A request that includes the audience's usable summary, as every task caller wants. */
+            boolean story) {
+        /** A request that includes the audience's usable summary and the turning points, as every task caller wants. */
         public Request(UUID adventureId, UUID campaignId, AiRole role, Audience audience, UUID operationId,
                 List<String> focusRefs, String query, int instructionTokens, ContextBudget budget, String policyHash) {
             this(adventureId, campaignId, role, audience, operationId, focusRefs, query, instructionTokens, budget,
