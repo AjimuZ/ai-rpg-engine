@@ -384,7 +384,7 @@ class ClockCommandsTest {
         assertEquals("completed", questStatus("yard"), "the second time counts in its own commit");
         assertEquals(List.of("bell"), told(), "the bell rings as the second hour ends");
         var whistle = new ExplorationOptions.Activity("whistle", new ExplorationOptions.Words("Whistle a Tune", "en"), null, 600, List.of(),
-                List.of(), List.of(), List.of(), null, null);
+                List.of(), List.of(), List.of(), null, null, null);
         assertEquals(List.of(sweep(0, OperationAdmissionFailure.Kind.ACTIVITY_CLOSED), whistle), options().activities());
         rejects(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED, new TypedCommand.DoActivity("sweep"));
 
@@ -417,8 +417,79 @@ class ClockCommandsTest {
                 + "\"name\":{\"text\":\"Read the Stars\",\"locale\":\"en\",\"fallback\":false},"
                 + "\"description\":null,\"seconds\":1800,\"costs\":[],\"items\":[{\"definitionId\":\"coin\",\"name\":{\"text\":\"Coin\","
                 + "\"locale\":\"en\",\"fallback\":false},\"quantity\":5}],\"partsOfDay\":[],\"weekdays\":[],\"limit\":{\"times\":1,"
-                + "\"every\":\"campaign\",\"left\":1},\"blocked\":\"COMMAND_RESOURCE_INSUFFICIENT\"}]"), JSON.readTree(
+                + "\"every\":\"campaign\",\"left\":1},\"attempt\":null,\"blocked\":\"COMMAND_RESOURCE_INSUFFICIENT\"}]"), JSON.readTree(
                 JSON.writeValueAsString(lists.read(owner, adventure, campaign, "disabled").activities())), "the page reads exactly this");
+    }
+
+    /**
+     * An attempt shows its chance before it is made. One that is certain is not rolled and counts as a success at once, for the quests of
+     * the same commit and for a later reading of the history; one that no dice could bring off is listed and refused.
+     */
+    @Test
+    void anAttemptShowsItsChanceFirst() throws Exception {
+        begin(ClockPack.daring());
+        assertEquals(List.of("climb", "lift", "step", "sweep"), options().activities().stream().map(ExplorationOptions.Activity::activityId)
+                .toList());
+        assertEquals(new ExplorationOptions.Attempt("might", 2, "bladework", 2, List.of(), "demanding", 12, 4, 79), attempt("climb"));
+        assertEquals(new ExplorationOptions.Attempt("might", 2, null, 0, List.of(), "exceptional", 24, 2, 0), attempt("lift"));
+        assertEquals(new ExplorationOptions.Attempt("might", 2, "bladework", 2, List.of(new ExplorationOptions.Circumstance(
+                new ExplorationOptions.Words("It is a low step", "en"), 2)), "routine", 8, 6, 100), attempt("step"));
+        assertEquals(List.of(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET), options().activities().stream()
+                .map(ExplorationOptions.Activity::blocked).filter(java.util.Objects::nonNull).toList());
+        rejects(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET, new TypedCommand.DoActivity("lift"));
+        var row = JSON.readTree(JSON.writeValueAsString(lists.read(owner, adventure, campaign, "disabled").activities())).get(2);
+        assertEquals(JSON.readTree("{\"attributeKey\":\"might\",\"attribute\":2,\"skillId\":\"bladework\","
+                + "\"skill\":{\"text\":\"Bladework\",\"locale\":\"en\",\"fallback\":false},\"rank\":2,\"circumstances\":[{"
+                + "\"why\":{\"text\":\"It is a low step\",\"locale\":\"en\",\"fallback\":false},\"amount\":2}],"
+                + "\"difficulty\":\"routine\",\"score\":8,\"bonus\":6,\"percent\":100}"), row.get("attempt"),
+                "the page reads exactly this");
+
+        var up = execute(new TypedCommand.DoActivity("step"));
+        assertEquals(Map.of("success", true, "dice", List.of(), "bonus", 6, "score", 8), up.receipt().get("attempt"));
+        assertEquals(List.of(), up.receipt().get("randomDraws"));
+        assertEquals(List.of("ACTIVITY_DONE", "QUEST_AVAILABLE"), eventTypes());
+        var told = JSON.readTree((String) events().getFirst().get("payload"));
+        assertEquals("You are up.", told.get("result").asString());
+        assertTrue(told.get("attempt").get("success").asBoolean());
+        execute(new TypedCommand.AcceptQuest("steps"));
+        assertEquals("completed", questStatus("steps"), "the success is read from the history");
+    }
+
+    /**
+     * The recorded dice decide an attempt by the figures that were shown. Time and costs are gone either way; what comes of it needs the
+     * success, and a failure has its own consequence. What helps and hinders follows what happened and the hour.
+     */
+    @Test
+    void theDiceDecideAnAttempt() throws Exception {
+        begin(ClockPack.daring());
+        var climbed = execute(new TypedCommand.DoActivity("climb"));
+        var shown = (Map<?, ?>) climbed.receipt().get("attempt");
+        var draws = (List<?>) climbed.receipt().get("randomDraws");
+        var dice = draws.stream().map(draw -> (Integer) ((Map<?, ?>) draw).get("value")).toList();
+        assertEquals(List.of(10, 10), draws.stream().map(draw -> ((Map<?, ?>) draw).get("sides")).toList());
+        assertEquals(dice, shown.get("dice"));
+        assertEquals(List.of(4, 12), List.of(shown.get("bonus"), shown.get("score")));
+        boolean success = dice.getFirst() + dice.getLast() + 4 >= 12;
+        assertEquals(success, shown.get("success"));
+        assertEquals(1_800L, climbed.receipt().get("elapsedSeconds"));
+        assertEquals(success ? 7 : 6, vigor());
+        assertEquals(success ? 2 : 0, coins());
+        assertEquals(List.of("ACTIVITY_DONE", "RESOURCE_SPENT", success ? "ITEM_CREATED" : "EFFECT_RESOLVED"), eventTypes());
+        assertEquals(success ? "You stand on the roof." : "You slide back into the yard.",
+                JSON.readTree((String) events().getFirst().get("payload")).get("result").asString());
+
+        execute(new TypedCommand.DoActivity("sweep"));
+        var swept = new ExplorationOptions.Circumstance(new ExplorationOptions.Words("The yard is swept", "en"), 1);
+        assertEquals(new ExplorationOptions.Attempt("might", 2, "bladework", 2, List.of(swept), "demanding", 12, 5, 85), attempt("climb"));
+        execute(new TypedCommand.Wait(WorldClock.MAX_WAIT_SECONDS));
+        var dark = new ExplorationOptions.Circumstance(new ExplorationOptions.Words("It is dark", "en"), -2);
+        assertEquals(new ExplorationOptions.Attempt("might", 2, "bladework", 2, List.of(swept, dark), "demanding", 12, 3, 72),
+                attempt("climb"));
+    }
+
+    /** What an activity listed now would be rolled with. */
+    private ExplorationOptions.Attempt attempt(String id) {
+        return options().activities().stream().filter(activity -> activity.activityId().equals(id)).findFirst().orElseThrow().attempt();
     }
 
     /** The listed yard, with the times left today. */
@@ -427,14 +498,14 @@ class ClockCommandsTest {
                 new ExplorationOptions.Words("You sweep the yard by lantern light.", "en"), 3_600,
                 List.of(new ExplorationOptions.Cost("vigor", 2)), List.of(), List.of(new ExplorationOptions.Words("evening", "en")),
                 List.of(),
-                new ExplorationOptions.Limit(2, "day", left), blocked);
+                new ExplorationOptions.Limit(2, "day", left), null, blocked);
     }
 
     /** The listed stars, with the times left at all. */
     private static ExplorationOptions.Activity stars(int left, OperationAdmissionFailure.Kind blocked) {
         return new ExplorationOptions.Activity("read-stars", new ExplorationOptions.Words("Read the Stars", "en"), null, 1_800, List.of(),
                 List.of(new ExplorationOptions.Units("coin", 5)), List.of(), List.of(), new ExplorationOptions.Limit(1, "campaign", left),
-                blocked);
+                null, blocked);
     }
 
     private long coins() {

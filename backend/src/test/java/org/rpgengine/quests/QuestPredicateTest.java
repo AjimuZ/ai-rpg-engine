@@ -47,7 +47,7 @@ class QuestPredicateTest {
             new SocialFacts.Companion("mara"), new SocialFacts.Stage("mara", "friend"),
             new SocialFacts.Promise("mara", SocialFacts.PromiseState.OPEN), new SocialFacts.Heard("well/dry"),
             new SocialFacts.Learned("well/dug"), new SocialFacts.Fight("bridge", "VICTORY"), new SocialFacts.Fight("bridge", null),
-            new SocialFacts.MomentOver("gate"), new SocialFacts.Chose("gate", "light")),
+            new SocialFacts.MomentOver("gate"), new SocialFacts.Chose("gate", "light"), new SocialFacts.Succeeded("climb")),
             Map.of(new SocialFacts.Bond("mara", "trust"), 4));
 
     /** Construct the stateless fixture. */
@@ -146,7 +146,8 @@ class QuestPredicateTest {
                 new SocialFacts.Stage("mara", "partner"), new SocialFacts.Stage("tom", "friend"),
                 new SocialFacts.Promise("mara", SocialFacts.PromiseState.KEPT), new SocialFacts.Heard("well/dug"),
                 new SocialFacts.Learned("well/dry"), new SocialFacts.Fight("bridge", "ESCAPE"), new SocialFacts.Fight("ford", null),
-                new SocialFacts.MomentOver("stone"), new SocialFacts.Chose("gate", "otherwise"), new SocialFacts.Chose("stone", "light"))) {
+                new SocialFacts.MomentOver("stone"), new SocialFacts.Chose("gate", "otherwise"), new SocialFacts.Chose("stone", "light"),
+                new SocialFacts.Succeeded("lift"))) {
             assertFalse(QuestPredicate.Social.of(other).test(FACTS), other.toString());
             assertTrue(QuestPredicate.Social.of(other, new SocialFacts.Met("mara")).test(FACTS), "any of the two is enough");
         }

@@ -246,6 +246,35 @@ public final class ExplorationOptions {
     public record Limit(int times, String every, int left) { }
 
     /**
+     * Something that helps or hinders an attempt now.
+     *
+     * @param why what the player reads about it
+     * @param amount what it adds, negative when it hinders
+     */
+    public record Circumstance(Words why, int amount) { }
+
+    /**
+     * What an attempt would be rolled with now (P22.12-A): two ten-sided dice and the bonus against the score.
+     *
+     * @param attributeKey attribute that counts, a key of the player's own attributes
+     * @param attribute its value now
+     * @param skillId canonical ID of the skill that counts, or null
+     * @param rank its rank, zero without a skill or untrained
+     * @param circumstances what helps or hinders now
+     * @param difficulty how hard it is, as the pack spells it
+     * @param score the total it has to reach
+     * @param bonus what is added to the dice, with the circumstances held within their cap
+     * @param percent how many attempts out of a hundred succeed; at 100 it takes no roll to succeed
+     */
+    public record Attempt(String attributeKey, int attribute, String skillId, int rank, List<Circumstance> circumstances,
+            String difficulty, int score, int bonus, int percent) {
+        /** Freeze the circumstances. */
+        public Attempt {
+            circumstances = List.copyOf(circumstances);
+        }
+    }
+
+    /**
      * Something the player can spend time on here (P22.10-C).
      *
      * @param activityId canonical activity ID
@@ -257,10 +286,12 @@ public final class ExplorationOptions {
      * @param partsOfDay names of the parts of the day it can begin in, or none when it can always begin
      * @param weekdays names of the days it can begin on, or none when it can begin on every day
      * @param limit how often it can be done, or null without a limit
-     * @param blocked why it cannot be done now, or null when it can: {@code ACTIVITY_CLOSED} or {@code RESOURCE_INSUFFICIENT}
+     * @param attempt what it would be rolled with, or null when it cannot fail
+     * @param blocked why it cannot be done now, or null when it can: {@code ACTIVITY_CLOSED}, {@code PREREQUISITE_UNMET} when no dice
+     *        could bring it off, or {@code RESOURCE_INSUFFICIENT}
      */
     public record Activity(String activityId, Words name, Words description, long seconds, List<Cost> costs, List<Units> items,
-            List<Words> partsOfDay, List<Words> weekdays, Limit limit, OperationAdmissionFailure.Kind blocked) {
+            List<Words> partsOfDay, List<Words> weekdays, Limit limit, Attempt attempt, OperationAdmissionFailure.Kind blocked) {
         /** Freeze the lists. */
         public Activity {
             costs = List.copyOf(costs);
@@ -808,8 +839,9 @@ public final class ExplorationOptions {
     }
 
     /**
-     * Activities of this place the player is offered. One that begins at other hours, was done as often as it can be or asks for more than
-     * the player has is listed with that reason; one whose condition is not met, or that the engine cannot carry out, is left out.
+     * Activities of this place the player is offered. One that begins at other hours, was done as often as it can be, is beyond the
+     * character or asks for more than the player has is listed with that reason; one whose condition is not met, or that the engine
+     * cannot carry out, is left out.
      */
     private static List<Activity> activities(JdbcTemplate jdbc, UUID campaign, UUID player, CommandRuleCatalogs.Content content,
             CommandRuleCatalog catalog, String location, long now) {
@@ -825,22 +857,33 @@ public final class ExplorationOptions {
             }
             var refusal = gate(jdbc, campaign, player, content, new TypedCommand.DoActivity(entry.getKey())).orElse(null);
             if (refusal != null && refusal != OperationAdmissionFailure.Kind.ACTIVITY_CLOSED
+                    && refusal != OperationAdmissionFailure.Kind.PREREQUISITE_UNMET
                     && refusal != OperationAdmissionFailure.Kind.RESOURCE_INSUFFICIENT) {
                 continue;
             }
             var limit = activity.limit();
+            var check = activity.check();
             listed.add(new Activity(entry.getKey(), words(activity.name().get(locale)),
                     activity.description().isEmpty() ? null : words(activity.description().get(locale)), activity.seconds(),
                     costs(activity.contract()), units(activity.items()),
                     activity.hours().partNames().stream().map(name -> words(name.in(locale))).toList(),
                     activity.hours().weekdayNames().stream().map(name -> words(name.in(locale))).toList(),
                     limit == null ? null : new Limit(limit.times(), limit.every().token(),
-                            Activities.left(jdbc, campaign, player, entry.getKey(), limit, now)), refusal));
+                            Activities.left(jdbc, campaign, player, entry.getKey(), limit, now)),
+                    check == null ? null : attempt(check, Attempts.read(jdbc, campaign, player, check, catalog), locale), refusal));
             if (listed.size() == MAX_ACTIVITIES) {
                 break;
             }
         }
         return listed;
+    }
+
+    /** What a check would be rolled with; the gate refused one without figures before. */
+    private static Attempt attempt(Attempts.Check check, Attempts.Odds odds, String locale) {
+        var figures = odds.figures();
+        return new Attempt(check.attribute(), figures.attribute(), check.skill(), figures.rank(), odds.counting().stream()
+                .map(counting -> new Circumstance(words(counting.why().get(locale)), counting.amount())).toList(),
+                figures.difficulty().token(), figures.difficulty().score(), figures.bonus(), figures.percent());
     }
 
     /**

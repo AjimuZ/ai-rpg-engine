@@ -194,7 +194,9 @@ rule `/attributes/<id>/name`, `/resources/<id>/name`, `/tiers/<id>/name` and, si
 P08.8-C, the rest policy `/policies/<id>/name` and, since P22.10, the calendar's
 `/partsOfDay/<id>/name`, `/weekdays/<id>/name` and `/months/<id>/name`, each at most 40 characters, and its
 dated events, `/events/<id>/name` (80) and `/events/<id>/description` (400), and since P22.10-C
-activities, `/activities/<id>/name` (80) and `/activities/<id>/description` (400), and since P22.11-A
+activities, `/activities/<id>/name` (80) and `/activities/<id>/description` (400), since P22.12-A for one
+that can fail `/activities/<id>/check/success` and `/activities/<id>/check/failure` (300, `secret`) and
+`/activities/<id>/check/modifiers/<id>/why` (80), and since P22.11-A
 the texts of a moment, `/name` (80), `/opening` (600), `/otherwise` (400), `/choices/<id>/text` (120) and
 `/choices/<id>/outcome` (400), since P22.11-B its `/brief` (400) and since P22.11-C
 `/ending/epilogue` (800), all of them `secret`;

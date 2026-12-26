@@ -48,15 +48,21 @@ const word = (text: string, locale = 'en') => ({ text, locale, fallback: locale 
 /** An open activity with everything one can have. */
 const SWEEP = { activityId: 'sweep', name: word('Sweep the Yard'), description: word('Spazzi il cortile.', 'it'), seconds: 3_600, costs: [{ resourceKey: 'vigor', amount: 2 }],
   items: [{ definitionId: 'potion', name: word('Potion'), quantity: 1 }, { definitionId: 'far:pack#oil', name: null, quantity: 2 }],
-  partsOfDay: [word('evening')], weekdays: [], limit: { times: 2, every: 'day', left: 1 }, blocked: null };
+  partsOfDay: [word('evening')], weekdays: [], limit: { times: 2, every: 'day', left: 1 }, attempt: null, blocked: null };
 /** An activity that takes nothing but its time. */
 const FREE = { ...SWEEP, description: null, costs: [], items: [], partsOfDay: [], limit: null };
+/** What a climb would be rolled with, and the climb itself. */
+const ODDS = { attributeKey: 'might', attribute: 2, skillId: 'bladework', skill: word('Bladework'), rank: 2, circumstances: [{ why: word('Il cortile è pulito', 'it'), amount: 1 }],
+  difficulty: 'demanding', score: 12, bonus: 5, percent: 85 };
+const CLIMB = { ...FREE, activityId: 'climb', name: word('Climb the Roof'), attempt: ODDS };
 /** What a place lets the player spend time on: open, begun at other hours only, done for good, done for today, and too expensive. */
 const ACTIVITIES = [SWEEP,
   { ...FREE, activityId: 'fish', name: word('Fish'), partsOfDay: [word('morning'), word('sera', 'it')], weekdays: [word('Market Day')], blocked: 'COMMAND_ACTIVITY_CLOSED' },
   { ...FREE, activityId: 'read', name: word('Read'), limit: { times: 1, every: 'campaign', left: 0 }, blocked: 'COMMAND_ACTIVITY_CLOSED' },
   { ...FREE, activityId: 'rush', name: word('Rush'), limit: { times: 3, every: 'day', left: 0 }, blocked: 'COMMAND_ACTIVITY_CLOSED' },
   { ...FREE, activityId: 'toil', name: word('Toil'), costs: [{ resourceKey: 'vigor', amount: 9 }], blocked: 'COMMAND_RESOURCE_INSUFFICIENT' }];
+/** The listing with one attempt, its figures changed. */
+const daring = (change: Record<string, unknown>) => actionListing({ activities: [{ ...CLIMB, attempt: { ...ODDS, ...change } }] });
 /** The listing with the open activity changed. */
 const busy = (change: Record<string, unknown>) => actionListing({ activities: [{ ...SWEEP, ...change }] });
 
@@ -156,6 +162,16 @@ describe('Action listing replies', /** Everything the server sends is checked be
     ['a limit over an unknown span', busy({ limit: { times: 2, every: 'week', left: 1 } })],
     ['an open activity with no time left of its limit', busy({ limit: { times: 2, every: 'day', left: 0 } })],
     ['a part of the day without a name', busy({ partsOfDay: [null] })],
+    ['an activity that does not say whether it can fail', busy({ attempt: undefined })],
+    ['a bonus that is not the sum of its parts', daring({ bonus: 4 })],
+    ['circumstances beyond what they may add', daring({ circumstances: [{ why: word('a'), amount: 3 }, { why: word('b'), amount: 2 }], bonus: 9 })],
+    ['a circumstance that changes nothing', daring({ circumstances: [{ why: word('a'), amount: 0 }], bonus: 4 })],
+    ['a circumstance without a reason', daring({ circumstances: [{ why: null, amount: 1 }] })],
+    ['a rank of no skill', daring({ skillId: null, skill: null })],
+    ['an unknown difficulty', daring({ difficulty: 'easy' })],
+    ['a chance above certainty', daring({ percent: 101 })],
+    ['an open attempt without any chance', daring({ percent: 0 })],
+    ['an attempt that names its dice beforehand', daring({ dice: [7, 5] })],
     ['a listing without the member for activities', actionListing({ activities: undefined })],
     ['an activity while nothing is available', actionListing({ ...nothing, activities: [SWEEP] })],
     ['more activities than the server lists', actionListing({ activities: Array.from({ length: 65 }, () => SWEEP) })],
@@ -280,6 +296,16 @@ describe('Exploration choices', /** Only what the list offers becomes a command.
     ['an unknown rest', { kind: 'rest', restId: 'inn' }, 'NOT_LISTED'],
   ])('builds no command for %s', /** The server would refuse it, so it is never sent. */ (_name, choice, refusal) => {
     expect(resolveAction(parsed(), choice)).toEqual({ ok: false, refusal });
+  });
+
+  it('reads what an attempt would be rolled with', /** The circumstances count for three at most, and a skill is optional. */ () => {
+    expect(parsed({ activities: [CLIMB] }).activities).toEqual([CLIMB]);
+    const odds = [{ ...ODDS, circumstances: [{ why: word('a'), amount: 3 }, { why: word('b'), amount: 2 }], bonus: 7, percent: 94 },
+      { ...ODDS, circumstances: [{ why: word('a'), amount: -3 }, { why: word('b'), amount: -1 }], bonus: 1, percent: 55 },
+      { ...ODDS, skillId: null, skill: null, rank: 0, bonus: 3, percent: 72 }, { ...ODDS, skill: null }];
+    for (const attempt of odds) expect(parsed({ activities: [{ ...CLIMB, attempt }] }).activities[0].attempt).toEqual(attempt);
+    const beyond = { ...CLIMB, attempt: { ...ODDS, difficulty: 'exceptional', score: 26, percent: 0 }, blocked: 'COMMAND_PREREQUISITE_UNMET' };
+    expect(parsed({ activities: [beyond] }).activities).toEqual([beyond]);
   });
 
   it('spends time only on an activity that is open now', /** What it takes and gives is decided by the server. */ () => {
@@ -803,6 +829,27 @@ describe('What you can do here', /** The player chooses, reviews and confirms; n
     confirm().click();
     await until(() => server.commands.length === 1);
     expect(server.commands[0].body).toMatchObject({ commandType: 'DO_ACTIVITY', payload: { activityId: 'sweep' } });
+  });
+
+  it('shows the difficulty, the bonus and the chance before an attempt', /** Every number comes from the server; the reasons keep their language. */ async () => {
+    const sure = { ...ODDS, difficulty: 'routine', score: 7, percent: 100 };
+    server.actionsBody = () => actionListing({ activities: [CLIMB, { ...CLIMB, activityId: 'step', name: word('Climb the Step'), attempt: sure },
+      { ...CLIMB, activityId: 'lift', name: word('Lift the Stone'), attempt: { ...ODDS, difficulty: 'exceptional', score: 26, percent: 0 }, blocked: 'COMMAND_PREREQUISITE_UNMET' }] });
+    await open();
+    const text = (key: string) => (action(key) ?? find(`[data-blocked="${key}"]`))!.closest('li')!.textContent!.replace(/\s+/g, ' ').trim();
+    const facts = () => [...root.querySelectorAll('[data-action-fact]')].map((fact) => fact.textContent);
+    expect(text('activity:climb')).toBe('Climb the Roof · Takes 1 hour. Chance of success: 85%.');
+    expect(text('activity:step')).toContain('This cannot go wrong, so it takes no roll to succeed.');
+    expect(text('activity:lift')).toContain('This is beyond you for now: no roll could succeed.');
+    expect(action('activity:lift')).toBeNull();
+
+    await review('activity:climb');
+    expect(facts()).toEqual(['Takes 1 hour.', 'Difficulty: demanding. Two ten-sided dice and your bonus have to reach 12.',
+      'Your bonus is +5: Might +2, Bladework +2, and Il cortile è pulito +1.', 'Chance of success: 85%.',
+      'If it does not succeed, the time and everything it takes are spent all the same.']);
+    expect(find('[data-action-fact] [lang="it"]')!.textContent).toBe('Il cortile è pulito');
+    await review('activity:step');
+    expect(facts().slice(-1)).toEqual(['This cannot go wrong, so it takes no roll to succeed.']);
   });
 
   it('asks somebody to meet at a chosen time', /** The card says that a yes binds, and starts with the next time. */ async () => {

@@ -19,6 +19,11 @@ class ActivityPackTest {
             + "\"items\":[{\"item\":\"rope\"}],\"effects\":[{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":2}],"
             + "\"limit\":{\"times\":1,\"every\":\"day\"}}";
     private static final String WALK = "{\"id\":\"walk\",\"name\":\"Walk the Pier\",\"minutes\":1}";
+    /** An attempt that uses everything a check can have. */
+    private static final String SAIL = "{\"id\":\"sail\",\"name\":\"Sail the Bay\",\"minutes\":60,\"check\":{\"attribute\":\"might\","
+            + "\"skill\":\"sailing\",\"difficulty\":\"difficult\",\"modifiers\":[{\"id\":\"calm\",\"when\":{\"visited\":\"harbor\"},"
+            + "\"amount\":2,\"why\":\"You know the bay\"}],\"success\":\"You reach the island.\",\"failure\":\"The wind turns you back.\","
+            + "\"setback\":[{\"type\":\"modifyResource\",\"resource\":\"stamina\",\"amount\":-1}]}}";
 
     /** Construct the stateless fixture. */
     ActivityPackTest() { }
@@ -133,6 +138,82 @@ class ActivityPackTest {
         assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(days, null, null, null)).code());
         assertNotNull(compile(days, "{\"id\":\"rules.calendar\",\"kind\":\"rule\",\"data\":{\"ruleType\":\"calendar\",\"weekdays\":["
                 + "{\"id\":\"toil\",\"name\":\"Toil\"},{\"id\":\"rest-day\",\"name\":\"Rest Day\"}]}}", null, null));
+    }
+
+    /** The code this change of the attempt is refused with; the text to change must be there. */
+    private static String denied(String from, String to) {
+        assertTrue(SAIL.contains(from), from);
+        return assertThrows(PackException.class, () -> compile(SAIL.replace(from, to), null, null, null), to).code();
+    }
+
+    /** An attribute, a difficulty and both outcomes are enough. How it went is read when it went so, and a reason with its activity. */
+    @Test
+    void acceptsChecks() {
+        assertNotNull(compile("{\"id\":\"sail\",\"name\":\"Sail the Bay\",\"minutes\":60,\"check\":{\"modifiers\":null,"
+                + "\"attribute\":\"might\","
+                + "\"difficulty\":\"routine\",\"success\":\"Done.\",\"failure\":\"Not done.\"}}", null, null, null));
+        var italian = new LinkedHashMap<String, String>();
+        italian.put("check/success", "Arrivi all’isola.");
+        italian.put("check/failure", "Il vento ti riporta indietro.");
+        italian.put("check/modifiers/calm/why", "Conosci la baia");
+        var pack = compile(SAIL, null, null, String.join(",", italian.entrySet().stream()
+                .map(text -> translated(text.getKey(), text.getValue()).replace("sort-nets", "sail")).toList()));
+        for (var text : italian.entrySet()) {
+            var words = pack.localization().resolve("rules.activities", "/activities/sail/" + text.getKey(), "it");
+            assertEquals(List.of(text.getValue(), "it", text.getKey().endsWith("why") ? "public" : "secret"),
+                    List.of(words.text(), words.locale(), words.visibility()));
+        }
+        for (var field : Map.of("check/success", PackCompiler.ATTEMPT_OUTCOME_MAX, "check/failure", PackCompiler.ATTEMPT_OUTCOME_MAX,
+                "check/modifiers/calm/why", PackCompiler.ATTEMPT_WHY_MAX).entrySet()) {
+            assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(SAIL, null, null, translated(field.getKey(),
+                    "n".repeat(field.getValue() + 1)).replace("sort-nets", "sail")), field.getKey()).code());
+        }
+    }
+
+    /** A check stays within its bounds, names what the pack has and says each thing once. */
+    @Test
+    void refusesChecksThatDoNotHold() {
+        assertEquals("SCHEMA", denied("\"attribute\":\"might\",", ""));
+        assertEquals("REFERENCE_UNKNOWN", denied("\"attribute\":\"might\"", "\"attribute\":\"luck\""));
+        assertEquals("REFERENCE_UNKNOWN", denied("\"skill\":\"sailing\"", "\"skill\":\"rowing\""));
+        assertEquals("SCHEMA", denied("\"difficulty\":\"difficult\",", ""));
+        assertEquals("SCHEMA", denied("\"difficulty\":\"difficult\"", "\"difficulty\":\"easy\""));
+        assertEquals("SCHEMA", denied("\"difficulty\":\"difficult\"", "\"difficulty\":16"));
+        assertEquals("SCHEMA", denied("\"success\":\"You reach the island.\",", ""));
+        assertEquals("SCHEMA", denied("\"failure\":\"The wind turns you back.\",", ""));
+        assertEquals("SCHEMA", denied("You reach the island.", "n".repeat(PackCompiler.ATTEMPT_OUTCOME_MAX + 1)));
+        assertEquals("SCHEMA", denied("You know the bay", "n".repeat(PackCompiler.ATTEMPT_WHY_MAX + 1)));
+        assertEquals("SCHEMA", denied("\"difficulty\":\"difficult\"", "\"difficulty\":\"difficult\",\"critical\":20"));
+        assertEquals("RANGE", denied("\"amount\":2", "\"amount\":0"));
+        assertEquals("SCHEMA", denied("\"amount\":2", "\"amount\":4"));
+        assertEquals("SCHEMA", denied("\"when\":{\"visited\":\"harbor\"},", ""));
+        assertEquals("REFERENCE_UNKNOWN", denied("{\"visited\":\"harbor\"}", "{\"visited\":\"lagoon\"}"));
+        String calm = SAIL.substring(SAIL.indexOf("{\"id\":\"calm\""), SAIL.indexOf("],\"success\""));
+        assertEquals("DUPLICATE", denied(calm, calm + "," + calm));
+        assertEquals("SCHEMA", denied(calm, String.join(",", java.util.stream.IntStream.range(0, 5)
+                .mapToObj(index -> calm.replace("calm", "calm-" + index)).toList())));
+    }
+
+    /** What happens after a failure has the same bounds as what comes of an activity. */
+    @Test
+    void refusesSetbacksNoCommandCanDo() {
+        String lost = "{\"type\":\"modifyResource\",\"resource\":\"stamina\",\"amount\":-1}";
+        assertEquals("SCHEMA", denied(lost, "{\"type\":\"damage\",\"amount\":1}"));
+        assertEquals("REFERENCE_UNKNOWN", denied("\"resource\":\"stamina\"", "\"resource\":\"mana\""));
+        String made = "{\"type\":\"createItem\",\"item\":\"rope\",\"quantity\":%d}";
+        assertNotNull(compile(SAIL.replace(lost, made.formatted(PackCompiler.CREATED_UNITS_MAX)), null, null, null));
+        assertEquals("RANGE", denied(lost, made.formatted(PackCompiler.CREATED_UNITS_MAX + 1)));
+    }
+
+    /** A condition can ask whether an attempt was ever brought off; an activity that cannot fail has no success to ask for. */
+    @Test
+    void conditionsKnowASuccess() {
+        assertNotNull(compile(SAIL + "," + WALK, null, "{\"succeeded\":\"sail\"}", null));
+        assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(SAIL + "," + WALK, null,
+                "{\"succeeded\":\"walk\"}", null)).code());
+        assertEquals("REFERENCE_UNKNOWN", assertThrows(PackException.class, () -> compile(SAIL, null,
+                "{\"succeeded\":\"row\"}", null)).code());
+        assertEquals("SCHEMA", assertThrows(PackException.class, () -> compile(SAIL, null, "{\"succeeded\":1}", null)).code());
     }
 
     /** A condition counts an activity of the pack, wherever the rule stands in it; an activity can wait for another one. */

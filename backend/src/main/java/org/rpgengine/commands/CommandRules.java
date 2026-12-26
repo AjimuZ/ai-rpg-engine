@@ -28,6 +28,7 @@ import org.rpgengine.quests.QuestFacts;
 import org.rpgengine.quests.QuestPredicate;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
+import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldClock;
@@ -671,8 +672,8 @@ final class CommandRules {
         }
 
         /**
-         * An activity is offered at a place, on a condition; then it has hours and a limit; then it takes something. The first group
-         * shares one refusal, so nobody learns of an activity they are not offered.
+         * An activity is offered at a place, on a condition; then it has hours and a limit; then it may be beyond the character; then it
+         * takes something. The first group shares one refusal, so nobody learns of an activity they are not offered.
          */
         void activity(String activityId) {
             var activity = catalog().activities().get(activityId);
@@ -681,10 +682,23 @@ final class CommandRules {
                     || !holds(activity.when())) {
                 throw fail(OperationAdmissionFailure.Kind.ACTIVITY_UNAVAILABLE);
             }
-            runnable(activity.contract(), 0);
+            var check = activity.check();
+            runnable(activity.contract(), 0, check == null ? 0 : CheckRules.DICE);
+            Attempts.Odds odds = null;
+            if (check != null) {
+                runnable(check.setback(), 0, CheckRules.DICE);
+                // An attribute key belongs to a pack, like the resource of a cost: another pack's means something else.
+                odds = activity.contract().pack().equals(vocabulary()) ? Attempts.read(jdbc, campaign, player, check, catalog()) : null;
+                if (odds == null) {
+                    throw fail(OperationAdmissionFailure.Kind.EFFECT_UNSUPPORTED);
+                }
+            }
             if (!activity.hours().open(now()) || activity.limit() != null
                     && Activities.left(jdbc, campaign, player, activityId, activity.limit(), now()) == 0) {
                 throw fail(OperationAdmissionFailure.Kind.ACTIVITY_CLOSED);
+            }
+            if (odds != null && odds.figures().hopeless()) {
+                throw fail(OperationAdmissionFailure.Kind.PREREQUISITE_UNMET);
             }
             affordable(activity.contract(), activity.items());
             timeFits(activity.seconds());
@@ -1203,17 +1217,24 @@ final class CommandRules {
             }
         }
 
+        /** {@link #runnable(CommandRuleCatalog.Ability, int, int)} for a command that draws nothing itself. */
+        private void runnable(CommandRuleCatalog.Ability contract, int targetCount) {
+            runnable(contract, targetCount, 0);
+        }
+
         /**
          * Effects the resolver cannot execute are refused now, before a journal row, permit or draw
          * exists. Attribute/resource atoms and resource changes use unqualified keys, so reading them
          * is meaningful only in the player's own vocabulary. Writing a foreign vocabulary key is
          * allowed: the resolver records that actor as explicitly unaffected. The units an action can
          * create are bounded so a single operation writes a bounded number of rows and ledger entries.
+         *
+         * @param rolled dice the command itself draws before its effects
          */
-        private void runnable(CommandRuleCatalog.Ability contract, int targetCount) {
+        private void runnable(CommandRuleCatalog.Ability contract, int targetCount, int rolled) {
             var effects = contract.effects();
             if (!EffectProgram.supported(effects)
-                    || EffectProgram.maxDraws(effects) > org.rpgengine.rules.DeterministicDraw.MAX_DRAWS
+                    || EffectProgram.maxDraws(effects) + rolled > org.rpgengine.rules.DeterministicDraw.MAX_DRAWS
                     || (EffectProgram.readsActorValues(effects) && !contract.pack().equals(vocabulary()))
                     // Healing restores the Health the pack's combat rule names, so it needs that rule and vocabulary.
                     || (EffectProgram.heals(effects) && (!contract.pack().equals(vocabulary())

@@ -235,7 +235,7 @@ function decided(operation: OperationView): boolean {
         } @else {
           <p id="campaign-composer-help" class="muted" i18n="@@campaign.view.composerHelp">Your draft stays on this device and is never sent automatically, including after changing language. Send answers the person who spoke last, so it stays off when there is nobody to answer.</p>
         }
-        <app-campaign-actions [scope]="scope()" [revision]="actionsRevision()" [reads]="reads()" [draft]="input.draft().text" [resources]="panels()?.resources ?? []" [locked]="locked()"
+        <app-campaign-actions [scope]="scope()" [revision]="actionsRevision()" [reads]="reads()" [draft]="input.draft().text" [resources]="panels()?.resources ?? []" [attributes]="panels()?.character?.attributes ?? []" [locked]="locked()"
           [sending]="sending()" [acting]="acting()" [problem]="actionProblem()" [answered]="actionsAnswered()" (confirmed)="act($event)" (dismissed)="actionProblem.set(null)"
           (allowed)="refresh()" (interrupted)="handOver($event, field)" />
       </div>

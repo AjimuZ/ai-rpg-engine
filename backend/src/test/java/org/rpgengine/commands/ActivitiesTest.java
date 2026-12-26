@@ -11,6 +11,8 @@ import org.rpgengine.content.CampaignPackSnapshot;
 import org.rpgengine.content.PackCompiler;
 import org.rpgengine.content.PackParser;
 import org.rpgengine.quests.QuestPredicate;
+import org.rpgengine.quests.SocialFacts;
+import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.ClockPack;
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
@@ -56,6 +58,57 @@ class ActivitiesTest {
         assertNull(activities.get("whistle").limit());
         assertEquals(List.of(new QuestPredicate.TimesDone("sweep")), activities.get("whistle").when().nodes()
                 .filter(QuestPredicate.TimesDone.class::isInstance).toList());
+    }
+
+    /** A check keeps what counts, what is told either way and what happens after a failure; every condition in it is one of the rules'. */
+    @Test
+    void readsHowAnActivityCanFail() throws Exception {
+        var rules = CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(new PackCompiler().compile(
+                new PackParser().parse(ClockPack.daring()))));
+        assertNull(rules.activities().get("sweep").check());
+        var climb = rules.activities().get("climb");
+        var check = climb.check();
+        assertEquals("might", check.attribute());
+        assertEquals("bladework", check.skill());
+        assertEquals(CheckRules.Difficulty.DEMANDING, check.difficulty());
+        assertEquals(List.of(1, -2), check.circumstances().stream().map(Attempts.Circumstance::amount).toList());
+        assertEquals(new TopicRules.Wording("It is dark", "en"), check.circumstances().getLast().why().get("it"));
+        assertEquals(new TopicRules.Wording("You stand on the roof.", "en"), check.success().get("en"));
+        assertEquals(new TopicRules.Wording("You slide back into the yard.", "en"), check.failure().get("en"));
+        assertEquals(List.of(1, 1), List.of(climb.contract().effects().size(), check.setback().effects().size()));
+        assertEquals(climb.contract().pack(), check.setback().pack());
+        assertEquals(2, climb.conditions().count());
+        assertEquals(1, rules.activities().get("whistle").conditions().count());
+        assertEquals(0, rules.activities().get("sweep").conditions().count());
+        var lift = rules.activities().get("lift").check();
+        assertNull(lift.skill());
+        assertEquals(List.of(), lift.circumstances());
+        assertEquals(List.of(), lift.setback().effects());
+    }
+
+    /** What a circumstance asks for is read with the conditions of the campaign, also when nothing else asks for it. */
+    @Test
+    void circumstancesAreConditionsOfTheCampaign() throws Exception {
+        var files = ClockPack.daring();
+        String rules = new String(files.get("rules.json"), StandardCharsets.UTF_8);
+        String low = "\"when\":{\"ge\":[{\"worldTime\":\"hours\"},0]},\"amount\":2";
+        assertTrue(rules.contains(low));
+        files.put("rules.json", rules.replace(low, "\"when\":{\"succeeded\":\"climb\"},\"amount\":2").getBytes(StandardCharsets.UTF_8));
+        var catalog = CommandRuleCatalog.from(UUID.randomUUID(), CampaignPackSnapshot.local(new PackCompiler().compile(
+                new PackParser().parse(files))));
+        assertTrue(catalog.conditions().facts().contains(new SocialFacts.Succeeded("climb")));
+        assertTrue(catalog.remembersDeeds());
+    }
+
+    /** A circumstance changes something, and by no more than all of them together may. */
+    @Test
+    void refusesCircumstancesWithoutMeaning() {
+        var when = new QuestPredicate.TimesDone("sweep");
+        var why = Map.of("en", new TopicRules.Wording("It helps", "en"));
+        assertEquals(3, new Attempts.Circumstance(when, 3, why).amount());
+        assertThrows(IllegalArgumentException.class, () -> new Attempts.Circumstance(when, 0, why));
+        assertThrows(IllegalArgumentException.class, () -> new Attempts.Circumstance(when, -4, why));
+        assertThrows(IllegalArgumentException.class, () -> new Attempts.Circumstance(when, 1, Map.of()));
     }
 
     /** One place, the places with a tag, or everywhere. */

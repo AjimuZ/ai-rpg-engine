@@ -55,7 +55,7 @@ final class Expressions {
 
     /** Atoms of the social world (P22.8). */
     private static final Set<String> SOCIAL = Set.of("met", "spokenWith", "companion", "bond", "bondStage", "promise", "knows", "heard",
-            "encounterEnded", "momentOver", "chose");
+            "encounterEnded", "momentOver", "chose", "succeeded");
     /** Authored spellings of where a promise stands; {@code SocialFacts.PromiseState} reads them. */
     static final Set<String> PROMISE_STATES = Set.of("open", "kept", "broken", "released");
 
@@ -143,6 +143,9 @@ final class Expressions {
 
         /** Identities of the activities this pack declares (P22.10-C). */
         Set<String> activities();
+
+        /** Identities of those activities that have a check, so that they can succeed (P22.12-A). */
+        Set<String> attempts();
 
         /**
          * How an already resolved moment can end (P22.11): the identities of its choices and {@link PackCompiler#OTHERWISE}, none when it
@@ -536,6 +539,12 @@ final class Expressions {
                     }
                 }
                 case "momentOver" -> reference(argument, at, MOMENT);
+                case "succeeded" -> {
+                    if (!context.attempts().contains(identifier(argument, at))) {
+                        throw error("REFERENCE_UNKNOWN", at, "'" + argument + "' is no activity with a check; this pack has "
+                                + new TreeSet<>(context.attempts()));
+                    }
+                }
                 case "chose" -> {
                     var f = new Fields(document, at, argument, context);
                     String moment = f.ref("moment", MOMENT, true);

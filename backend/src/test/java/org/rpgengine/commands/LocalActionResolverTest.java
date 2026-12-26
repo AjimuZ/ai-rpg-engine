@@ -19,6 +19,7 @@ import org.rpgengine.quests.QuestRules;
 import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
+import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.world.LifeStatus;
 import org.rpgengine.world.NpcSchedule;
@@ -624,6 +625,77 @@ class LocalActionResolverTest {
     private static Map<String, TopicRules.Wording> worded(String text) {
         var words = new TopicRules.Wording(text, "en");
         return Map.of("en", words, "it", words);
+    }
+
+    /**
+     * Two recorded dice decide an attempt, before anything the activity does draws its own. A success has the effects of the activity and a
+     * failure those of the setback; the price is paid either way (P22.12-A).
+     */
+    @Test
+    void theDiceOfAnAttemptChooseWhatHappens() {
+        var requested = new ArrayList<List<Integer>>();
+        var odds = attempting(2, 1, 0, CheckRules.Difficulty.DEMANDING);
+        var climbed = LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), odds, climbing(), (ordinal, sides) -> {
+            requested.add(List.of(ordinal, sides));
+            return ordinal == 0 ? 7 : ordinal == 1 ? 2 : 1;
+        });
+        assertEquals(List.of(List.of(0, 10), List.of(1, 10), List.of(2, 4)), requested);
+        assertEquals(List.of("ACTIVITY_DONE", "RESOURCE_SPENT", "EFFECT_RESOLVED"), types(climbed));
+        assertEquals("You are up.", payload(climbed, 0).path("result").asString());
+        var attempt = details(climbed).path("attempt");
+        assertEquals(attempt, payload(climbed, 0).path("attempt"));
+        assertEquals(JSON.readTree("{\"success\":true,\"difficulty\":\"demanding\",\"score\":12,\"attributeKey\":\"might\",\"attribute\":2,"
+                + "\"skillId\":\"lore\",\"rank\":1,\"circumstances\":0,\"bonus\":3,\"percent\":72,\"dice\":[7,2],\"drawOrdinals\":[0,1]}"),
+                attempt);
+        // Vigor pays 1 of 3; Focus gains the die.
+        assertEquals(Set.of(new ResolvedCommit.ResourceChange(VIGOR, 7, -1), new ResolvedCommit.ResourceChange(FOCUS, 1, 1)),
+                Set.copyOf(climbed.resources()));
+
+        var fell = LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), odds, climbing(), (ordinal, sides) -> 4);
+        assertFalse(details(fell).path("attempt").path("success").asBoolean());
+        assertEquals("You slide down.", payload(fell, 0).path("result").asString());
+        assertEquals(List.of(new ResolvedCommit.ResourceChange(VIGOR, 7, -2)), fell.resources());
+    }
+
+    /** What cannot go wrong is not rolled; an attempt without a chance or without figures was never admitted. */
+    @Test
+    void aCertainAttemptDrawsNothing() {
+        var requested = new ArrayList<Integer>();
+        var climbed = LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), attempting(4, 1, 1, CheckRules.Difficulty.ROUTINE),
+                climbing(), (ordinal, sides) -> {
+                    requested.add(sides);
+                    return 1;
+                });
+        assertEquals(List.of(4), requested, "only the effect draws");
+        var attempt = details(climbed).path("attempt");
+        assertTrue(attempt.path("success").asBoolean());
+        assertEquals(List.of("[]", "[]", "100"), List.of(attempt.path("dice").toString(), attempt.path("drawOrdinals").toString(),
+                attempt.path("percent").toString()));
+        for (var never : List.of(attempting(2, 1, 0, CheckRules.Difficulty.EXCEPTIONAL), snapshot())) {
+            assertThrows(IllegalStateException.class, () -> LocalActionResolver.resolve(new TypedCommand.DoActivity("climb"), never,
+                    climbing(), (ordinal, sides) -> 10));
+        }
+    }
+
+    /** The standard snapshot with the figures of an attempt. */
+    private static LocalActionResolver.Snapshot attempting(int attribute, int rank, int circumstances, CheckRules.Difficulty difficulty) {
+        return snapshot().withAttempt(new Attempts.Odds(new CheckRules.Figures(attribute, rank, circumstances, difficulty), List.of()));
+    }
+
+    /** Pinned rules without any quest, with a climb that costs one vigor, brings a die of focus and takes one more vigor when it fails. */
+    private static CommandRuleCatalog climbing() {
+        var base = rules(living(ALLY, LifeStatus.ACTIVE, "grove", true, Set.of()));
+        var up = new CommandRuleCatalog.Ability("pack:a", List.of(), Set.of(), Map.of("vigor", 1), "self", 1,
+                List.of(modify("self", "focus", new EffectProgram.Dice(1, 4))));
+        var down = new CommandRuleCatalog.Ability("pack:a", List.of(), Set.of(), Map.of(), "self", 1,
+                List.of(modify("self", "vigor", constant(-1))));
+        return new CommandRuleCatalog(base.revisionId(), base.locations(), base.actorDefinitions(), base.resourceVocabularies(),
+                base.actorPacks(), base.abilities(), base.items(), base.characters(), base.quests(), base.rests(), base.combat(),
+                base.npcs(), base.relationships(), base.clocks(), base.creative(), base.progression(), base.topics(), base.rumors(),
+                base.lives(), base.merchants(), base.calendar(), Map.of("climb", new Activities.Activity(worded("Climb"), Map.of(), 600,
+                        null, null, new Activities.Hours(WorldCalendar.STANDARD, Set.of(), Set.of()), null, Map.of(), null, up,
+                        new Attempts.Check("might", "lore", CheckRules.Difficulty.DEMANDING, List.of(), worded("You are up."),
+                                worded("You slide down."), down))), base.meetings(), base.moments());
     }
 
     /** Each ending cites its own event, in the order the promises were made. Whoever else owes something is left alone. */

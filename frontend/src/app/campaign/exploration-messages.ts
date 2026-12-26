@@ -4,11 +4,11 @@
  *
  * Names come from the pack or, for a definition without a public name, are its literal identifier. A sentence with a pack's name is a
  * {@link Phrase}, so the name keeps its own language. Durations, amounts and lists follow the compiled locale. Nothing here predicts a
- * result: only costs, times and limits the server listed are stated.
+ * result: only costs, times, limits and chances the server listed are stated.
  */
-import { ActionActivity, ActionAmount, ActionItem, ActionListing, ActionMoment, ActionPromise, ActionSlot, ActionUnits, ActionUse } from './campaign-actions-protocol';
+import { ActionActivity, ActionAmount, ActionAttempt, ActionItem, ActionListing, ActionMoment, ActionPromise, ActionSlot, ActionUnits, ActionUse, circumstanceSum, Difficulty } from './campaign-actions-protocol';
 import { campaignErrorMessage, displayName, romanceMessage } from './campaign-messages';
-import { PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
+import { PanelAttribute, PanelResource, PanelText, PromiseCondition, RomanceStep } from './campaign-protocol';
 import { ActionChoice, ActionRefusal, firstRecipient, firstTargets, MAX_PROMISE_TEXT, meetingOf, pledgeOf, PROMISE_TIMES, rowKey, WAIT_CHOICES } from './exploration-actions';
 import { Phrase, plain, within } from './phrase';
 
@@ -33,8 +33,12 @@ export interface ActionGroup {
   readonly rows: readonly ActionRow[];
 }
 
-/** What the wording needs beside the listing. */
-export interface ActionWording { readonly locale: string; readonly resources: readonly PanelResource[] }
+/** What the wording needs beside the listing: resources and attributes only for their public names. */
+export interface ActionWording {
+  readonly locale: string;
+  readonly resources: readonly PanelResource[];
+  readonly attributes: readonly PanelAttribute[];
+}
 
 /** Fixed labels of the section and its review card. */
 export function actionLabels() {
@@ -121,12 +125,53 @@ function needs(taken: { readonly costs: readonly ActionAmount[]; readonly items:
     : within((items) => $localize`:@@campaign.actions.usesUp:Uses up ${items}:items:.`, unitsPhrase(taken.items, wording.locale))];
 }
 
+/** How many attempts out of a hundred succeed, in words. */
+function chanceMessage(percent: number, locale: string): string {
+  if (percent === 100) return $localize`:@@campaign.actions.attemptCertain:This cannot go wrong, so it takes no roll to succeed.`;
+  const chance = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
+  return $localize`:@@campaign.actions.attemptChance:Chance of success: ${chance}:chance:.`;
+}
+
+/** The word for how hard something is. */
+function difficultyMessage(difficulty: Difficulty): string {
+  switch (difficulty) {
+    case 'routine': return $localize`:@@campaign.difficulty.routine:routine`;
+    case 'demanding': return $localize`:@@campaign.difficulty.demanding:demanding`;
+    case 'difficult': return $localize`:@@campaign.difficulty.difficult:difficult`;
+    case 'severe': return $localize`:@@campaign.difficulty.severe:severe`;
+    case 'exceptional': return $localize`:@@campaign.difficulty.exceptional:exceptional`;
+  }
+}
+
+/** Everything that decides an attempt, one sentence each: how hard it is, what the character adds and why, the chance and what is lost. */
+function attemptFacts(attempt: ActionAttempt, wording: ActionWording): Phrase[] {
+  const signed = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0, signDisplay: 'exceptZero' });
+  const score = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(attempt.score);
+  const difficulty = difficultyMessage(attempt.difficulty);
+  const part = (name: Phrase, amount: number): Phrase => [...name, ...plain(` ${signed.format(amount)}`)];
+  const parts = [part(named(wording.attributes.find((known) => known.key === attempt.attributeKey)?.name ?? null, attempt.attributeKey), attempt.attribute),
+    ...(attempt.skillId === null ? [] : [part(named(attempt.skill, attempt.skillId), attempt.rank)]),
+    ...attempt.circumstances.map((counting) => part([{ text: counting.why.text, lang: counting.why.locale }], counting.amount))];
+  const bonus = signed.format(attempt.bonus);
+  const capped = circumstanceSum(attempt.circumstances) !== attempt.circumstances.reduce((sum, counting) => sum + counting.amount, 0);
+  return [plain($localize`:@@campaign.actions.attemptDifficulty:Difficulty: ${difficulty}:difficulty:. Two ten-sided dice and your bonus have to reach ${score}:score:.`),
+    within((reasons) => $localize`:@@campaign.actions.attemptBonus:Your bonus is ${bonus}:bonus:: ${reasons}:reasons:.`, listed(parts, wording.locale)),
+    capped ? plain($localize`:@@campaign.actions.attemptCap:What helps or hinders counts for three at most.`) : [],
+    plain(chanceMessage(attempt.percent, wording.locale)),
+    attempt.percent === 100 ? [] : plain($localize`:@@campaign.actions.attemptSpent:If it does not succeed, the time and everything it takes are spent all the same.`)];
+}
+
 /**
- * The line beside an activity: how long it takes or, when it cannot begin now, why. The engine gives one code for another hour and for
- * a limit that is reached, and the listing says which of the two it is.
+ * The line beside an activity: how long it takes, with the chance of one that can fail, or, when it cannot begin now, why. The engine
+ * gives one code for another hour and for a limit that is reached, and the listing says which of the two it is.
  */
 function activityDetail(activity: ActionActivity, wording: ActionWording): Phrase {
-  if (activity.blocked === null) return plain(takesMessage(activity.seconds, wording.locale));
+  if (activity.blocked === null) {
+    return sentences(plain(takesMessage(activity.seconds, wording.locale)), activity.attempt === null ? [] : plain(chanceMessage(activity.attempt.percent, wording.locale)));
+  }
+  if (activity.blocked === 'COMMAND_PREREQUISITE_UNMET' && activity.attempt !== null) {
+    return plain($localize`:@@campaign.actions.attemptHopeless:This is beyond you for now: no roll could succeed.`);
+  }
   if (activity.blocked !== 'COMMAND_ACTIVITY_CLOSED') return sentences(plain(blockedMessage(activity.blocked)), ...needs(activity, wording));
   if (activity.limit?.left === 0) {
     return plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityDoneToday:You cannot do this again today.`
@@ -413,7 +458,8 @@ export function choiceFacts(listing: ActionListing, choice: ActionChoice, wordin
     const activity = listing.activities.find((known) => known.activityId === choice.activityId);
     if (activity !== undefined) {
       facts.push(activity.description === null ? [] : [{ text: activity.description.text, lang: activity.description.locale }],
-        plain(takesMessage(activity.seconds, wording.locale)), ...needs(activity, wording));
+        plain(takesMessage(activity.seconds, wording.locale)), ...needs(activity, wording),
+        ...(activity.attempt === null ? [] : attemptFacts(activity.attempt, wording)));
       if (activity.limit !== null) {
         const count = new Intl.NumberFormat(wording.locale, { maximumFractionDigits: 0 }).format(activity.limit.left);
         facts.push(plain(activity.limit.every === 'day' ? $localize`:@@campaign.actions.activityLeftToday:Times you can still do this today: ${count}:count:.`

@@ -115,6 +115,18 @@ public final class CommandReceipts {
                 entry.put("price", shop.path("price").asLong());
                 view.put("shop", java.util.Collections.unmodifiableMap(entry));
             }
+            if (details.path("attempt").isObject()) {
+                // Present only for an attempt (P22.12-A), so earlier receipt shapes stay byte-identical. One that was certain has no dice.
+                var attempt = details.path("attempt");
+                var dice = new ArrayList<Integer>();
+                attempt.path("dice").forEach(die -> dice.add(die.asInt()));
+                var entry = new LinkedHashMap<String, Object>();
+                entry.put("success", attempt.path("success").asBoolean());
+                entry.put("dice", List.copyOf(dice));
+                entry.put("bonus", attempt.path("bonus").asInt());
+                entry.put("score", attempt.path("score").asInt());
+                view.put("attempt", java.util.Collections.unmodifiableMap(entry));
+            }
             if (details.path("rest").isObject()) {
                 // Present only for a rest, so earlier receipt shapes stay byte-identical. The interruption draw
                 // itself is listed with the committed draws; nothing here is another actor's state.

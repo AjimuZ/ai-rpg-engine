@@ -23,6 +23,8 @@ public final class PackLocalization {
     private static final Pattern EVENT = Pattern.compile("/events/[^/]+/(name|description)");
     /** The name or the description of an activity (P22.10-C). */
     private static final Pattern ACTIVITY = Pattern.compile("/activities/[^/]+/(name|description)");
+    /** How an attempt went, or the reason of a circumstance (P22.12-A). */
+    private static final Pattern ATTEMPT = Pattern.compile("/activities/[^/]+/check/(success|failure|modifiers/[^/]+/why)");
     /** Fields of the names of a calendar, which are shown beside the time (P22.10). */
     private static final Pattern CALENDAR = Pattern.compile("/(?:partsOfDay|weekdays|months)/[^/]+/name");
     private final String sourceLocale;
@@ -240,7 +242,7 @@ public final class PackLocalization {
                 if (data.get("voice") instanceof Map<?, ?> declared) {
                     var voice = (Map<String, Object>) declared;
                     add(definition.id(), "/voice", voice, definition.id(), visibility, "npc", "manner", "avoid");
-                    for (var line : (List<Map<String, Object>>) voice.getOrDefault("lines", List.of())) {
+                    for (var line : entries(voice, "lines")) {
                         add(definition.id(), "/voice/lines/" + line.get("id"), line, definition.id(), visibility, "npc", "text");
                     }
                 }
@@ -283,6 +285,20 @@ public final class PackLocalization {
                             definition.id(), visibility, definition.kind(), "name", "description");
                 }
             }
+            // What helps or hinders an attempt is public like its activity; how it went is read when it went so (P22.12-A).
+            if (definition.kind().equals("rule")) {
+                for (var activity : (List<Map<String, Object>>) data.getOrDefault("activities", List.of())) {
+                    if (activity.get("check") instanceof Map<?, ?> declared) {
+                        var check = (Map<String, Object>) declared;
+                        String prefix = "/activities/" + activity.get("id") + "/check";
+                        add(definition.id(), prefix, check, definition.id(), "secret", "rule", "success", "failure");
+                        for (var modifier : entries(check, "modifiers")) {
+                            add(definition.id(), prefix + "/modifiers/" + modifier.get("id"), modifier, definition.id(), visibility, "rule",
+                                    "why");
+                        }
+                    }
+                }
+            }
             // What is announced beforehand is public. Anything else is read when it happens, or never, so like a fact it is no public text.
             if (CampaignCalendar.declares(definition)) {
                 for (var event : (List<Map<String, Object>>) data.getOrDefault("events", List.of())) {
@@ -301,6 +317,12 @@ public final class PackLocalization {
                     }
                 }
             }
+        }
+
+        /** Read an optional list inside a definition. The author may leave its key empty, which the compiler takes for no entries. */
+        @SuppressWarnings("unchecked")
+        private static List<Map<String, Object>> entries(Map<String, Object> data, String key) {
+            return data.get(key) instanceof List<?> list ? (List<Map<String, Object>>) list : List.of();
         }
 
         /** Register existing allowlisted strings only; callers cannot manufacture new fields via an overlay. */
@@ -431,10 +453,13 @@ public final class PackLocalization {
                 // What a person is asked and tells is listed and stored whole, so a translation keeps the limit of its source (P22.5-A).
                 var event = EVENT.matcher(key.field());
                 var activity = ACTIVITY.matcher(key.field());
+                var attempt = ATTEMPT.matcher(key.field());
                 int limit = sources.get(key).kind().equals("anchor") ? momentLimit(key.field())
                         : event.matches() ? event.group(1).equals("name") ? WorldCalendar.EVENT_NAME_MAX : WorldCalendar.EVENT_TEXT_MAX
                         : activity.matches() ? activity.group(1).equals("name") ? PackCompiler.ACTIVITY_NAME_MAX
                                 : PackCompiler.ACTIVITY_TEXT_MAX
+                        : attempt.matches() ? attempt.group(1).endsWith("why") ? PackCompiler.ATTEMPT_WHY_MAX
+                                : PackCompiler.ATTEMPT_OUTCOME_MAX
                         : key.field().startsWith("/topics/") ? PackCompiler.TOPIC_ASK_MAX
                         : key.field().startsWith("/facts/") ? PackCompiler.FACT_TEXT_MAX
                         : key.field().startsWith("/relationship/") ? PackCompiler.STAGE_NAME_MAX

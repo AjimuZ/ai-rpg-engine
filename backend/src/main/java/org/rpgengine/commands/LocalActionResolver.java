@@ -48,6 +48,7 @@ import org.rpgengine.quests.QuestStatus;
 import org.rpgengine.quests.QuestStore;
 import org.rpgengine.quests.SocialFacts;
 import org.rpgengine.rules.CanonicalJson;
+import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.DeterministicDraw;
 import org.rpgengine.rules.RestRules;
 import org.rpgengine.rules.WorldCalendar;
@@ -278,6 +279,7 @@ final class LocalActionResolver {
      * @param prices the prices of the merchant a purchase or a sale names (P17.1-D.3), or null for every other intention
      * @param announced identities of the dated events the campaign has already told (P22.10-B)
      * @param moments what became of the moments so far, which one waits for a choice and the people they need (P22.11)
+     * @param attempt the figures of the activity this command attempts (P22.12-A), or null when nothing can fail
      */
     record Snapshot(UUID player, String location, long playerRowVersion, Map<String, Long> attributes,
             Map<String, Long> skills, Map<UUID, Map<String, Pool>> pools, Map<UUID, String> vocabularies,
@@ -285,26 +287,34 @@ final class LocalActionResolver {
             Set<String> conditions, List<String> worn, EncounterState encounter, Set<String> learned,
             Set<UUID> wornInstances, List<LearnedRecipes.Stored> recipes, List<KnownNames.Introduction> introductions,
             List<Lessons.Lesson> lessons, Promises.Ledger promises, List<Lives.Person> people, Bonds.Turn bond, Society society,
-            Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced, Moments.Stage moments) {
+            Growth growth, EncounterPlans.Plan plan, MerchantRules prices, Set<String> announced, Moments.Stage moments,
+            Attempts.Odds attempt) {
         /** @return the same facts with the prepared fight an entry names */
         Snapshot withPlan(EncounterPlans.Plan named) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, named, prices, announced, moments);
+                    lessons, promises, people, bond, society, growth, named, prices, announced, moments, attempt);
         }
 
         /** @return the same facts in a campaign that has already told these dated events */
         Snapshot withAnnounced(Set<String> events) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, events, moments);
+                    lessons, promises, people, bond, society, growth, plan, prices, events, moments, attempt);
         }
 
         /** @return the same facts in a campaign where the moments stand like this */
         Snapshot withMoments(Moments.Stage stage) {
             return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage);
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, stage, attempt);
+        }
+
+        /** @return the same facts for a command that attempts something with these figures */
+        Snapshot withAttempt(Attempts.Odds odds) {
+            return new Snapshot(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
+                    stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
+                    lessons, promises, people, bond, society, growth, plan, prices, announced, moments, odds);
         }
 
         /** Snapshot in which only the advancement facts are set beside the player's own, the shape used before P22.4. */
@@ -316,7 +326,7 @@ final class LocalActionResolver {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, List.of(),
                     List.of(), Promises.Ledger.NONE, List.of(), Bonds.Turn.NONE, Society.NONE, growth, null, null, Set.of(),
-                    Moments.Stage.NONE);
+                    Moments.Stage.NONE, null);
         }
 
         /** Snapshot without advancement facts and without a prepared fight, the shape used before P13.6-C and P13.2-C.5. */
@@ -329,7 +339,7 @@ final class LocalActionResolver {
                 Society society) {
             this(player, location, playerRowVersion, attributes, skills, pools, vocabularies, operationId, stacks,
                     stored, worldTimeSeconds, conditions, worn, encounter, learned, wornInstances, recipes, introductions,
-                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE);
+                    lessons, promises, people, bond, society, Growth.NONE, null, null, Set.of(), Moments.Stage.NONE, null);
         }
 
         /** Snapshot in which no condition reads the social world, the shape used before P22.8. */
@@ -645,6 +655,8 @@ final class LocalActionResolver {
         private String endedMoment;
         private String endedChoice;
         private boolean momentOver;
+        /** Whether this command is an attempt that succeeded (P22.12-A). */
+        private boolean succeeded;
         /** What conditions read once the quests of this command are settled; null while nothing in the content has a condition. */
         private QuestPredicate.Facts facts;
         private final InventoryModel inventory;
@@ -1406,8 +1418,9 @@ final class LocalActionResolver {
                 visited.add(move.destinationId());
             }
             var said = snapshot.society().facts().with(said(command));
-            // The activity this command does counts at once.
-            var social = command instanceof TypedCommand.DoActivity activity ? said.did(activity.activityId()) : said;
+            // The activity this command does counts at once, and so does its success.
+            var social = command instanceof TypedCommand.DoActivity activity ? said.did(activity.activityId()).with(succeeded
+                    ? List.of(new SocialFacts.Succeeded(activity.activityId())) : List.of()) : said;
             var world = new QuestPlan.World() {
                 // A moment can still pass after the quests and lives, and what begins last already knows how it ended.
                 @Override public SocialFacts social() { return social.with(decided()); }
@@ -1758,7 +1771,8 @@ final class LocalActionResolver {
 
         /**
          * An activity (P22.10-C): it is told with the author's words, then what it costs and uses up, then what comes of it. The time it
-         * takes becomes the command's elapsed world time, and the event keeps the day it began on, which a daily limit counts.
+         * takes becomes the command's elapsed world time, and the event keeps the day it began on, which a daily limit counts. With a
+         * check it is an attempt (P22.12-A): the event already says how it went, and time, costs and items are gone either way.
          */
         private void activity(TypedCommand.DoActivity command, CommandRuleCatalog catalog) {
             var activity = catalog.activities().get(command.activityId());
@@ -1776,12 +1790,52 @@ final class LocalActionResolver {
                 var description = activity.description().get(locale);
                 done.put("statement", description.text()).put("statementLocale", description.locale());
             }
+            var check = activity.check();
+            if (check != null) {
+                var attempt = attempted(check);
+                var words = (succeeded ? check.success() : check.failure()).get(locale);
+                done.set("attempt", attempt);
+                done.put("result", words.text()).put("resultLocale", words.locale());
+                details.set("attempt", attempt.deepCopy());
+            }
             event("ACTIVITY_DONE", EventVisibility.PUBLIC, done);
-            carryOut(activity.contract(), activity.items(), catalog);
+            carryOut(activity.contract(), activity.items(), check == null || succeeded ? activity.contract() : check.setback(), catalog);
         }
 
-        /** Pay what an activity or a choice costs, use up its items, then let happen what comes of it. */
-        private void carryOut(CommandRuleCatalog.Ability contract, Map<String, Integer> items, CommandRuleCatalog catalog) {
+        /**
+         * Decide an attempt with the figures the rule gate admitted. Two recorded dice decide it; one that every pair of dice would
+         * bring off is not rolled.
+         *
+         * @return what counted, the dice and how it went
+         */
+        private ObjectNode attempted(Attempts.Check check) {
+            var odds = snapshot.attempt();
+            if (odds == null || odds.figures().hopeless()) {
+                throw new IllegalStateException("validated attempt has no chance");
+            }
+            var figures = odds.figures();
+            var dice = new ArrayList<Integer>();
+            var drawn = new ArrayList<Integer>();
+            while (!figures.certain() && dice.size() < CheckRules.DICE) {
+                dice.add(die(CheckRules.SIDES, drawn));
+            }
+            succeeded = figures.certain() || figures.succeeds(dice.getFirst(), dice.getLast());
+            var attempt = payload().put("success", succeeded).put("difficulty", figures.difficulty().token())
+                    .put("score", figures.difficulty().score()).put("attributeKey", check.attribute())
+                    .put("attribute", figures.attribute()).put("skillId", check.skill()).put("rank", figures.rank())
+                    .put("circumstances", figures.circumstances()).put("bonus", figures.bonus()).put("percent", figures.percent());
+            attempt.set("dice", numbers(dice));
+            attempt.set("drawOrdinals", numbers(drawn));
+            return attempt;
+        }
+
+        /**
+         * Pay what an activity or a choice costs, use up its items, then let happen what comes of it.
+         *
+         * @param outcome the contract whose effects happen: the same one, or the setback of an attempt that failed
+         */
+        private void carryOut(CommandRuleCatalog.Ability contract, Map<String, Integer> items, CommandRuleCatalog.Ability outcome,
+                CommandRuleCatalog catalog) {
             pay(contract);
             items.forEach((item, units) -> {
                 inventory.spend(snapshot.player(), item, units, snapshot.wornInstances());
@@ -1790,7 +1844,7 @@ final class LocalActionResolver {
                 event("ITEM_SPENT", EventVisibility.PUBLIC, payload().put("actorId", snapshot.player().toString())
                         .put("definitionId", item).put("quantity", units));
             });
-            runEffects(contract, List.of(), catalog);
+            runEffects(outcome, List.of(), catalog);
         }
 
         /**
@@ -1812,7 +1866,7 @@ final class LocalActionResolver {
             endMoment(open.id(), moment, with(moment, payload().put("choice", choice.text().get(locale).text())
                     .put("statement", outcome.text()).put("statementLocale", outcome.locale()),
                     person -> Objects.equals(person.location(), snapshot.location())));
-            carryOut(choice.contract(), choice.items(), catalog);
+            carryOut(choice.contract(), choice.items(), choice.contract(), catalog);
         }
 
         /**
@@ -2295,7 +2349,7 @@ final class LocalActionResolver {
                     ? List.of(snapshot.player()) : targets;
             var payload = payload().put("actorId", snapshot.player().toString()).put("path", path)
                     .put("resourceKey", change.resource()).put("amount", amount);
-            payload.set("drawOrdinals", ordinals(ordinals));
+            payload.set("drawOrdinals", numbers(ordinals));
             var outcomes = payload.putArray("outcomes");
             if (combatAlly != null && !change.target().equals("self")) {
                 // A template ally has only encounter-local Health and Focus: only a heal reaches them (P11.3).
@@ -2337,7 +2391,7 @@ final class LocalActionResolver {
             String resource = catalog.combat().profiles().get(ability.pack()).health();
             var payload = payload().put("actorId", snapshot.player().toString()).put("path", path)
                     .put("resourceKey", resource).put("amount", amount);
-            payload.set("drawOrdinals", ordinals(ordinals));
+            payload.set("drawOrdinals", numbers(ordinals));
             var outcomes = payload.putArray("outcomes");
             if (combatAlly != null && !heal.target().equals("self")) {
                 long restored = CombatMath.healed(allyHealth, combatAlly.healthMax(), amount);
@@ -2387,22 +2441,27 @@ final class LocalActionResolver {
                 case EffectProgram.Dice dice -> {
                     long sum = 0;
                     for (int die = 0; die < dice.count(); die++) {
-                        int ordinal = nextOrdinal++;
-                        if (ordinal >= DeterministicDraw.MAX_DRAWS) {
-                            throw new IllegalStateException("draw budget exceeded");
-                        }
-                        int value = draws.value(ordinal, dice.sides());
-                        if (value < 1 || value > dice.sides()) {
-                            throw new IllegalStateException("draw outside its bound");
-                        }
-                        ordinals.add(ordinal);
-                        sum += value;
+                        sum += die(dice.sides(), ordinals);
                     }
                     yield sum;
                 }
                 case EffectProgram.Operation operation -> operate(operation, ordinals);
                 case EffectProgram.Flag ignored -> throw new IllegalStateException("boolean used as a number");
             };
+        }
+
+        /** Draw one recorded die, and note the ordinal of its draw. */
+        private int die(int sides, List<Integer> ordinals) {
+            int ordinal = nextOrdinal++;
+            if (ordinal >= DeterministicDraw.MAX_DRAWS) {
+                throw new IllegalStateException("draw budget exceeded");
+            }
+            int value = draws.value(ordinal, sides);
+            if (value < 1 || value > sides) {
+                throw new IllegalStateException("draw outside its bound");
+            }
+            ordinals.add(ordinal);
+            return value;
         }
 
         /** Apply a numeric operator; the compiler proved bounds and nonzero divisors, exact math rechecks overflow. */
@@ -2495,7 +2554,7 @@ final class LocalActionResolver {
         private void calculation(String path, String kind, JsonNode value, List<Integer> ordinals) {
             var record = calculations.addObject().put("path", path).put("kind", kind);
             record.set("value", value);
-            record.set("drawOrdinals", ordinals(ordinals));
+            record.set("drawOrdinals", numbers(ordinals));
         }
 
         /** Net delta per changed pool in pool-identity order; unchanged pools are not written. */
@@ -2563,10 +2622,10 @@ final class LocalActionResolver {
             return JSON.createObjectNode();
         }
 
-        /** JSON array of draw ordinals. */
-        private static ArrayNode ordinals(List<Integer> ordinals) {
+        /** JSON array of whole numbers, such as dice or the ordinals of draws. */
+        private static ArrayNode numbers(List<Integer> values) {
             var array = JSON.createArrayNode();
-            ordinals.forEach(array::add);
+            values.forEach(array::add);
             return array;
         }
 

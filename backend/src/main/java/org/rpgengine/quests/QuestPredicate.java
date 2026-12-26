@@ -152,8 +152,7 @@ public sealed interface QuestPredicate {
             case "partOfDay" -> PartOfDay.of(CampaignCalendar.own(pack), (String) argument);
             case "weekday" -> Weekday.of(CampaignCalendar.own(pack), (String) argument);
             case "happened" -> Happened.of(CampaignCalendar.own(pack), (String) argument);
-            case "timesDone" -> new TimesDone(pack == snapshot.root() ? (String) argument
-                    : pack.parsed().manifest().id() + "#" + argument);
+            case "timesDone" -> new TimesDone(activity(argument, snapshot, pack));
             case "reputation" -> new Standing(snapshot.resolve(pack, (String) argument, "faction").id());
             case "clock" -> {
                 var fields = (Map<?, ?>) argument;
@@ -194,6 +193,7 @@ public sealed interface QuestPredicate {
                 yield Social.of(new SocialFacts.Chose(snapshot.resolve(pack, (String) fields.get("moment"), "anchor").id(),
                         (String) fields.get("choice")));
             }
+            case "succeeded" -> Social.of(new SocialFacts.Succeeded(activity(argument, snapshot, pack)));
             case "objective" -> {
                 var fields = (Map<?, ?>) argument;
                 yield new Objective(snapshot.resolve(pack, (String) fields.get("quest"), "quest").id(),
@@ -201,6 +201,11 @@ public sealed interface QuestPredicate {
             }
             default -> throw new IllegalArgumentException("expression atom is not readable in world scope");
         };
+    }
+
+    /** Canonical ID of an activity, which conditions name only in its own pack. */
+    private static String activity(Object id, CampaignPackSnapshot snapshot, CompiledPack pack) {
+        return pack == snapshot.root() ? (String) id : pack.parsed().manifest().id() + "#" + id;
     }
 
     /** Canonical ID of a referenced NPC. */

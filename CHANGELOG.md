@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Attempts (P22.12, first part), 26 December 2026
+
+- Something you spend time on can now fail, if the adventure's author says so. Before you confirm, the page shows how hard it is, what your
+  character adds and why, and the exact chance. The game then rolls two ten-sided dice, once, and shows them with the result.
+- What is certain is not rolled, and what no roll could bring off cannot be tried. Time and price are spent even when an attempt fails.
+- For authors: an activity can have a `check` with an attribute, a skill, a difficulty, circumstances, both outcomes and a setback, and the
+  condition `succeeded` asks whether it was brought off ([details](docs/09-adventure-packs.md)).
+- The included adventures have no attempts yet. The database does not change.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed, nothing was built, no browser showed the page and no model told an
+  attempt.
+
 ## Unreleased — Who minds the lamp (P22.11, fourth part), 26 December 2026
 
 - The included adventure "Lantern Ford" can be played to an ending without a fight. Speak with the ferry keeper, and be at the camp on the

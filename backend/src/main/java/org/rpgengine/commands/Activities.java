@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.rpgengine.content.CampaignCalendar;
 import org.rpgengine.content.CampaignPackSnapshot;
@@ -22,7 +23,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * What the player can spend time on at a place (P22.10-C, ADR 0095), such as helping at a stall or studying by a lamp: where and when it
  * can begin, how long it lasts, what it takes and what comes of it. Everything is authored; {@link CommandRules} decides whether an
- * activity can begin and {@link LocalActionResolver} what it changes, with the effects of an item's use.
+ * activity can begin and {@link LocalActionResolver} what it changes, with the effects of an item's use. One with a check may fail
+ * ({@link Attempts}).
  *
  * <p>How often something was done is counted from the public event {@code ACTIVITY_DONE} of each time, so nothing else is stored.
  */
@@ -114,10 +116,11 @@ final class Activities {
      * @param items units it uses up by canonical item ID, in that order
      * @param limit how often it can be done, or null without a limit
      * @param contract what it costs and what comes of it, for the character alone, in the vocabulary of its pack
+     * @param check how it can fail, and then nothing comes of it; null when it cannot (P22.12-A)
      */
     record Activity(Map<String, TopicRules.Wording> name, Map<String, TopicRules.Wording> description, long seconds, String place,
             String tag, Hours hours, QuestPredicate when, Map<String, Integer> items, Limit limit,
-            CommandRuleCatalog.Ability contract) {
+            CommandRuleCatalog.Ability contract, Attempts.Check check) {
         /** Require a name, a duration and a contract that aims at nobody else, and freeze the parts. */
         Activity {
             name = Map.copyOf(name);
@@ -137,6 +140,11 @@ final class Activities {
          */
         boolean at(String location, CommandRuleCatalog.Location facts) {
             return there(place, tag, location, facts);
+        }
+
+        /** @return every condition it reads: the one it waits for, and those of its check */
+        Stream<QuestPredicate> conditions() {
+            return Stream.concat(Stream.ofNullable(when), check == null ? Stream.of() : check.conditions());
         }
     }
 
@@ -177,7 +185,8 @@ final class Activities {
                     activity.get("place") instanceof String place ? snapshot.resolve(pack, place, "location").id() : null,
                     (String) activity.get("locationTag"), new Hours(calendar, words(activity.get("partsOfDay")),
                             words(activity.get("weekdays"))),
-                    condition(activity, snapshot, pack), items(activity, snapshot, pack), limit, contract(activity, snapshot, pack)));
+                    condition(activity, snapshot, pack), items(activity, snapshot, pack), limit, contract(activity, snapshot, pack),
+                    Attempts.compile(snapshot, pack, rule, field, (Map<?, ?>) activity.get("check"))));
         }
         return activities;
     }

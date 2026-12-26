@@ -12,7 +12,7 @@
  */
 import {
   AwaitingNarration, DecisionKind, DependencyIssue, OperationStatus, PanelAttribute, PanelBondReason, PanelCalendar, PanelClock, PanelCondition, PanelDeadline, PanelDiscovery,
-  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
+  PanelPromise, PanelQuest, PanelTaste, PanelText, PublicReceipt, ReceiptAttempt, QuestStatusName, ReceiptAdvancement, ReceiptCalculation, ReceiptItem, ResumeCard, RomanceStanding,
   TacticNotice,
 } from './campaign-protocol';
 import { Phrase, plain, within } from './phrase';
@@ -231,6 +231,18 @@ function itemLine(line: ReceiptItem, format: (value: number) => string): string 
   }
 }
 
+/** How an attempt went, with the dice and the bonus that decided it. */
+function attemptLine(attempt: ReceiptAttempt, locale: string): string {
+  if (attempt.dice.length === 0) return $localize`:@@campaign.receipt.attemptCertain:The attempt could not go wrong, so it took no roll to succeed.`;
+  const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const dice = attempt.dice.map((die) => numbers.format(die)).join(' + ');
+  const bonus = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(attempt.bonus);
+  const total = numbers.format(attempt.dice.reduce((sum, die) => sum + die, attempt.bonus));
+  const score = numbers.format(attempt.score);
+  return attempt.success ? $localize`:@@campaign.receipt.attemptSucceeded:The attempt succeeded: dice ${dice}:dice:, bonus ${bonus}:bonus:, total ${total}:total: against ${score}:score:.`
+    : $localize`:@@campaign.receipt.attemptFailed:The attempt did not succeed: dice ${dice}:dice:, bonus ${bonus}:bonus:, total ${total}:total: against ${score}:score:.`;
+}
+
 /**
  * Describe a public receipt as an ordered list of localized sentences.
  *
@@ -259,6 +271,7 @@ export function receiptLines(receipt: PublicReceipt, locale: string): string[] {
     lines.push(receipt.turnAdvanced ? $localize`:@@campaign.receipt.turnAdvanced:The game turn advanced.` : $localize`:@@campaign.receipt.turnHeld:The game turn did not advance.`);
   }
   if (receipt.tacticNotice !== undefined) lines.push(tacticNoticeMessage(receipt.tacticNotice));
+  if (receipt.attempt !== undefined) lines.push(attemptLine(receipt.attempt, locale));
   for (const resource of receipt.resources) {
     const key = resource.resourceKey;
     const before = format(resource.before);

@@ -12594,5 +12594,140 @@
       <target>La partita non è finita: puoi continuare da qui.</target>
       </segment>
     </unit>
+    <unit id="campaign.actions.attemptCertain">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:130</note>
+      </notes>
+      <segment>
+        <source>This cannot go wrong, so it takes no roll to succeed.</source>
+      <target>Non può andare storto: per riuscire non serve tirare i dadi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptChance">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:132</note>
+      </notes>
+      <segment>
+        <source>Chance of success: <ph id="0" equiv="chance" disp="chance"/>.</source>
+      <target>Probabilità di riuscita: <ph id="0" equiv="chance" disp="chance"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.difficulty.routine">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:138</note>
+      </notes>
+      <segment>
+        <source>routine</source>
+      <target>ordinaria</target>
+      </segment>
+    </unit>
+    <unit id="campaign.difficulty.demanding">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:139</note>
+      </notes>
+      <segment>
+        <source>demanding</source>
+      <target>impegnativa</target>
+      </segment>
+    </unit>
+    <unit id="campaign.difficulty.difficult">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:140</note>
+      </notes>
+      <segment>
+        <source>difficult</source>
+      <target>alta</target>
+      </segment>
+    </unit>
+    <unit id="campaign.difficulty.severe">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:141</note>
+      </notes>
+      <segment>
+        <source>severe</source>
+      <target>ardua</target>
+      </segment>
+    </unit>
+    <unit id="campaign.difficulty.exceptional">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:142</note>
+      </notes>
+      <segment>
+        <source>exceptional</source>
+      <target>eccezionale</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptDifficulty">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:157</note>
+      </notes>
+      <segment>
+        <source>Difficulty: <ph id="0" equiv="difficulty" disp="difficulty"/>. Two ten-sided dice and your bonus have to reach <ph id="1" equiv="score" disp="score"/>.</source>
+      <target>Difficoltà: <ph id="0" equiv="difficulty" disp="difficulty"/>. Due dadi da dieci e il tuo bonus devono arrivare a <ph id="1" equiv="score" disp="score"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptBonus">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:158</note>
+      </notes>
+      <segment>
+        <source>Your bonus is <ph id="0" equiv="bonus" disp="bonus"/>: <ph id="1" equiv="reasons" disp="reasons"/>.</source>
+      <target>Il tuo bonus è <ph id="0" equiv="bonus" disp="bonus"/>: <ph id="1" equiv="reasons" disp="reasons"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptCap">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:159</note>
+      </notes>
+      <segment>
+        <source>What helps or hinders counts for three at most.</source>
+      <target>Ciò che aiuta o ostacola conta al massimo per tre.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptSpent">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:161</note>
+      </notes>
+      <segment>
+        <source>If it does not succeed, the time and everything it takes are spent all the same.</source>
+      <target>Se non riesce, il tempo e tutto ciò che serve si spendono lo stesso.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.actions.attemptHopeless">
+      <notes>
+        <note category="location">src/app/campaign/exploration-messages.ts:173</note>
+      </notes>
+      <segment>
+        <source>This is beyond you for now: no roll could succeed.</source>
+      <target>Per ora è oltre le tue possibilità: nessun tiro basterebbe.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.attemptCertain">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:236</note>
+      </notes>
+      <segment>
+        <source>The attempt could not go wrong, so it took no roll to succeed.</source>
+      <target>Il tentativo non poteva andare storto: per riuscire non è servito tirare i dadi.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.attemptSucceeded">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:242</note>
+      </notes>
+      <segment>
+        <source>The attempt succeeded: dice <ph id="0" equiv="dice" disp="dice"/>, bonus <ph id="1" equiv="bonus" disp="bonus"/>, total <ph id="2" equiv="total" disp="total"/> against <ph id="3" equiv="score" disp="score"/>.</source>
+      <target>Il tentativo è riuscito: dadi <ph id="0" equiv="dice" disp="dice"/>, bonus <ph id="1" equiv="bonus" disp="bonus"/>, totale <ph id="2" equiv="total" disp="total"/> contro <ph id="3" equiv="score" disp="score"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.receipt.attemptFailed">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:243</note>
+      </notes>
+      <segment>
+        <source>The attempt did not succeed: dice <ph id="0" equiv="dice" disp="dice"/>, bonus <ph id="1" equiv="bonus" disp="bonus"/>, total <ph id="2" equiv="total" disp="total"/> against <ph id="3" equiv="score" disp="score"/>.</source>
+      <target>Il tentativo non è riuscito: dadi <ph id="0" equiv="dice" disp="dice"/>, bonus <ph id="1" equiv="bonus" disp="bonus"/>, totale <ph id="2" equiv="total" disp="total"/> contro <ph id="3" equiv="score" disp="score"/>.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

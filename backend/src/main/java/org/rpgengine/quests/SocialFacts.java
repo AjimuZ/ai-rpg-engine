@@ -45,8 +45,9 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
         this(facts, bonds, Map.of());
     }
 
-    /** One thing that is so or not. People, places, facts, fights and moments are named by their canonical definition. */
-    public sealed interface Fact permits Met, SpokenWith, Companion, Stage, Promise, Heard, Learned, Fight, MomentOver, Chose { }
+    /** One thing that is so or not. People, places, facts, fights, moments and activities are named by their canonical ID. */
+    public sealed interface Fact permits Met, SpokenWith, Companion, Stage, Promise, Heard, Learned, Fight, MomentOver, Chose,
+            Succeeded { }
 
     /** The character has seen this person. */
     public record Met(String npc) implements Fact { }
@@ -87,6 +88,9 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
 
     /** This is how that moment ended; the choice {@code otherwise} is its default way out. */
     public record Chose(String moment, String choice) implements Fact { }
+
+    /** The character brought off this activity at least once, although it could have failed (P22.12-A). */
+    public record Succeeded(String activity) implements Fact { }
 
     /** One dimension of the bond with one person. */
     public record Bond(String npc, String dimension) { }
@@ -280,6 +284,14 @@ public record SocialFacts(Set<Fact> facts, Map<Bond, Integer> bonds, Map<String,
                             found.add(new Chose(row.getString(1), row.getString(2)));
                         }
                     }, campaign, player, moments);
+        }
+        var attempts = needs.people(Succeeded.class, Succeeded::activity);
+        if (!attempts.isEmpty()) {
+            jdbc.query("select distinct payload ->> 'activityId' from campaign_event where campaign_id = ? and actor_id = ? and "
+                    + "event_type = 'ACTIVITY_DONE' and payload -> 'attempt' ->> 'success' = 'true' and payload ->> 'activityId' = "
+                    + "any(cast(? as text[]))", row -> {
+                        found.add(new Succeeded(row.getString(1)));
+                    }, campaign, player, attempts.toArray(new String[0]));
         }
         var done = new HashMap<String, Integer>();
         if (!needs.activities().isEmpty()) {

@@ -398,6 +398,9 @@ public class CommandExecutionService {
                         + "'DATED_EVENT'", String.class, campaign));
         // What became of the authored moments; a step of a fight and content without any read nothing (P22.11).
         var moments = still || catalog == null ? Moments.Stage.NONE : Moments.read(jdbc, campaign, player, catalog, clock);
+        // The figures of an attempt, worked out as they were shown (P22.12-A); the rule gate admitted it under the same locks.
+        var check = command instanceof TypedCommand.DoActivity activity ? catalog.activities().get(activity.activityId()).check() : null;
+        var attempt = check == null ? null : Attempts.read(jdbc, campaign, player, check, catalog);
         return new LocalActionResolver.Snapshot(player, actor.getKey().orElse(null), actor.getValue(),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[0]),
                 state.isEmpty() ? Map.of() : integers(state.getFirst()[1]), pools, vocabularies, operation, stacks,
@@ -405,7 +408,7 @@ public class CommandExecutionService {
                 people, bond, society, growth(jdbc, campaign, player, actor.getKey().orElse(null), catalog, command), null,
                 command instanceof TypedCommand.Shopping deal ? catalog.merchants().get(jdbc.queryForObject("select definition_id "
                         + "from actor where campaign_id = ? and id = ?", String.class, campaign, deal.merchantActorId())) : null,
-                announced, moments);
+                announced, moments, attempt);
     }
 
     /**

@@ -192,6 +192,26 @@ public class ActionLists {
     /** How often an activity can be done, {@code every} {@code day} or {@code campaign}, and how often it still can for now. */
     public record Limit(int times, String every, int left) { }
 
+    /** Something that helps an attempt now, or hinders it with a negative {@code amount}; {@code why} is what the player reads. */
+    public record Circumstance(PackGlossaries.LocalizedName why, int amount) { }
+
+    /**
+     * What an attempt would be rolled with now (P22.12-A): two ten-sided dice and {@code bonus} have to reach {@code score}.
+     *
+     * @param attributeKey attribute that counts, a key of the character's own attributes
+     * @param attribute its value now
+     * @param skillId canonical ID of the skill that counts, or null
+     * @param skill its public name, or null
+     * @param rank its rank, zero without a skill or untrained
+     * @param circumstances what helps or hinders now
+     * @param difficulty {@code routine}, {@code demanding}, {@code difficult}, {@code severe} or {@code exceptional}
+     * @param score the total it has to reach
+     * @param bonus attribute, rank and circumstances together, the last within three in both directions
+     * @param percent how many attempts out of a hundred succeed; at 100 it takes no roll to succeed
+     */
+    public record Attempt(String attributeKey, int attribute, String skillId, PackGlossaries.LocalizedName skill, int rank,
+            List<Circumstance> circumstances, String difficulty, int score, int bonus, int percent) { }
+
     /**
      * Something the player can spend time on here (P22.10-C).
      *
@@ -204,11 +224,12 @@ public class ActionLists {
      * @param partsOfDay the parts of the day it can begin in, or none when it can always begin
      * @param weekdays the days it can begin on, or none when it can begin on every day
      * @param limit how often it can be done, or null without a limit
+     * @param attempt what it would be rolled with, or null when it cannot fail
      * @param blocked the {@code COMMAND_*} code it would be refused with now, or null
      */
     public record Activity(String activityId, PackGlossaries.LocalizedName name, PackGlossaries.LocalizedName description, long seconds,
             List<Cost> costs, List<Units> items, List<PackGlossaries.LocalizedName> partsOfDay,
-            List<PackGlossaries.LocalizedName> weekdays, Limit limit, String blocked) { }
+            List<PackGlossaries.LocalizedName> weekdays, Limit limit, Attempt attempt, String blocked) { }
 
     /**
      * One thing the player can decide in the open moment (P22.11-B).
@@ -323,7 +344,8 @@ public class ActionLists {
                         activity.partsOfDay().stream().map(part -> words(part, locale)).toList(),
                         activity.weekdays().stream().map(day -> words(day, locale)).toList(),
                         activity.limit() == null ? null : new Limit(activity.limit().times(), activity.limit().every(),
-                                activity.limit().left()), code(activity.blocked()))).toList(),
+                                activity.limit().left()), attempt(adventure, head, activity.attempt(), locale),
+                        code(activity.blocked()))).toList(),
                 options.maxWaitSeconds() > 0 ? new Wait(options.maxWaitSeconds()) : null, romance(options.romance()),
                 moment(adventure, head, options.moment(), locale));
     }
@@ -333,6 +355,14 @@ public class ActionLists {
         return moment == null ? null : new Moment(moment.momentId(), words(moment.name(), locale), words(moment.opening(), locale),
                 moment.left(), moment.choices().stream().map(choice -> new Choice(choice.choiceId(), words(choice.text(), locale),
                         costs(choice.costs()), units(adventure, head, choice.items()), code(choice.blocked()))).toList());
+    }
+
+    /** Copy what an attempt would be rolled with, or null for an activity that cannot fail. */
+    private Attempt attempt(UUID adventure, ActionReader.Head head, ExplorationOptions.Attempt attempt, String locale) {
+        return attempt == null ? null : new Attempt(attempt.attributeKey(), attempt.attribute(), attempt.skillId(),
+                attempt.skillId() == null ? null : name(adventure, head, attempt.skillId()), attempt.rank(),
+                attempt.circumstances().stream().map(counting -> new Circumstance(words(counting.why(), locale), counting.amount()))
+                        .toList(), attempt.difficulty(), attempt.score(), attempt.bonus(), attempt.percent());
     }
 
     /** Copy what something uses up, each with the public name of the item. */

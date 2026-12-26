@@ -158,6 +158,9 @@ export interface ReceiptAdvancement {
   readonly changes: readonly { readonly kind: GrowthKind; readonly id: string; readonly from: number; readonly to: number }[];
 }
 
+/** How an attempt went (P22.12-A): the dice with the bonus against the score. One that was certain has no dice. */
+export interface ReceiptAttempt { readonly success: boolean; readonly dice: readonly number[]; readonly bonus: number; readonly score: number }
+
 /** Player-safe receipt projection; optional fields exist only for locally resolved actions. */
 export interface PublicReceipt {
   readonly stateRevision: number;
@@ -172,6 +175,8 @@ export interface PublicReceipt {
   readonly randomDraws: readonly ReceiptDraw[];
   /** Present only when a tactic choice of this step fell back; at most one per step, naming no participant. */
   readonly tacticNotice?: TacticNotice;
+  /** Present only when the action was an attempt that could fail. */
+  readonly attempt?: ReceiptAttempt;
   /** Present only when the action changed the player's growth. */
   readonly advancement?: ReceiptAdvancement;
   /** What happened to the player's own items, in the order it happened; present only when something did. */
@@ -197,6 +202,15 @@ function receiptAdvancement(value: unknown): ReceiptAdvancement {
       return { kind: choice(change, 'kind', GROWTH_KINDS), id: token(change, 'id', 260), from: integer(change, 'from'), to: integer(change, 'to') };
     }),
   };
+}
+
+/** Read how an attempt went; dice that do not lead to the result beside them are refused. */
+function receiptAttempt(value: unknown): ReceiptAttempt {
+  const row = record(value, 'attempt');
+  const dice = list(row, 'dice', 2).map((die) => typeof die === 'number' && Number.isInteger(die) && die >= 1 && die <= 10 ? die : invalid('dice'));
+  const read = { success: flag(row, 'success'), dice, bonus: integer(row, 'bonus'), score: count(row, 'score') };
+  const reached = dice.length === 0 || dice.reduce((sum, die) => sum + die, read.bonus) >= read.score;
+  return dice.length === 1 || reached !== read.success ? invalid('attempt') : read;
 }
 
 /** Read the item lines of a receipt. A kind this page does not know, such as one of a newer server, is left out and never an error. */
@@ -250,6 +264,7 @@ export function parseReceipt(value: unknown): PublicReceipt {
       return { ordinal: count(row, 'ordinal'), sides: count(row, 'sides'), value: count(row, 'value') };
     }),
     ...(notice === undefined ? {} : { tacticNotice: notice }),
+    ...('attempt' in source ? { attempt: receiptAttempt(source['attempt']) } : {}),
     ...('advancement' in source ? { advancement: receiptAdvancement(source['advancement']) } : {}),
     ...(items.length === 0 ? {} : { items }),
   };

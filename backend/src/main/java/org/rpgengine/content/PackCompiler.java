@@ -18,6 +18,7 @@ import org.rpgengine.inventory.InventoryModel;
 import org.rpgengine.inventory.MerchantRules;
 import org.rpgengine.knowledge.KnowledgeLedger;
 import org.rpgengine.knowledge.KnowledgeView;
+import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
 import org.rpgengine.rules.WorldCalendar;
@@ -173,6 +174,16 @@ public final class PackCompiler {
     static final int ACTIVITY_ITEMS_MAX = 4;
     static final int ACTIVITY_UNITS_MAX = 999;
     static final int ACTIVITY_TIMES_MAX = 99;
+    /**
+     * Longest outcome of an attempt and reason of a circumstance, and most circumstances of one attempt (P22.12-A). The narrator is told
+     * the outcome together with the name and the description of the activity, and all of it has to fit one public fact.
+     */
+    public static final int ATTEMPT_OUTCOME_MAX = 300;
+    public static final int ATTEMPT_WHY_MAX = 80;
+    static final int ATTEMPT_MODIFIERS_MAX = 4;
+    /** Authored spellings of how hard an attempt is. */
+    private static final Set<String> DIFFICULTIES = java.util.Arrays.stream(CheckRules.Difficulty.values())
+            .map(CheckRules.Difficulty::token).collect(java.util.stream.Collectors.toUnmodifiableSet());
     /** ID that stands for the default way out of a moment wherever a choice is named (P22.11). */
     public static final String OTHERWISE = "otherwise";
     /** Most moments of one pack, and the longest texts of one: its name, what opens it, a choice, and what follows from one. */
@@ -1523,7 +1534,7 @@ public final class PackCompiler {
         /**
          * What the player can spend time on (P22.10-C, ADR 0095): where and when it can begin, how long it lasts, what it costs and uses
          * up, what comes of it and how often it can be done. An activity that changes nothing is legal: the time it takes is what it
-         * costs, and a condition can count it.
+         * costs, and a condition can count it. With a check it may fail (P22.12-A).
          */
         private void activities(Fields f) {
             for (Fields activity : f.objects(ACTIVITIES, 1, ACTIVITIES_MAX)) {
@@ -1535,6 +1546,7 @@ public final class PackCompiler {
                 activity.integer("minutes", 1, WorldClock.MAX_MINUTES, null);
                 circumstances(activity);
                 deal(activity);
+                check(activity);
                 Fields limit = activity.object("limit", false);
                 if (limit != null) {
                     limit.integer("times", 1, ACTIVITY_TIMES_MAX, null);
@@ -1543,6 +1555,40 @@ public final class PackCompiler {
                 }
                 activity.close();
             }
+        }
+
+        /**
+         * How an activity can fail (P22.12-A, ADR 0099): the attribute and the skill that count, how hard it is, what helps or hinders,
+         * and what is told and what happens either way. The effects of the activity itself come only with a success.
+         */
+        private void check(Fields activity) {
+            Fields check = activity.object("check", false);
+            if (check == null) {
+                return;
+            }
+            String attribute = check.id("attribute", true);
+            if (!attributes.containsKey(attribute)) {
+                throw check.fail("REFERENCE_UNKNOWN", "attribute", "Unknown attribute '" + attribute + "'");
+            }
+            check.ref("skill", SKILL, false);
+            check.choice("difficulty", DIFFICULTIES, null);
+            Set<String> known = new HashSet<>();
+            for (Fields modifier : check.objects("modifiers", 0, ATTEMPT_MODIFIERS_MAX)) {
+                if (!known.add(modifier.id("id", true))) {
+                    throw modifier.fail("DUPLICATE", "id", "Modifier ID already defined in this check");
+                }
+                modifier.value("when", true);
+                when(modifier);
+                if (modifier.integer("amount", -CheckRules.CIRCUMSTANCE_CAP, CheckRules.CIRCUMSTANCE_CAP, null) == 0) {
+                    throw modifier.fail("RANGE", "amount", "A modifier helps or hinders; zero does neither");
+                }
+                atMost(modifier, "why", modifier.text("why", true), ATTEMPT_WHY_MAX);
+                modifier.close();
+            }
+            atMost(check, "success", check.text("success", true), ATTEMPT_OUTCOME_MAX);
+            atMost(check, "failure", check.text("failure", true), ATTEMPT_OUTCOME_MAX);
+            program(check, "setback");
+            check.close();
         }
 
         /** Where and when an activity or a moment is possible: a place or a tag of places, parts of the day, weekdays, a condition. */
@@ -1584,16 +1630,21 @@ public final class PackCompiler {
                 }
                 item.close();
             }
+            program(f, "effects");
+            return costly || !used.isEmpty();
+        }
+
+        /** An optional list of effects that work outside a fight and concern the character alone, within what one command may create. */
+        private void program(Fields f, String key) {
             effectNodes = 0;
             createdUnits = 0;
             effectTypes = ACTIVITY_EFFECTS;
-            effects(f, "effects", 0, null, 1, null);
+            effects(f, key, 0, null, 1, null);
             effectTypes = EFFECT_TYPES;
             if (createdUnits > CREATED_UNITS_MAX) {
-                throw f.fail("RANGE", "effects", "One command creates at most " + CREATED_UNITS_MAX
+                throw f.fail("RANGE", key, "One command creates at most " + CREATED_UNITS_MAX
                         + " units, counting every branch; these effects name " + createdUnits);
             }
-            return costly || !used.isEmpty();
         }
 
         /**
@@ -1813,7 +1864,18 @@ public final class PackCompiler {
         /** Activities of this pack read from raw data (P22.10-C). */
         @Override
         public Set<String> activities() {
-            return ids(rule -> rule.kind().equals("rule") && ACTIVITIES.equals(rule.data().get("ruleType")), ACTIVITIES);
+            return activityIds(activity -> true);
+        }
+
+        /** Activities of this pack with a check, read from raw data (P22.12-A). */
+        @Override
+        public Set<String> attempts() {
+            return activityIds(activity -> activity.get("check") instanceof Map<?, ?>);
+        }
+
+        /** Identities of the activities of this pack that are like this. */
+        private Set<String> activityIds(java.util.function.Predicate<Map<?, ?>> which) {
+            return ids(rule -> rule.kind().equals("rule") && ACTIVITIES.equals(rule.data().get("ruleType")), ACTIVITIES, which);
         }
 
         /** How a moment of this pack can end, read from raw data (P22.11). */
@@ -1835,13 +1897,22 @@ public final class PackCompiler {
             return ids(CampaignCalendar::declares, list);
         }
 
-        /** Identities of one list of some definitions; a malformed entry is read as missing here and reported where it is declared. */
+        /** Identities of one list of some definitions, every entry of it. */
         private Set<String> ids(java.util.function.Predicate<Definition> holders, String list) {
+            return ids(holders, list, entry -> true);
+        }
+
+        /**
+         * Identities of the entries of one list that are like this, over some definitions; a malformed entry is read as missing here and
+         * reported where it is declared.
+         */
+        private Set<String> ids(java.util.function.Predicate<Definition> holders, String list,
+                java.util.function.Predicate<Map<?, ?>> which) {
             var ids = new HashSet<String>();
             byId.values().stream().filter(holders).forEach(holder -> {
                 if (holder.data().get(list) instanceof List<?> entries) {
                     for (Object entry : entries) {
-                        if (entry instanceof Map<?, ?> map && map.get("id") instanceof String id) {
+                        if (entry instanceof Map<?, ?> map && map.get("id") instanceof String id && which.test(map)) {
                             ids.add(id);
                         }
                     }

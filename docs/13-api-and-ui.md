@@ -377,7 +377,8 @@ false for GET. `receipt` is the player-safe projection of a committed operation:
 `stateRevision`, `firstEventSequence`, `lastEventSequence`, and for locally resolved
 commands `commandType`, `elapsedSeconds`, `turnAdvanced`, `destinationId` (moves only),
 `resources` (the player's own net `resourceKey`/`before`/`after` changes), `calculations`
-(`path`, `kind`, `value`, `drawOrdinals`), then `randomDraws` (`ordinal`, `sides`,
+(`path`, `kind`, `value`, `drawOrdinals`), since P22.12-A for an attempt `attempt` (`success`, `dice`, `bonus`,
+`score`; no dice when it was certain), then `randomDraws` (`ordinal`, `sides`,
 `value`). Stored receipt details, other actors' values, speech text, clarifications,
 payloads, hashes, draw identities/seeds and lease/holder/fence values are excluded. An
 operation status is stored progress, not evidence that a worker is currently alive.
@@ -396,7 +397,7 @@ operation status is stored progress, not evidence that a worker is currently ali
 | 422 | `COMMAND_ACTOR_UNAVAILABLE` | Missing creation player; or a recipient/target that is missing, foreign, the speaker itself, not co-present or concealed |
 | 422 | `COMMAND_DESTINATION_UNAVAILABLE` | Destination unknown, concealed, current, unlinked or blocked, or the player has no current location |
 | 422 | `COMMAND_ABILITY_UNAVAILABLE` | Ability not pinned or not learned by the acting player |
-| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing; since P13.6-D also one of the ability a player wants to unlock |
+| 422 | `COMMAND_PREREQUISITE_UNMET` | A prerequisite ability or skill rank is missing; since P13.6-D also one of the ability a player wants to unlock; since P22.12-A also an attempt that no roll could bring off |
 | 422 | `COMMAND_TARGET_ILLEGAL` | Target count violates the ability's policy, or the policy needs encounter zones; since P11.2 also an encounter participant who cannot be addressed (missing, the player, of a side the declared action does not admit, not standing or beyond speaking range); since P11.3 also an attack target the attack cannot reach (not a standing opponent, out of range, no line of sight, full cover) and an item target who is not the player or a standing ally in the player's zone; since P11.4 also an ability's targets when they are not of its side, not standing, out of its range or sight, too many, or named by a self ability |
 | 422 | `COMMAND_RESOURCE_INSUFFICIENT` | A declared cost exceeds the player's current resource above its minimum, or belongs to another pack's vocabulary. P17.1-D.3: or the player has too little money for a purchase |
 | 422 | `COMMAND_CONTENT_UNAVAILABLE` | The pinned content closure cannot be loaded by this engine build for a rule that needs it |
@@ -1059,8 +1060,12 @@ this order:
 - `activities` (P22.10-C, [ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md); written, not built, not run): what the player can
   spend time on at this place, at most 64, by ID: `activityId`, `name`, nullable `description`, `seconds`, `costs` as above, `items` used up
   (`definitionId`, `name`, `quantity`), `partsOfDay` and `weekdays` in which it can begin (names, empty when they do not matter), `limit`
-  (`times`, `every` `day` or `campaign`, `left`) or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED` or
-  `COMMAND_RESOURCE_INSUFFICIENT`. Its texts are the author's and never null. An activity whose condition does not hold is absent;
+  (`times`, `every` `day` or `campaign`, `left`) or null, `attempt` or null, and `blocked`: null, `COMMAND_ACTIVITY_CLOSED`,
+  `COMMAND_PREREQUISITE_UNMET` (an attempt no dice could bring off) or `COMMAND_RESOURCE_INSUFFICIENT`. Its texts are the author's and never
+  null. An activity whose condition does not hold is absent. `attempt` (P22.12-A,
+  [ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)) says what it would be rolled with now: `attributeKey`, `attribute`,
+  `skillId`, `skill` (its name), `rank`, `circumstances` (`why`, `amount`), `difficulty`, `score`, `bonus` and `percent`. The page shows all of it
+  on the card before the player confirms;
 - `wait` (`maxSeconds`), or null when no more time can pass;
 - `romance` (P22.7-D), or null when nobody in the adventure can be interested or nothing is available ([below](#p227-d-romance));
 - `moment` (P22.11-B, [ADR 0097](adr/0097-a-moment-begins-by-itself-and-the-player-decides.md); written, not built, not run), or null when no decision

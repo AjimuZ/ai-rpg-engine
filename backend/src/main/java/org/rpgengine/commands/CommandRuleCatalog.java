@@ -233,7 +233,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
         return !quests.quests().isEmpty() || !lives.isEmpty() || !moments.isEmpty()
                 || rumors.stream().anyMatch(rumor -> rumor.when() != null)
                 || topics.values().stream().flatMap(asked -> asked.topics().stream()).anyMatch(topic -> topic.when() != null)
-                || activities.values().stream().anyMatch(activity -> activity.when() != null)
+                || activities.values().stream().anyMatch(activity -> activity.conditions().findAny().isPresent())
                 || meetings.values().stream().flatMap(List::stream).anyMatch(place -> place.when() != null);
     }
 
@@ -241,7 +241,7 @@ record CommandRuleCatalog(UUID revisionId, Map<String, Location> locations, Map<
     SocialFacts.Needs conditions() {
         return SocialFacts.Needs.of(Stream.of(quests.conditions(),
                 topics.values().stream().flatMap(asked -> asked.topics().stream()).map(TopicRules.Topic::when),
-                rumors.stream().map(Rumors.Rumor::when), activities.values().stream().map(Activities.Activity::when),
+                rumors.stream().map(Rumors.Rumor::when), activities.values().stream().flatMap(Activities.Activity::conditions),
                 meetings.values().stream().flatMap(List::stream).map(Meetings.Place::when),
                 moments.values().stream().flatMap(Moments.Moment::conditions),
                 lives.values().stream().flatMap(life -> life.changes().stream()).map(Lives.Change::when))

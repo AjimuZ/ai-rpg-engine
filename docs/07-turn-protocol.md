@@ -363,7 +363,7 @@ advances it.
 | `WAIT` | `seconds` (exact integer 1..86,400 on the wire) | At most 14,400 and the step fits the clock (`TIME_ILLEGAL`) |
 | `MOVE` | `destinationId` | As before, plus the link's duration fits the clock (`TIME_ILLEGAL`) |
 | `REST` | `restId` (1..256 characters) | The pinned rest policy exists, the player's location carries its `locationTag` if it has one, a restoring policy uses the player's resource vocabulary, and the full duration fits the clock (`REST_UNAVAILABLE`, or `TIME_ILLEGAL` for the clock) |
-| `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `ACTIVITY_CLOSED`, `RESOURCE_INSUFFICIENT`, `EFFECT_UNSUPPORTED` or `TIME_ILLEGAL`) |
+| `DO_ACTIVITY` (P22.10-C) | `activityId` (1..256 characters) | [Below](#p2210-c-activities) (`ACTIVITY_UNAVAILABLE`, `EFFECT_UNSUPPORTED`, `ACTIVITY_CLOSED`, since P22.12-A `PREREQUISITE_UNMET`, `RESOURCE_INSUFFICIENT` or `TIME_ILLEGAL`) |
 | `ARRANGE_MEETING` (P22.10-D) | `personActorId`, `locationId` (1..256), `day` (integer from 1), `partOfDay` (1..256) | [Below](#p2210-d-meetings) (`ACTOR_UNAVAILABLE`, `MEETING_UNAVAILABLE`) |
 | `CHOOSE_MOMENT` (P22.11-A) | `momentId`, `choiceId` (1..256 each) | [Below](#p2211-a-moments) (`MOMENT_UNAVAILABLE`, `EFFECT_UNSUPPORTED` or `RESOURCE_INSUFFICIENT`) |
 
@@ -778,6 +778,18 @@ The commit writes `ACTIVITY_DONE`, one `RESOURCE_SPENT` for each cost, one `ITEM
 and moves the clock by the authored minutes. After that it goes on like every command: dated events, quests, lives, promises that end.
 Quests and lives count this time already. Since P22.11-A a [moment](#p2211-a-moments) may pass before the quests, and one may begin last.
 
+**An attempt, since P22.12-A** ([ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md); written, not built, not run), is an activity
+with a check. The gate works out its figures from committed rows: the effective attribute, the rank of the skill and the circumstances whose
+conditions hold. In step 2 it also refuses a character of another vocabulary and a setback the engine cannot carry out
+(`EFFECT_UNSUPPORTED`), and after step 3 an attempt that no dice could bring off (`PREREQUISITE_UNMET`). The resolver gets the same figures under the
+locks of the command. It draws two ten-sided dice, ordinals 0 and 1, before anything else draws; a certain attempt draws none. Costs and items
+are paid either way. After a success the effects of the activity follow, after a failure those of `setback`.
+
+`ACTIVITY_DONE` then also has `attempt` (`success`, `difficulty`, `score`, `attributeKey`, `attribute`, `skillId`, `rank`, `circumstances`, `bonus`,
+`percent`, `dice`, `drawOrdinals`), `result` and `resultLocale`, the author's words for how it went. The receipt shows `success`, `dice`, `bonus` and
+`score`. The statement for the narrator says whether the attempt succeeds and repeats those words, without a figure. The condition
+`succeeded` reads the event, and counts the command that makes it true.
+
 ### P22.10-D meetings
 
 Decision: [ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md). Written, not built and not run.
@@ -914,7 +926,7 @@ operation, never reused by another one and never re-rolled for it.
 | `SPEAK` | None on the world. When the player does not know the recipient's name yet, the player learns it from them: one claim and one belief (P22.4-B, [ADR 0076](adr/0076-a-person-is-known-by-a-label-until-the-name-is-learned.md)). With a topic, the player learns each of its facts that is new to them: a belief, and the claim when the campaign does not hold it yet (P22.5-A, [ADR 0077](adr/0077-a-question-teaches-facts-the-author-wrote.md)). With a topic about rumors, the player hears up to four that this person has heard: one belief `RUMORED` each (P22.5-B, [ADR 0078](adr/0078-a-rumor-is-a-fact-somebody-only-heard.md)) | 0 s | `SPEECH_DELIVERED` {speakerActorId, recipientActorId, text}, then `NAME_LEARNED` {actorId, personActorId, knownAs, name} in the first case and, with `informantActorId` too, for each new name the topic gives (P22.5-B.2), then one `FACT_LEARNED` {actorId, informantActorId, statement, locale} for each fact, or one `RUMOR_HEARD` with the same fields for each rumor. With a promise, `PROMISE_MADE` instead of the last two ([below](#p225-c-promises)). With a topic that begins a stage of a bond, `BOND_DEEPENED` {actorId, counterpartyActorId, stageId, name, locale} last (P22.7-B, [ADR 0084](adr/0084-a-bond-grows-by-scenes-and-is-never-taken-back.md)) |
 | `USE_ABILITY` | Exact cost payment, then the effect program | 0 s | `ABILITY_USED`, one `RESOURCE_SPENT` per nonzero cost, one `EFFECT_RESOLVED` per executed resource node, one `ITEM_CREATED` per recipient of a `createItem` node |
 | `USE_ITEM` | One unit used up when the contract consumes, then the effect program | 0 s | `ITEM_USED`, then `EFFECT_RESOLVED` / `ITEM_CREATED` as above |
-| `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
+| `DO_ACTIVITY` | Exact payment of costs and items, then the effect program (P22.10-C), after a failed attempt the one of its setback (P22.12-A) | The authored `minutes` | `ACTIVITY_DONE`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `ARRANGE_MEETING` | One open promise, or nothing after a no (P22.10-D) | 0 s | `PROMISE_MADE` or `MEETING_DECLINED` |
 | `CHOOSE_MOMENT` | The open moment is over; exact payment of costs and items, then the effect program (P22.11-A) | 0 s | `MOMENT_ENDED`, one `RESOURCE_SPENT` per cost, one `ITEM_SPENT` per kind of item, then as above |
 | `EQUIP_ITEM`, `UNEQUIP_ITEM` | Worn-state change through the P10.1 constraints | 0 s | `ITEM_EQUIPPED` / `ITEM_UNEQUIPPED` {actorId, itemInstanceId, definitionId, slot, hands} |
@@ -1360,7 +1372,7 @@ Implemented on 28 October 2026 in `org.rpgengine.narration` (`GroundedNarration`
   decision. `INTERNAL` events, raw payloads, hidden canon and planning artifacts are never read.
   The binding uses the campaign's recovery generation, committed revision, locale and glossary
   revisions, pinned content hash and the hash of the public narration policy label
-  `rpgengine.narration.public-policy.v16`, so the task runs in the campaign's public narrator
+  `rpgengine.narration.public-policy.v17`, so the task runs in the campaign's public narrator
   session. The task identity is derived from the job round and attempt.
 - **Scene card** (P22.2, [ADR 0073](adr/0073-the-narrator-is-told-the-scene.md)). While the
   narrated action is the latest one, the context also holds background facts, identified as

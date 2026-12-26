@@ -93,6 +93,23 @@ describe('Campaign messages', /** Register localized wording checks. */ () => {
     }
   });
 
+  it('tells how an attempt went with the dice that decided it', /** P22.12-A: a result the dice do not lead to is refused. */ () => {
+    const plain = parseReceipt(receipt(2));
+    expect('attempt' in plain).toBe(false);
+    const told = (attempt: unknown, locale = 'en') => {
+      const before = receiptLines(plain, locale);
+      return receiptLines(parseReceipt({ ...receipt(2), attempt }), locale).filter((line) => !before.includes(line));
+    };
+    expect(told({ success: true, dice: [7, 5], bonus: 4, score: 12 })).toEqual(['The attempt succeeded: dice 7 + 5, bonus +4, total 16 against 12.']);
+    expect(told({ success: false, dice: [2, 5], bonus: 0, score: 12 })).toEqual(['The attempt did not succeed: dice 2 + 5, bonus 0, total 7 against 12.']);
+    expect(told({ success: true, dice: [], bonus: 6, score: 8 })).toEqual(['The attempt could not go wrong, so it took no roll to succeed.']);
+    for (const broken of [null, {}, { success: false, dice: [7, 5], bonus: 4, score: 12 }, { success: true, dice: [2, 5], bonus: 0, score: 12 },
+      { success: false, dice: [], bonus: 0, score: 12 }, { success: true, dice: [10], bonus: 4, score: 12 }, { success: true, dice: [7, 11], bonus: 4, score: 12 },
+      { success: true, dice: [7, 5, 1], bonus: 4, score: 12 }, { success: 'yes', dice: [7, 5], bonus: 4, score: 12 }]) {
+      expect(() => parseReceipt({ ...receipt(2), attempt: broken }), JSON.stringify(broken)).toThrow();
+    }
+  });
+
   it('tells once that the standard tactic was played, and nothing for a code it does not know', /** P12.3-B.3: the code never reaches the page. */ () => {
     const plain = parseReceipt(receipt(2));
     expect('tacticNotice' in plain).toBe(false);

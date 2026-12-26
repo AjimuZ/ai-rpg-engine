@@ -32,6 +32,12 @@ Use a deterministic result for an obviously possible or impossible action. An un
 
 The default situational modifier range is -3 to +3 after combining supported sources. Success meets or exceeds difficulty. A margin of six or more may activate a rule-defined additional benefit; failure can advance a complication clock or consume the attempted action's time/resources according to its definition. The narrator cannot invent permanent injury from an unrelated minor failure.
 
+**Attempts (P22.12-A; written, not built, not run).** The check above works for activities
+([ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)): an author gives one an attribute, a skill, a difficulty, circumstances and
+both outcomes. The player sees the difficulty, the bonus with its reasons and the exact chance before confirming; at bonus 0, 2 and 4 a
+demanding attempt succeeds 45, 64 and 79 times out of 100. A certain one is not rolled and a hopeless one is refused. The benefit for a margin of
+six or more is not written, and neither are checks for anything the author did not list.
+
 ## 3. Inventory and economy
 
 Support stackable consumables, unique equipment, containers, quest objects, materials, and currency. Pack-defined equipment slots include capacity and compatibility tags. Inspecting an item is a query; drawing, equipping, trading, consuming, or discarding is an action when the rules assign time/cost.
@@ -204,7 +210,7 @@ Rest requires a location, duration, interruption policy, resource recovery table
 
 **Activities (P22.10-C; written, not built, not run).** Between resting and adventuring a pack may offer things to spend time on: helping, studying,
 making something small. Each has a place, hours, a duration, a price and a result, all authored, and an optional limit by day or campaign
-([ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md)). There is no roll; attempts with an uncertain result come with P22.12.
+([ADR 0095](adr/0095-an-activity-is-what-the-author-offers-at-a-place.md)). There is no roll, unless the author gives it a check (P22.12-A, section 2).
 
 Default extended recovery takes eight in-world hours in a safe place and restores supported recoverable resources; injuries or story conditions may need specific treatment. Ending combat does not automatically refill health. Defeat follows the pack's declared recovery, capture, retreat, or permanent-loss policy. Irreversible risks must be communicated through known stakes and rules.
 

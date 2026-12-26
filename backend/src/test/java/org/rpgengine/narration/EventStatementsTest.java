@@ -293,6 +293,32 @@ class EventStatementsTest {
         assertEquals(null, state(SupportedLocale.EN, "RESOURCE_RECOVERED", "{\"actorId\":\"" + PLAYER + "\",\"resourceKey\":\"vigor\"}"));
     }
 
+    /** An attempt says how it went with the author's words and without a figure; a result without its verdict is not told (P22.12-A). */
+    @Test
+    void statesHowAnAttemptWent() {
+        String up = "{\"actorId\":\"" + PLAYER + "\",\"activityId\":\"climb\",\"name\":\"Climb the Roof\",\"locale\":\"en\","
+                + "\"seconds\":1800,\"day\":1,\"attempt\":{\"success\":true,\"bonus\":4,\"dice\":[7,5]},"
+                + "\"result\":\"You are up.\",\"resultLocale\":\"en\"}";
+        String down = up.replace("true", "false").replace("You are up.", "You slide down.");
+        assertEquals("Mira spends 30 minutes on this activity: \"Climb the Roof\". The attempt succeeds: \"You are up.\"",
+                state(SupportedLocale.EN, "ACTIVITY_DONE", up));
+        assertEquals("Mira spends 30 minutes on this activity: \"Climb the Roof\". The attempt does not succeed: \"You slide down.\"",
+                state(SupportedLocale.EN, "ACTIVITY_DONE", down));
+        assertEquals("Mira si dedica per 30 minuti a questa attività: \"Climb the Roof\". Il tentativo riesce: \"You are up.\"",
+                state(SupportedLocale.IT, "ACTIVITY_DONE", up));
+        assertEquals("Mira si dedica per 30 minuti a questa attività: \"Climb the Roof\". Il tentativo non riesce: \"You slide down.\"",
+                state(SupportedLocale.IT, "ACTIVITY_DONE", down));
+        assertEquals(null, state(SupportedLocale.EN, "ACTIVITY_DONE", up.replace("\"success\":true,", "")));
+        assertEquals(null, state(SupportedLocale.EN, "ACTIVITY_DONE", up.replace("\"result\":\"You are up.\",", "")));
+        // The longest texts a pack can have, the longest wait of a day, and room for the longest name of a character.
+        String longest = down.replace("Climb the Roof", "n".repeat(80)).replace("You slide down.", "r".repeat(300))
+                .replace("\"seconds\":1800", "\"seconds\":86400,\"statement\":\"" + "d".repeat(400) + "\"");
+        for (SupportedLocale locale : SupportedLocale.values()) {
+            assertTrue(state(locale, "ACTIVITY_DONE", longest).length() <= 1_000 - (120 - "Mira".length()),
+                    "what the narrator can be given");
+        }
+    }
+
     /** An activity is told with the author's name and words for it, and what it used up is told like any item (P22.10-C). */
     @Test
     void statesActivitiesInBothLocales() {

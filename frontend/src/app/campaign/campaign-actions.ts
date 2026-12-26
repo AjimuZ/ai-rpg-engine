@@ -17,7 +17,7 @@ import {
 import { ActionListing } from './campaign-actions-protocol';
 import { CampaignInterpretation, UnderstoodAction } from './campaign-interpretation';
 import { campaignErrorMessage } from './campaign-messages';
-import { PanelResource } from './campaign-protocol';
+import { PanelAttribute, PanelResource } from './campaign-protocol';
 import { CampaignScope, CampaignTransport } from './campaign-session';
 import { TacticalCommand } from './combat-actions';
 import { ActionChoice, aimed, MAX_GIFT, requestKey, resolveAction, rowKey, targetsOf } from './exploration-actions';
@@ -194,8 +194,9 @@ export class CampaignActions {
   readonly reads = input(0);
   /** The composer's text; a talk row carries it exactly as written. */
   readonly draft = input('');
-  /** Resources of the panels, only for their public names. */
+  /** Resources and attributes of the panels, only for their public names. */
   readonly resources = input<readonly PanelResource[]>([]);
+  readonly attributes = input<readonly PanelAttribute[]>([]);
   /** True while the playthrough is paused or a fight is on: nothing is read or shown then. */
   readonly locked = input(false);
   /** True while the page sends any command; every control that could send another is disabled meanwhile. */
@@ -230,7 +231,7 @@ export class CampaignActions {
   readonly prepared = signal<PreparedAction | null>(null);
   /** The list while it describes the shown revision, else null: only this one can be acted on. */
   readonly current = computed(() => { const listing = this.listing(); return listing !== null && listing.stateRevision === this.revision() ? listing : null; });
-  private readonly wording = computed((): ActionWording => ({ locale: this.locale, resources: this.resources() }));
+  private readonly wording = computed((): ActionWording => ({ locale: this.locale, resources: this.resources(), attributes: this.attributes() }));
   readonly groups = computed(() => { const listing = this.listing(); return listing === null ? [] : actionGroups(listing, this.draft(), this.wording()); });
   readonly selfId = computed(() => this.listing()?.self?.actorId ?? null);
   /**

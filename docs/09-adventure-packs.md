@@ -690,13 +690,14 @@ these atoms. They work wherever a condition does: in quests, topics, rumors and 
 | `{"encounterEnded": {"encounter": "ambush", "verdicts": ["escape", "agreement"]}}` | This fight was settled at least once with one of these verdicts; without `verdicts`, at all |
 | `{"momentOver": "lantern"}` | This moment is over for good: the player chose, the default way out holds, or it only told something (P22.11) |
 | `{"chose": {"moment": "lantern", "choice": "light"}}` | The moment ended with this choice; `otherwise` stands for the default way out |
+| `{"succeeded": "climb-wall"}` | The character brought off this activity at least once. It must have a `check` (P22.12-A) |
 
 `met`, `spokenWith`, `promise`, `encounterEnded` and `momentOver` may name people, fights and moments of a dependency; the others only those of
 this pack (`SCHEMA`). A stage, dimension, fact or choice that is not declared is `REFERENCE_UNKNOWN`. `companion` for somebody who never travels along, a bond
 with somebody who has no `relationship`, and `knows` for a rumor whose `truth` is not `true` are `CONSTRAINT_CONFLICT`, because they
 could never hold. `verdicts` takes the words of `encounter-ended` above, each once.
 
-- What the command itself says, settles or chooses counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
+- What the command itself says, settles, chooses or brings off counts at once: a quest that waits for `spokenWith` opens with the words themselves. The value of a
   bond, who travels along, who is seen on arrival and how a promise ended count from the next command.
 - A quest that opened, a rumor that started and a life that changed stay so when the bond falls again. A topic is offered only while its
   condition holds, so for something that must not disappear ask for a `bondStage` and not for a value.
@@ -772,6 +773,7 @@ player can spend time on at a place ([ADR 0095](adr/0095-an-activity-is-what-the
 | `items` | Up to 4 of `{item, quantity}`, 1..999 units used up, 1 by default, and at most 16 full stacks of the item (`RANGE`). A worn item is never taken | It uses up nothing |
 | `effects` | What comes of it for the character: `heal`, `modifyResource`, `createItem` and `conditional`. `heal` needs a `combat` rule in this pack (`CONSTRAINT_CONFLICT`). All branches together create at most 64 units (`RANGE`) | Only time passes |
 | `limit` | `{times, every}`: 1..99 times each `day` or in the whole `campaign` | As often as the player likes |
+| `check` | How it can fail (P22.12-A), see below | It always gives what the author wrote |
 
 ```json
 {"id": "rules.activities", "kind": "rule", "data": {"ruleType": "activities", "activities": [
@@ -785,6 +787,36 @@ listed with the reason: its hours, its limit, or what is missing. Conditions cou
 the player helped three times. Give anything that pays more than it costs a limit, because nothing else keeps it from being repeated.
 The weekday is that of the moment an activity begins, so after midnight it is the next day's; a meeting goes by the day on which its part of
 the day begins. Costs and healing work for characters of the same pack only, as with abilities.
+
+**Attempts (P22.12-A; written, not built, not run).** An activity with a `check` may fail
+([ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)). Two ten-sided dice, the attribute, the rank of the skill and what helps
+or hinders have to reach the difficulty. The player reads the difficulty, the bonus with its reasons and the exact chance before confirming.
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `attribute` | One attribute of this pack, with its value at that moment. A character whose creation profile does not have it is not offered the attempt | Required |
+| `skill` | One skill; whoever has not learned it adds nothing | No skill counts |
+| `difficulty` | `routine` 8, `demanding` 12, `difficult` 16, `severe` 20 or `exceptional` 24 | Required |
+| `modifiers` | Up to 4 of `{id, when, amount, why}`: a condition, -3..3 but not 0, and a reason of at most 80 characters, which the player reads while it counts. All together count for 3 at most | Nothing helps or hinders |
+| `success`, `failure` | What is told, at most 300 characters each | Required |
+| `setback` | What happens after a failure, with the effects an activity may have | Only the time and the price are lost |
+
+```json
+{"id": "climb-wall", "name": "Climb the mill wall", "minutes": 20, "place": "mill", "costs": [{"resource": "vigor", "amount": 1}],
+ "effects": [{"type": "createItem", "item": "coin", "quantity": 3}], "limit": {"times": 1, "every": "day"},
+ "check": {"attribute": "might", "skill": "climbing", "difficulty": "demanding",
+  "modifiers": [{"id": "dark", "when": {"partOfDay": "night"}, "amount": -2, "why": "It is dark"}],
+  "success": "You pull yourself over the edge and find a purse in the gutter.", "failure": "A stone gives way and you slide back down.",
+  "setback": [{"type": "modifyResource", "resource": "vigor", "amount": -1}]}}
+```
+
+- `effects` of the activity happen only after a success. Time, `costs` and `items` are gone either way, and every try counts for the `limit` and
+  for `timesDone`. `{"succeeded": "climb-wall"}` holds once it was brought off.
+- With the bonus a character brings, 0, 2 or 4, a demanding attempt succeeds 45, 64 or 79 times out of 100. What is certain is not rolled. What no
+  dice could bring off is listed with that reason and cannot be tried.
+- A failure must leave the story a way on. Do not make an attempt with a `limit` in the campaign the only way to something the player needs.
+- Write `why` without a full stop, because it stands in a list, and keep secrets out of it. `success` and `failure` are read only when it went so.
+- They are translated with `/activities/<id>/check/success`, `/activities/<id>/check/failure` and `/activities/<id>/check/modifiers/<id>/why`.
 
 **Meetings (P22.10-D; written, not built, not run).** An NPC with a `schedule` may list 1..4 `meetings`, the places where it agrees to meet the
 player ([ADR 0096](adr/0096-a-meeting-is-a-promise-with-a-place-and-a-beginning.md)). Without a schedule the field is `CONSTRAINT_CONFLICT`,

@@ -9928,6 +9928,27 @@ old packs working unchanged, and ships in English and Italian.
       ([checks still to run](38-checks-still-to-run.md)). The sample is in English only; the Italian one is P22.17.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded
   dice, difficulty shown first, and a compile check for three ways to each required discovery.
+  - P22.12-A, attempts, 26 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** An activity of a pack can have a check ([ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md),
+      [docs/09](09-adventure-packs.md)): an attribute, a skill, one of five difficulties, up to four circumstances and what follows either way.
+      Two ten-sided dice are drawn and recorded in the commit. What is certain is not rolled, and what no dice could bring off is refused.
+    - The list of actions holds the figures, worked out by the same function that the result uses. The card shows the difficulty, the bonus with
+      its reasons and the exact chance before the player confirms, and the receipt shows the dice.
+    - The condition `succeeded`. The narrator is told how it went in the author's words; the policy label is now version 17. There is no
+      migration.
+    - Tests (new and changed, not executed): `CheckRulesTest`, `ActivitiesTest`, `ActivityPackTest`, `ClockCommandsTest`,
+      `LocalActionResolverTest`, `EventStatementsTest`, `QuestPredicateTest`; `campaign-actions.spec.ts`, `campaign-messages.spec.ts`,
+      `italian-variant.spec.ts`.
+    - Verification (26 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL; the type
+      check of the page reports nothing in 134 files; every page message has its catalog entry (1509 units);
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the page in a browser, and whether a model leaves a decided result as it is.
+    - **Review (26 December 2026).** Four separate readers looked for defects and four others doubted each finding. Corrected: the longest
+      texts of a pack could make a statement too long for the narrator, so an outcome now has 300 characters at most; an empty list of
+      circumstances stopped an import without a message; a certain attempt said that nothing was rolled although an effect may roll; three
+      documents did not name a refusal, three fields of an event and the messages of this step. Nothing was run.
+    - **Left open.** Typed words do not propose an attempt. The benefit for a margin of six or more (docs/10) is not written. The included
+      adventures have no attempt yet. **Next.** P22.12-B, contests with a person.
 - [ ] P22.13 Add milestones, chapters and books above the summaries, with pressure-based scheduling and a setting in the interface.
   Exit: the P22.3 probes with summaries on and off, and measured cost before any change of the default.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as

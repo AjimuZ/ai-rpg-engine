@@ -86,6 +86,31 @@ export interface ActionRest {
 export interface ActionUnits { readonly definitionId: string; readonly name: PanelText | null; readonly quantity: number }
 /** How often an activity can be done, for each day or in the whole playthrough; `left` is how often it still can be for now. */
 export interface ActionLimit { readonly times: number; readonly every: 'day' | 'campaign'; readonly left: number }
+/** How hard an attempt can be, from the easiest. */
+export const DIFFICULTIES = ['routine', 'demanding', 'difficult', 'severe', 'exceptional'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+/** Most that everything that helps or hinders an attempt adds or takes away together. */
+export const CIRCUMSTANCE_CAP = 3;
+/** Something that helps an attempt now, or hinders it with a negative amount. */
+export interface ActionCircumstance { readonly why: PanelText; readonly amount: number }
+/**
+ * What an activity that can fail would be rolled with now (P22.12-A): two ten-sided dice and `bonus` have to reach `score`. The bonus is
+ * the attribute, the rank of the skill and the circumstances, the last held within {@link CIRCUMSTANCE_CAP}.
+ */
+export interface ActionAttempt {
+  readonly attributeKey: string;
+  readonly attribute: number;
+  /** The skill that counts with its public name, both null when none does. */
+  readonly skillId: string | null;
+  readonly skill: PanelText | null;
+  readonly rank: number;
+  readonly circumstances: readonly ActionCircumstance[];
+  readonly difficulty: Difficulty;
+  readonly score: number;
+  readonly bonus: number;
+  /** How many attempts out of a hundred succeed; at 100 it takes no roll to succeed. */
+  readonly percent: number;
+}
 /** Something the player can spend time on here (P22.10-C), with the author's name for it. */
 export interface ActionActivity {
   readonly activityId: string;
@@ -99,7 +124,9 @@ export interface ActionActivity {
   readonly partsOfDay: readonly PanelText[];
   readonly weekdays: readonly PanelText[];
   readonly limit: ActionLimit | null;
-  /** The server's code when it would be refused now: at another hour, done as often as it can be, or without what it takes. */
+  /** What it would be rolled with, or null when it cannot fail. */
+  readonly attempt: ActionAttempt | null;
+  /** The server's code when it would be refused now: at another hour, done as often as it can be, out of reach, or without what it takes. */
   readonly blocked: string | null;
 }
 /** One thing the player can decide in an open moment, with what it costs and uses up. */
@@ -176,7 +203,7 @@ export interface ActionListing {
 
 /** Most rows of each list: the limits of `ExplorationOptions` on the server, and the links one place can declare in the pack format. */
 const MAX_ROWS = { destinations: 64, people: 64, topics: 64, pledges: 64, promises: 64, meetings: 64, slots: 28, abilities: 64, items: 256, quests: 64,
-  rests: 64, activities: 64, courtships: 256, choices: 4 } as const;
+  rests: 64, activities: 64, circumstances: 4, courtships: 256, choices: 4 } as const;
 const MAX_AMOUNTS = 64;
 /** Longest wording of a stored promise in UTF-16 units: 2,000 characters of at most two units each. */
 const MAX_TERMS = 4_000;
@@ -184,6 +211,8 @@ const MAX_TERMS = 4_000;
 const MAX_DESCRIPTION = 800;
 /** Longest opening of a moment in UTF-16 units: 600 characters of at most two units each. */
 const MAX_OPENING = 1_200;
+/** Largest figure of an attempt this page reads; attributes and ranks stay far below it. */
+const MAX_FIGURE = 1_000;
 /** Most actions a moment can wait for its decision. */
 const MAX_EXCHANGES = 12;
 const DAY_SECONDS = 86_400;
@@ -267,18 +296,47 @@ function item(value: unknown): ActionItem {
     wear: wear === null ? null : { blocked: refusal(wear['blocked'], 'blocked') }, giveable: flag(row['giveable'], 'giveable') };
 }
 
-/** Read one activity; a limit without a place in it, or a row that is open although nothing is left of its limit, is refused. */
+/** Read what an attempt would be rolled with; a bonus that is not the sum of what is listed for it is refused. */
+function attempt(value: unknown): ActionAttempt {
+  const row = exact(value, ['attributeKey', 'attribute', 'skillId', 'skill', 'rank', 'circumstances', 'difficulty', 'score', 'bonus', 'percent'], 'attempt');
+  const attribute = integer(row['attribute'], -MAX_FIGURE, MAX_FIGURE, 'attribute');
+  const rank = integer(row['rank'], 0, MAX_FIGURE, 'rank');
+  const circumstances = rows(row['circumstances'], MAX_ROWS.circumstances, 'circumstances', (entry): ActionCircumstance => {
+    const counting = exact(entry, ['why', 'amount'], 'circumstances');
+    const amount = integer(counting['amount'], -CIRCUMSTANCE_CAP, CIRCUMSTANCE_CAP, 'amount');
+    return { why: named(counting['why']) ?? invalid('why'), amount: amount === 0 ? invalid('amount') : amount };
+  });
+  const bonus = attribute + rank + circumstanceSum(circumstances);
+  const skillId = row['skillId'] === null ? null : match(row['skillId'], DEFINITION, 'skillId');
+  const skill = named(row['skill']);
+  if (skillId === null && (skill !== null || rank !== 0)) invalid('skillId');
+  return { attributeKey: match(row['attributeKey'], DEFINITION, 'attributeKey'), attribute, skillId, skill, rank, circumstances,
+    difficulty: choice(row['difficulty'], DIFFICULTIES, 'difficulty'), score: integer(row['score'], 1, MAX_FIGURE, 'score'),
+    bonus: integer(row['bonus'], bonus, bonus, 'bonus'), percent: integer(row['percent'], 0, 100, 'percent') };
+}
+
+/** What helps and hinders together, within the cap. */
+export function circumstanceSum(circumstances: readonly ActionCircumstance[]): number {
+  return Math.max(-CIRCUMSTANCE_CAP, Math.min(CIRCUMSTANCE_CAP, circumstances.reduce((sum, counting) => sum + counting.amount, 0)));
+}
+
+/**
+ * Read one activity; a limit without a place in it, or a row that is open although nothing is left of its limit or no dice could bring
+ * it off, is refused.
+ */
 function activity(value: unknown): ActionActivity {
-  const row = exact(value, ['activityId', 'name', 'description', 'seconds', 'costs', 'items', 'partsOfDay', 'weekdays', 'limit', 'blocked'], 'activity');
+  const row = exact(value, ['activityId', 'name', 'description', 'seconds', 'costs', 'items', 'partsOfDay', 'weekdays', 'limit', 'attempt', 'blocked'], 'activity');
   const texts = (field: 'partsOfDay' | 'weekdays') => rows(row[field], MAX_AMOUNTS, field, (entry) => named(entry) ?? invalid(field));
   const bounds = row['limit'] === null ? null : exact(row['limit'], ['times', 'every', 'left'], 'limit');
   const times = bounds === null ? 0 : integer(bounds['times'], 1, Number.MAX_SAFE_INTEGER, 'times');
   const limit = bounds === null ? null : { times, every: choice(bounds['every'], ['day', 'campaign'], 'every'), left: integer(bounds['left'], 0, times, 'left') };
   const blocked = refusal(row['blocked'], 'blocked');
   if (limit?.left === 0 && blocked === null) invalid('limit');
+  const odds = row['attempt'] === null ? null : attempt(row['attempt']);
+  if (odds?.percent === 0 && blocked === null) invalid('attempt');
   return { activityId: match(row['activityId'], DEFINITION, 'activityId'), name: named(row['name']) ?? invalid('name'), description: named(row['description'], MAX_DESCRIPTION),
     seconds: integer(row['seconds'], 1, Number.MAX_SAFE_INTEGER, 'seconds'), costs: amounts(row['costs'], 'costs'),
-    items: units(row['items']), partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, blocked };
+    items: units(row['items']), partsOfDay: texts('partsOfDay'), weekdays: texts('weekdays'), limit, attempt: odds, blocked };
 }
 
 /** Read one place for a meeting; without a time, or with a time that does not begin on the day it names, it is refused. */

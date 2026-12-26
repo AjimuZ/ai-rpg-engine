@@ -84,6 +84,32 @@ public final class ClockPack {
               "objectives":[{"id":"clean","description":"Sweep the yard twice.","when":{"ge":[{"timesDone":"sweep"},2]}}],
               "outcomes":[{"id":"done","kind":"success","when":{"objective":{"quest":"yard","id":"clean"}}}]}}""";
 
+    /**
+     * Climbing is a demanding attempt that costs vigor, pays two coins and, when it fails, takes one more vigor; a swept yard helps and the
+     * night hinders. The step is always brought off by the archetype of the fixture, and nobody lifts the stone.
+     */
+    private static final String ATTEMPT_RULE = """
+            {"id":"rules.attempts","kind":"rule","data":{"ruleType":"activities","activities":[
+              {"id":"climb","name":"Climb the Roof","minutes":30,"place":"trailhead","costs":[{"resource":"vigor","amount":1}],
+                "effects":[{"type":"createItem","item":"coin","quantity":2}],
+                "check":{"attribute":"might","skill":"bladework","difficulty":"demanding","modifiers":[
+                    {"id":"swept","when":{"ge":[{"timesDone":"sweep"},1]},"amount":1,"why":"The yard is swept"},
+                    {"id":"dark","when":{"partOfDay":"night"},"amount":-2,"why":"It is dark"}],
+                  "success":"You stand on the roof.","failure":"You slide back into the yard.",
+                  "setback":[{"type":"modifyResource","resource":"vigor","amount":-1}]}},
+              {"id":"lift","name":"Lift the Stone","minutes":5,"place":"trailhead",
+                "check":{"attribute":"might","difficulty":"exceptional","success":"It moves.","failure":"It does not move."}},
+              {"id":"step","name":"Climb the Step","minutes":5,"place":"trailhead",
+                "check":{"attribute":"might","skill":"bladework","difficulty":"routine","modifiers":[
+                    {"id":"low","when":{"ge":[{"worldTime":"hours"},0]},"amount":2,"why":"It is a low step"}],
+                  "success":"You are up.","failure":"You stumble."}}]}}""";
+
+    private static final String STEP_QUEST = """
+            {"id":"steps","kind":"quest","data":{"name":"Up the Step","summary":"Get up there.",
+              "initialStatus":"undiscovered","availableWhen":{"succeeded":"step"},
+              "objectives":[{"id":"up","description":"Climb the step.","when":{"succeeded":"step"}}],
+              "outcomes":[{"id":"done","kind":"success","when":{"objective":{"quest":"steps","id":"up"}}}]}}""";
+
     private ClockPack() {
     }
 
@@ -123,6 +149,19 @@ public final class ClockPack {
         var files = dated();
         append(files, "rules.json", ACTIVITY_RULE);
         append(files, "quests.json", YARD_QUEST);
+        return files;
+    }
+
+    /**
+     * Build the variant with attempts (P22.12-A): three activities more that can fail, one of them never and one always, and the quest
+     * {@code steps}, which becomes known by bringing off the certain one and is completed by the same success.
+     *
+     * @return file index ready for staging
+     */
+    public static Map<String, byte[]> daring() throws URISyntaxException {
+        var files = busy();
+        append(files, "rules.json", ATTEMPT_RULE);
+        append(files, "quests.json", STEP_QUEST);
         return files;
     }
 

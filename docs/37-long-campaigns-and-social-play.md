@@ -282,6 +282,9 @@ declared want of the other person wins without a roll and an offence adds pressu
 of 0, 2 or 4 wins 31, 70 or 93 percent, and one known want raises the first two to 46 and 80. Learning about a person is therefore
 the best preparation. An investigation needs three ways to reach every required discovery, checked when the pack is compiled
 [O6].
+*Written so far (26 December 2026, not run):* attempts (P22.12-A,
+[ADR 0099](adr/0099-an-attempt-shows-its-chance-and-is-rolled-once.md)). They are activities with a check, so an author says where one can be
+made; the page shows the difficulty, the bonus with its reasons and the exact chance first.
 
 **Losing continues the story.** Defeat policies become pack data: wakes elsewhere, captured, something taken, owes a debt, carried
 out by a companion. The stakes are shown before the fight. Encounters must not become more frequent after a loss, a death spiral

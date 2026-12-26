@@ -82,16 +82,26 @@ public final class EventStatements {
                                 + " after " + span(false, seconds) + ".";
             }
             case "ACTIVITY_DONE" -> {
-                // P22.10-C: the author's name for it and, where there are any, the author's words on what the character does.
+                // P22.10-C: the author's name for it and, where there are any, the author's words on what the character does. An attempt
+                // (P22.12-A) also says how it went, with the author's words for it and without a figure.
                 String actor = name(payload, "actorId", names);
                 String activity = token(payload, "name");
                 Long seconds = number(payload, "seconds");
                 String words = payload.has("statement") ? token(payload, "statement") : "";
-                yield actor == null || activity == null || seconds == null || words == null ? null
-                        : it ? actor + " si dedica per " + span(true, seconds) + " a questa attività: \"" + activity + "\"."
+                String result = payload.has("attempt") ? token(payload, "result") : "";
+                boolean success = payload.path("attempt").path("success").asBoolean(false);
+                if (actor == null || activity == null || seconds == null || words == null || result == null
+                        || payload.has("attempt") && !payload.path("attempt").path("success").isBoolean()) {
+                    yield null;
+                }
+                yield it ? actor + " si dedica per " + span(true, seconds) + " a questa attività: \"" + activity + "\"."
                                 + (words.isEmpty() ? "" : " Nel dettaglio: \"" + words + "\"")
+                                + (result.isEmpty() ? "" : (success ? " Il tentativo riesce: \"" : " Il tentativo non riesce: \"")
+                                        + result + "\"")
                         : actor + " spends " + span(false, seconds) + " on this activity: \"" + activity + "\"."
-                                + (words.isEmpty() ? "" : " In detail: \"" + words + "\"");
+                                + (words.isEmpty() ? "" : " In detail: \"" + words + "\"")
+                                + (result.isEmpty() ? "" : (success ? " The attempt succeeds: \"" : " The attempt does not succeed: \"")
+                                        + result + "\"");
             }
             case "MOMENT_BEGAN" -> {
                 // P22.11: the author's words open the scene, and only the player decides in it.
