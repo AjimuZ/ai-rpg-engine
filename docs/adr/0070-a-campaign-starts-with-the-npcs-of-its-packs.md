@@ -16,7 +16,8 @@ nobody to talk to, and only tests ever made the rows these rules need.
    whole pinned closure, at revision 0. `definition_id` is the canonical ID (`pack#id` for a dependency), so any later rule
    finds the actor from its definition.
 2. **The place is the authored `location`.** The compiler already requires it to be the entry of the NPC's schedule in force
-   at 00:00, which is the world time of every new campaign.
+   at 00:00, which is the world time of a new campaign without a calendar. Since P22.10 a calendar can begin later
+   ([ADR 0094](0094-a-calendar-names-the-moments-of-the-one-clock.md)): an NPC with a schedule then starts where the schedule puts it at that hour.
 3. **Secret NPCs are placed too.** Presence is a fact of the world, and who may see it is a question for the perception rules,
    which already hide a secret NPC until it is revealed to the player. Creation discloses nothing.
 4. **The name is stored in the campaign's narrative language**, else in the pack's source language. It does not follow a

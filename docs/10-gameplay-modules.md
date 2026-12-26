@@ -75,7 +75,7 @@ An emergent quest is validated content: it needs an identity, achievable conditi
 
 NPCs have stable identity, goals, personality constraints, current or last known position, beliefs, possessions, and remembered interactions. Background schedules advance only through world-time rules. The engine need not simulate every NPC each minute; evaluate relevant scheduled boundaries lazily and preserve event order.
 
-**The cast of a new campaign (P15.7-A; [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run).** A campaign starts with one actor for every NPC that its packs declare, dependencies included. Each stands at its authored `location` and has its name in the campaign's language. A secret NPC is there too, and the player does not perceive it until something reveals it. Limits:
+**The cast of a new campaign (P15.7-A; [ADR 0070](adr/0070-a-campaign-starts-with-the-npcs-of-its-packs.md); written, not compiled, not run).** A campaign starts with one actor for every NPC that its packs declare, dependencies included. Each stands at its authored `location`, or where its schedule puts it at the hour the campaign begins (P22.10), and has its name in the campaign's language. A secret NPC is there too, and the player does not perceive it until something reveals it. Limits:
 
 - An NPC has no attributes, skills or resources yet. Its `profile` is read by encounters only. Only a merchant has belongings: its goods and
   its money ([docs/09](09-adventure-packs.md#4-definition-model), P17.1-D.2; written, not built, not run).

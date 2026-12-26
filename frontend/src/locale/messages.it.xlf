@@ -3613,6 +3613,15 @@
       <target>Scadenza: <ph id="0" equiv="due" disp="clock" /></target>
       </segment>
     </unit>
+    <unit id="campaign.panels.comingBegun">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:358</note>
+      </notes>
+      <segment>
+        <source>Already begun</source>
+      <target>Già iniziato</target>
+      </segment>
+    </unit>
     <unit id="campaign.panels.comingToday">
       <notes>
         <note category="location">src/app/campaign/campaign-messages.ts:354</note>

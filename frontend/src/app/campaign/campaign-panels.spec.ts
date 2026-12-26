@@ -131,6 +131,7 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     const text = (...moment: Parameters<typeof comingPhrase>) => comingPhrase(...moment).map((run) => run.text).join('');
     expect(text(at(2, 23), at(2, 23), null, 'en')).toBe('Today · Day 2, 23:00');
     expect(text(at(2, 23), at(3, 1), null, 'en')).toBe('Tomorrow · Day 3, 01:00');
+    expect(text(at(4, 0), at(3, 22), null, 'en')).toBe('Already begun · Day 3, 22:00');
     const [event] = COMING.events;
     expect(text(at(2, 2), event.clock, event.calendar, 'en')).toBe('In 3 days · Day 5, 18:00 · Market Day, Dusk');
     expect(comingPhrase(at(2, 2), event.clock, event.calendar, 'en').at(-1)).toEqual({ text: 'Dusk', lang: 'en' });
@@ -140,6 +141,10 @@ describe('Panels wording', /** Pure formatting of the display lines. */ () => {
     const meeting = { ...deadline, starts: at(2, 1) };
     expect(deadlineMessage(meeting, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting with Warden.');
     expect(deadlineMessage({ ...meeting, creditor: null }, 'en')).toBe('You can arrive until Day 2, 03:46. After that, you have missed the meeting.');
+    // A definition ID has at most 128 characters, and one that long must not hide the other panels.
+    const long = `e${'x'.repeat(127)}`;
+    const distant = { ...COMING, events: [{ ...COMING.events[0], eventId: long }] };
+    expect(parsePlayPanels(mutate((body) => { body['coming'] = distant; }), ADVENTURE, CAMPAIGN).coming!.events[0].eventId).toBe(long);
   });
 
   it('describes conditions, stances and promises without claiming truth', /** Stances name how the player holds a statement. */ () => {

@@ -53,6 +53,17 @@ final class Meetings {
             name = Map.copyOf(name);
             Objects.requireNonNull(hours, "hours");
         }
+
+        /**
+         * @param locale {@code en} or {@code it}
+         * @return what the terms and the list of actions call the place: one line of at most {@value #MAX_NAME} characters
+         */
+        TopicRules.Wording label(String locale) {
+            var wording = name.get(locale);
+            String line = wording.text().strip().replaceAll("\\s+", " ");
+            return new TopicRules.Wording(line.codePointCount(0, line.length()) > MAX_NAME
+                    ? line.substring(0, line.offsetByCodePoints(0, MAX_NAME)) : line, wording.locale());
+        }
     }
 
     /**
@@ -118,10 +129,7 @@ final class Meetings {
          * @return the place and the time in one line of that language
          */
         String terms(String locale) {
-            String name = place.name().get(locale).text().strip().replaceAll("\\s+", " ");
-            if (name.codePointCount(0, name.length()) > MAX_NAME) {
-                name = name.substring(0, name.offsetByCodePoints(0, MAX_NAME));
-            }
+            String name = place.label(locale).text();
             String day = slot.day() + (slot.weekday() == null ? "" : " (" + slot.weekday().name().in(locale).text() + ")");
             var from = WorldClock.read(slot.from());
             var until = WorldClock.read(slot.until());

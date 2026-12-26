@@ -586,7 +586,7 @@ public final class ExplorationOptions {
                                 slots.getFirst().part().id())).isPresent()) {
                     continue;
                 }
-                listed.add(new Meeting(person.actorId(), place.location(), words(place.name().get(locale)), slots.stream()
+                listed.add(new Meeting(person.actorId(), place.location(), words(place.label(locale)), slots.stream()
                         .map(slot -> new Slot(slot.day(), slot.part().id(), words(slot.part().name().in(locale)),
                                 slot.weekday() == null ? null : words(slot.weekday().name().in(locale)), slot.from(), slot.until()))
                         .toList()));

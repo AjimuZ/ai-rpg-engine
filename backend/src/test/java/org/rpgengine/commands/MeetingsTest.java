@@ -136,6 +136,7 @@ class MeetingsTest {
         assertEquals("Incontro: Lantern Grove, giorno 2 (Giorno di mercato), notte, dalle 22:00 alle 05:00.", proposal.terms("it"));
         var plain = new Meetings.Proposal("warden", place("\ud83c\udf32".repeat(300), ALWAYS), Meetings.slots(ALWAYS, 0).getFirst(), true);
         assertEquals("Meeting: " + "\ud83c\udf32".repeat(200) + ", day 1, morning, from 05:00 to 12:00.", plain.terms("en"));
+        assertEquals("\ud83c\udf32".repeat(200), plain.place().label("it").text(), "the list of actions shows the same name");
     }
 
     /** Three meetings ahead in all and one with each person; what is promised otherwise takes room only as any promise does. */

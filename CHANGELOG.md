@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Corrections to meetings and to what is coming (P22.10), 26 December 2026
+
+- A meeting that began before midnight and still goes on is shown as "Already begun", no longer as "Today".
+- A place with a very long name no longer hides "What you can do here", and an event with a very long identifier no longer hides the panels.
+- Checked: read; the static analysis of the backend sources and the type check of the page report no error; the repository checks pass. Not
+  checked: no test was executed and no browser showed the page.
+
 ## Unreleased — An evening in Lantern Ford (P22.10, fifth part), 26 December 2026
 
 - The included adventure "Lantern Ford" now begins at dusk, as its opening always said, and has its own days and parts of the day. "What is

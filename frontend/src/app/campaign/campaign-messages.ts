@@ -351,13 +351,15 @@ export function calendarPhrase(calendar: PanelCalendar): Phrase {
 
 /**
  * Return how far away a coming moment is, then the clock and, when the adventure has a calendar, its own words: "In 3 days · Day 6, 18:00 ·
- * Market Day, dusk". Days are counted from midnight to midnight, as the server numbers them.
+ * Market Day, dusk". Days are counted from midnight to midnight, as the server numbers them; a meeting that began before the last midnight
+ * and still goes on has already begun.
  */
 export function comingPhrase(now: PanelClock, moment: PanelClock, calendar: PanelCalendar | null, locale: string): Phrase {
   const days = moment.day - now.day;
-  const when = days <= 0 ? $localize`:@@campaign.panels.comingToday:Today`
-    : days === 1 ? $localize`:@@campaign.panels.comingTomorrow:Tomorrow`
-      : $localize`:@@campaign.panels.comingInDays:In ${new Intl.NumberFormat(locale).format(days)}:days: days`;
+  const when = days < 0 ? $localize`:@@campaign.panels.comingBegun:Already begun`
+    : days === 0 ? $localize`:@@campaign.panels.comingToday:Today`
+      : days === 1 ? $localize`:@@campaign.panels.comingTomorrow:Tomorrow`
+        : $localize`:@@campaign.panels.comingInDays:In ${new Intl.NumberFormat(locale).format(days)}:days: days`;
   const clock = plain(`${when} · ${clockMessage(moment, locale)}`);
   return calendar === null ? clock : [...clock, ...plain(' · '), ...calendarPhrase(calendar)];
 }

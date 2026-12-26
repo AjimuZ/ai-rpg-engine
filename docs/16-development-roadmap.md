@@ -9835,6 +9835,11 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: that the pack compiles, every test, and the evening in a browser.
     - **Left open for P22.10.** Its exit needs `LocalActionResolverTest`, `ClockCommandsTest` and `MeetingsInPlayTest` to run
       ([checks still to run](38-checks-still-to-run.md)). The sample is in English only; the Italian one is P22.17.
+    - **Review of the page and of the sample (26 December 2026).** A separate reading of the page, of Lantern Ford 1.3.0 and of the changed tests found
+      five defects, now corrected: a page test still expected the catalog of before P22.10; the name of a place for a meeting reached the
+      page uncut and could make it refuse the whole list of actions; an event ID of more than 120 characters made it refuse the panels; a
+      meeting that began before midnight was still announced for "today"; and four documents said that every campaign begins at 00:00 with
+      everybody at their `location`. The reading found no error in the sample. Nothing was run.
 - [ ] P22.11 Add authored moments with choices, a limit, a default way out, and named endings. Exit: at most one moment per command,
   stable across a retry, never during a fight.
 - [ ] P22.12 Add attempts, contests and investigations outside fights, and defeat policies that continue the story. Exit: recorded

@@ -958,7 +958,7 @@ function panelComing(value: unknown): PanelComing {
       const name = panelText(row, 'name');
       if (name === null) invalid('name');
       const place = row['place'] === null || row['place'] === undefined ? null : record(row['place'], 'place');
-      return { eventId: token(row, 'eventId'), name, place: place && { id: token(place, 'id', 260), name: panelText(place, 'name') },
+      return { eventId: token(row, 'eventId', 260), name, place: place && { id: token(place, 'id', 260), name: panelText(place, 'name') },
         clock: panelClock(row['clock'], 'clock'), calendar: panelCalendar(row['calendar']) };
     }),
     deadlines: list(source, 'deadlines', MAX_COMING_ROWS).map((entry): PanelDeadline => {
