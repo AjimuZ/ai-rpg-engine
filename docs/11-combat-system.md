@@ -73,8 +73,8 @@ Since P13.2-B the player-safe combat projection lists, outside a fight, the temp
 | --- | --- |
 | Attributes | Force, Finesse, Insight, Resolve; normal supported range 0–6 |
 | Skills | Pack-defined competencies; rank 0–5 |
-| Health maximum | `18 + 3 × Force + 2 × (level - 1)` |
-| Focus maximum | `6 + 2 × Resolve + (level - 1)` for actors using Focus |
+| Health maximum | Declared by the pack, plus what it adds for each level above 1 (2 by default); recommended `16 + 2 × level` |
+| Focus maximum | Declared by the pack for actors using Focus, plus what it adds for each level above 1 (1 by default) |
 | Guard | `10 + Finesse + equipment Guard modifier` |
 | Resistance | `10 + Resolve + supported resistance modifier` |
 | Armor | Flat reduction 0–4 by default; penetration may reduce it to a minimum of zero |
@@ -89,7 +89,7 @@ The same actor used in exploration carries the same health, conditions, inventor
 
 Since P11.3 an equippable item can declare `combat` {`guard`, `armor`, `attack`} ([pack contract](09-adventure-packs.md#4-definition-model)). At entry the worn items' Guard modifiers (together at most `equipmentGuardCap`), armor (together at most `armorMax`) and weapons freeze into the player's profile, each weapon with the player's rank in its skill. Template participants declare `attacks` next to their explicit statistics.
 
-The derived Health/Focus formulas are the default player and companion progression profile. Creature/archetype templates may instead provide explicit validated Health, defenses, attack scores, and resource limits within their catalog threat bands. These overrides are recorded in the frozen creature definition; they cannot be improvised during the fight or applied silently to a player character.
+The pools of the player come from the pack: the maximum of the resource its combat rule names, and `healthPerLevel` and `focusPerLevel` of its growth profile ([pack contract](09-adventure-packs.md#4-definition-model)). Until P22.16-C this table had a formula for each that nothing implemented ([ADR 0110](adr/0110-a-threat-tier-stands-for-a-body.md)). Templates give their participants explicit validated Health, defenses, attack scores, and resource limits; what a threat tier stands for is in [encounters, section 4](12-encounters-and-progression.md#4-initial-threat-heuristic). These values are recorded in the frozen creature definition; they cannot be improvised during the fight or applied silently to a player character.
 
 ## 5. Space: zones
 
@@ -309,7 +309,7 @@ Invalid targets spend nothing; legal misses spend declared costs; armor can abso
 
 ## 17. Provisional numerical defaults
 
-On 23 October 2026 (roadmap P00.4), AI RPG Skirmish was confirmed as the implementable default ruleset. A review of this document, the [gameplay modules](10-gameplay-modules.md), [encounters and progression](12-encounters-and-progression.md), and the [worked combat scenario](20-worked-scenarios.md#3-a-complete-two-round-fight) found every formula and value needed for the first implementation. The worked scenario's derived values (Health 24, Focus 10, Guard 12, threat capacity 8, level-2 maxima 26 and 11, 16 seconds of world time) match the formulas.
+On 23 October 2026 (roadmap P00.4), AI RPG Skirmish was confirmed as the implementable default ruleset. A review of this document, the [gameplay modules](10-gameplay-modules.md), [encounters and progression](12-encounters-and-progression.md), and the [worked combat scenario](20-worked-scenarios.md#3-a-complete-two-round-fight) found every formula and value needed for the first implementation. The worked scenario's derived values (Health 24, Focus 10, Guard 12, threat capacity 8, level-2 maxima 26 and 11, 16 seconds of world time) match the formulas of that day; since P22.16-C the two pools are declared by the pack, and the scenario declares 24 and 10.
 
 The confirmation has two parts:
 
@@ -320,7 +320,7 @@ The confirmation has two parts:
 | --- | --- | --- | --- |
 | Attributes | Force, Finesse, Insight, Resolve; supported range 0–6; creation range 0–4 with an 8-point budget | [§4](#4-default-actor-profile), [creation](10-gameplay-modules.md#4-character-creation) | P11, P13, P18.3 |
 | Skills | Ranks 0–5; creation ranks 0–2 with 6 points; rank cap `min(5, level + 1)` | [§4](#4-default-actor-profile), [advancement](12-encounters-and-progression.md#9-default-advancement-proposal) | P11, P13, P18.3 |
-| Derived pools and defenses | Health `18 + 3 × Force + 2 × (level - 1)`; Focus `6 + 2 × Resolve + (level - 1)`; Guard `10 + Finesse + equipment`; Resistance `10 + Resolve + modifier` | [§4](#4-default-actor-profile) | P11, P18.3 |
+| Derived pools and defenses | Health and Focus declared by the pack, recommended Health `16 + 2 × level`, +2 and +1 per level by default; Guard `10 + Finesse + equipment`; Resistance `10 + Resolve + modifier` | [§4](#4-default-actor-profile) | P11, P18.3 |
 | Defense caps | Armor 0–4; equipment Guard cap +3; situational Guard cap +4; Guard action and Brace +2 under one stacking key; partial cover +2 | [§4](#4-default-actor-profile), [§5](#5-space-zones), [§7](#7-action-economy) | P11, P18.3 |
 | Action economy | 3 AP per activation; 1 reaction per round; Move 1 per edge (difficult terrain 2); Strike 2; Guard 1; Use item 2; Ready/equip 1; Interact 1; Assess 1; Withdraw 2 | [§4](#4-default-actor-profile), [§7](#7-action-economy) | P11, P18.3 |
 | Combat dialogue | One bounded speech-only utterance per player activation at 0 AP; consequential social actions use the supported Interact 1 AP baseline or their explicit definition cost | [§7.1](#71-dialogue-and-scene-changing-intent-during-combat) | P11–P12, P18.3 |
@@ -330,6 +330,7 @@ The confirmation has two parts:
 | Initiative and time | `2d10 + Finesse + Insight`, rolled once; 8 in-world seconds per round; round cap 30 | [§4](#4-default-actor-profile), [§6](#6-initiative-and-round-order), [§13](#13-terminal-conditions) | P11, P18.3 |
 | Range | Same zone, adjacent zone, or two edges away | [§5](#5-space-zones) | P13, P18.3 |
 | Threat heuristic | `baseCapacity = 8 + 2 × (level - 1)`; preparedness `0.55 + 0.30 × health + 0.15 × resource`, clamped to 0.55–1.00; bands 60–80/90–110/120–140/150–170%; costs minor 4, standard 8, elite 12, anchor 20; level scaling `ceil(baseCost × (1 + 0.20 × (level - 1)))`; at most party size + 2 hostile bodies | [encounters §4](12-encounters-and-progression.md#4-initial-threat-heuristic) | P13, P18.3 |
+| Bodies of the threat tiers | Health/Guard/armor/attack/average damage at level 1: minor 9/12/0/+1/4.5, standard 14/12/1/+2/5.5, elite 21/13/1/+3/5.5, anchor 28/13/1/+3/6.5; one growth for all; an author is warned beyond 2 steps for one statistic or 1 for all together | [encounters §4](12-encounters-and-progression.md#4-initial-threat-heuristic) | P22.16, P18.3 |
 | Advancement | Cumulative XP `50 × L × (L - 1)`; awards 10/20/35; one training point per level; one attribute point per even level; attribute cap 6; no default maximum level, which a pack may declare | [advancement](12-encounters-and-progression.md#9-default-advancement-proposal) | P13, P18.3 |
 | Generation and repair | One proposal repair per encounter and per tactic before the deterministic fallback | [§12](#12-legal-actions-and-ai-tactics), [encounters §3](12-encounters-and-progression.md#3-planning-pipeline) | P13 |
 

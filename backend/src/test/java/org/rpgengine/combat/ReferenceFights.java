@@ -12,25 +12,26 @@ import org.rpgengine.combat.EncounterTemplate.Participant;
 import org.rpgengine.combat.EncounterTemplate.Side;
 import org.rpgengine.combat.EncounterTemplate.Threat;
 import org.rpgengine.rules.CombatProfile;
+import org.rpgengine.rules.TierBody;
 import org.rpgengine.rules.ZoneGraph;
 
 /**
- * The party, the opponents and the policies every balance check fights with (P22.16-A, docs/15 section 6). The engine defines no
- * body for a threat tier, so these are the assumption behind each count: whoever changes one changes what the counts mean.
+ * The party, the opponents and the policies every balance check fights with (P22.16-A, docs/15 section 6). The party is the
+ * assumption behind each count: whoever changes it changes what the counts mean. The opponents are the bodies the engine measures
+ * the threat tiers by ({@link TierBody}, P22.16-C).
  *
- * <p>Everybody is level 1 and fights under the default profile, in two open zones one edge apart: the party in {@code near}, the
- * opponents in {@code far}. Nobody has cover, a reaction beside Brace, Focus or an effect.
+ * <p>Everybody has the same level and fights under the default profile, in two open zones one edge apart: the party in {@code near},
+ * the opponents in {@code far}. Nobody has cover, a reaction beside Brace, Focus or an effect.
  *
  * <ul>
- *   <li><b>Party.</b> The player and each ally have 2 in all four roles, which is the whole creation budget, skill 2 with a
- *       {@code 1d6 + force} weapon that permits a strong hit, armor 1 and {@link #HEALTH} Health. Only the player has
- *       {@link #RECOVERY}, which heals 2 for one action point every second round.</li>
- *   <li><b>Opponents.</b> See {@link #opponent}; the standard one is the raider of the first sample.</li>
+ *   <li><b>Party.</b> The player and each ally begin with 2 in all four roles, which is the whole creation budget, skill 2 with a
+ *       {@code 1d6 + force} weapon that permits a strong hit, armor 1 and 18 Health. Each level gives 2 Health. The attribute
+ *       points go to force and finesse in turns, the training points to the skill. Only the player has {@link #RECOVERY}, which
+ *       heals 2 for one action point every second round at every level.</li>
+ *   <li><b>Opponents.</b> See {@link #opponent}.</li>
  * </ul>
  */
 final class ReferenceFights {
-    /** Health of the player and of each ally. */
-    static final int HEALTH = 18;
     /** The player's ability to recover. */
     static final String RECOVERY = "second-wind";
     private static final String NEAR = "near";
@@ -78,6 +79,23 @@ final class ReferenceFights {
      * @return the encounter at entry, everybody unhurt
      */
     static FrozenEncounter fight(int party, List<Threat> roster) {
+        return fight(party, 1, roster);
+    }
+
+    /**
+     * Freeze one reference fight as a fight entered now, everybody at one level.
+     *
+     * @param party the player and the allies together, at least 1
+     * @param level level of the party and of its opponents
+     * @param roster the opponents in roster order
+     * @return the encounter at entry, everybody unhurt
+     */
+    static FrozenEncounter fight(int party, int level, List<Threat> roster) {
+        int health = 16 + 2 * level;
+        // One attribute point on every even level, force first, and no attribute above 6; one training point a level, rank n for n.
+        int force = 2 + Math.min(4, (level / 2 + 1) / 2);
+        int finesse = 2 + Math.min(4, level / 4);
+        int skill = 2 + (level >= 4 ? 1 : 0) + (level >= 8 ? 1 : 0) + (level >= 13 ? 1 : 0);
         var zones = new TreeMap<String, ZoneGraph.Zone>();
         for (String zone : List.of(NEAR, FAR)) {
             zones.put(zone, new ZoneGraph.Zone(zone, Set.of(), ZoneGraph.Cover.NONE, false, 0));
@@ -87,43 +105,47 @@ final class ReferenceFights {
         var participants = new ArrayList<Participant>();
         for (int ally = 1; ally < party; ally++) {
             participants.add(new Participant("ally-" + ally, Side.ALLY, NEAR, null, Threat.STANDARD,
-                    new EncounterTemplate.Stats(HEALTH, 0, 12, 12, 1, roles(2, 2, 2, 2)), List.of(attack(WEAPON, 2, 6, true))));
+                    new EncounterTemplate.Stats(health, 0, 10 + finesse, 12, 1, roles(force, finesse, 2, 2)),
+                    List.of(attack(WEAPON, skill, 6, 0, true))));
         }
         for (Threat threat : roster) {
-            participants.add(opponent(threat.wire() + "-" + (participants.size() + 1), threat));
+            participants.add(opponent(threat.wire() + "-" + (participants.size() + 1), threat, level));
         }
         var template = new EncounterTemplate("reference-fight", "reference", "field", space, NEAR, Set.of(), participants,
                 List.of(new EncounterObjective("win", EncounterObjective.Kind.DEFEAT_HOSTILES, null, null, 0)),
                 OpeningPolicy.INITIATIVE);
         var attributes = new HashMap<String, Long>();
         ATTRIBUTES.values().forEach(attribute -> attributes.put(attribute, 2L));
+        attributes.put(ATTRIBUTES.get("force"), (long) force);
+        attributes.put(ATTRIBUTES.get("finesse"), (long) finesse);
         var library = new FrozenEncounter.Library(
-                Map.of(WEAPON, new EncounterGear(0, 0, SKILL, attack(WEAPON, 0, 6, true)), ARMOR, new EncounterGear(0, 1, null, null)),
+                Map.of(WEAPON, new EncounterGear(0, 0, SKILL, attack(WEAPON, 0, 6, 0, true)), ARMOR, new EncounterGear(0, 1, null, null)),
                 Map.of(), Map.of(RECOVERY, recovery()), Map.of());
         return FrozenEncounter.freeze(new UUID(0, 22), template,
                 CombatProfile.resolve("reference", ATTRIBUTES, "health", null, Map.of()),
-                new FrozenEncounter.PlayerFacts(new UUID(0, 16), attributes, new FrozenEncounter.Pool(HEALTH, HEALTH), null,
-                        List.of(WEAPON, ARMOR), Set.of(), Map.of(SKILL, 2L), Set.of(RECOVERY)),
+                new FrozenEncounter.PlayerFacts(new UUID(0, 16), attributes, new FrozenEncounter.Pool(health, health), null,
+                        List.of(WEAPON, ARMOR), Set.of(), Map.of(SKILL, (long) skill), Set.of(RECOVERY)),
                 null, library);
     }
 
-    /** One opponent of a tier; none of them permits a strong hit, so no single blow decides a fight. */
-    private static Participant opponent(String id, Threat threat) {
-        return switch (threat) {
-            case MINOR -> opponent(id, threat, new EncounterTemplate.Stats(7, 0, 11, 10, 0, roles(1, 1, 1, 0)), 0, 4);
-            case STANDARD -> opponent(id, threat, new EncounterTemplate.Stats(14, 0, 12, 11, 1, roles(1, 1, 1, 1)), 1, 6);
-            case ELITE -> opponent(id, threat, new EncounterTemplate.Stats(22, 0, 13, 12, 1, roles(2, 2, 1, 2)), 1, 6);
-            case ANCHOR -> opponent(id, threat, new EncounterTemplate.Stats(34, 0, 13, 13, 2, roles(2, 2, 2, 3)), 2, 8);
-        };
+    /**
+     * One opponent with exactly the body of its tier and level, finesse and insight 1. Its attack is one die, four sides for a minor
+     * and eight for an anchor, otherwise six, plus what the average damage still needs. None permits a strong hit, so no
+     * single blow decides a fight.
+     */
+    private static Participant opponent(String id, Threat threat, int level) {
+        var body = TierBody.of(threat.wire(), level);
+        int force = (body.attack() + 1) / 2;
+        int sides = threat == Threat.MINOR ? 4 : threat == Threat.ANCHOR ? 8 : 6;
+        int flat = (body.twiceDamage() - sides - 1) / 2 - force;
+        return new Participant(id, Side.HOSTILE, FAR, null, threat,
+                new EncounterTemplate.Stats(body.health(), 0, body.guard(), 11, body.armor(), roles(force, 1, 1, 1)),
+                List.of(attack("club", body.attack() - force, sides, flat, false)));
     }
 
-    private static Participant opponent(String id, Threat threat, EncounterTemplate.Stats stats, int skill, int sides) {
-        return new Participant(id, Side.HOSTILE, FAR, null, threat, stats, List.of(attack("club", skill, sides, false)));
-    }
-
-    /** A melee attack of one die plus force. */
-    private static CombatAttack attack(String id, int skill, int sides, boolean strongHit) {
-        return new CombatAttack(id, "force", skill, 1, sides, "force", 0, 0, 0, CombatAttack.Defense.GUARD, strongHit, null);
+    /** A melee attack of one die plus force and a fixed part. */
+    private static CombatAttack attack(String id, int skill, int sides, int flat, boolean strongHit) {
+        return new CombatAttack(id, "force", skill, 1, sides, "force", flat, 0, 0, CombatAttack.Defense.GUARD, strongHit, null);
     }
 
     /** Heals 2 for one action point every second round, like the recovery ability of both samples. */

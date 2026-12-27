@@ -471,6 +471,36 @@ class CombatPackTest {
         assertEquals("DUPLICATE", refused(judged(mark.replace("]}],", "]},{\"deed\":\"mercy\",\"verdicts\":[\"escape\"]}],"), cause)));
     }
 
+    /** An opponent far from the tier and level it is declared as compiles with a warning; one that fits, and an ally, do not (P22.16-C). */
+    @Test
+    void warnsAboutAnOpponentThatDoesNotFitItsTier() throws Exception {
+        String bandit = "\"zone\":\"yard\",\"threat\":\"standard\"";
+        assertEquals(List.of(), offTier("bandit", bandit, bandit));
+        var minor = offTier("bandit", bandit, "\"zone\":\"yard\",\"threat\":\"minor\"");
+        assertEquals(1, minor.size());
+        assertTrue(minor.getFirst().message().contains("health 14 for about 9"), minor.getFirst().message());
+        assertTrue(minor.getFirst().message().contains("harder"), minor.getFirst().message());
+        assertTrue(minor.getFirst().location().pointer().endsWith("/participants/0/stats"), minor.getFirst().location().pointer());
+        var veteran = offTier("bandit", bandit, "\"zone\":\"yard\",\"threat\":\"standard\",\"level\":8");
+        assertEquals(1, veteran.size());
+        assertTrue(veteran.getFirst().message().contains("of level 8") && veteran.getFirst().message().contains("easier"),
+                veteran.getFirst().message());
+        // The wall cannot be hit and never strikes back; the ally beside it is not compared.
+        assertTrue(offTier("wall", bandit, bandit).getFirst().message().contains("guard 40 for about 12, damage 0 for about 5.5"));
+        assertEquals(List.of(), offTier("porter", bandit, bandit));
+        rejects("SCHEMA", "encounters.json", bandit, bandit + ",\"level\":0", false);
+        rejects("SCHEMA", "encounters.json", bandit, bandit + ",\"level\":21", false);
+    }
+
+    /** The warnings about one opponent after a textual change of every place that matches. */
+    private static List<PackWarning> offTier(String opponent, String from, String to) throws Exception {
+        var files = text(EncounterPack.files());
+        assertTrue(files.get("encounters.json").contains(from), "mutation target missing: " + from);
+        files.put("encounters.json", files.get("encounters.json").replace(from, to));
+        return compile(bytes(files)).warnings().stream().filter(warning -> warning.code().equals("OPPONENT_OFF_TIER")
+                && warning.message().startsWith("'" + opponent + "'")).toList();
+    }
+
     /** A condition can ask how a fight ended, by one verdict or several; without any it asks whether it ended at all (P22.8). */
     @Test
     void readsHowAFightEndedInACondition() throws Exception {

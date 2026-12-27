@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.rpgengine.combat.EncounterTemplate.Threat;
 
@@ -34,18 +35,18 @@ class FightBalanceTest {
      * separate calculation of the same rules, which also repeats the figures of docs/37 section 13 for the first sample.
      */
     enum Measured {
-        ONE_AGAINST_A_STANDARD(1, 99.3, 95.5, STANDARD),
-        ONE_AGAINST_A_STANDARD_AND_A_MINOR(1, 88.0, 74.3, STANDARD, MINOR),
-        ONE_AGAINST_THREE_MINORS(1, 95.1, 86.6, MINOR, MINOR, MINOR),
-        ONE_AGAINST_AN_ELITE(1, 67.7, 42.2, ELITE),
-        ONE_AGAINST_AN_ANCHOR(1, 5.1, 1.1, ANCHOR),
-        TWO_AGAINST_TWO_STANDARDS(2, 99.2, 96.4, STANDARD, STANDARD),
-        TWO_AGAINST_AN_ANCHOR(2, 39.5, 22.1, ANCHOR),
-        THREE_AGAINST_THREE_STANDARDS(3, 99.4, 96.6, STANDARD, STANDARD, STANDARD),
-        THREE_AGAINST_FOUR_STANDARDS(3, 93.3, 79.8, STANDARD, STANDARD, STANDARD, STANDARD),
-        THREE_AGAINST_FIVE_STANDARDS(3, 73.3, 49.0, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD),
-        FOUR_AGAINST_FOUR_STANDARDS(4, 99.4, 96.3, STANDARD, STANDARD, STANDARD, STANDARD),
-        FOUR_AGAINST_FIVE_STANDARDS(4, 95.8, 85.8, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD);
+        ONE_AGAINST_A_STANDARD(1, 96.3, 89.3, STANDARD),
+        ONE_AGAINST_A_STANDARD_AND_A_MINOR(1, 66.3, 49.3, STANDARD, MINOR),
+        ONE_AGAINST_THREE_MINORS(1, 54.2, 35.2, MINOR, MINOR, MINOR),
+        ONE_AGAINST_AN_ELITE(1, 71.6, 46.8, ELITE),
+        ONE_AGAINST_AN_ANCHOR(1, 34.8, 17.0, ANCHOR),
+        TWO_AGAINST_TWO_STANDARDS(2, 95.6, 87.8, STANDARD, STANDARD),
+        TWO_AGAINST_AN_ANCHOR(2, 79.2, 66.4, ANCHOR),
+        THREE_AGAINST_THREE_STANDARDS(3, 95.7, 88.2, STANDARD, STANDARD, STANDARD),
+        THREE_AGAINST_FOUR_STANDARDS(3, 61.0, 44.1, STANDARD, STANDARD, STANDARD, STANDARD),
+        THREE_AGAINST_FIVE_STANDARDS(3, 27.9, 15.2, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD),
+        FOUR_AGAINST_FOUR_STANDARDS(4, 95.5, 87.2, STANDARD, STANDARD, STANDARD, STANDARD),
+        FOUR_AGAINST_FIVE_STANDARDS(4, 66.8, 50.5, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD);
 
         private final int party;
         private final double steady;
@@ -87,7 +88,21 @@ class FightBalanceTest {
             assertTrue(first < before, party + " members win " + first + " percent, " + (party - 1) + " win " + before);
             before = first;
             double now = play(party, roster, ReferenceFights.STEADY).won();
-            assertTrue(now > 97, party + " members win " + now + " percent");
+            assertTrue(now > 90, party + " members win " + now + " percent");
+        }
+    }
+
+    /**
+     * Opponents of the party's own level stay about as hard while everybody grows, which is what the growth of {@link TierBody} is for:
+     * the share against one elite opponent moves around the 72 percent of the first level and never far away from it.
+     */
+    @ParameterizedTest
+    @CsvSource({"4,96.9,70.5", "8,97.9,70.2", "12,95.7,54.3", "14,99.1,79.6", "16,98.4,70.9", "20,99.0,73.7"})
+    void aHigherLevelIsAboutAsHard(int level, double standard, double elite) {
+        for (var expected : Map.of(STANDARD, standard, ELITE, elite).entrySet()) {
+            double won = FightLab.play(ReferenceFights.fight(1, level, List.of(expected.getKey())), ReferenceFights.STEADY,
+                    FIGHTS, SEED).won();
+            assertEquals(expected.getValue(), won, TOLERANCE, "level " + level + " against " + expected.getKey());
         }
     }
 

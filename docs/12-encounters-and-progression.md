@@ -96,6 +96,28 @@ If the actor does not rely on a spendable combat resource, use a resource ratio 
 
 Default base enemy threat costs at level 1: minor 4, standard 8, elite 12, anchor 20. For higher-level templates use `ceil(baseCost × (1 + 0.20 × (level - 1)))` as an initial scaling candidate. Catalog profiles assign bounded health, attack, damage, defense, and ability ranges for each cost and level; changing a profile outside those ranges requires a new reviewed cost. AI cannot declare an arbitrarily strong enemy “minor” to fit the budget.
 
+**What a tier stands for** (P22.16-C, [ADR 0110](adr/0110-a-threat-tier-stands-for-a-body.md); written, not built and not run). `TierBody` holds one body for each tier:
+
+| Tier at level 1 | Health | Guard | Armor | Attack bonus | Average damage |
+| --- | --- | --- | --- | --- | --- |
+| Minor | 9 | 12 | 0 | +1 | 4.5 |
+| Standard | 14 | 12 | 1 | +2 | 5.5 |
+| Elite | 21 | 13 | 1 | +3 | 5.5 |
+| Anchor | 28 | 13 | 1 | +3 | 6.5 |
+
+The attack bonus is the attribute plus the skill, and the damage counts before armor. All tiers grow in the same way:
+
+- Health: a tenth of the first value with each level, rounded down;
+- Guard: 1 more at levels 2, 4, 6, 8, 10 and 14;
+- attack bonus: 1 more at levels 4, 8, 12 and 16;
+- average damage: 1 more at levels 3, 6, 9, 12 and 15;
+- armor does not grow.
+
+An author gives an opponent its tier (`threat`) and level (`level`, 1 when absent). The compiler compares the opponent with that body in steps. One step is one point of Guard, armor, attack bonus or
+average damage, or a quarter of the tier's Health. When one statistic is more than two steps away, or all together more than one, the report has the warning
+`OPPONENT_OFF_TIER` with the values of both. The comparison takes the best bonus and the highest average of all attacks. It assumes the default combat profile and leaves out Resistance, range,
+penetration, strong hits, reactions, conditions and what a hit applies. Allies are not compared.
+
 Threat totals are necessary but insufficient. Also limit hostile active bodies to at most party size plus two by default, prevent unsupported repeated control effects, cap area damage and burst combinations, and reject inaccessible invulnerable targets. Boss phases count their complete expected action economy and resources. A solo anchor with extra activations must pay for those activations explicitly.
 
 **Implemented (P13.1-A).** `ThreatBudget.of(snapshot)` derives the following, and `check(roster)` admits a list of hostile bodies (ID, tier, level) only when it has no finding:
@@ -106,7 +128,7 @@ Threat totals are necessary but insufficient. Also limit hostile active bodies t
 
 Findings come in a fixed order: `NO_ACTIVE_PARTY`, then per entry in roster order `INVALID_ID`, `RESERVED_ID` (`player`), `DUPLICATE_ID` and `LEVEL_OUT_OF_RANGE`, then `EMPTY_ROSTER`, `TOO_MANY_HOSTILES` and `OVER_BUDGET` or `UNDER_BUDGET`. A roster below the band is refused too, so a proposal cannot misstate the selected difficulty. Consequence: one fresh level-1 actor has a Gentle band of 4.8–6.4 that no level-1 cost meets (a level-2 minor, cost 5, does), a calibration point for P18.3.
 
-Not implemented: catalog statistic bands per tier (so a strong body declared "minor" is not caught yet), control, area and burst caps, extra activations, reinforcement phases (P13.3) and template allies. Ammunition is recorded but does not change capacity. Inaccessible and invulnerable targets are refused since P13.3-A (section 5).
+Since P22.16-C the author of a strong body declared "minor" is warned, as described above; the budget itself still counts the tier, and every opponent as level 1. Not implemented: control, area and burst caps, extra activations, reinforcement phases (P13.3) and template allies. Ammunition is recorded but does not change capacity. Inaccessible and invulnerable targets are refused since P13.3-A (section 5).
 
 ## 5. Feasibility and fairness checks
 
@@ -199,7 +221,7 @@ Default challenge awards are 10 for a minor meaningful challenge, 20 for a stand
 
 Each gained level grants one training point. Every even level grants one attribute point. Attributes cap at six. A skill's supported rank cap is `min(5, level + 1)`; buying the next rank costs that new rank in training points and requires its declared prerequisite. Initial creation uses its own six-point skill allocation with ranks 0–2. Abilities may require skill ranks, a teacher/discovery, or an advancement choice, but their requirements are structured.
 
-Health maximum increases by two per gained level through its formula; Focus maximum increases by one. Current pools do **not** automatically increase or refill when their maxima rise. Attribute changes may alter maxima through formulas; current values are clamped only if a maximum decreases. Award XP after encounter settlement, open advancement choices at the next safe boundary, and do not interrupt a frozen encounter to change its mechanical profile.
+Health maximum increases by two per gained level and Focus maximum by one, unless the growth profile of the pack says otherwise. Current pools do **not** automatically increase or refill when their maxima rise. Attribute changes may alter maxima through formulas; current values are clamped only if a maximum decreases. Award XP after encounter settlement, open advancement choices at the next safe boundary, and do not interrupt a frozen encounter to change its mechanical profile.
 
 If an award crosses multiple thresholds, record every gained level and entitlement exactly once. Unspent choices remain pending. The UI previews effects before a purchase and commits a validated purchase operation. A new ability is not usable until that operation succeeds.
 

@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.CombatProfile;
+import org.rpgengine.rules.TierBody;
 
 /**
  * The party's mechanical capabilities that encounter planning reads before entry (P13.1, docs/12 section 2): the content
@@ -48,7 +49,7 @@ public record CapabilitySnapshot(String packHash, String profileHash, long sourc
      * Highest level or power tier the threat heuristic accepts (an engine bound that keeps every capacity and cost small,
      * not a calibrated progression cap).
      */
-    public static final int LEVEL_MAX = 20;
+    public static final int LEVEL_MAX = TierBody.LEVEL_MAX;
     /** Most companions one snapshot can hold: a fight holds at most this many non-player participants. */
     public static final int COMPANIONS_MAX = CombatProfile.PARTICIPANTS_MAX;
 

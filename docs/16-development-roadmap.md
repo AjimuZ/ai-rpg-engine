@@ -10192,8 +10192,24 @@ old packs working unchanged, and ships in English and Italian.
     - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, migration V59 on a database with a fight in progress, and the calculated shares on the real scheduler.
+      The hosted run of its commit passed every job on 27 December 2026 ([docs/38](38-checks-still-to-run.md)): the tests, V59 on an empty database and the shares.
+      A database with a fight in progress stays open.
     - **Left open.** No sample declares a companion in a fight yet, so only the fights of other packs change. With companions the bands are now too easy.
     - **Next.** Rule 2: companions may go on when the player falls. It needs a decision of the player for each round, because one command may only draw so many dice.
+  - P22.16-C, what a threat tier stands for, 27 December 2026 (written, not built and not run).
+    - **Why before rule 2.** The difficulty counts the tier an author gives an opponent, and nothing said what a tier is. The bands cannot be set without it.
+    - **Delivered.** Rules 4 and 5 of docs/37 ([ADR 0110](adr/0110-a-threat-tier-stands-for-a-body.md)). `TierBody` has one body for each tier and one growth for twenty
+      levels. An opponent may declare its `level`. The compiler warns with `OPPONENT_OFF_TIER` when an opponent does not fit. Health and Focus are declared by the
+      pack, and the two formulas nobody had implemented are gone from docs/11.
+    - **Decided while writing.** A range for each statistic was not enough: with every statistic at its upper edge the calculated share against an elite falls from 72 to 4 percent. So
+      the statistics are compared in steps, and their sum counts.
+    - Tests (new and changed, not executed): `TierBodyTest`; `CombatPackTest` for the warning and the level; `SampleBalanceTest`, both samples fit;
+      `FightBalanceTest`, with the new bodies and six higher levels.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, and the calculated shares on the real scheduler.
+    - **Left open.** The level is read by the warning only. The party of the reference fights is an assumption. No pack has opponents above level 1.
+    - **Next.** Rule 6: `threat-heuristic/2`, with the level, bands checked by a test, and a word about the danger before a fight.
 - [ ] P22.17 Ship a social reference adventure in both languages that never requires a fight. Exit: it is completed from the page
   without combat, and an Italian reader reviews its text.
 

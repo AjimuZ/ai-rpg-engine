@@ -44,6 +44,15 @@ class SampleBalanceTest {
                 Map.of("force", "might", "finesse", "awareness", "insight", "awareness", "resolve", "might"));
     }
 
+    /** The opponents of both samples fit the threat tier they are declared as (P22.16-C). */
+    @Test
+    void theOpponentsFitTheirTier() throws Exception {
+        for (String folder : List.of("/sample-adventure", "/sample-adventure-2")) {
+            assertEquals(List.of(), compile(folder).warnings().stream()
+                    .filter(warning -> warning.code().equals("OPPONENT_OFF_TIER")).toList(), folder);
+        }
+    }
+
     /**
      * The fantasy sample shows growth, loot and a shop (P13.6-H): the fight and both quests are worth 35 experience, together just
      * above the 100 of level two; the raider leaves its cudgel; and one resident sells tea and a cloak for the marks a new

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — What an "elite" opponent is (P22.16, third part), 27 December 2026
+
+- For authors: each threat tier now stands for a body with Health, Guard, armor, attack bonus and average damage, and it grows with the level
+  ([encounters, section 4](docs/12-encounters-and-progression.md#4-initial-threat-heuristic)). When an opponent does not fit the tier it is declared as, the report of the pack has the warning
+  `OPPONENT_OFF_TIER` and says which values differ. The pack can still be installed and played.
+- For authors: an opponent can declare its `level`, from 1 to 20. Only the warning reads it for now.
+- For authors: Health and Focus are what the pack declares, plus what it adds for each level. The documents no longer mention formulas that were never used.
+- No fight changes. The opponents of both sample adventures fit their tier.
+- Checked: read; the static analysis of the backend sources, which builds nothing, reports no error; the repository checks pass. Not checked: the new
+  tests were not executed when this was written.
+
 ## Unreleased — Opponents no longer all strike at you (P22.16, second part), 27 December 2026
 
 - In a fight with companions the opponents now share their strikes out: each one goes for whoever is nearest and, among those equally near, for whoever was

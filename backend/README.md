@@ -1629,6 +1629,15 @@ counts the strikes aimed at each participant in the round ([ADR 0109](../docs/ad
 
 Tests: `CombatRevisionTest` (5, pure) and `FightBalanceTest`, which plays the reference fights of docs/15 through `FightLab`.
 
+## The body of a threat tier (P22.16-C)
+
+`rules/TierBody` holds the statistics each threat tier stands for and their growth over twenty levels, and compares an opponent with them: `strays` lists the statistics more than two steps
+away, `lean` says whether all together make it harder or easier. It is exact integer arithmetic. `PackCompiler` asks it for every hostile participant and warns with
+`OPPONENT_OFF_TIER`; nothing else in the engine reads it yet ([ADR 0110](../docs/adr/0110-a-threat-tier-stands-for-a-body.md)). `ReferenceFights` builds its opponents from it, so whoever changes a body
+changes the expected shares of `FightBalanceTest` and the tables of docs/12 and docs/15.
+
+Tests: `TierBodyTest` (6, pure), `CombatPackTest` and `SampleBalanceTest` for the warning, `FightBalanceTest` for the shares.
+
 ## Knowledge-scoped tactic candidates and the tactic contract (P12.3-A)
 
 `combat/TacticCandidates.menu(state)` is a pure function of an `EncounterState` at a standing non-player participant's
@@ -1817,7 +1826,7 @@ read back.
 Test: `ThreatBudgetTest` (10).
 
 Limits: only encounter preparation (P13.2-C.4) uses the check, and it is off by default. There are no
-catalog statistic bands per tier, control, area or burst caps, or reinforcement phases (objective reachability and hard counters
+control, area or burst caps, or reinforcement phases (objective reachability and hard counters
 followed in P13.3-A, below). No migration, route or command changed.
 
 ### Template-bounded encounter proposals (P13.2-A)

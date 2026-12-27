@@ -21,6 +21,7 @@ import org.rpgengine.knowledge.KnowledgeView;
 import org.rpgengine.rules.CheckRules;
 import org.rpgengine.rules.CombatProfile;
 import org.rpgengine.rules.CreativeBounds;
+import org.rpgengine.rules.TierBody;
 import org.rpgengine.rules.WorldCalendar;
 import org.rpgengine.rules.WorldClock;
 import org.rpgengine.rules.ZoneGraph;
@@ -1124,18 +1125,19 @@ public final class PackCompiler {
          * penetration, range up to the profile's {@code maxRangeEdges} (0 is melee), the defense it is compared against
          * and whether it permits a strong hit. Closes the object.
          */
-        private void attack(Fields attack) {
+        private Blow attack(Fields attack) {
             var roles = new HashSet<>(CombatProfile.ROLES);
-            attack.choice("attribute", roles, null);
+            String attribute = attack.choice("attribute", roles, null);
             Fields damage = attack.object("damage", true);
-            damage.integer("count", 1, CombatProfile.ATTACK_DICE_MAX, 1);
-            damage.integer("sides", 2, CombatProfile.ATTACK_SIDES_MAX, null);
+            int count = damage.integer("count", 1, CombatProfile.ATTACK_DICE_MAX, 1);
+            int sides = damage.integer("sides", 2, CombatProfile.ATTACK_SIDES_MAX, null);
             var contributions = new HashSet<>(roles);
             contributions.add("none");
+            String contribution = attribute;
             if (damage.has("attribute")) {
-                damage.choice("attribute", contributions, null);
+                contribution = damage.choice("attribute", contributions, null);
             }
-            damage.integer("flat", CombatProfile.ATTACK_FLAT_MIN, CombatProfile.ATTACK_FLAT_MAX, 0);
+            int flat = damage.integer("flat", CombatProfile.ATTACK_FLAT_MIN, CombatProfile.ATTACK_FLAT_MAX, 0);
             damage.close();
             attack.integer("penetration", 0, CombatProfile.ATTACK_PENETRATION_MAX, 0);
             attack.integer("range", 0, combatProfile.value("maxRangeEdges"), 0);
@@ -1149,6 +1151,42 @@ public final class PackCompiler {
                 effect.close();
             }
             attack.close();
+            return new Blow(attribute, contribution, count * (sides + 1) + 2 * flat);
+        }
+
+        /**
+         * What an attack does by itself, for the comparison with a threat tier (P22.16-C).
+         *
+         * @param attribute role added to the attack score
+         * @param contribution role added to the damage, or {@code none}
+         * @param twiceAverage twice the average of its dice and its flat modifier
+         */
+        private record Blow(String attribute, String contribution, int twiceAverage) { }
+
+        /**
+         * Warn about an opponent that does not fit the tier it is declared as (P22.16-C, ADR 0110). It is not an error: the author may
+         * want exactly that fight, and packs sealed before the comparison existed must still load.
+         *
+         * @param participant hostile participant
+         * @param tier declared threat tier
+         * @param level declared level
+         * @param body its statistics and the best of its attacks
+         */
+        private void tier(Fields participant, String tier, int level, TierBody body) {
+            var expected = TierBody.of(tier, level);
+            var strays = body.strays(expected);
+            int lean = body.lean(expected);
+            if (strays.isEmpty() && lean == 0) {
+                return;
+            }
+            var told = strays.isEmpty() ? List.of(TierBody.Statistic.values()) : strays;
+            String compared = told.stream().map(statistic -> statistic.name().toLowerCase(java.util.Locale.ROOT) + " "
+                    + body.shown(statistic) + " for about " + expected.shown(statistic))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            warnings.add(new PackWarning("OPPONENT_OFF_TIER", participant.document().location(participant.at("stats")),
+                    "'" + participant.id("id", true) + "' does not fit a '" + tier + "' opponent of level " + level + ": " + compared
+                            + (lean == 0 ? "" : ". Taken together it is " + (lean > 0 ? "harder" : "easier") + " than that")
+                            + ". The difficulty of a prepared fight counts the tier, not the statistics"));
         }
 
         /**
@@ -1454,25 +1492,31 @@ public final class PackCompiler {
                 String side = participant.choice("side", Set.of("ally", "hostile"), null);
                 String zone = zoneRef(participant, "zone", zones);
                 participant.ref("npc", Set.of("npc"), false);
-                participant.choice("threat", Set.of("minor", "standard", "elite", "anchor"), "standard");
+                String tier = participant.choice("threat", Set.copyOf(TierBody.TIERS), "standard");
+                int level = participant.integer("level", 1, TierBody.LEVEL_MAX, 1);
                 Fields stats = participant.object("stats", true);
-                stats.integer("health", 1, 999, null);
+                int health = stats.integer("health", 1, 999, null);
                 stats.integer("focus", 0, 999, 0);
-                stats.integer("guard", 0, 40, null);
+                int guard = stats.integer("guard", 0, 40, null);
                 stats.integer("resistance", 0, 40, null);
-                stats.integer("armor", 0, combatProfile.value("armorMax"), 0);
+                int armor = stats.integer("armor", 0, combatProfile.value("armorMax"), 0);
+                var roles = new HashMap<String, Integer>(Map.of("none", 0));
                 for (String role : CombatProfile.ROLES) {
-                    stats.integer(role, CombatProfile.ROLE_MIN, CombatProfile.ROLE_MAX, 0);
+                    roles.put(role, stats.integer(role, CombatProfile.ROLE_MIN, CombatProfile.ROLE_MAX, 0));
                 }
                 stats.close();
                 // Declared attacks (P11.3): explicit like the statistics, a participant without any passes its turns.
                 var attacks = new HashSet<String>();
+                int bonus = 0;
+                int damage = 0;
                 for (Fields attack : participant.objects("attacks", 0, CombatProfile.ATTACKS_MAX)) {
                     if (!attacks.add(attack.id("id", true))) {
                         throw attack.fail("DUPLICATE", "id", "Attack ID already defined for this participant");
                     }
-                    attack.integer("skill", 0, CombatProfile.ATTACK_SKILL_MAX, 0);
-                    attack(attack);
+                    int skill = attack.integer("skill", 0, CombatProfile.ATTACK_SKILL_MAX, 0);
+                    Blow blow = attack(attack);
+                    bonus = Math.max(bonus, skill + roles.get(blow.attribute()));
+                    damage = Math.max(damage, blow.twiceAverage() + 2 * roles.get(blow.contribution()));
                 }
                 // Reactions and entry conditions (P11.4): Brace is every participant's, first by default.
                 policy(participant.object("brace", false));
@@ -1513,6 +1557,7 @@ public final class PackCompiler {
                 }
                 if (side.equals("hostile")) {
                     hostiles++;
+                    tier(participant, tier, level, new TierBody(health, guard, armor, bonus, damage));
                 }
                 int capacity = zones.get(zone).capacity();
                 if (occupancy.merge(zone, 1, Integer::sum) > capacity && capacity > 0) {

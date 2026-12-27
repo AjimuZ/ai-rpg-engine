@@ -379,8 +379,9 @@ ready-made characters of a pack and preselects the first one
 2. Allies may continue when the player falls, if the template says so.
 3. One small ability for Resolve (heal) and one for Insight (precise damage). The gap between the best and the worst build falls
    from 56 to 9 points at pool 24.
-4. A declared Health pool that grows with level (*start*: 16 + 2 per level) replaces the unimplemented formula.
-5. Statistic bands per threat tier and one growth table per level, first as warnings for authors.
+4. A declared Health pool that grows with level (*start*: 16 + 2 per level) replaces the unimplemented formula. (Written in P22.16-C.)
+5. Statistic bands per threat tier and one growth table per level, first as warnings for authors. (Written in P22.16-C as one body for each tier and a distance in steps,
+   [ADR 0110](adr/0110-a-threat-tier-stands-for-a-body.md).)
 6. `threat-heuristic/2`: 25 percent cost per level and a Gentle band from 50 percent. A danger word is shown before entry, and a
    fight above Hard needs a way out [W3].
 7. Morale: when the leader falls, half the side is down or one opponent is left, a recorded check may make them flee or offer terms.
