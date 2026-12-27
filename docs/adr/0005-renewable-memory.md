@@ -10,6 +10,8 @@
 
 **Implementation note (28 October 2026):** P09.5 implements the resume protocol. At startup, after every operation, presentation, job and scheduler recovery and before HTTP, one memory reconciliation pass diagnoses each campaign's pinned content, discards unusable operational checkpoints and recaptures them from canonical state (a divergent checkpoint also invalidates every earlier summary, because canonical state wins), invalidates summaries built from a revision the campaign no longer has, requests replacements for stale summary histories when summaries are enabled and counts narration still owed. A campaign whose sealed pinned closure is missing, corrupt or built for another ruleset pauses mutation (409 `COMMAND_DEPENDENCIES_MISSING`) without substituting another pack. The resume card reads location, known co-present actors, resources, the pending decision kind and the actions awaiting narration from committed state without advancing time ([docs/08 section 10](../08-memory-and-continuity.md#p095-restart-reconciliation-missing-dependencies-and-the-resume-card)).
 
+**Implementation note (27 December 2026):** P22.13-B changes when a summary is written and when it is stale: pressure instead of a count, and a changed record or another language no longer takes it away ([ADR 0105](0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)).
+
 ## Context
 
 Long campaigns cannot fit forever in a model thread. The source design separates structured state, events, and summaries; the demo demonstrates periodic context renewal with file-based rehydration.

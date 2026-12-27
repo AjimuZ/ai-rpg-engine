@@ -46,9 +46,9 @@ import tools.jackson.databind.json.JsonMapper;
  *       checkpoint (identity, revision, hash) part of the result. The hash is recorded durably by
  *       the session journal and never rendered into the block, because it digests privileged data.
  *       Any other status is reported and the block rests on canonical state alone.</li>
- *   <li><b>Summaries.</b> For public and privileged audiences a summary of the uncovered tail is
- *       requested ({@link MemorySummaries#request} with {@code force}); it is produced later by the
- *       bounded worker and serves the next renewal. The block uses whatever summary is usable now.</li>
+ *   <li><b>Summaries.</b> The block uses the summary that is usable now and asks for none (P22.13-B): under the default pressure
+ *       the events no summary tells yet are few enough to stand beside it, unless many of them are long. What does not fit is the
+ *       oldest of them, and the envelope says how much was left out.</li>
  *   <li><b>Envelope.</b> One assembly for the scope's own role and audience under the
  *       {@link #budget rehydration budget}, summaries included. A context too large for that budget
  *       is {@code context-too-large}; nothing is truncated.</li>
@@ -90,16 +90,14 @@ public class SessionRehydration implements Rehydrator {
     private final JdbcTemplate jdbc;
     private final ContextAssembler assembler;
     private final OperationalCheckpoints checkpoints;
-    private final MemorySummaries summaries;
     private final TransactionTemplate snapshot;
 
     /** Wire storage and the memory services; missing beans fail startup. */
     public SessionRehydration(JdbcTemplate jdbc, PlatformTransactionManager manager, ContextAssembler assembler,
-            OperationalCheckpoints checkpoints, MemorySummaries summaries) {
+            OperationalCheckpoints checkpoints) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.assembler = Objects.requireNonNull(assembler, "assembler");
         this.checkpoints = Objects.requireNonNull(checkpoints, "checkpoints");
-        this.summaries = Objects.requireNonNull(summaries, "summaries");
         snapshot = new TransactionTemplate(Objects.requireNonNull(manager, "manager"));
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -107,9 +105,10 @@ public class SessionRehydration implements Rehydrator {
     }
 
     /**
-     * Rehydration budget: 6,400 input tokens (well under the standard 12,000, because the task's
+     * Rehydration budget: 7,600 input tokens (well under the standard 12,000, because the task's
      * own context follows), with room for state, obligations, a little knowledge, a history that holds
-     * the turning points beside a summary (P22.13-A), and no planning assumptions (planners receive
+     * the turning points (P22.13-A), a summary and the {@value MemorySettings#PRESSURE} short events that may
+     * be told by none (P22.13-B), and no planning assumptions (planners receive
      * their plans through their own contract). About 1,000 of them are the fixed parts of an envelope; without that room the
      * history, which gives way first, could not hold the list and anything beside it.
      *
@@ -120,9 +119,9 @@ public class SessionRehydration implements Rehydrator {
         allowances.put(Section.STATE, 1_200);
         allowances.put(Section.OBLIGATIONS, 800);
         allowances.put(Section.KNOWLEDGE, 500);
-        allowances.put(Section.HISTORY, 2_600);
+        allowances.put(Section.HISTORY, 3_800);
         allowances.put(Section.PLANNING, 0);
-        return new ContextBudget(6_400, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
+        return new ContextBudget(7_600, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
     }
 
     @Override
@@ -150,13 +149,6 @@ public class SessionRehydration implements Rehydrator {
         boolean unsafe = capture != null && capture.outcome() == OperationalCheckpoints.Capture.Outcome.UNSAFE_BOUNDARY;
         if (unsafe && deferrable) {
             return new Deferred(UNSAFE_BOUNDARY);
-        }
-        if (scope.audience().kind() != Audience.Kind.CHARACTER) {
-            try {
-                summaries.request(campaign, scope.audience(), true);
-            } catch (RuntimeException ignored) {
-                // Summaries are an aid; their absence never blocks a renewal.
-            }
         }
         try {
             for (int attempt = 0; attempt < 2; attempt++) {

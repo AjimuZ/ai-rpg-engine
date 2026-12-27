@@ -71,7 +71,7 @@ class AdventureIsolationTest extends AdventureIsolationFixture {
             assertEquals(org.rpgengine.memory.MemorySummaries.Freshness.Status.BEHIND,
                     summaries.freshness(scope.summary()).status());
             assertEquals(org.rpgengine.memory.MemorySummaries.Request.Outcome.THROTTLED, boundedSummaries(2)
-                    .request(scope.campaign(), org.rpgengine.inference.session.Audience.PRIVILEGED, true).outcome());
+                    .request(scope.campaign(), org.rpgengine.inference.session.Audience.PRIVILEGED).outcome());
         }
         assertLimitsSurvive(world, background);
     }

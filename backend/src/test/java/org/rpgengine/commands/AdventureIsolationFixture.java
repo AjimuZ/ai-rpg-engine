@@ -228,7 +228,7 @@ abstract class AdventureIsolationFixture {
         World world = new World(withPendingJob(fantasySummarized), withPendingJob(salvageSummarized));
         for (Scope scope : world.scopes()) {
             assertEquals(MemorySummaries.Request.Outcome.THROTTLED, boundedSummaries(2).request(scope.campaign(),
-                    Audience.PRIVILEGED, true).outcome(), "both worlds' pending jobs fill the installation-wide bound");
+                    Audience.PRIVILEGED).outcome(), "both worlds' pending jobs fill the installation-wide bound");
         }
         assertEquals(0, count("presentation_event"), "no real turn produces cues yet, so this world proves nothing about them");
         return assertLimitsAreOwnerWide(world);
@@ -373,7 +373,7 @@ abstract class AdventureIsolationFixture {
                 Clock.systemUTC(), () -> 0.5);
         scheduler.recover();
         var summarizer = new ContinuitySummarizer(jdbc, summaries, assembler, new ContractRunner(scheduler, Clock.systemUTC()));
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(scope.campaign(), Audience.PUBLIC, true).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(scope.campaign(), Audience.PUBLIC).outcome());
         port.then(seen -> MemoryContinuityTest.summarized(seen, body -> body.put("summary", scope.genre().summary())));
         var processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
         assertEquals(ContinuitySummarizer.Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
@@ -388,7 +388,7 @@ abstract class AdventureIsolationFixture {
     /** Leave one public summary job queued over a newer public event. */
     private Scope withPendingJob(Scope scope) {
         command(scope, new TypedCommand.Wait(60));
-        var requested = summaries().request(scope.campaign(), Audience.PUBLIC, true);
+        var requested = summaries().request(scope.campaign(), Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
         return new Scope(scope.directory(), scope.adventure(), scope.revision(), scope.campaign(), scope.player(),
                 scope.warden(), scope.summary(), requested.jobId(), null, scope.lantern());
@@ -658,10 +658,10 @@ abstract class AdventureIsolationFixture {
         return boundedSummaries(MemorySettings.defaults().maxPending());
     }
 
-    /** @return summaries with an installation-wide bound on unfinished jobs */
+    /** @return summaries due for every new event, with an installation-wide bound on unfinished jobs */
     protected MemorySummaries boundedSummaries(int bound) {
-        return new MemorySummaries(jdbc, manager, MemorySettings.defaults().withSummaries(true).withMaxPending(bound),
-                Clock.systemUTC());
+        return new MemorySummaries(jdbc, manager, MemorySettings.defaults().withSummaries(true).withPressure(1)
+                .withMaxPending(bound), Clock.systemUTC());
     }
 
     // ---------------------------------------------------------------- folders

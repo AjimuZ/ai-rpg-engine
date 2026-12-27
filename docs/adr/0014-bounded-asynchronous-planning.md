@@ -95,6 +95,11 @@ range). A summary built from a revision the campaign no longer has is stale (`ro
 invalidated once, so a later history that reaches the same numbers cannot revive it; selective
 revalidation is unchanged otherwise.
 
+P22.13-B (27 December 2026) replaces three rules of the notes above for summaries
+([ADR 0105](0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)): a failed stretch is asked for
+once more before it is left out, a changed row version of a record no longer makes a summary stale, and a renewed
+session requests none. The queue, the job table, the fenced leases and the caps are unchanged.
+
 Planned AP-01–AP-12 cover selective staleness, query phantoms, admission races, duplicate workers, fencing, cancellation/EOF/restart, play-before-plan fallback, world-time separation, secret sinks, cross-adventure fairness/restore, author constraints and bilingual A/B/C evaluation. Compare single narration, narration plus planning, and optional review with measured quality, p50/p95 latency, usage and waste. P03.6 covers only the storage/admission subset above. P07.6 adds the transactional scope/content/author/typed-dependency gate and activation through ordinary commands, with deterministic real-PostgreSQL evidence for the AP-01–AP-05 admission assertions and AP-08's no-canonical-change rule; no full AP acceptance or superiority is claimed. Evidence, proposed objectives, ownership and source links are in the [planning specification](../28-asynchronous-narrative-planning.md).
 
 P08.7 (28 October 2026) implements the minimum bounded planner contract and fallback that

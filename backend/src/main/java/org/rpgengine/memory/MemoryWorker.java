@@ -20,11 +20,11 @@ import org.springframework.stereotype.Component;
  *       on later passes), skipping any campaign not at a safe boundary, and prunes each to
  *       {@link MemorySettings#checkpointRetention()} checkpoints;</li>
  *   <li>when summaries are enabled, asks for a public continuity summary for at most
- *       {@value #CAMPAIGNS} campaigns (the request policy decides whether one is due) and runs at
- *       most one summary job, which may hold the thread for the contract budget plus margin while
- *       the fair scheduler serves interactive work first.</li>
+ *       {@value #CAMPAIGNS} campaigns whose narration is not still being written (the request policy
+ *       decides whether one is due) and runs at most one summary job, which may hold the thread for
+ *       the contract budget plus margin while the fair scheduler serves interactive work first.</li>
  * </ol>
- * Privileged summaries are requested by their privileged callers, not by this sweep, so the default
+ * This sweep asks for no privileged summaries, and nothing else does today, so the
  * background cost is one audience. A failing pass is reported by exception class only and the next
  * pass retries; durable rows, not this thread, decide what is owed. The thread runs only when
  * {@code engine.memory.worker.enabled} (default true) allows it; the test configuration drives
@@ -114,9 +114,10 @@ public class MemoryWorker implements SmartLifecycle {
                 }
             }
             if (summaries.settings().summariesEnabled()) {
-                for (UUID campaign : jdbc.queryForList("select id from campaign order by random() limit ?", UUID.class,
+                for (UUID campaign : jdbc.queryForList("select c.id from campaign c where not exists(select 1 from presentation_job p "
+                        + "where p.campaign_id = c.id and p.status in ('QUEUED', 'RUNNING')) order by random() limit ?", UUID.class,
                         CAMPAIGNS)) {
-                    summaries.request(campaign, Audience.PUBLIC, false);
+                    summaries.request(campaign, Audience.PUBLIC);
                 }
                 summarizer.processNext(holder);
             }

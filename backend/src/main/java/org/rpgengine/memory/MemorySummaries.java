@@ -38,29 +38,29 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Freshness</b> ({@link #freshness}, {@link #usableWithin}) is computed, never stored:
  * <ul>
- *   <li>{@code STALE} when the campaign's recovery generation changed (restore), the output locale
- *       or its locale or glossary revision changed, the campaign is behind the summary's source
- *       revision or event high-water mark (rolled back without a generation change, P09.5), a
- *       supplied knowledge record changed or vanished since
- *       (belief or claim supersession, truth determination, commitment resolution: each steps
- *       the record's row version), or a later {@code memory_invalidation} names one of its
- *       events, sources or entities, or the whole campaign. A stale summary is never assembled
- *       into a context.</li>
+ *   <li>{@code STALE} when the campaign's recovery generation changed (restore), the campaign is behind the summary's
+ *       source revision or event high-water mark (rolled back without a generation change, P09.5), or a later
+ *       {@code memory_invalidation} names one of its events, sources or entities, or the whole campaign: what it tells is no
+ *       longer what happened. A stale summary is never assembled into a context.</li>
  *   <li>{@code BEHIND} when it is otherwise valid but newer public events exist; its coverage stays
  *       precise and the assembler adds the recent events beside it.</li>
  *   <li>{@code CURRENT} otherwise.</li>
  * </ul>
- * Broad query-scope epochs are not used for freshness: a sighting epoch steps on almost every
- * action, which would make every summary stale for no reason (ADR 0014: revalidate the relevant
- * dependencies instead of everything).
+ * <b>Play that goes on makes no summary stale</b> (P22.13-B, ADR 0105): a summary tells what happened, and a promise kept later does not
+ * change that it was made. Records it was given that changed since ({@link Freshness#moved}) only silence its notes about them. A summary
+ * written before the story changed its language stays usable too, labelled with its own language, as earlier narration is.
  *
  * <p><b>Jobs</b> are bounded: one unfinished job per campaign and audience (database index), at
  * most {@link MemorySettings#maxPending()} unfinished jobs installation-wide (checked under an
  * advisory lock), at most 32 events per job, {@link MemorySettings#maxAttempts()} fenced attempts,
- * a finite claim window, and no automatic retry of a range whose job already failed. A job is
- * requested after {@link MemorySettings#interval()} significant actions or at a scene boundary.
- * A failed job never invalidates a committed action and never blocks a command; context assembly
- * then uses the recent-event window and the operational checkpoint.
+ * and a finite claim window. <b>Pressure</b> decides when one is due (P22.13-B, {@link #due}): when
+ * {@link MemorySettings#pressure()} events are told by no summary, while a renewed session still has room for them, or from half
+ * of that on when a scene ends. A stretch between two summaries, left by a correction, is due at once. At most
+ * {@value #MAX_PER_TURN} jobs start between two events of a campaign and
+ * {@link MemorySettings#dailyAttempts()} attempts in 24 hours. After a failed job the audience rests for an hour. A stretch whose text
+ * failed {@value #FAILURES} times is left out for good, and one the runtime failed on as often is left out for a day.
+ * A failed job never invalidates a committed action and never blocks a command;
+ * context assembly then uses the recent-event window and the operational checkpoint.
  *
  * <p><b>Ordering.</b> Recording a summary and writing an invalidation take the same per-campaign
  * advisory transaction lock, so invalidation sequences become visible in order per campaign and a
@@ -72,8 +72,37 @@ public class MemorySummaries {
     public static final int MAX_RANGE = 32;
     /** Most invalidation references per call. */
     public static final int MAX_INVALIDATION_REFS = 64;
-    /** Newest summaries examined when looking for a usable one. */
-    static final int USABLE_SCAN = 8;
+    /** Most jobs of one audience that start between two events of a campaign. */
+    static final int MAX_PER_TURN = 2;
+    /** Failed jobs after which a stretch of events is left out of the summaries. */
+    static final int FAILURES = 2;
+    /** How long an audience rests after a failed job. */
+    static final Duration REST = Duration.ofHours(1);
+    /** The time {@link MemorySettings#dailyAttempts()} counts over. */
+    static final Duration DAY = Duration.ofDays(1);
+    /** Events that end a scene whoever they are about; the player's character walking to another place does too. */
+    private static final Set<String> SCENE_ENDS = Set.of("ENCOUNTER_SETTLED", "QUEST_COMPLETED", "QUEST_FAILED", "ENDING_REACHED");
+    /**
+     * Condition on a summary {@code m} joined with its campaign {@code c}: it is not stale. It says in one query for all summaries what
+     * {@link #evaluate} explains for one, and the two must agree.
+     */
+    private static final String NOT_STALE = "m.campaign_generation = c.recovery_generation and m.source_revision <= c.state_revision and "
+            + "m.event_high_water <= c.event_sequence and not exists(select 1 from memory_invalidation i where i.campaign_id = "
+            + "m.campaign_id and i.sequence > m.invalidation_high_water and (cardinality(i.refs) = 0 or i.refs && (array(select 'event:' "
+            + "|| e from unnest(m.covered_events) e) || array(select s ->> 'ref' from jsonb_array_elements(m.sources) s) || array(select "
+            + "x #>> '{}' from jsonb_array_elements(m.entity_refs) x))))";
+    /**
+     * The stretches of a campaign that need no summary now, as {@code told(low, high)}: those a usable summary tells and those that
+     * failed too often. A refused text counts for good. A runtime that failed counts for {@link #DAY}: the stretch may be what it fails
+     * on, so later ones go first, but it may as well be the runtime. A job that nothing answered, that never ended or whose sources moved
+     * says nothing about its stretch. Arguments: campaign, audience, campaign, audience, a day ago, {@link #FAILURES}.
+     */
+    private static final String TOLD = "with told as (select m.covered_from as low, m.covered_to as high from memory_summary m join "
+            + "campaign c on c.id = m.campaign_id where m.campaign_id = ? and m.audience = ? and " + NOT_STALE + " union all select "
+            + "j.range_from, max(j.range_to) from memory_summary_job j join campaign c on c.id = j.campaign_id and c.recovery_generation = "
+            + "j.campaign_generation where j.campaign_id = ? and j.audience = ? and j.status = 'FAILED' and j.failure_code not in "
+            + "('RUNTIME_UNAVAILABLE', 'LEASE_EXPIRED', 'EXPIRED', 'STALE_SOURCE', 'GENERATION_RETIRED') and (j.failure_code <> "
+            + "'RUNTIME_FAILED' or j.updated_at > ?) group by j.range_from having count(*) >= ?) ";
     private static final Set<String> AUDIENCES = Set.of("public", "privileged");
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final Pattern REASON = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
@@ -110,19 +139,15 @@ public class MemorySummaries {
     }
 
     /**
-     * Request a continuity summary of an audience's uncovered public events when the policy says
-     * one is due. Never waits for inference and never writes canonical state.
+     * Request a continuity summary of the oldest public events no summary of the audience tells, when one is due and no ceiling is
+     * reached. Never waits for inference and never writes canonical state.
      *
      * @param campaign campaign identity
      * @param audience {@link Audience#PUBLIC} or {@link Audience#PRIVILEGED}
-     * @param force request even when fewer than {@link MemorySettings#interval()} significant
-     *        actions and no scene boundary are uncovered
-     * @return DISABLED (summaries off, nothing written), PENDING (an unfinished job exists),
-     *         UP_TO_DATE (no uncovered public event), NOT_DUE, GAVE_UP (a job for exactly this range
-     *         already failed), THROTTLED (installation bound reached) or REQUESTED with the new job
+     * @return what happened, with the new job when one was requested; see {@link Request.Outcome}
      * @throws IllegalArgumentException for a character audience or an unknown campaign
      */
-    public Request request(UUID campaign, Audience audience, boolean force) {
+    public Request request(UUID campaign, Audience audience) {
         Objects.requireNonNull(campaign, "campaign");
         String wire = audienceWire(audience);
         if (!settings.summariesEnabled()) {
@@ -149,36 +174,38 @@ public class MemorySummaries {
             if (!pending.isEmpty()) {
                 return pending.getFirst();
             }
-            long frontier = usableWithin(jdbc, campaign, wire).map(Usable::coveredTo).orElse(0L);
-            var uncovered = jdbc.query("select sequence, operation_id, event_type, payload ->> 'actorId' from "
-                    + "campaign_event where campaign_id = ? and visibility = 'PUBLIC' and sequence > ? order by sequence "
-                    + "limit ?", (row, index) -> new Object[] {row.getLong(1), row.getObject(2, UUID.class),
-                            row.getString(3), row.getString(4)}, campaign, frontier, MAX_RANGE);
-            if (uncovered.isEmpty()) {
+            Gap gap = gap(campaign, wire, now);
+            // One event more than a summary may tell shows whether the last command goes on beyond it.
+            var untold = jdbc.query("select sequence, operation_id, event_type, payload ->> 'actorId' from campaign_event where "
+                    + "campaign_id = ? and visibility = 'PUBLIC' and sequence > ? and sequence < ? order by sequence limit ?",
+                    (row, index) -> new Untold(row.getLong(1), row.getObject(2, UUID.class), endsScene(row.getString(3),
+                            row.getString(4), player)), campaign, gap.after(), gap.before(), MAX_RANGE + 1);
+            if (untold.isEmpty()) {
                 return new Request(Request.Outcome.UP_TO_DATE, null, 0, 0);
             }
-            long from = (long) uncovered.getFirst()[0];
-            long to = (long) uncovered.getLast()[0];
-            var operations = new LinkedHashSet<UUID>();
-            boolean scene = false;
-            for (Object[] event : uncovered) {
-                if (event[1] != null) {
-                    operations.add((UUID) event[1]);
-                }
-                // The player character changing location is the scene boundary of exploration play.
-                scene |= "ACTOR_MOVED".equals(event[2]) && player != null && player.toString().equals(event[3]);
-            }
-            if (!force && operations.size() < settings.interval() && !scene) {
+            int due = due(untold, gap.closed(), settings.pressure());
+            long from = untold.getFirst().sequence();
+            long to = untold.get(due == 0 ? untold.size() - 1 : due - 1).sequence();
+            if (due == 0) {
                 return new Request(Request.Outcome.NOT_DUE, null, from, to);
             }
-            // A range cancelled because its events were rolled back was never attempted, so events
-            // that later reuse those sequences may be summarized.
-            Integer failed = jdbc.queryForObject("select count(*) from memory_summary_job where campaign_id = ? "
-                    + "and campaign_generation = ? and audience = ? and range_from = ? and range_to = ? "
-                    + "and status in ('FAILED', 'CANCELLED') and failure_code <> 'RANGE_UNAVAILABLE'", Integer.class,
-                    campaign, generation, wire, from, to);
-            if (failed != null && failed > 0) {
-                return new Request(Request.Outcome.GAVE_UP, null, from, to);
+            // A job that expired was cut off, as when the game was closed: that is no reason to wait.
+            boolean resting = jdbc.query("select status = 'FAILED' and failure_code not in ('EXPIRED', 'LEASE_EXPIRED') and updated_at > "
+                    + "? from memory_summary_job where campaign_id = ? and campaign_generation = ? and audience = ? order by created_at "
+                    + "desc, id limit 1", (row, index) -> row.getBoolean(1), Timestamp.from(now.minus(REST)), campaign, generation,
+                    wire).stream().anyMatch(rests -> rests);
+            if (resting) {
+                return new Request(Request.Outcome.RESTING, null, from, to);
+            }
+            Integer started = jdbc.queryForObject("select count(*) from memory_summary_job where campaign_id = ? and campaign_generation "
+                    + "= ? and audience = ? and attempt_count > 0 and created_at > (select created_at from campaign_event where "
+                    + "campaign_id = ? order by sequence desc limit 1)", Integer.class, campaign, generation, wire, campaign);
+            if (started != null && started >= MAX_PER_TURN) {
+                return new Request(Request.Outcome.TURN_LIMIT, null, from, to);
+            }
+            int left = settings.dailyAttempts() - spent(campaign, now);
+            if (left <= 0) {
+                return new Request(Request.Outcome.DAILY_LIMIT, null, from, to);
             }
             Integer unfinished = jdbc.queryForObject("select count(*) from memory_summary_job where status in "
                     + "('QUEUED', 'RUNNING')", Integer.class);
@@ -189,10 +216,77 @@ public class MemorySummaries {
             jdbc.update("insert into memory_summary_job (id, adventure_id, campaign_id, campaign_generation, audience, "
                     + "range_from, range_to, status, max_attempts, due_at, expires_at, created_at, updated_at) values "
                     + "(?, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?)", id, adventure, campaign, generation, wire, from, to,
-                    settings.maxAttempts(), Timestamp.from(now), Timestamp.from(now.plus(settings.timeToLive())),
+                    Math.min(settings.maxAttempts(), left), Timestamp.from(now), Timestamp.from(now.plus(settings.timeToLive())),
                     Timestamp.from(now), Timestamp.from(now));
             return new Request(Request.Outcome.REQUESTED, id, from, to);
         }));
+    }
+
+    /**
+     * How many of the oldest untold events the next summary tells. A command is told whole, unless it goes on beyond what a summary may
+     * tell and fewer events than half of the pressure come before it: a summary of those alone would be worth little.
+     *
+     * @param untold the oldest events no summary tells, in order, at least one and at most {@link #MAX_RANGE} + 1
+     * @param closed whether a later stretch is already told, so that no event can join these
+     * @param pressure number of untold events that need a summary, 1 to {@link #MAX_RANGE}
+     * @return up to the end of the last scene when that is at least half of {@code pressure}; otherwise, under pressure, up to the last
+     *         command that fits; a closed stretch that fits is told whole; 0 when nothing is due yet
+     */
+    static int due(List<Untold> untold, boolean closed, int pressure) {
+        if (closed && untold.size() <= MAX_RANGE) {
+            return untold.size();
+        }
+        int most = Math.min(untold.size(), MAX_RANGE);
+        int least = (pressure + 1) / 2;
+        int commands = 0;
+        int scenes = 0;
+        boolean ends = false;
+        for (int taken = 1; taken <= most; taken++) {
+            Untold last = untold.get(taken - 1);
+            ends |= last.scene();
+            if (taken < untold.size() && last.operation() != null && last.operation().equals(untold.get(taken).operation())) {
+                continue;
+            }
+            commands = taken;
+            if (ends) {
+                scenes = taken;
+                ends = false;
+            }
+        }
+        if (scenes >= least) {
+            return scenes;
+        }
+        if (most < pressure) {
+            return 0;
+        }
+        return commands >= least ? commands : most;
+    }
+
+    /** @return whether an event ends a scene; {@code actor} is whom it is about, {@code player} the player's character */
+    private static boolean endsScene(String type, String actor, UUID player) {
+        return SCENE_ENDS.contains(type) || "ACTOR_MOVED".equals(type) && player != null && player.toString().equals(actor);
+    }
+
+    /** @return the first stretch of a campaign that no summary of the audience tells; open at its end when nothing later is told */
+    private Gap gap(UUID campaign, String audience, Instant now) {
+        Timestamp yesterday = Timestamp.from(now.minus(DAY));
+        return jdbc.query(TOLD + "select reached, low from (select low, coalesce(max(high) over (order by low, high rows between "
+                + "unbounded preceding and 1 preceding), 0) as reached from told) edges where low > reached + 1 and exists(select 1 "
+                + "from campaign_event e where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.sequence > reached and "
+                + "e.sequence < low) order by low limit 1", (row, index) -> new Gap(row.getLong(1), row.getLong(2)), campaign,
+                audience, campaign, audience, yesterday, FAILURES, campaign).stream().findFirst().orElseGet(() -> new Gap(
+                        Objects.requireNonNull(jdbc.queryForObject(TOLD + "select coalesce(max(high), 0) from told", Long.class,
+                                campaign, audience, campaign, audience, yesterday, FAILURES)), Long.MAX_VALUE));
+    }
+
+    /**
+     * @return attempts a campaign has used in the last 24 hours, an unfinished job counted with all it may use. Of an attempt only the
+     *         outcome of a job's last one is known: when nothing answered that one, it is not counted
+     */
+    private int spent(UUID campaign, Instant now) {
+        return Objects.requireNonNull(jdbc.queryForObject("select coalesce(sum(case when status in ('QUEUED', 'RUNNING') then "
+                + "max_attempts when failure_code = 'RUNTIME_UNAVAILABLE' then attempt_count - 1 else attempt_count end), 0) from "
+                + "memory_summary_job where campaign_id = ? and created_at > ?", Integer.class, campaign, Timestamp.from(now.minus(DAY))));
     }
 
     /**
@@ -419,9 +513,8 @@ public class MemorySummaries {
     }
 
     /**
-     * Newest summary of an audience that is not stale, read through the caller's connection so the
-     * context assembler can use it inside its own snapshot. At most {@value #USABLE_SCAN} newest
-     * summaries of the current generation are examined.
+     * The summary of an audience that tells the newest events and is not stale, read through the caller's connection so the
+     * context assembler can use it inside its own snapshot.
      *
      * @param jdbc storage, inside the caller's transaction
      * @param campaign campaign identity
@@ -429,39 +522,30 @@ public class MemorySummaries {
      * @return the usable summary with its freshness, or empty
      */
     public static Optional<Usable> usableWithin(JdbcTemplate jdbc, UUID campaign, String audience) {
-        var candidates = jdbc.query("select m.id from memory_summary m join campaign c on c.id = m.campaign_id and "
-                + "c.recovery_generation = m.campaign_generation where m.campaign_id = ? and m.audience = ? "
-                + "order by m.covered_to desc, m.created_at desc limit ?", (row, index) -> row.getObject(1, UUID.class),
-                campaign, audience, USABLE_SCAN);
-        for (UUID id : candidates) {
-            Freshness freshness = evaluate(jdbc, id);
-            if (freshness.status() != Freshness.Status.STALE) {
-                return Optional.of(jdbc.query("select covered_from, covered_to, covered_events, locale, source_revision, "
-                        + "body::text, entity_refs::text from memory_summary where id = ?", (row, index) -> {
-                            var covered = new ArrayList<Long>();
-                            for (Long sequence : (Long[]) row.getArray(3).getArray()) {
-                                covered.add(sequence);
-                            }
-                            var entities = new ArrayList<String>();
-                            JSON.readTree(row.getString(7)).forEach(node -> entities.add(node.asString()));
-                            return new Usable(id, row.getLong(1), row.getLong(2), List.copyOf(covered), row.getString(4),
-                                    row.getLong(5), JSON.readTree(row.getString(6)), List.copyOf(entities), freshness);
-                        }, id).getFirst());
-            }
-        }
-        return Optional.empty();
+        return jdbc.query("select m.id from memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and "
+                + "m.audience = ? and " + NOT_STALE + " order by m.covered_to desc, m.created_at desc, m.id limit 1",
+                (row, index) -> row.getObject(1, UUID.class), campaign, audience).stream().findFirst().map(id -> {
+                    Freshness freshness = evaluate(jdbc, id);
+                    return jdbc.query("select covered_from, covered_to, covered_events, locale, source_revision, "
+                            + "body::text, entity_refs::text from memory_summary where id = ?", (row, index) -> {
+                                var covered = new ArrayList<Long>();
+                                for (Long sequence : (Long[]) row.getArray(3).getArray()) {
+                                    covered.add(sequence);
+                                }
+                                var entities = new ArrayList<String>();
+                                JSON.readTree(row.getString(7)).forEach(node -> entities.add(node.asString()));
+                                return new Usable(id, row.getLong(1), row.getLong(2), List.copyOf(covered), row.getString(4),
+                                        row.getLong(5), JSON.readTree(row.getString(6)), List.copyOf(entities), freshness);
+                            }, id).getFirst();
+                });
     }
 
     /** Freshness of one stored summary; see the class description. */
     static Freshness evaluate(JdbcTemplate jdbc, UUID summary) {
-        var rows = jdbc.query("select m.campaign_id, m.campaign_generation <> c.recovery_generation, m.locale <> "
-                + "coalesce(p.narrative_locale, w.source_locale) or m.locale_revision <> coalesce(p.locale_revision, 0), "
-                + "m.glossary_revision <> coalesce(p.glossary_revision, 0), m.covered_to, m.source_revision > "
-                + "c.state_revision or m.event_high_water > c.event_sequence from memory_summary m join campaign c "
-                + "on c.id = m.campaign_id join adventure_workspace w on w.id = c.adventure_id left join "
-                + "presentation_campaign_settings p on p.campaign_id = c.id where m.id = ?", (row, index) -> new Object[] {
-                        row.getObject(1, UUID.class), row.getBoolean(2), row.getBoolean(3), row.getBoolean(4),
-                        row.getLong(5), row.getBoolean(6)}, summary);
+        var rows = jdbc.query("select m.campaign_id, m.campaign_generation <> c.recovery_generation, m.covered_to, m.source_revision > "
+                + "c.state_revision or m.event_high_water > c.event_sequence from memory_summary m join campaign c on c.id = "
+                + "m.campaign_id where m.id = ?", (row, index) -> new Object[] {row.getObject(1, UUID.class), row.getBoolean(2),
+                        row.getLong(3), row.getBoolean(4)}, summary);
         if (rows.isEmpty()) {
             throw new IllegalArgumentException("unknown summary");
         }
@@ -470,37 +554,31 @@ public class MemorySummaries {
         if ((boolean) row[1]) {
             reasons.add("generation");
         }
-        if ((boolean) row[2]) {
-            reasons.add("locale");
-        }
-        if ((boolean) row[3]) {
-            reasons.add("glossary");
-        }
         // P09.5: the campaign no longer has the revision or the events the summary was built from
         // (state rolled back without a generation change), so its covered events and sources may
         // be gone or describe another history.
-        if ((boolean) row[5]) {
+        if ((boolean) row[3]) {
             reasons.add("rolled-back");
         }
-        // A supplied record whose row version moved (or that vanished) was superseded, determined or resolved.
-        jdbc.queryForList("select s ->> 'ref' from memory_summary m cross join jsonb_array_elements(m.sources) s "
+        // A supplied record whose row version moved (or that vanished) was superseded, determined or resolved since. The summary still
+        // tells what happened; only what it noted about that record is out of date.
+        List<String> moved = jdbc.queryForList("select s ->> 'ref' from memory_summary m cross join jsonb_array_elements(m.sources) s "
                 + "where m.id = ? and (s ->> 'version')::bigint is distinct from (case split_part(s ->> 'ref', ':', 1) "
                 + "when 'belief' then (select b.row_version from knowledge_belief b where b.campaign_id = m.campaign_id "
                 + "and b.id = split_part(s ->> 'ref', ':', 2)::uuid) when 'claim' then (select k.row_version from "
                 + "knowledge_claim k where k.campaign_id = m.campaign_id and k.id = split_part(s ->> 'ref', ':', 2)::uuid) "
                 + "when 'commitment' then (select a.row_version from actor_commitment a where a.campaign_id = m.campaign_id "
-                + "and a.id = split_part(s ->> 'ref', ':', 2)::uuid) end) order by 1", String.class, summary)
-                .forEach(ref -> reasons.add("source:" + ref));
+                + "and a.id = split_part(s ->> 'ref', ':', 2)::uuid) end) order by 1", String.class, summary);
         jdbc.queryForList("select distinct i.reason from memory_summary m join memory_invalidation i on i.campaign_id = "
                 + "m.campaign_id and i.sequence > m.invalidation_high_water where m.id = ? and (cardinality(i.refs) = 0 "
                 + "or i.refs && (array(select 'event:' || e from unnest(m.covered_events) e) || array(select s ->> 'ref' "
                 + "from jsonb_array_elements(m.sources) s) || array(select x #>> '{}' from jsonb_array_elements(m.entity_refs) x))) "
                 + "order by 1", String.class, summary).forEach(reason -> reasons.add("invalidated:" + reason));
         int uncovered = jdbc.queryForObject("select count(*) from (select 1 from campaign_event where campaign_id = ? and "
-                + "visibility = 'PUBLIC' and sequence > ? limit 1000) newer", Integer.class, row[0], row[4]);
+                + "visibility = 'PUBLIC' and sequence > ? limit 1000) newer", Integer.class, row[0], row[2]);
         Freshness.Status status = !reasons.isEmpty() ? Freshness.Status.STALE
                 : uncovered > 0 ? Freshness.Status.BEHIND : Freshness.Status.CURRENT;
-        return new Freshness(status, List.copyOf(reasons), uncovered);
+        return new Freshness(status, List.copyOf(reasons), List.copyOf(moved), uncovered);
     }
 
     /**
@@ -561,13 +639,53 @@ public class MemorySummaries {
      *
      * @param outcome what happened
      * @param jobId new or pending job; null otherwise
-     * @param rangeFrom first uncovered event sequence considered (0 when none)
-     * @param rangeTo last uncovered event sequence considered (0 when none)
+     * @param rangeFrom first untold event sequence considered (0 when none)
+     * @param rangeTo last event sequence of the summary that is due or was refused, otherwise the last considered (0 when none)
      */
     public record Request(Outcome outcome, UUID jobId, long rangeFrom, long rangeTo) {
-        /** Request outcomes; see {@link MemorySummaries#request}. */
+        /** Request outcomes; only {@link #REQUESTED} writes. */
         public enum Outcome {
-            DISABLED, PENDING, UP_TO_DATE, NOT_DUE, GAVE_UP, THROTTLED, REQUESTED
+            /** Summaries are off. */
+            DISABLED,
+            /** The audience has an unfinished job. */
+            PENDING,
+            /** Every public event is told, or is left out after it failed too often. */
+            UP_TO_DATE,
+            /** The untold events are still few and end no scene. */
+            NOT_DUE,
+            /** The audience's newest job failed less than an hour ago, and not because it was cut off. */
+            RESTING,
+            /** The campaign has had its jobs since its newest event. */
+            TURN_LIMIT,
+            /** The campaign has used the attempts of the last 24 hours. */
+            DAILY_LIMIT,
+            /** The installation has as many unfinished jobs as it may have. */
+            THROTTLED,
+            /** A new job waits. */
+            REQUESTED
+        }
+    }
+
+    /**
+     * A public event no summary tells.
+     *
+     * @param sequence its sequence
+     * @param operation the command it belongs to, or null
+     * @param scene whether it ends a scene
+     */
+    record Untold(long sequence, UUID operation, boolean scene) {
+    }
+
+    /**
+     * A stretch of a campaign's events that no summary tells.
+     *
+     * @param after the last told sequence before it, 0 at the beginning
+     * @param before the first told sequence after it, {@link Long#MAX_VALUE} when there is none
+     */
+    private record Gap(long after, long before) {
+        /** @return whether a later stretch is told already, so that no new event can join this one */
+        boolean closed() {
+            return before != Long.MAX_VALUE;
         }
     }
 
@@ -645,11 +763,11 @@ public class MemorySummaries {
      * Freshness of a summary now.
      *
      * @param status CURRENT, BEHIND or STALE
-     * @param reasons why it is stale ({@code generation}, {@code locale}, {@code glossary},
-     *        {@code rolled-back}, {@code source:<ref>}, {@code invalidated:<reason>}); empty unless stale
+     * @param reasons why it is stale ({@code generation}, {@code rolled-back}, {@code invalidated:<reason>}); empty unless stale
+     * @param moved references of supplied records that changed since, whose notes no longer hold; they do not make it stale
      * @param uncoveredEvents newer public events, counted up to 1,000
      */
-    public record Freshness(Status status, List<String> reasons, int uncoveredEvents) {
+    public record Freshness(Status status, List<String> reasons, List<String> moved, int uncoveredEvents) {
         /** Freshness statuses. */
         public enum Status {
             CURRENT, BEHIND, STALE

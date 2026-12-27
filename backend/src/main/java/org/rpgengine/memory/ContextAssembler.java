@@ -75,8 +75,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>Continuity summary</b> (P09.3): for public and privileged audiences, the audience's newest
  * summary that is not stale ({@link MemorySummaries#usableWithin}) is an optional history candidate
  * labelled {@link Standing#SUMMARY} with its exact coverage and freshness ({@code current} or
- * {@code behind}). It never replaces state or events; a request may exclude it, as the summarizer
- * does.
+ * {@code behind}). Its notes about a promise or a belief that changed since are left out (P22.13-B). It never replaces state or
+ * events; a request may exclude it, as the summarizer does.
  *
  * <p><b>Turning points</b> (P22.13-A, ADR 0104): the same two audiences may also be given the events the story rests on
  * ({@link Milestones}) as one optional history item labelled {@link Standing#MILESTONE}, oldest first, each in the words of the present
@@ -749,8 +749,8 @@ public class ContextAssembler {
             var data = fields("coveredEvents", usable.coveredEvents().stream().map(sequence -> "event:" + sequence)
                             .toList(), "freshness", usable.freshness().status().name().toLowerCase(java.util.Locale.ROOT),
                     "newerEvents", usable.freshness().uncoveredEvents(), "sourceRevision", usable.sourceRevision(),
-                    "summary", body.path("summary").asString(), "obligations", notes(body.path("obligations")),
-                    "uncertainties", notes(body.path("uncertainties")));
+                    "summary", body.path("summary").asString(), "obligations", notes(body.path("obligations"),
+                            usable.freshness().moved()), "uncertainties", notes(body.path("uncertainties"), usable.freshness().moved()));
             drafts.add(new Draft("summary:" + usable.id(), Section.HISTORY, Standing.SUMMARY, false, usable.locale(),
                     data, List.of(), Set.copyOf(usable.entityRefs()), usable.sourceRevision(), null, 3));
         });
@@ -783,10 +783,15 @@ public class ContextAssembler {
         }
     }
 
-    /** @return stored summary notes as ordered {@code ref}/{@code note} maps */
-    private static List<Map<String, Object>> notes(JsonNode notes) {
+    /** @return stored summary notes as ordered {@code ref}/{@code note} maps, without those about a record that changed since */
+    private static List<Map<String, Object>> notes(JsonNode notes, List<String> moved) {
         var out = new ArrayList<Map<String, Object>>();
-        notes.forEach(note -> out.add(fields("ref", note.path("ref").asString(), "note", note.path("note").asString())));
+        for (JsonNode note : notes) {
+            String ref = note.path("ref").asString();
+            if (!moved.contains(ref)) {
+                out.add(fields("ref", ref, "note", note.path("note").asString()));
+            }
+        }
         return out;
     }
 

@@ -79,6 +79,7 @@ import org.rpgengine.memory.MemoryReconciliation;
 import org.rpgengine.memory.MemorySettings;
 import org.rpgengine.memory.MemorySummaries;
 import org.rpgengine.memory.MemorySummaries.Freshness;
+import org.rpgengine.memory.MemoryWorker;
 import org.rpgengine.memory.OperationalCheckpoints;
 import org.rpgengine.memory.OperationalCheckpoints.Capture;
 import org.rpgengine.memory.OperationalCheckpoints.Verification;
@@ -109,11 +110,12 @@ import static org.junit.jupiter.api.Assertions.*;
  * fair scheduler.
  *
  * <p>The suite proves that operational checkpoints are deterministic, hash-verified, taken only at
- * safe boundaries and bounded; that summary jobs are requested by the interval and scene policy,
- * deduplicated, bounded, retried and failed without touching canonical state; that a recorded
- * summary has exact coverage and versioned sources, stays inside its audience and is assembled as a
- * labelled, optional {@code summary} item; and that freshness detects newer events, source changes,
- * explicit invalidations, locale changes and a restore-style generation change.
+ * safe boundaries and bounded; that summary jobs are requested under pressure and at the end of a
+ * scene (P22.13-B), deduplicated, bounded, retried and failed without touching canonical state; that
+ * a recorded summary has exact coverage and versioned sources, stays inside its audience and is
+ * assembled as a labelled, optional {@code summary} item; that freshness detects newer events,
+ * explicit invalidations and a restore-style generation change while play that goes on leaves a
+ * summary usable; and that a stretch a correction took away is told again.
  *
  * <p>P09.4 cases prove renewal triggers, session records and rehydration. P09.5 cases prove restart
  * reconciliation (docs/08 section 10): unusable checkpoints are replaced from canonical state,
@@ -262,7 +264,7 @@ class MemoryContinuityTest {
     }
 
     /**
-     * Summaries are requested only after the interval of significant actions (or a scene boundary),
+     * Summaries are requested only under pressure (or at the end of a scene, from half of it on),
      * deduplicated while pending, and recorded with exactly the supplied events, every supplied
      * source with its row version and the named entities. The public summarizer never sees the
      * secret, and the recorded summary is assembled as a labelled, optional item for the public
@@ -271,16 +273,16 @@ class MemoryContinuityTest {
     @Test
     void summariesAreDuePerPolicyAndRecordPreciseSourceLinkedCoverage() {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true));
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(8));
         var summarizer = summarizer(summaries);
-        for (int index = 0; index < 4; index++) {
+        while (publicEvents().size() < 7) {
             execute(new TypedCommand.Wait(60));
         }
-        assertEquals(MemorySummaries.Request.Outcome.NOT_DUE, summaries.request(campaign, Audience.PUBLIC, false).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.NOT_DUE, summaries.request(campaign, Audience.PUBLIC).outcome());
         execute(new TypedCommand.Wait(60));
-        var requested = summaries.request(campaign, Audience.PUBLIC, false);
+        var requested = summaries.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
-        var again = summaries.request(campaign, Audience.PUBLIC, false);
+        var again = summaries.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.PENDING, again.outcome());
         assertEquals(requested.jobId(), again.jobId(), "a pending job is deduplicated");
         var publicEvents = publicEvents();
@@ -309,8 +311,7 @@ class MemoryContinuityTest {
         sources.forEach(source -> assertTrue(source.path("version").isNumber()));
         assertTrue(((String) row.get("body")).contains(SUMMARY));
         assertEquals(Freshness.Status.CURRENT, summaries.freshness(processed.summaryId()).status());
-        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE,
-                summaries.request(campaign, Audience.PUBLIC, true).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, summaries.request(campaign, Audience.PUBLIC).outcome());
 
         var envelope = assembled(AiRole.NARRATOR, Audience.PUBLIC);
         ContextItem summary = only(envelope, Standing.SUMMARY);
@@ -328,32 +329,40 @@ class MemoryContinuityTest {
         assertEquals(Freshness.Status.BEHIND, behind.status());
         assertEquals(1, behind.uncoveredEvents());
         assertEquals("behind", only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY).fields().get("freshness"));
-        assertEquals(MemorySummaries.Request.Outcome.NOT_DUE, summaries.request(campaign, Audience.PUBLIC, false).outcome());
+        execute(new TypedCommand.Wait(60));
+        execute(new TypedCommand.Wait(60));
+        assertEquals(MemorySummaries.Request.Outcome.NOT_DUE, summaries.request(campaign, Audience.PUBLIC).outcome());
 
-        // The player moving is a scene boundary: a summary is due after a single action.
+        // The player's character walking to another place ends a scene: half of the pressure is enough.
         execute(new TypedCommand.Move("grove"));
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC, false)
-                .outcome());
+        var scene = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, scene.outcome());
+        assertEquals(nextPublic(publicEvents.getLast()), scene.rangeFrom());
+        assertEquals(publicEvents().getLast(), scene.rangeTo());
     }
 
     /**
-     * A summary becomes stale, and leaves every context, when a supplied source changes, when an
-     * invalidation names what it covers, when the narrative locale changes and when a restore-style
-     * generation change retires it; an unrelated invalidation does not touch it. A source changing
-     * between assembly and recording is caught under the lock, and the attempt is retried.
+     * Play that goes on leaves a summary usable (P22.13-B): a promise kept later only silences the note about it, and a story that
+     * goes on in another language keeps it in its own. An invalidation that names what it covers makes it stale and takes it out of
+     * every context, and a restore-style generation change retires it; an unrelated invalidation does not touch it. A source
+     * changing between assembly and recording is caught under the lock, and the attempt is retried.
      */
     @Test
-    void freshnessDetectsSourceChangesInvalidationsLocaleAndRestore() {
+    void aSummaryOutlivesWhatChangesLaterButNotACorrectionOrARestore() {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true));
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
         var summarizer = summarizer(summaries);
         execute(new TypedCommand.Wait(60));
 
-        // The promise is kept while the summarizer works: the result is not recorded and the job retries.
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC, true)
-                .outcome());
+        // The traveller changes their mind while the summarizer works: the result is not recorded and the job retries.
+        UUID heldBelief = jdbc.queryForObject("select id from knowledge_belief where holder_actor_id = ?", UUID.class,
+                player);
+        UUID heldClaim = jdbc.queryForObject("select claim_id from knowledge_belief where id = ?", UUID.class, heldBelief);
+        var first = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, first.outcome());
         port.then(seen -> {
-            internal(1, List.of(new KnowledgeChange.Resolution(promise, 0, CommitmentStatus.FULFILLED, 0)));
+            internal(1, List.of(new KnowledgeChange.Belief(UUID.randomUUID(), player, heldClaim, Stance.DOUBTS,
+                    Acquisition.INFERRED, null, null, new KnowledgeChange.Supersession(heldBelief, 0), 0)));
             return summarized(seen);
         });
         Processed raced = summarizer.processNext(UUID.randomUUID()).orElseThrow();
@@ -361,78 +370,265 @@ class MemoryContinuityTest {
         assertEquals("QUEUED", jobStatus(raced.jobId()));
         assertEquals(0, count("memory_summary"));
         makeDue(raced.jobId());
-        port.then(MemoryContinuityTest::summarized);
-        Processed retried = summarizer.processNext(UUID.randomUUID()).orElseThrow();
-        assertEquals(Processed.Outcome.RECORDED, retried.outcome(), String.valueOf(retried.code()));
-        assertFalse(port.seen.getLast().context().toString().contains(PROMISE), "a kept promise is no longer open");
-        UUID summary = retried.summaryId();
+        UUID summary = recorded(summarizer);
+        assertEquals(new Freshness(Freshness.Status.CURRENT, List.of(), List.of(), 0), summaries.freshness(summary));
+        assertEquals(List.of(Map.of("ref", "commitment:" + promise, "note", "This promise is still open.")),
+                only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY).fields().get("obligations"));
 
-        // A supplied belief is revised: the summary is stale and is never assembled.
-        UUID heldBelief = jdbc.queryForObject("select id from knowledge_belief where holder_actor_id = ?", UUID.class,
-                player);
-        UUID heldClaim = jdbc.queryForObject("select claim_id from knowledge_belief where id = ?", UUID.class, heldBelief);
-        internal(1, List.of(new KnowledgeChange.Belief(UUID.randomUUID(), player, heldClaim, Stance.DOUBTS,
-                Acquisition.INFERRED, null, null, new KnowledgeChange.Supersession(heldBelief, 0), 0)));
-        var stale = summaries.freshness(summary);
-        assertEquals(Freshness.Status.STALE, stale.status());
-        assertEquals(List.of("source:belief:" + heldBelief), stale.reasons());
-        assertTrue(assembled(AiRole.NARRATOR, Audience.PUBLIC).all().stream()
-                .noneMatch(item -> item.standing() == Standing.SUMMARY));
+        // The promise is kept: what the summary tells still happened, but its note is out of date.
+        internal(1, List.of(new KnowledgeChange.Resolution(promise, 0, CommitmentStatus.FULFILLED, 0)));
+        assertEquals(new Freshness(Freshness.Status.CURRENT, List.of(), List.of("commitment:" + promise), 0),
+                summaries.freshness(summary));
+        var kept = only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY);
+        assertEquals(SUMMARY, kept.fields().get("summary"));
+        assertEquals(List.of(), kept.fields().get("obligations"), "a kept promise is not told as open");
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, summaries.request(campaign, Audience.PUBLIC).outcome());
 
-        // A fresh summary replaces it from the same first event; explicit invalidations then apply.
-        var replacement = summaries.request(campaign, Audience.PUBLIC, true);
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, replacement.outcome());
-        port.then(MemoryContinuityTest::summarized);
-        UUID fresh = summarizer.processNext(UUID.randomUUID()).orElseThrow().summaryId();
-        assertNotNull(fresh);
-        assertEquals(Freshness.Status.CURRENT, summaries.freshness(fresh).status());
-        summaries.invalidate(campaign, "CORRECTION", List.of("actor:" + hermit));
-        assertEquals(Freshness.Status.CURRENT, summaries.freshness(fresh).status(), "an unrelated correction");
-        summaries.invalidate(campaign, "CORRECTION", List.of("event:" + replacement.rangeFrom()));
-        assertEquals(List.of("invalidated:CORRECTION"), summaries.freshness(fresh).reasons());
-
-        port.then(MemoryContinuityTest::summarized);
-        summaries.request(campaign, Audience.PUBLIC, true);
-        UUID localized = summarizer.processNext(UUID.randomUUID()).orElseThrow().summaryId();
-        assertEquals(Freshness.Status.CURRENT, summaries.freshness(localized).status());
+        // The story goes on in Italian: the summary stays, labelled with the language it was written in.
         jdbc.update("update presentation_campaign_settings set narrative_locale = 'it', locale_revision = "
                 + "locale_revision + 1, row_version = row_version + 1 where campaign_id = ?", campaign);
-        assertTrue(summaries.freshness(localized).reasons().contains("locale"));
-
-        // A restore-style generation change retires every summary and every queued job.
+        assertEquals(Freshness.Status.CURRENT, summaries.freshness(summary).status());
+        assertEquals("en", only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY).language());
         jdbc.update("update presentation_campaign_settings set narrative_locale = 'en', locale_revision = "
                 + "locale_revision + 1, row_version = row_version + 1 where campaign_id = ?", campaign);
+
+        // Only a correction of what it tells takes it away, and the same stretch is told again.
+        summaries.invalidate(campaign, "CORRECTION", List.of("actor:" + hermit));
+        assertEquals(Freshness.Status.CURRENT, summaries.freshness(summary).status(), "an unrelated correction");
+        summaries.invalidate(campaign, "CORRECTION", List.of("event:" + first.rangeFrom()));
+        var stale = summaries.freshness(summary);
+        assertEquals(Freshness.Status.STALE, stale.status());
+        assertEquals(List.of("invalidated:CORRECTION"), stale.reasons());
+        assertTrue(assembled(AiRole.NARRATOR, Audience.PUBLIC).all().stream()
+                .noneMatch(item -> item.standing() == Standing.SUMMARY));
+        var replacement = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, replacement.outcome());
+        assertEquals(first.rangeFrom(), replacement.rangeFrom());
+        assertEquals(first.rangeTo(), replacement.rangeTo());
+        UUID fresh = recorded(summarizer);
+        assertEquals(Freshness.Status.CURRENT, summaries.freshness(fresh).status());
+
+        // A restore-style generation change retires every summary and every queued job.
         execute(new TypedCommand.Wait(60));
-        var queued = summaries.request(campaign, Audience.PUBLIC, true);
+        var queued = summaries.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, queued.outcome());
         jdbc.update("update campaign set recovery_generation = recovery_generation + 1, row_version = row_version + 1 "
                 + "where id = ?", campaign);
-        assertTrue(summaries.freshness(localized).reasons().contains("generation"));
+        assertTrue(summaries.freshness(fresh).reasons().contains("generation"));
         assertEquals(1, summaries.recover());
         assertEquals("CANCELLED", jobStatus(queued.jobId()));
         assertTrue(summaries.claim(UUID.randomUUID()).isEmpty());
     }
 
     /**
-     * Invalid and leaking outputs are repaired once and then use the job's bounded attempts; a
-     * failed range is not requested again; a runtime failure is retryable; an expired lease is
+     * A correction leaves a hole between two summaries. It is told again at once, however few events it holds, and the summary that
+     * tells the newest events stays the one in use. Two jobs start between two events at most, and a campaign's day has a ceiling.
+     */
+    @Test
+    void aCorrectedStretchIsToldAgainWithinTheCeilings() {
+        var eager = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var ordinary = summaries(MemorySettings.defaults().withSummaries(true));
+        var summarizer = summarizer(eager);
+        var told = new ArrayList<MemorySummaries.Request>();
+        UUID newest = null;
+        for (int index = 0; index < 3; index++) {
+            execute(new TypedCommand.Wait(60));
+            told.add(eager.request(campaign, Audience.PUBLIC));
+            assertEquals(MemorySummaries.Request.Outcome.REQUESTED, told.getLast().outcome());
+            newest = recorded(summarizer);
+        }
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, ordinary.request(campaign, Audience.PUBLIC).outcome());
+
+        MemorySummaries.Request middle = told.get(1);
+        eager.invalidate(campaign, "CORRECTION", List.of("event:" + middle.rangeFrom()));
+        var again = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, again.outcome(), "no event can join it, so it does not wait");
+        assertEquals(List.of(middle.rangeFrom(), middle.rangeTo()), List.of(again.rangeFrom(), again.rangeTo()));
+        recorded(summarizer);
+        assertEquals("summary:" + newest, only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY).ref());
+
+        eager.invalidate(campaign, "CORRECTION", List.of("event:" + middle.rangeFrom()));
+        assertEquals(MemorySummaries.Request.Outcome.TURN_LIMIT, eager.request(campaign, Audience.PUBLIC).outcome(),
+                "two jobs have started since the newest event");
+        execute(new TypedCommand.Wait(60));
+        assertEquals(MemorySummaries.Request.Outcome.DAILY_LIMIT, summaries(MemorySettings.defaults().withSummaries(true)
+                .withPressure(1).withDailyAttempts(4)).request(campaign, Audience.PUBLIC).outcome(), "four attempts today");
+        var next = eager.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, next.outcome());
+        assertEquals(middle.rangeFrom(), next.rangeFrom(), "the hole comes before the newest events");
+    }
+
+    /**
+     * When everything told so far is invalid, telling starts again from the beginning; the first new summary is used although
+     * summaries of later events exist, because those are stale.
+     */
+    @Test
+    void whatIsToldAgainIsFoundBesideNewerStaleSummaries() {
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var summarizer = summarizer(summaries);
+        execute(new TypedCommand.Wait(60));
+        execute(new TypedCommand.Move("grove"));
+        long arrived = publicEvents().getLast();
+        execute(new TypedCommand.Wait(60));
+        assertEquals(arrived, summaries.request(campaign, Audience.PUBLIC).rangeTo(), "the scene that ended");
+        recorded(summarizer);
+        assertEquals(nextPublic(arrived), summaries.request(campaign, Audience.PUBLIC).rangeFrom());
+        UUID later = recorded(summarizer);
+
+        summaries.invalidate(campaign, "CORRECTION", List.of());
+        assertEquals(Freshness.Status.STALE, summaries.freshness(later).status());
+        execute(new TypedCommand.Wait(60));
+        var again = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, again.outcome());
+        assertEquals(publicEvents().getFirst(), again.rangeFrom());
+        assertEquals(arrived, again.rangeTo());
+        UUID retold = recorded(summarizer);
+        var used = only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY);
+        assertEquals("summary:" + retold, used.ref());
+        assertEquals("behind", used.fields().get("freshness"));
+        assertEquals(nextPublic(arrived), summaries.request(campaign, Audience.PUBLIC).rangeFrom(), "and telling goes on from there");
+    }
+
+    /** A stretch whose text is refused twice is left out: it costs no third job and does not hold back what follows. */
+    @Test
+    void aStretchWhoseTextFailsTwiceIsLeftOut() {
+        var settings = MemorySettings.defaults().withSummaries(true).withPressure(1).withAttempts(1);
+        execute(new TypedCommand.Wait(60));
+        long last = publicEvents().getLast();
+        for (int hours = 0; hours < 4; hours += 2) {
+            var summaries = summaries(settings, hours);
+            var requested = summaries.request(campaign, Audience.PUBLIC);
+            assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome(), "after " + hours + " hours");
+            assertEquals(last, requested.rangeTo());
+            var summarizer = summarizer(summaries);
+            for (int reply = 0; reply < 2; reply++) {
+                port.then(seen -> summarized(seen, body -> ((List<Object>) body.get("coveredEvents")).add("event:999999")));
+            }
+            assertEquals(Processed.Outcome.INVALID, summarizer.processNext(UUID.randomUUID()).orElseThrow().outcome());
+            assertEquals("FAILED", jobStatus(requested.jobId()));
+        }
+        var patient = summaries(settings, 4);
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, patient.request(campaign, Audience.PUBLIC).outcome());
+        execute(new TypedCommand.Wait(60));
+        var next = patient.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, next.outcome());
+        assertEquals(nextPublic(last), next.rangeFrom());
+    }
+
+    /**
+     * Long speeches fill the room of a summary task before the events run out. The summary then tells the first of them, not none, and
+     * the next one goes on where it stopped.
+     */
+    @Test
+    void moreWordsThanATaskCanHoldAreToldInParts() {
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var summarizer = summarizer(summaries);
+        String words = "Tell me again about the old road. ".repeat(27).strip();
+        for (int index = 0; index < 14; index++) {
+            execute(new TypedCommand.Speak(warden, words));
+        }
+        var requested = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
+        assertEquals(publicEvents().getLast(), requested.rangeTo());
+        UUID first = recorded(summarizer);
+        assertEquals(1, port.seen.size(), "one task, whatever had to be tried to fill it");
+        var range = jdbc.queryForMap("select covered_from, covered_to, cardinality(covered_events) as events from memory_summary where "
+                + "id = ?", first);
+        long reached = (long) range.get("covered_to");
+        assertEquals(publicEvents().getFirst(), range.get("covered_from"));
+        assertTrue(reached < requested.rangeTo(), "not everything fits");
+        assertEquals((int) publicEvents().stream().filter(event -> event <= reached).count(), range.get("events"), "without a gap");
+        assertEquals(nextPublic(reached), summaries.request(campaign, Audience.PUBLIC).rangeFrom());
+    }
+
+    /**
+     * A stretch the runtime fails on twice is left out for a day, so that later ones are told, and is asked for again afterwards. A job
+     * that nobody ran, as when the game was closed, expires without a pause and without counting.
+     */
+    @Test
+    void aStretchTheRuntimeFailsOnComesBackAfterADay() {
+        var settings = MemorySettings.defaults().withSummaries(true).withPressure(1).withAttempts(1);
+        execute(new TypedCommand.Wait(60));
+        long first = publicEvents().getFirst();
+        long last = publicEvents().getLast();
+        for (int hours = 0; hours < 4; hours += 2) {
+            var summaries = summaries(settings, hours);
+            var requested = summaries.request(campaign, Audience.PUBLIC);
+            assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome(), "after " + hours + " hours");
+            assertEquals(List.of(first, last), List.of(requested.rangeFrom(), requested.rangeTo()));
+            var summarizer = summarizer(summaries);
+            port.then(seen -> null);
+            assertEquals("RUNTIME_FAILED", summarizer.processNext(UUID.randomUUID()).orElseThrow().code());
+        }
+        var patient = summaries(settings, 4);
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, patient.request(campaign, Audience.PUBLIC).outcome());
+        execute(new TypedCommand.Wait(60));
+        var next = patient.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, next.outcome());
+        assertEquals(nextPublic(last), next.rangeFrom());
+
+        var tomorrow = summaries(settings, 28);
+        assertEquals(1, tomorrow.recover());
+        assertEquals("FAILED|EXPIRED|0", jdbc.queryForObject("select status || '|' || failure_code || '|' || attempt_count from "
+                + "memory_summary_job where id = ?", String.class, next.jobId()));
+        var again = tomorrow.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, again.outcome());
+        assertEquals(List.of(first, publicEvents().getLast()), List.of(again.rangeFrom(), again.rangeTo()));
+    }
+
+    /** What is left of a day's attempts is all the next job may use, and an attempt nothing answered is given back. */
+    @Test
+    void theLastJobOfADayGetsWhatIsLeft() {
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1).withDailyAttempts(2));
+        execute(new TypedCommand.Wait(60));
+        var requested = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(2, jdbc.queryForObject("select max_attempts from memory_summary_job where id = ?", Integer.class,
+                requested.jobId()));
+        assertEquals(MemorySummaries.Request.Outcome.DAILY_LIMIT, summaries.request(campaign, Audience.PRIVILEGED).outcome(),
+                "a waiting job counts with all it may use");
+        assertFalse(summaries.fail(summaries.claim(UUID.randomUUID()).orElseThrow(), "RUNTIME_UNAVAILABLE", false));
+        assertEquals(MemorySummaries.Request.Outcome.RESTING, summaries.request(campaign, Audience.PUBLIC).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PRIVILEGED).outcome());
+        assertEquals(2, jdbc.queryForObject("select max_attempts from memory_summary_job where audience = 'privileged' and campaign_id = "
+                + "?", Integer.class, campaign));
+    }
+
+    /** The background pass asks for no summary while a campaign's narration is still owed, and tells the story afterwards. */
+    @Test
+    void theBackgroundPassWaitsForTheNarration() {
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var worker = new MemoryWorker(checkpoints, summaries, summarizer(summaries), jdbc, false, 5_000);
+        execute(new TypedCommand.Wait(60));
+        worker.pass();
+        assertEquals(0, count("memory_summary_job"));
+        new PresentationJobService(entities, jdbc, manager, request -> NarrationPort.Result.of(NarrationPort.Outcome.UNAVAILABLE),
+                presentationEvents, presentationScopes).drain(4);
+        port.then(MemoryContinuityTest::summarized);
+        worker.pass();
+        assertEquals(1, count("memory_summary"));
+    }
+
+    /**
+     * Invalid and leaking outputs are repaired once and then use the job's bounded attempts; after a
+     * failed job nothing is requested for an hour, whatever is played; a runtime failure is retryable; an expired lease is
      * recovered with a new fence that locks the old worker out; the installation bound throttles;
      * disabled summaries write nothing. No failure changes canonical state.
      */
     @Test
     void failuresAreBoundedRetriedFencedAndNeverTouchCanonicalState() {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withAttempts(2).withMaxPending(1));
+        var settings = MemorySettings.defaults().withSummaries(true).withPressure(1).withAttempts(2).withMaxPending(1);
+        var summaries = summaries(settings);
         var summarizer = summarizer(summaries);
         execute(new TypedCommand.Wait(60));
         long before = revision();
         assertEquals(MemorySummaries.Request.Outcome.DISABLED, summaries(MemorySettings.defaults())
-                .request(campaign, Audience.PUBLIC, true).outcome());
+                .request(campaign, Audience.PUBLIC).outcome());
         assertEquals(0, count("memory_summary_job"));
 
-        var job = summaries.request(campaign, Audience.PUBLIC, true);
+        var job = summaries.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.THROTTLED,
-                summaries.request(campaign, Audience.PRIVILEGED, true).outcome(), "the installation bound holds");
+                summaries.request(campaign, Audience.PRIVILEGED).outcome(), "the installation bound holds");
         // Attempt 1: a public summary repeating the withheld secret, then one claiming an unsupplied event.
         port.then(seen -> summarized(seen, body -> body.put("summary", "The warden knows: " + SECRET)));
         port.then(seen -> summarized(seen, body -> ((List<Object>) body.get("coveredEvents")).add("event:999999")));
@@ -442,7 +638,7 @@ class MemoryContinuityTest {
         assertEquals("QUEUED", jobStatus(job.jobId()));
         assertTrue(summarizer.processNext(UUID.randomUUID()).isEmpty(), "the retry waits for its backoff");
 
-        // Attempt 2: the runtime fails the turn; attempts are spent and the range is given up.
+        // Attempt 2: the runtime fails the turn; attempts are spent and the audience rests.
         makeDue(job.jobId());
         port.then(seen -> null);
         Processed unavailable = summarizer.processNext(UUID.randomUUID()).orElseThrow();
@@ -450,20 +646,25 @@ class MemoryContinuityTest {
         assertEquals("FAILED", jobStatus(job.jobId()));
         assertEquals(2, jdbc.queryForObject("select attempt_count from memory_summary_job where id = ?", Integer.class,
                 job.jobId()));
-        assertEquals(MemorySummaries.Request.Outcome.GAVE_UP, summaries.request(campaign, Audience.PUBLIC, true)
-                .outcome());
-
-        // A lost lease: recovery requeues with a new fence, and the old worker can neither fail nor record.
+        assertEquals(MemorySummaries.Request.Outcome.RESTING, summaries.request(campaign, Audience.PUBLIC).outcome());
         execute(new TypedCommand.Wait(60));
-        var next = summaries.request(campaign, Audience.PUBLIC, true);
+        assertEquals(MemorySummaries.Request.Outcome.RESTING, summaries.request(campaign, Audience.PUBLIC).outcome(),
+                "playing on does not end the pause");
+
+        // Two hours later the same stretch is asked for again, now with what was played since. A lost lease: recovery requeues
+        // with a new fence, and the old worker can neither fail nor record.
+        var later = summaries(settings, 2);
+        var next = later.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, next.outcome());
-        var lease = summaries.claim(UUID.randomUUID()).orElseThrow();
+        assertEquals(job.rangeFrom(), next.rangeFrom());
+        assertEquals(publicEvents().getLast(), next.rangeTo());
+        var lease = later.claim(UUID.randomUUID()).orElseThrow();
         jdbc.update("update memory_summary_job set lease_expires_at = ?, row_version = row_version + 1 where id = ?",
                 Timestamp.from(Instant.now().minusSeconds(1)), lease.jobId());
-        assertEquals(1, summaries.recover());
+        assertEquals(1, later.recover());
         assertEquals("QUEUED", jobStatus(lease.jobId()));
-        assertThrows(IllegalStateException.class, () -> summaries.fail(lease, "RUNTIME_FAILED", true));
-        assertThrows(IllegalStateException.class, () -> summaries.record(lease, new MemorySummaries.Recording(
+        assertThrows(IllegalStateException.class, () -> later.fail(lease, "RUNTIME_FAILED", true));
+        assertThrows(IllegalStateException.class, () -> later.record(lease, new MemorySummaries.Recording(
                 List.of(lease.rangeFrom()), List.of(), List.of(), "{}", HASH, HASH, 0, before, "en", 0, 0, 0)));
         assertEquals(0, count("memory_summary"));
         assertEquals(before + 1, revision(), "only the player's own wait changed canonical state");
@@ -485,11 +686,10 @@ class MemoryContinuityTest {
     @Test
     void privilegedSummariesKeepFactsAwayFromThePublicAudience() {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true));
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
         var summarizer = summarizer(summaries);
         execute(new TypedCommand.Wait(60));
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PRIVILEGED, true)
-                .outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PRIVILEGED).outcome());
         port.then(MemoryContinuityTest::summarized);
         Processed processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
         assertEquals(Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
@@ -502,7 +702,7 @@ class MemoryContinuityTest {
         assertTrue(assembled(AiRole.NARRATOR, Audience.PUBLIC).all().stream()
                 .noneMatch(item -> item.standing() == Standing.SUMMARY));
         assertThrows(IllegalArgumentException.class, () -> summaries.request(campaign,
-                Audience.character("actor:" + warden), true));
+                Audience.character("actor:" + warden)));
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -667,13 +867,12 @@ class MemoryContinuityTest {
     @Test
     void ownerIdleRenewalWaitsForIdlenessAndTheNextSessionResumesFromTheSummary() throws Exception {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true));
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
         var summarizer = summarizer(summaries);
         for (int index = 0; index < 5; index++) {
             execute(new TypedCommand.Wait(60));
         }
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC, false)
-                .outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC).outcome());
         port.then(MemoryContinuityTest::summarized);
         Processed processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
         assertEquals(Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
@@ -803,14 +1002,14 @@ class MemoryContinuityTest {
     @Test
     void restartReconciliationRetiresStaleAndRolledBackSummaryWork() {
         seedKnowledge();
-        var summaries = summaries(MemorySettings.defaults().withSummaries(true));
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
         var summarizer = summarizer(summaries);
         var pass = new MemoryReconciliation(jdbc, manager, dependencies, checkpoints, summaries);
         for (int index = 0; index < 5; index++) {
             execute(new TypedCommand.Wait(60));
         }
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC, false)
-                .outcome());
+        var first = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, first.outcome());
         port.then(MemoryContinuityTest::summarized);
         assertEquals(Processed.Outcome.RECORDED, summarizer.processNext(UUID.randomUUID()).orElseThrow().outcome());
         var clean = pass.reconcile(campaign);
@@ -819,12 +1018,8 @@ class MemoryContinuityTest {
                         "privileged", MemoryReconciliation.SummaryResult.State.NONE, null)), clean.summaries());
         assertFalse(clean.rolledBack());
 
-        // A supplied belief is revised: every public summary is stale, so one replacement is requested.
-        UUID heldBelief = jdbc.queryForObject("select id from knowledge_belief where holder_actor_id = ?", UUID.class,
-                player);
-        UUID heldClaim = jdbc.queryForObject("select claim_id from knowledge_belief where id = ?", UUID.class, heldBelief);
-        internal(1, List.of(new KnowledgeChange.Belief(UUID.randomUUID(), player, heldClaim, Stance.DOUBTS,
-                Acquisition.INFERRED, null, null, new KnowledgeChange.Supersession(heldBelief, 0), 0)));
+        // What it tells is corrected: every public summary is stale, so one replacement is requested.
+        summaries.invalidate(campaign, "CORRECTION", List.of("event:" + first.rangeFrom()));
         var stale = pass.reconcile(campaign).summaries().getFirst();
         assertEquals(MemoryReconciliation.SummaryResult.State.STALE, stale.state());
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, stale.requested());
@@ -838,7 +1033,7 @@ class MemoryContinuityTest {
 
         // New work is queued, then the campaign is rolled back below the summary and the job's range.
         execute(new TypedCommand.Wait(60));
-        var queued = summaries.request(campaign, Audience.PUBLIC, true);
+        var queued = summaries.request(campaign, Audience.PUBLIC);
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, queued.outcome());
         long revision = revision();
         long events = jdbc.queryForObject("select event_sequence from campaign where id = ?", Long.class, campaign);
@@ -854,8 +1049,8 @@ class MemoryContinuityTest {
         assertEquals("CANCELLED|RANGE_UNAVAILABLE", jdbc.queryForObject("select status || '|' || failure_code from "
                 + "memory_summary_job where id = ?", String.class, queued.jobId()));
         assertEquals(1, rolled.invalidations());
-        assertEquals(List.of(MemoryReconciliation.ROLLED_BACK + ":0"), jdbc.queryForList("select reason || ':' || "
-                + "cardinality(refs) from memory_invalidation where campaign_id = ?", String.class, campaign));
+        assertEquals(List.of("CORRECTION:1", MemoryReconciliation.ROLLED_BACK + ":0"), jdbc.queryForList("select reason || ':' || "
+                + "cardinality(refs) from memory_invalidation where campaign_id = ? order by sequence", String.class, campaign));
         assertEquals(1, rolled.checkpointsCaptured(), "the checkpoint is recaptured from the rolled-back state");
 
         // The campaign grows past the summary again: it stays stale, and nothing is invalidated twice.
@@ -863,9 +1058,24 @@ class MemoryContinuityTest {
         assertEquals(List.of("invalidated:" + MemoryReconciliation.ROLLED_BACK), summaries.freshness(summary).reasons());
         var grown = pass.reconcile(campaign);
         assertFalse(grown.rolledBack());
-        assertEquals(1, count("memory_invalidation"));
+        assertEquals(2, count("memory_invalidation"));
         assertTrue(assembled(AiRole.NARRATOR, Audience.PUBLIC).all().stream()
                 .noneMatch(item -> item.standing() == Standing.SUMMARY), "a summary of a vanished history is never used");
+    }
+
+    /** Nothing goes on telling the privileged audience by itself, so a restart only reports that its summary is stale (P22.13-B). */
+    @Test
+    void aStalePrivilegedSummaryIsOnlyReported() {
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var summarizer = summarizer(summaries);
+        var pass = new MemoryReconciliation(jdbc, manager, dependencies, checkpoints, summaries);
+        execute(new TypedCommand.Wait(60));
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PRIVILEGED).outcome());
+        recorded(summarizer);
+        summaries.invalidate(campaign, "CORRECTION", List.of());
+        assertEquals(new MemoryReconciliation.SummaryResult("privileged", MemoryReconciliation.SummaryResult.State.STALE, null),
+                pass.reconcile(campaign).summaries().getLast());
+        assertEquals(1, count("memory_summary_job"));
     }
 
     /**
@@ -1176,7 +1386,20 @@ class MemoryContinuityTest {
 
     /** Summary jobs over the real storage. */
     private MemorySummaries summaries(MemorySettings settings) {
-        return new MemorySummaries(jdbc, manager, settings, Clock.systemUTC());
+        return summaries(settings, 0);
+    }
+
+    /** Summary jobs over the real storage whose clock is some hours ahead. */
+    private MemorySummaries summaries(MemorySettings settings, int hours) {
+        return new MemorySummaries(jdbc, manager, settings, Clock.offset(Clock.systemUTC(), Duration.ofHours(hours)));
+    }
+
+    /** Run the waiting job with a valid answer; returns the recorded summary. */
+    private UUID recorded(ContinuitySummarizer summarizer) {
+        port.then(MemoryContinuityTest::summarized);
+        Processed processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
+        assertEquals(Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
+        return processed.summaryId();
     }
 
     /** The summarizer with the scripted runtime behind a real scheduler. */
@@ -1232,6 +1455,11 @@ class MemoryContinuityTest {
     private List<Long> publicEvents() {
         return jdbc.queryForList("select sequence from campaign_event where campaign_id = ? and visibility = 'PUBLIC' "
                 + "order by sequence", Long.class, campaign);
+    }
+
+    /** @return the first public event after a sequence */
+    private long nextPublic(long sequence) {
+        return publicEvents().stream().filter(event -> event > sequence).findFirst().orElseThrow();
     }
 
     /** @return the job status */

@@ -88,9 +88,9 @@ class AdventureRestoreCheck extends AdventureIsolationFixture {
         assertLimitsSurvive(world, evidence.backgroundUsage());
         // Retired work no longer counts against the bound, which still holds for the new generation.
         var bound = boundedSummaries(2);
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, bound.request(world.fantasy().campaign(), Audience.PUBLIC, true).outcome());
-        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, bound.request(world.salvage().campaign(), Audience.PUBLIC, true).outcome());
-        assertEquals(MemorySummaries.Request.Outcome.THROTTLED, bound.request(world.salvage().campaign(), Audience.PRIVILEGED, true).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, bound.request(world.fantasy().campaign(), Audience.PUBLIC).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, bound.request(world.salvage().campaign(), Audience.PUBLIC).outcome());
+        assertEquals(MemorySummaries.Request.Outcome.THROTTLED, bound.request(world.salvage().campaign(), Audience.PRIVILEGED).outcome());
     }
 
     /**

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Summaries that last (P22.13, second part), 27 December 2026
+
+- For installations that turned the background summaries on; they are off by default. A summary is now written when enough has happened, or at the
+  end of a scene, and no longer after every few steps. That asks much less of the model.
+- A summary stays in use when a promise in it is kept later or the story goes on in the other language. Only a correction or a restored backup takes it
+  away, and what a correction took away is written again.
+- Long conversations are told in parts when they do not fit into one summary, and a summary that fails does not hold back the later ones.
+- There is a limit of 40 attempts per playthrough in 24 hours (`engine.memory.daily-attempts`). The setting `engine.memory.summary-interval` no longer
+  exists; `engine.memory.summary-pressure` takes its place.
+- Checked: read; the static analysis of the backend sources, which builds nothing, reports no error; the repository checks pass. Not checked: the new
+  tests were not executed when this was written, and no model wrote a summary.
+
 ## Unreleased — The turning points of the story (P22.13, first part), 26 December 2026
 
 - The chronicle in the book has a new button, "Only the turning points". It leaves out walking, waiting and small talk and shows what the story

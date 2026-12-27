@@ -2529,11 +2529,14 @@ continuity summaries (migration V16). None of it writes canonical state. The des
   or a `COMMITTING` operation; nothing written) or `MISMATCH`. `verify(campaign)` returns `NONE`,
   `CORRUPT`, `UNSUPPORTED`, `INCOMPATIBLE`, `DIVERGED`, `OUTDATED` or `VALID`; `latest` and
   `prune` complete it. The snapshot never contains the RNG seed.
-- **`MemorySummaries`:** `request(campaign, audience, force)` applies the request policy
-  (interval of significant actions, scene boundary, one pending job per audience, no automatic
-  retry of a failed range, installation-wide cap). `recover`, `claim`, `fail` and `record`
+- **`MemorySummaries`:** `request(campaign, audience)` applies the request policy (P22.13-B: 16 public
+  events told by no summary, or half of that at the end of a scene; holes left by a correction first;
+  one pending job per audience, two jobs per turn, a daily ceiling, an hour of rest after a failed job, a
+  stretch refused twice is left out for good and one the runtime failed on twice for a day,
+  installation-wide cap). `recover`, `claim`, `fail` and `record`
   manage fenced job attempts. `freshness(summary)` returns `CURRENT`, `BEHIND` or `STALE` with
-  reasons, `usableWithin` gives the assembler the newest summary that is not stale, and
+  reasons, and the supplied records that changed since (`moved`), whose notes a context leaves out;
+  `usableWithin` gives the assembler the newest summary that is not stale, and
   `invalidate(campaign, reason, refs)` records an explicit invalidation.
 - **`ContinuitySummarizer.processNext(holder)`:** recovers, claims one job, assembles the
   audience's envelope (`ContextAssembler.Request` with `summaries = false`), runs the `summary` or
@@ -2544,7 +2547,7 @@ continuity summaries (migration V16). None of it writes canonical state. The des
   on).
 - **`MemoryWorker`:** one daemon thread with bounded passes (checkpoints for at most 16
   campaigns, then, when summaries are enabled, public summary requests for at most 16 campaigns
-  and one job).
+  whose narration is not still to be written, and one job).
 
 | Property | Default | Meaning |
 | --- | --- | --- |
@@ -2552,7 +2555,8 @@ continuity summaries (migration V16). None of it writes canonical state. The des
 | `engine.memory.worker.poll-ms` | `5000` | Delay between passes, 100–300,000 ms |
 | `engine.memory.checkpoint-retention` | `8` | Newest checkpoints kept per campaign, 2–64 |
 | `engine.memory.summaries.enabled` | `false` | Request and run continuity summaries |
-| `engine.memory.summary-interval` | `5` | Significant actions per summary, 1–10 |
+| `engine.memory.summary-pressure` | `16` | Public events told by no summary that make one due, 1–32; the end of a scene does from half of it on |
+| `engine.memory.daily-attempts` | `40` | Summary attempts per campaign in 24 hours, 1–1,000; an attempt includes one repair |
 | `engine.memory.max-pending` | `256` | Unfinished summary jobs installation-wide, 1–1,024 |
 | `engine.memory.max-attempts` | `3` | Attempts per summary job, 1–5 |
 | `engine.memory.budget-seconds` | `60` | Contract budget per attempt, including one repair |
@@ -2566,9 +2570,11 @@ Tests:
   the kind/audience/work-class mapping; `ContractSchemaTest` checks the schema.
 - `MemoryContinuityTest` (real PostgreSQL, sealed packs, production creation, commands and commit,
   the scripted runtime behind a real scheduler): checkpoint determinism, verification and safe
-  boundaries; the request policy; precise source-linked recording; audience separation;
+  boundaries; the request policy and its ceilings; precise source-linked recording; audience separation;
   freshness after newer events, source changes, invalidations, a locale switch and a generation
-  change; the source race; bounded retries, fencing, throttling and database guards.
+  change; a corrected stretch told again; the source race; bounded retries, fencing, throttling and
+  database guards.
+- `SummaryPressureTest` (pure): when a summary is due and how far it reaches.
 - `CanonicalMigrationUpgradeTest` covers the V16 step.
 
 ## Session renewal, records and rehydration (P09.4)
@@ -2590,9 +2596,8 @@ Migration V17 adds `ai_session_record`. Nothing here writes canonical state or t
   line generation, predecessor, opening cause, retirement reason, counters and the rehydration
   basis, code, revision, digest, checkpoint and summary. Failures are logged and never block.
 - **`Rehydrator` / `SessionRehydration`** build the continuity block of a renewed line's first
-  task: capture and verify a checkpoint (deferral at an unsafe boundary), request a summary of
-  the uncovered tail, assemble a 4,000-token envelope for the scope's own role and audience with
-  the usable summary, and check that the resume point and the envelope share one revision. The
+  task: capture and verify a checkpoint (deferral at an unsafe boundary), assemble a 7,600-token
+  envelope for the scope's own role and audience with the usable summary and the turning points, and check that the resume point and the envelope share one revision. The
   summarizer role gets no block.
 - **`SessionRenewalService` / `SessionRenewalController`**:
   `POST /api/v1/campaigns/{id}/ai-session/renew?adventureId=…` with `{}` renews an idle campaign
@@ -2642,8 +2647,8 @@ No migration. Nothing here writes canonical state, the transcript or a counter.
   campaign's newest event, `RANGE_UNAVAILABLE`); per campaign the closure diagnosis; checkpoint
   repair (unusable checkpoints discarded newest first, `CHECKPOINT_DIVERGED` invalidation after a
   divergence, recapture at a safe boundary); a one-time `STATE_ROLLED_BACK` invalidation for
-  summaries built from a revision the campaign no longer has; a forced replacement request for an
-  audience whose summaries are all stale (summaries enabled only); and counts of narration still
+  summaries built from a revision the campaign no longer has; a replacement request, when one is due,
+  for the public audience if its summaries are all stale (summaries enabled only); and counts of narration still
   owed. **`MemoryStartupReconciliation`** runs it once per start in lifecycle phase
   `Integer.MAX_VALUE - 4096`: after every startup recovery, before HTTP and the workers.
 - **`ResumeCards` / `ResumeCardController`**: `GET /api/v1/campaigns/{id}/resume?adventureId=…`

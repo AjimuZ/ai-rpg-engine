@@ -22,18 +22,21 @@ import org.springframework.core.env.Environment;
  * @param lease summary-job lease length, 30..300 seconds
  * @param maxAttempts attempts per summary job, 1..5
  * @param timeToLive how long a queued job stays claimable, 60..86,400 seconds
- * @param interval significant canonical actions (committed operations with public events) after
- *        which a new summary is requested, 1..10; ten is the docs/08 hard ceiling. A scene
- *        boundary (the player character moving) requests one earlier
+ * @param pressure public events told by no summary after which one is requested, 1..32 (P22.13-B, ADR 0105): 32 is what one
+ *        summary may tell, and the default of 16 is what a renewed session has room for beside a summary. The end of a scene
+ *        requests one from half of it on
+ * @param dailyAttempts attempts at a summary one campaign may use in 24 hours, 1..1,000
  * @param maxPending installation-wide bound on unfinished summary jobs, 1..1,024; further requests
  *        are refused as throttled and retried by a later pass
  * @param checkpointRetention newest operational checkpoints kept per campaign, 2..64; older ones
  *        are deleted by the maintenance pass (a checkpoint is a resume aid, not a backup)
  */
 public record MemorySettings(boolean summariesEnabled, InferenceSlot slot, Duration budget, Duration lease,
-        int maxAttempts, Duration timeToLive, int interval, int maxPending, int checkpointRetention) {
+        int maxAttempts, Duration timeToLive, int pressure, int dailyAttempts, int maxPending, int checkpointRetention) {
     /** Wait beyond the contract budget for the port's own terminal result. */
     public static final Duration WAIT_MARGIN = Duration.ofSeconds(10);
+    /** Default {@link #pressure}. {@link SessionRehydration#budget} is made for as many events. */
+    static final int PRESSURE = 16;
     private static final String PREFIX = "engine.memory.";
 
     /** @throws IllegalArgumentException naming the first out-of-range setting */
@@ -47,38 +50,51 @@ public record MemorySettings(boolean summariesEnabled, InferenceSlot slot, Durat
         require(maxAttempts >= 1 && maxAttempts <= 5, "max-attempts");
         require(timeToLive != null && timeToLive.getNano() == 0 && timeToLive.compareTo(Duration.ofSeconds(60)) >= 0
                 && timeToLive.compareTo(Duration.ofDays(1)) <= 0, "time-to-live-seconds");
-        require(interval >= 1 && interval <= 10, "summary-interval");
+        require(pressure >= 1 && pressure <= MemorySummaries.MAX_RANGE, "summary-pressure");
+        require(dailyAttempts >= 1 && dailyAttempts <= 1000, "daily-attempts");
         require(maxPending >= 1 && maxPending <= 1024, "max-pending");
         require(checkpointRetention >= 2 && checkpointRetention <= 64, "checkpoint-retention");
     }
 
     /**
      * Defaults: summaries disabled; {@code light} slot; 60-second budget; 120-second lease; three
-     * attempts; one-hour claim window; a summary every five significant actions (docs/08 section
-     * 8); 256 unfinished jobs installation-wide; eight checkpoints per campaign.
+     * attempts; one-hour claim window; a summary when 16 events are told by none; 40 attempts a day per campaign; 256
+     * unfinished jobs installation-wide; eight checkpoints per campaign.
      *
      * @return the default settings
      */
     public static MemorySettings defaults() {
         return new MemorySettings(false, InferenceSlot.LIGHT, Duration.ofSeconds(60), Duration.ofSeconds(120), 3,
-                Duration.ofHours(1), 5, 256, 8);
+                Duration.ofHours(1), PRESSURE, 40, 256, 8);
     }
 
     /** @return these settings with summaries switched on or off */
     public MemorySettings withSummaries(boolean value) {
-        return new MemorySettings(value, slot, budget, lease, maxAttempts, timeToLive, interval, maxPending,
+        return new MemorySettings(value, slot, budget, lease, maxAttempts, timeToLive, pressure, dailyAttempts, maxPending,
                 checkpointRetention);
     }
 
     /** @return these settings with another installation-wide job bound */
     public MemorySettings withMaxPending(int value) {
-        return new MemorySettings(summariesEnabled, slot, budget, lease, maxAttempts, timeToLive, interval, value,
+        return new MemorySettings(summariesEnabled, slot, budget, lease, maxAttempts, timeToLive, pressure, dailyAttempts, value,
                 checkpointRetention);
     }
 
     /** @return these settings with another attempt bound */
     public MemorySettings withAttempts(int value) {
-        return new MemorySettings(summariesEnabled, slot, budget, lease, value, timeToLive, interval, maxPending,
+        return new MemorySettings(summariesEnabled, slot, budget, lease, value, timeToLive, pressure, dailyAttempts, maxPending,
+                checkpointRetention);
+    }
+
+    /** @return these settings with another number of untold events that need a summary */
+    public MemorySettings withPressure(int value) {
+        return new MemorySettings(summariesEnabled, slot, budget, lease, maxAttempts, timeToLive, value, dailyAttempts, maxPending,
+                checkpointRetention);
+    }
+
+    /** @return these settings with another daily ceiling per campaign */
+    public MemorySettings withDailyAttempts(int value) {
+        return new MemorySettings(summariesEnabled, slot, budget, lease, maxAttempts, timeToLive, pressure, value, maxPending,
                 checkpointRetention);
     }
 
@@ -102,7 +118,8 @@ public record MemorySettings(boolean summariesEnabled, InferenceSlot slot, Durat
                     environment.getProperty(PREFIX + "max-attempts", Integer.class, base.maxAttempts()),
                     Duration.ofSeconds(environment.getProperty(PREFIX + "time-to-live-seconds", Long.class,
                             base.timeToLive().toSeconds())),
-                    environment.getProperty(PREFIX + "summary-interval", Integer.class, base.interval()),
+                    environment.getProperty(PREFIX + "summary-pressure", Integer.class, base.pressure()),
+                    environment.getProperty(PREFIX + "daily-attempts", Integer.class, base.dailyAttempts()),
                     environment.getProperty(PREFIX + "max-pending", Integer.class, base.maxPending()),
                     environment.getProperty(PREFIX + "checkpoint-retention", Integer.class, base.checkpointRetention()));
         } catch (RuntimeException malformed) {

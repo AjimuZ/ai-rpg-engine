@@ -10070,6 +10070,29 @@ old packs working unchanged, and ships in English and Italian.
       story with the list.
     - **Left open.** Chapters, books, when to summarize, and the setting. Nothing reminds whoever adds an event type that it could be a turning
       point.
+    - The hosted run of its commit passed every job, the new tests included ([docs/38](38-checks-still-to-run.md)).
+  - P22.13-B, when a summary is written and how long it lasts, 27 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** A summary is due when 16 public events are told by none, or from 8 on at the end of a scene, where it then stops
+      ([ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)). It was due after five actions or one step to another place.
+    - Play that goes on makes no summary stale. A promise kept or a belief changed later only silences the notes about it, and summaries survive a
+      change of language. A correction makes stale what it names, and the hole it leaves is told again first.
+    - Ceilings: two jobs a turn, `engine.memory.daily-attempts` (40) per playthrough and day, an hour of rest after a failed job; a stretch whose text
+      is refused in two jobs is left out for good, one the runtime fails on twice for a day. Nothing is asked for while a narration is still to be written, or when a session is renewed.
+    - Corrected on the way: only the eight newest summaries were examined for a usable one, so after a change of language early events would have been
+      summarized again and again.
+    - The block of a renewed session may be larger, 7,600 estimated tokens instead of 6,400, so that what no summary tells has room in it.
+    - `engine.memory.summary-interval` is replaced by `engine.memory.summary-pressure`. No migration. Summaries stay off by default.
+    - Tests (new and changed, not executed): `SummaryPressureTest`, `MemoryContinuityTest`, `AdventureIsolationTest`, `AdventureRestoreCheck`.
+    - Review (27 December 2026): one independent reading found nine defects, one of them serious, and all were corrected before the commit. A stretch
+      with long speeches did not fit into its task and would have been left out for good after two tries, without a model being asked; it is now told in
+      parts. The first pressure of 32 left more events untold than a renewed session has room for, so it is 16. A stretch the runtime always fails on
+      held back all later ones. Closing the game with a job waiting cost an hour of rest at the next start. The turn limit counted jobs from
+      before a restore. A stale privileged summary was replaced once and then never continued. The daily count and three texts were not exact.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the queries on a database, the number of calls over 500 turns, and whether a model tells a better story with
+      summaries that last.
+    - **Left open.** Chapters, books and the setting. Nothing asks for summaries of the privileged audience.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
   themselves, with a stance and one order.
   **Requires tasks:** P22.16.

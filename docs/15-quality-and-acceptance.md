@@ -241,6 +241,11 @@ commit and the real fair scheduler with only the summarizer runtime scripted:
 - **Probes:** 24 deliberate weakening probes, applied only to an exported copy of the backend,
   each made the suites fail and were reverted byte-identically (SHA-256).
 
+P22.13-B (27 December 2026) changed the policy and the freshness of this suite; what stands above is what was run for P09.3. Now a
+summary is due by the number of untold events, a promise kept later or another language leaves it usable, `GAVE_UP` is replaced by a pause
+and by leaving out a stretch that failed twice, and there are new cases for a corrected stretch, for the ceilings, for the background pass, for
+speeches too long for one task, for a runtime that keeps failing and for a stale privileged summary, which is no longer replaced.
+
 All 26 repository-policy tests pass with zero findings, and the nine backup tests pass with the
 V16 scope. Frontend sources are unchanged.
 

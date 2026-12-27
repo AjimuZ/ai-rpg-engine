@@ -32,7 +32,7 @@ A correction cannot bypass engine security. An evolving campaign can supersede a
 | Immutable event history | Actions, consequences, rewards, discoveries, corrections | Same transaction as state |
 | Fact and knowledge graph | Claims, owners, observations, rumors, truth status, provenance | On discovery or accepted world addition |
 | Operational checkpoint | Current situation, next decision, source revision, encounter/RNG cursors | At safe boundaries; regenerate from canonical state |
-| Scene/continuity summary | Recent events, tone, commitments, goals, unresolved issues | Scene change or bounded significant-event interval |
+| Scene/continuity summary | Recent events, tone, commitments, goals, unresolved issues | When enough events are told by no summary, earlier at the end of a scene ([ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)) |
 | Entity summaries | One NPC, quest, location, faction, ability | Only when relevant source events change |
 | Chapter summary | Long arc and consequences with event references | Explicit arc boundary |
 | Search indexes | Structured/full-text references; optional later semantic vectors | Asynchronous, rebuildable |
@@ -411,15 +411,16 @@ session carries a continuity block in front of its own instructions:
    pending decision as `starting-situation`, `free-input` or `other`, and the number of committed
    actions whose narration is pending), `checkpoint` (verification status and revision),
    `basis` and `context`: a `ContextAssembler` envelope for exactly the session's role and
-   audience under a 6,400-token budget (4,000 before P22.13-A), with the audience's newest usable
-   summary and the turning points of the story included;
+   audience under a 7,600-token budget (4,000 before P22.13-A, 6,400 before P22.13-B), with the audience's
+   newest usable summary and the turning points of the story included;
 3. `END OF SESSION RENEWAL`.
 
 The checkpoint is used only when `verify` reports `VALID` at the resume revision and its snapshot
 holds the same mode and pending decision. Its hash is recorded in the session record and never
-rendered, because it digests privileged data. For public and privileged audiences a summary of
-the uncovered tail is requested (`force`); the bounded worker produces it later for the next
-renewal. The basis is `SUMMARY` when a summary item was selected, `CHECKPOINT` when a valid
+rendered, because it digests privileged data. A renewal asks for no summary (until P22.13-B it asked for
+one of the uncovered tail): under the default pressure at most 15 events and the last command are told by none, and
+the history of the block has room for about as many short ones beside a summary. Long speeches among them can push the
+oldest out; the envelope counts what was left out. The basis is `SUMMARY` when a summary item was selected, `CHECKPOINT` when a valid
 checkpoint backs a block without one, and `STATE` otherwise (the deterministic fallback of step
 4). A character audience gets no player decision or narration count. The summarizer role never
 gets a block: its tasks are self-contained and must not see an earlier summary. Neither does the
@@ -471,7 +472,7 @@ Decisions and limits:
 
 ## 8. Summary lifecycle
 
-Refresh a scene summary after each scene boundary and initially every five significant canonical actions, with a hard ceiling of ten. Keep a compact operational checkpoint current independently of AI-generated summaries. A background summary stores the source interval and revision, visibility, covered entities, and referenced event IDs.
+Ask for a summary under pressure: when the public events told by no summary are as many as one summary may tell, or from half of that on when a scene ends (P22.13-B; before it, after every scene and every five significant actions). Keep a compact operational checkpoint current independently of AI-generated summaries. A background summary stores the source interval and revision, visibility, covered entities, and referenced event IDs.
 
 Summarization may use Codex, but mechanical fields are generated from state. Validate source references, entity identity, unresolved commitments, and audience scope. Reject fabricated facts. Summary jobs are idempotent by audience and source range. If new events arrive during a job, keep its coverage precise rather than falsely marking it current.
 
@@ -534,23 +535,25 @@ or `privileged`; character audiences have no history yet (P09.2). It stores:
 
 **Freshness** (`MemorySummaries.freshness`, computed, never stored):
 
-- `STALE` when the recovery generation changed (restore), the output locale or its locale or
-  glossary revision changed, the campaign is behind the summary's source revision or event
-  high-water mark (`rolled-back`, P09.5), a supplied source's row version changed (a belief or claim was
-  superseded, a claim's truth was determined, a commitment was resolved), or a later
+- `STALE` when the recovery generation changed (restore), the campaign is behind the summary's
+  source revision or event high-water mark (`rolled-back`, P09.5), or a later
   `memory_invalidation` names one of its events, sources or entities, or the whole campaign.
-  The reasons are `generation`, `locale`, `glossary`, `rolled-back`, `source:<ref>` and
-  `invalidated:<reason>`.
+  The reasons are `generation`, `rolled-back` and `invalidated:<reason>`.
 - `BEHIND` when it is otherwise valid but newer public events exist. Its coverage stays precise.
 - `CURRENT` otherwise.
 
+Since P22.13-B ([ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md); written, not built,
+not run) play that goes on makes no summary stale. A supplied record whose row version changed since (a
+belief or claim was superseded, a claim's truth was determined, a commitment was resolved) is listed as
+`moved`: only the summary's notes about it are left out of a context. A change of the output locale or
+glossary changes nothing for summaries that exist; each is labelled with its own language.
+
 Freshness does not use the broad query-scope epochs of the stamp. The sighting epoch steps on
 almost every action, so epochs would make every summary stale without cause; the precise row
-versions of the supplied records are the relevant dependencies (ADR 0014). Generation, locale
-and glossary are compared as `ContextAssembler.staleness` compares them.
+versions of the supplied records are the relevant dependencies (ADR 0014).
 
-**Assembly.** For public and privileged audiences the newest summary of the current generation
-that is not stale (at most 8 newest are examined) is an optional `history` candidate with
+**Assembly.** For public and privileged audiences the summary that tells the newest events and is not
+stale (decided in one query for all of them) is an optional `history` candidate with
 standing `summary`. Its legend reads "A derived summary of the listed earlier events; current
 state and events win over it". It carries its covered events, freshness (`current` or `behind`),
 the count of newer events, the text and the obligation and uncertainty notes, and it ranks above
@@ -576,21 +579,30 @@ the claim, the replaced beliefs, the claim's source events and its subject and o
 reference does not fit this grammar (a `pack#id` location, for example) or there are more than
 64, it records the empty list instead. No route or page offers corrections yet.
 
-**Jobs** (`memory_summary_job`). `MemorySummaries.request(campaign, audience, force)`:
+**Jobs** (`memory_summary_job`). `MemorySummaries.request(campaign, audience)`, as P22.13-B wrote it:
 
 1. Returns `DISABLED` without writing when summaries are off (`engine.memory.summaries.enabled`,
    default false).
 2. Returns `PENDING` while the audience has an unfinished job (one per campaign and audience,
    enforced by a partial unique index).
-3. Otherwise looks at the audience's public events after the newest usable summary, at most 32:
-   `UP_TO_DATE` when there are none; `NOT_DUE` unless they come from at least
-   `engine.memory.summary-interval` (default 5, at most 10) committed operations or include a
-   scene boundary (the player character's `ACTOR_MOVED`), or `force` is set.
-4. Returns `GAVE_UP` when a job for exactly this range already failed or was cancelled. A failed
-   range is not retried automatically until new events extend it, so a failing summarizer cannot
-   loop.
-5. Returns `THROTTLED` when `engine.memory.max-pending` (default 256) jobs are unfinished
-   installation-wide (counted under an advisory lock), otherwise `REQUESTED`.
+3. Otherwise looks at the oldest stretch of public events that no summary tells: a hole between two
+   summaries first, else what follows the last. `UP_TO_DATE` when there is none. A stretch counts as
+   told when a summary that is not stale covers it, and as left out when two jobs of this generation failed on
+   it: for good when its text was refused, for 24 hours when the runtime failed. A runtime that did not answer, an expired
+   job and moved sources do not count.
+4. Returns `NOT_DUE` while too little is untold. A hole that fits into one summary is always due. Otherwise a
+   summary is due up to the end of the last scene, when that is at least half of
+   `engine.memory.summary-pressure` (default 16, at most 32) events, or, at the full number, up to the last
+   command that ends within 32 events. A command that goes on beyond them is cut only when less than half of the pressure
+   comes before it. A scene ends with the player character's `ACTOR_MOVED`, an
+   `ENCOUNTER_SETTLED`, a `QUEST_COMPLETED` or `QUEST_FAILED` and an `ENDING_REACHED`.
+5. Returns `RESTING` for an hour after the audience's newest job failed, unless it only expired; `TURN_LIMIT` when two jobs
+   of this generation have run since the campaign's newest event; `DAILY_LIMIT` when the campaign used
+   `engine.memory.daily-attempts` (default 40) attempts in 24 hours. An unfinished job counts there with all its attempts, a new one
+   gets at most what is left, and a last attempt that no runtime answered is given back. An attempt includes its repair, so
+   it can be two answers of a model. `THROTTLED` when
+   `engine.memory.max-pending` (default 256) jobs are unfinished installation-wide (counted under an
+   advisory lock); otherwise `REQUESTED`.
 
 `ContinuitySummarizer.processNext` first recovers (queued jobs past their window fail `EXPIRED`;
 queued jobs of a retired generation are `CANCELLED` with `GENERATION_RETIRED`; a running job whose
@@ -601,8 +613,9 @@ fence:
 1. It assembles the audience's envelope with `ContextAssembler`: the job's events are explicit
    focus references; earlier summaries are excluded; the budget is the standard 12,000 input tokens
    with 5,000 for history, 2,500 for knowledge, 1,500 for obligations and 500 for state.
-2. It supplies the contiguous run of selected events from the range's first event; an event the
-   budget dropped ends the run, so coverage never has a gap. Sources are open obligations first,
+2. It supplies the contiguous run of selected events from the range's first event, so coverage never has a
+   gap. The budget keeps newer events first: when they do not all fit, the envelope is assembled again for the first half
+   of them, down to one, and the next job tells what follows (P22.13-B). Sources are open obligations first,
    then beliefs, common knowledge and, for the privileged audience, facts with truth. Sightings
    and planning assumptions are never summary input.
 3. It runs the contract as `CONTINUITY` work through the fair scheduler, with one repair.
@@ -621,8 +634,8 @@ expired worker can neither fail nor record again, because the fence moved.
 **Worker** (`MemoryWorker`, `engine.memory.worker.enabled`, default true, every 5 seconds). One
 bounded pass captures checkpoints for at most 16 campaigns whose newest checkpoint is older than
 their revision, prunes them to the retention bound and, when summaries are enabled, requests
-public summaries for at most 16 campaigns and runs at most one job. Privileged summaries are
-requested by privileged callers. A failing pass is logged by exception class and retried.
+public summaries for at most 16 campaigns whose narration is not still to be written and runs at most one
+job. Nothing asks for privileged summaries. A failing pass is logged by exception class and retried.
 
 Decisions and limits:
 
@@ -691,9 +704,9 @@ safety decision below is re-derived where it is used.
    above the campaign's counters describes a history the campaign no longer has; freshness now
    reports it `STALE` with reason `rolled-back`, and the pass appends one whole-campaign
    invalidation `STATE_ROLLED_BACK`, so the summary stays stale after the campaign grows past it
-   again (it is never repeated while one already covers it). For the public and privileged
-   audiences, when summaries exist but none is usable and summaries are enabled, one replacement is
-   requested (`force`); a pending job is not duplicated.
+   again (it is never repeated while one already covers it). The state of the public and the privileged
+   summaries is reported. When public ones exist but none is usable and summaries are enabled, a replacement is
+   requested if one is due (section 8); a pending job is not duplicated. Until P22.13-B the privileged audience got one too.
 5. *Narration.* Committed actions still awaiting narration are counted: resuming (a queued or
    running presentation job) or pending (the receipt is the presentation; narration-only retries
    remain). Presentation recovery already requeued interrupted attempts; nothing re-runs an action

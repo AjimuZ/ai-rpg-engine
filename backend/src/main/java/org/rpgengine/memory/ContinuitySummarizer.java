@@ -46,8 +46,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>Context.</b> The envelope is assembled for the job's audience with the job's events as
  * explicit focus references and without any earlier summary, so a summary is never built from
  * another summary. Only a contiguous run of the requested events starting at the range's first
- * event is supplied: when the budget drops an event, the events after it are left for the next job,
- * so coverage never has a gap. Supplied sources are the audience's beliefs, common knowledge, open
+ * event is supplied, so coverage never has a gap. A budget that is too small for all of them keeps the
+ * newest; the job then assembles again for the first half of them, and what follows is left for the
+ * next job. Supplied sources are the audience's beliefs, common knowledge, open
  * obligations and, for the privileged audience, facts with truth; sightings and planning assumptions
  * are never summary input. A public summary carries the player's withheld phrases as its
  * disclosure guard.
@@ -139,20 +140,29 @@ public class ContinuitySummarizer {
         }
         long invalidationMark = jdbc.queryForObject("select coalesce(max(sequence), 0) from memory_invalidation "
                 + "where campaign_id = ?", Long.class, campaign);
-        var assembled = assembler.assemble(new ContextAssembler.Request(lease.adventureId(), campaign, AiRole.SUMMARIZER,
-                audience, null, requested.stream().map(sequence -> "event:" + sequence).toList(), null,
-                INSTRUCTION_TOKENS, BUDGET, POLICY_HASH, false));
-        if (assembled instanceof ContextAssembler.TooLarge) {
-            return failed(lease, Processed.Outcome.FAILED, ContextAssembler.TOO_LARGE, false);
+        ContextEnvelope envelope;
+        List<PublicFact> events;
+        while (true) {
+            var assembled = assembler.assemble(new ContextAssembler.Request(lease.adventureId(), campaign, AiRole.SUMMARIZER,
+                    audience, null, requested.stream().map(sequence -> "event:" + sequence).toList(), null,
+                    INSTRUCTION_TOKENS, BUDGET, POLICY_HASH, false));
+            if (!(assembled instanceof ContextAssembler.Assembled fitting)) {
+                return failed(lease, Processed.Outcome.FAILED, ContextAssembler.TOO_LARGE, false);
+            }
+            envelope = fitting.envelope();
+            events = events(envelope, requested);
+            if (!events.isEmpty()) {
+                break;
+            }
+            if (requested.size() == 1) {
+                return failed(lease, Processed.Outcome.FAILED, ContextAssembler.TOO_LARGE, false);
+            }
+            // The selection ranks newer events first, so what was dropped is the beginning, where the summary has to start.
+            requested = requested.subList(0, (requested.size() + 1) / 2);
         }
-        ContextEnvelope envelope = ((ContextAssembler.Assembled) assembled).envelope();
         ContextEnvelope.Stamp stamp = envelope.stamp();
         if (stamp.campaignGeneration() != lease.generation()) {
             return failed(lease, Processed.Outcome.FAILED, "GENERATION_RETIRED", false);
-        }
-        List<PublicFact> events = events(envelope, requested);
-        if (events.isEmpty()) {
-            return failed(lease, Processed.Outcome.FAILED, ContextAssembler.TOO_LARGE, false);
         }
         UUID taskId = UUID.nameUUIDFromBytes(("summary-task:" + lease.jobId() + ":" + lease.attempt())
                 .getBytes(StandardCharsets.UTF_8));

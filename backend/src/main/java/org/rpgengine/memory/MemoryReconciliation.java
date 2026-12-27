@@ -40,8 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       summary of that history can be trusted.</li>
  *   <li><b>Summaries</b>: a summary built from a revision or events the campaign no longer has
  *       (state rolled back without a generation change) is invalidated once ({@value #ROLLED_BACK}),
- *       so it stays stale even after the campaign grows past it again. For each audience that has
- *       summaries but no usable one, a replacement is requested when summaries are enabled.</li>
+ *       so it stays stale even after the campaign grows past it again. When the public audience has
+ *       summaries but no usable one, a replacement is requested if summaries are enabled and one is due. The
+ *       privileged audience gets none, because no background pass would go on telling it (P22.13-B).</li>
  *   <li><b>Narration</b>: committed actions still awaiting narration are counted. Queued narration
  *       resumes through its presentation job; narration that ended pending keeps its receipt and its
  *       narration-only retries. Nothing here re-runs an action or a draw.</li>
@@ -207,7 +208,7 @@ public class MemoryReconciliation {
                 + "m.invalidation_high_water and cardinality(i.refs) = 0))", Boolean.class, campaign));
     }
 
-    /** Classify the audience's summaries and request a replacement of a stale history when enabled. */
+    /** Classify the audience's summaries and request a replacement of a stale public history when enabled. */
     private SummaryResult summary(UUID campaign, Audience audience) {
         String wire = MemorySummaries.audienceWire(audience);
         SummaryResult.State state = Objects.requireNonNull(reads.execute(status -> {
@@ -222,8 +223,9 @@ public class MemoryReconciliation {
                     .orElse(SummaryResult.State.STALE);
         }));
         MemorySummaries.Request.Outcome requested = null;
-        if (state == SummaryResult.State.STALE && summaries.settings().summariesEnabled()) {
-            requested = summaries.request(campaign, audience, true).outcome();
+        if (state == SummaryResult.State.STALE && audience.kind() == Audience.Kind.PUBLIC
+                && summaries.settings().summariesEnabled()) {
+            requested = summaries.request(campaign, audience).outcome();
         }
         return new SummaryResult(audience.wire(), state, requested);
     }
