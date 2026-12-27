@@ -245,6 +245,8 @@ P22.13-B (27 December 2026) changed the policy and the freshness of this suite; 
 summary is due by the number of untold events, a promise kept later or another language leaves it usable, `GAVE_UP` is replaced by a pause
 and by leaving out a stretch that failed twice, and there are new cases for a corrected stretch, for the ceilings, for the background pass, for
 speeches too long for one task, for a runtime that keeps failing and for a stale privileged summary, which is no longer replaced.
+P22.13-C (27 December 2026) adds chapters and books: when one closes, what it takes over from its parts, what a context tells of a long story,
+and a correction before and after a chapter was written.
 
 All 26 repository-policy tests pass with zero findings, and the nine backup tests pass with the
 V16 scope. Frontend sources are unchanged.

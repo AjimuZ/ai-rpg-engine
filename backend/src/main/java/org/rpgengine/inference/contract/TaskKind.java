@@ -21,7 +21,7 @@ import org.rpgengine.inference.session.SessionScope;
  * runs only when no interactive task waits and preempts for any player turn. The two summary kinds
  * (P09.3) belong to the {@link AiRole#SUMMARIZER}, whose sessions take exactly the audience of their
  * inputs; one kind per audience keeps a public and a privileged summary in separate sessions, and
- * both are {@link WorkClass#CONTINUITY} background work. The tactic kind (P12.3) is the first
+ * both are {@link WorkClass#CONTINUITY} background work, like the public chapter kind (P22.13-C). The tactic kind (P12.3) is the first
  * character-audience kind: its audience is the acting participant's, so it has no fixed
  * {@link #audience()} and its contract derives the audience from the context; it is interactive,
  * because the player waits for the opponents' turns. The combat-reply kind (P12.4-B) is the second
@@ -44,6 +44,8 @@ public enum TaskKind {
     SUMMARY("summary", AiRole.SUMMARIZER, 60),
     /** Public events and the privileged record to a source-linked continuity summary for privileged tasks. */
     SUMMARY_PRIVILEGED("summary-privileged", AiRole.SUMMARIZER, 60),
+    /** Consecutive summaries and their turning points to one chapter for the player audience, or chapters to one book (P22.13-C). */
+    CHAPTER("chapter", AiRole.SUMMARIZER, 60),
     /**
      * One acting non-player participant's observations and legal candidates to one candidate choice (P12.3): a proposal the
      * rules revalidate, never an effect. It runs in that participant's own character audience, taken from its context.
@@ -116,7 +118,7 @@ public enum TaskKind {
     }
 
     /**
-     * @return the disclosure audience: public for the P08.2 kinds and {@link #SUMMARY}, privileged
+     * @return the disclosure audience: public for the P08.2 kinds, {@link #SUMMARY} and {@link #CHAPTER}, privileged
      *         for the planner kinds, whose context may hold hidden canon ({@link AiRole#QUEST_PLANNER}
      *         permits nothing else), for {@link #ENCOUNTER} ({@link AiRole#ENCOUNTER_PROPOSER} permits
      *         nothing else either) and for {@link #SUMMARY_PRIVILEGED}

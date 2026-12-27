@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists, who calls it and what is not proven. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists and who calls it. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. P22.6-C implements the answer of a person the player speaks to as the `character-reply` contract; [section 15g](#15g-implemented-whoever-is-spoken-to-answers-p226-c) records it. The other task kinds remain specifications until their packages implement them.
+This document specifies the application-level contracts that sit above the runtime protocols and are identical for the selected runtime, Codex or Claude ([ADR 0020](adr/0020-selectable-narration-runtime.md)). P08.2 implements the intent (section 4) and resolved narration/quick-reply (section 8) contracts as versioned Java types, bundled schemas, English templates and independent validators; [section 14](#14-implemented-intent-and-narration-contracts-p082) records exactly what exists. P12.3-A implements the tactic choice (section 7) as the `tactic` contract; [section 15b](#15b-implemented-tactic-choice-contract-p123-a) records what exists, who calls it and what is not proven. P12.4-B implements combat conversation replies (section 8) as the `combat-reply` contract; [section 15d](#15d-implemented-knowledge-scoped-combat-replies-p124-b) records what exists and who calls it. P13.2-A implements a template-bounded subset of the encounter proposal (section 6) as the `encounter` contract with its deterministic fallback; [section 15e](#15e-implemented-template-bounded-encounter-proposals-p132-a) records what exists and, since P13.2-C.4, what calls it. P22.6-C implements the answer of a person the player speaks to as the `character-reply` contract; [section 15g](#15g-implemented-whoever-is-spoken-to-answers-p226-c) records it. P22.13-C implements chapters and books as the `chapter` contract; [section 15h](#15h-implemented-chapters-and-books-p2213-c) records it. The other task kinds remain specifications until their packages implement them.
 
 Prompt design must preserve the same authority boundaries as the backend. A precise prompt reduces mistakes; it never substitutes for validation, permissions, transactions, or audience isolation.
 
@@ -114,7 +114,7 @@ Only claim coverage for events supplied in the input. If selected events from a 
 
 No source evidence means no new canonical fact. An old promise is not fulfilled merely because the summary writer assumes enough time passed. Conflicts are returned as source-linked issues for reconciliation.
 
-Since P09.3 this contract is implemented as `summary` (public audience) and `summary-privileged`; see [section 15a](#15a-implemented-continuity-summary-contract-p093). Source-linked conflict issues are not part of version 1: a summary whose sources change is marked stale and replaced instead ([docs/08](08-memory-and-continuity.md#p093-checkpoints-summaries-freshness-and-bounded-jobs)).
+Since P09.3 this contract is implemented as `summary` (public audience) and `summary-privileged`; see [section 15a](#15a-implemented-continuity-summary-contract-p093). Source-linked conflict issues are not part of version 1: a summary whose sources change is marked stale and replaced instead ([docs/08](08-memory-and-continuity.md#p093-checkpoints-summaries-freshness-and-bounded-jobs)). Several summaries are retold as a chapter by another contract, [section 15h](#15h-implemented-chapters-and-books-p2213-c).
 
 ## 11. Shared runtime instruction draft
 
@@ -931,6 +931,33 @@ Written on 25 December 2026, not built and not run. The rules behind it are in
 
 **Not proven.** No live model output was read. An answer that implies a gift, a promise or a secret in other words is not found by these
 checks; it remains a human-rubric evaluation (section 13).
+
+## 15h. Implemented: chapters and books (P22.13-C)
+
+Written on 27 December 2026, not built and not run. The rules behind it are in
+[ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md); when one is asked for is in
+[docs/08](08-memory-and-continuity.md#p2213-c-chapters-and-books).
+
+**Context (`ChapterContext`).** `level` is `chapter` or `book`. `parts` are one to ten texts in the order of the story, `part:1` onwards: summaries for a
+chapter, titles with texts of chapters for a book. `milestones` are at most 24 turning points of the same events, each with its time, as
+`event:<sequence>`. Then come the glossary of the places and abilities those events name, and the disclosure guard of the player's character.
+The events themselves are not supplied.
+
+**Contract (`ChapterContract`, `ChapterProposal`, schema `ai-contract/1/chapter.schema.json`).**
+
+| Aspect | Value |
+| --- | --- |
+| Role, audience | `summarizer`, `public` |
+| Work class | `CONTINUITY`, 60 s with one repair, as for summaries |
+| Output | `title` (80 characters), `text` (1,200), `line` (200), `parts`, `reasonCode` |
+| Accepted result | `Told`, or `CannotTell` with `missing-information` or `out-of-scope` |
+| After acceptance | The parts are checked again under the campaign memory lock, then it is stored with everything they rest on |
+
+Codes beyond the shared checks: `part-not-covered` when a supplied part is missing from `parts`, `unknown-reference` for one that was not
+supplied, and `unsupported-number` and `unsupported-quote` as for summaries.
+
+**Not proven.** No live model output was read. That every part is listed does not show that the text tells what matters in it; it remains a
+human-rubric evaluation (section 13). For the same reason the turning points stay beside the chapters in every context.
 
 ## 16. Neutral protocol proof (P01.1)
 

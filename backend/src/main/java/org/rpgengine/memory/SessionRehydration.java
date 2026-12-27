@@ -31,8 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
  * ADR 0005). The block tells a fresh runtime conversation where play stands without the retired
  * conversation: the resume point (state revision, turn, world time, mode and the pending decision),
  * the verified operational checkpoint's revision, and a bounded audience envelope from
- * {@link ContextAssembler} that includes the audience's newest usable continuity summary when one
- * exists. Its fixed rules forbid replaying the opening or earlier scenes and inventing history.
+ * {@link ContextAssembler} that includes the audience's newest usable continuity summary, and the chapters
+ * before it, when they exist. Its fixed rules forbid replaying the opening or earlier scenes and inventing history.
  *
  * <p>Steps of {@link #prepare}:
  * <ol>
@@ -105,10 +105,10 @@ public class SessionRehydration implements Rehydrator {
     }
 
     /**
-     * Rehydration budget: 7,600 input tokens (well under the standard 12,000, because the task's
+     * Rehydration budget: 9,600 input tokens (under the standard 12,000, because the task's
      * own context follows), with room for state, obligations, a little knowledge, a history that holds
-     * the turning points (P22.13-A), a summary and the {@value MemorySettings#PRESSURE} short events that may
-     * be told by none (P22.13-B), and no planning assumptions (planners receive
+     * the turning points (P22.13-A), a summary, the chapters before it (P22.13-C) and the {@value MemorySettings#PRESSURE} short events
+     * that may be told by none (P22.13-B), and no planning assumptions (planners receive
      * their plans through their own contract). About 1,000 of them are the fixed parts of an envelope; without that room the
      * history, which gives way first, could not hold the list and anything beside it.
      *
@@ -119,9 +119,9 @@ public class SessionRehydration implements Rehydrator {
         allowances.put(Section.STATE, 1_200);
         allowances.put(Section.OBLIGATIONS, 800);
         allowances.put(Section.KNOWLEDGE, 500);
-        allowances.put(Section.HISTORY, 3_800);
+        allowances.put(Section.HISTORY, 5_800);
         allowances.put(Section.PLANNING, 0);
-        return new ContextBudget(7_600, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
+        return new ContextBudget(9_600, ContextBudget.STANDARD_OUTPUT, ContextBudget.STANDARD_SAFETY, allowances);
     }
 
     @Override

@@ -18,8 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
  * canonical record ({@link Standing#STATE}, {@link Standing#EVENT}, {@link Standing#FACT},
  * {@link Standing#COMMON_KNOWLEDGE}, {@link Standing#OBLIGATION}, {@link Standing#MILESTONE}), what one character holds
  * ({@link Standing#BELIEF}, {@link Standing#LAST_KNOWN}), what was told to the player
- * ({@link Standing#NARRATION}), what a planner privately assumed ({@link Standing#ASSUMPTION}) and a
- * derived continuity summary of earlier events ({@link Standing#SUMMARY}).
+ * ({@link Standing#NARRATION}), what a planner privately assumed ({@link Standing#ASSUMPTION}) and what was
+ * derived from earlier events ({@link Standing#SUMMARY}, {@link Standing#CHAPTER}).
  * The label is rendered into every item, so a belief, a narrated sentence or a planning hypothesis
  * is never presented as an admitted fact.
  *
@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param tier how the item was retrieved; the best tier wins when the same record is found twice
  * @param score rank inside the tier, higher first; ties break on {@code ref}
  * @param language BCP 47 tag of the item's human text ({@code en} or {@code it}), or null when the
- *        item carries no free text
+ *        item carries no free text or each of its texts names its own language
  * @param fields ordered JSON-ready fields (strings, numbers, booleans, lists or maps of them);
  *        rendered after the fixed {@code ref}, {@code standing} and {@code lang} keys
  * @param terms pinned definition identities the item names; glossary terms are bound for them
@@ -88,6 +88,8 @@ public record ContextItem(String ref, Section section, Standing standing, boolea
          * never a source of truth, and current state and events win over it.
          */
         SUMMARY(false, false),
+        /** What tells the story before the newest summary: books, chapters and older summaries (P22.13-C); as little a source of truth. */
+        CHAPTER(false, false),
         /** The turning points of the story, each stated from a committed event (P22.13-A); a choice of events, never all of them. */
         MILESTONE(true, false);
 

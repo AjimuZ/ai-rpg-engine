@@ -76,6 +76,19 @@ class ContractSchemaTest {
     }
 
     @Test
+    void chapterSchemaMatchesTheValidatorFieldSets() {
+        JsonNode root = schema(new ChapterContract());
+        assertClosedObject(root, ContractEnvelope.RESPONSE_FIELDS);
+        JsonNode body = root.path("properties").path("body");
+        assertClosedObject(body, ChapterContract.BODY_FIELDS);
+        assertThat(body.path("properties").path("title").path("maxLength").asInt()).isEqualTo(ChapterContract.MAX_TITLE);
+        assertThat(body.path("properties").path("text").path("maxLength").asInt()).isEqualTo(ChapterContract.MAX_TEXT);
+        assertThat(body.path("properties").path("line").path("maxLength").asInt()).isEqualTo(ChapterContract.MAX_LINE);
+        assertThat(body.path("properties").path("parts").path("maxItems").asInt()).isEqualTo(ChapterContext.MAX_PARTS);
+        assertThat(root.path("properties").path("taskKind").path("enum").get(0).asString()).isEqualTo(TaskKind.CHAPTER.wire());
+    }
+
+    @Test
     void questPlanSchemaMatchesTheValidatorFieldSets() {
         JsonNode root = schema(new QuestPlanContract(TaskKind.QUEST_PLAN));
         assertThat(root).isEqualTo(schema(new QuestPlanContract(TaskKind.QUEST_PLAN_REFINE)));
@@ -253,7 +266,8 @@ class ContractSchemaTest {
         assertThat(TaskContract.CONTRACT_VERSION).isEqualTo(1);
         // Technical templates stay English whatever the output locale; only output strings switch.
         for (String text : List.of(ContractEnvelope.SHARED_INSTRUCTION, IntentContract.TASK_INSTRUCTION,
-                NarrationContract.TASK_INSTRUCTION, QuestPlanContract.PLAN_INSTRUCTION,
+                NarrationContract.TASK_INSTRUCTION, SummaryContract.TASK_INSTRUCTION, ChapterContract.TASK_INSTRUCTION,
+                QuestPlanContract.PLAN_INSTRUCTION,
                 QuestPlanContract.REFINE_INSTRUCTION, TacticContract.TASK_INSTRUCTION, CombatReplyContract.TASK_INSTRUCTION,
                 CharacterReplyContract.TASK_INSTRUCTION, GuideContract.TASK_INSTRUCTION, EncounterContract.TASK_INSTRUCTION)) {
             assertThat(Pattern.compile("[^\\x20-\\x7E\\n]").matcher(text).find()).isFalse();

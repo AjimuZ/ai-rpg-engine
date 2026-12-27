@@ -14,9 +14,14 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
 import org.rpgengine.inference.TaskResult;
+import org.rpgengine.inference.contract.ChapterContext;
+import org.rpgengine.inference.contract.ChapterContract;
+import org.rpgengine.inference.contract.ChapterProposal;
 import org.rpgengine.inference.contract.ContractCall;
+import org.rpgengine.inference.contract.ContractContext;
 import org.rpgengine.inference.contract.ContractOutcome;
 import org.rpgengine.inference.contract.ContractRunner;
 import org.rpgengine.inference.contract.DisclosureGuard;
@@ -26,6 +31,7 @@ import org.rpgengine.inference.contract.SummaryContext;
 import org.rpgengine.inference.contract.SummaryContract;
 import org.rpgengine.inference.contract.SummaryProposal;
 import org.rpgengine.inference.contract.TaskBinding;
+import org.rpgengine.inference.contract.TaskContract;
 import org.rpgengine.inference.contract.TaskKind;
 import org.rpgengine.inference.scheduling.InferenceScheduler;
 import org.rpgengine.inference.session.AiRole;
@@ -38,7 +44,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Runs one continuity-summary job (P09.3, docs/08 section 8, docs/21 section 10): claim, assemble
+ * Runs one continuity-summary, chapter or book job (P09.3, P22.13-C, docs/08 section 8, docs/21 section 10): claim, assemble
  * the audience's context with {@link ContextAssembler}, run the {@code summary} contract through the
  * fair scheduler as {@link org.rpgengine.inference.scheduling.WorkClass#CONTINUITY} background work
  * with one bounded repair, and record the accepted summary with its exact coverage and sources.
@@ -52,6 +58,10 @@ import tools.jackson.databind.json.JsonMapper;
  * obligations and, for the privileged audience, facts with truth; sightings and planning assumptions
  * are never summary input. A public summary carries the player's withheld phrases as its
  * disclosure guard.
+ *
+ * <p><b>Chapters and books</b> (P22.13-C, ADR 0106) are jobs of the same queue under the {@code chapter} contract. They are written from
+ * the texts of their parts, the turning points of the same events and the names of places and abilities, never from the events
+ * themselves, which are too many. A part that went stale since the job was asked for ends the job: the hole it left is told first.
  *
  * <p><b>Failure mapping.</b> Invalid output after the repair, a runtime that did not complete and a
  * source that changed before recording use the job's bounded attempts; a declined summary, a
@@ -120,7 +130,7 @@ public class ContinuitySummarizer {
         }
         MemorySummaries.Lease lease = claimed.get();
         try {
-            return Optional.of(run(lease));
+            return Optional.of(lease.kind() == MemorySummaries.Kind.CONTINUITY ? run(lease) : retell(lease));
         } catch (IllegalStateException lost) {
             // An expired or fenced lease leaves no authority: lease recovery decides what happens next.
             return Optional.of(new Processed(lease.jobId(), Processed.Outcome.LEASE_LOST, "LEASE_LOST", null));
@@ -138,8 +148,7 @@ public class ContinuitySummarizer {
         if (requested.isEmpty()) {
             return failed(lease, Processed.Outcome.FAILED, "EMPTY_RANGE", false);
         }
-        long invalidationMark = jdbc.queryForObject("select coalesce(max(sequence), 0) from memory_invalidation "
-                + "where campaign_id = ?", Long.class, campaign);
+        long invalidationMark = invalidationMark(campaign);
         ContextEnvelope envelope;
         List<PublicFact> events;
         while (true) {
@@ -164,9 +173,7 @@ public class ContinuitySummarizer {
         if (stamp.campaignGeneration() != lease.generation()) {
             return failed(lease, Processed.Outcome.FAILED, "GENERATION_RETIRED", false);
         }
-        UUID taskId = UUID.nameUUIDFromBytes(("summary-task:" + lease.jobId() + ":" + lease.attempt())
-                .getBytes(StandardCharsets.UTF_8));
-        var binding = new TaskBinding(taskId, lease.adventureId(), campaign, stamp.campaignGeneration(),
+        var binding = new TaskBinding(taskId("summary-task:", lease), lease.adventureId(), campaign, stamp.campaignGeneration(),
                 stamp.stateRevision(), stamp.locale(), stamp.localeRevision(), stamp.glossaryRevision(), stamp.packHash(),
                 POLICY_HASH);
         var guard = privileged ? DisclosureGuard.none()
@@ -175,32 +182,91 @@ public class ContinuitySummarizer {
                 ? envelope.glossary().subList(0, SummaryContext.MAX_GLOSSARY) : envelope.glossary();
         var context = new SummaryContext(binding, events, sources(envelope), entities(envelope), glossary, guard);
         var contract = new SummaryContract(privileged ? TaskKind.SUMMARY_PRIVILEGED : TaskKind.SUMMARY);
-        ContractCall<SummaryProposal> call;
+        return ask(lease, contract, context, "INVALID_SUMMARY", proposal -> switch (proposal) {
+            case SummaryProposal.Summarized summarized -> record(lease, contract, context, stamp, summarized, invalidationMark);
+            case SummaryProposal.CannotSummarize declined ->
+                    failed(lease, Processed.Outcome.DECLINED, "SUMMARIZER_DECLINED", false);
+        });
+    }
+
+    /** Retell the parts of a claimed chapter or book; see the class description. */
+    private Processed retell(MemorySummaries.Lease lease) {
+        UUID campaign = lease.campaignId();
+        long invalidationMark = invalidationMark(campaign);
+        var parts = summaries.parts(lease);
+        if (parts.isEmpty()) {
+            return failed(lease, Processed.Outcome.STALE, "STALE_SOURCE", false);
+        }
+        var ground = assembler.ground(lease.adventureId(), campaign, lease.rangeFrom(), lease.rangeTo());
+        var tokens = ground.tokens();
+        if (tokens.generation() != lease.generation()) {
+            return failed(lease, Processed.Outcome.FAILED, "GENERATION_RETIRED", false);
+        }
+        var binding = new TaskBinding(taskId("chapter-task:", lease), lease.adventureId(), campaign, tokens.generation(),
+                tokens.revision(), tokens.locale(), tokens.localeRevision(), tokens.glossaryRevision(), tokens.packHash(), POLICY_HASH);
+        var texts = new ArrayList<ChapterContext.Part>();
+        for (MemorySummaries.Told part : parts) {
+            var body = part.body();
+            texts.add(new ChapterContext.Part("part:" + (texts.size() + 1), part.kind() == MemorySummaries.Kind.CONTINUITY
+                    ? body.path("summary").asString() : body.path("title").asString() + ". " + body.path("text").asString()));
+        }
+        var context = new ChapterContext(binding, lease.kind() == MemorySummaries.Kind.BOOK, texts, ground.milestones(),
+                ground.glossary(), new DisclosureGuard(assembler.withheldPhrases(campaign, ground.holder())));
+        var contract = new ChapterContract();
+        return ask(lease, contract, context, "INVALID_CHAPTER", proposal -> switch (proposal) {
+            case ChapterProposal.Told told -> {
+                var body = new LinkedHashMap<String, Object>();
+                body.put("title", told.title());
+                body.put("text", told.text());
+                body.put("line", told.line());
+                body.put("parts", parts.stream().map(part -> "summary:" + part.id()).toList());
+                yield stored(lease, summaries.record(lease, new MemorySummaries.Retelling(parts.stream().map(MemorySummaries.Told::id)
+                        .toList(), ground.sequences(), JSON.writeValueAsString(body), new MemorySummaries.Provenance(
+                                contract.render(context, List.of()).contextDigest(), contract.templateHash(), tokens.generation(),
+                                tokens.revision(), tokens.locale().tag(), tokens.localeRevision(), tokens.glossaryRevision(),
+                                invalidationMark))));
+            }
+            case ChapterProposal.CannotTell declined ->
+                    failed(lease, Processed.Outcome.DECLINED, "SUMMARIZER_DECLINED", false);
+        });
+    }
+
+    /**
+     * Run a contract for one attempt and release the attempt when nothing usable came of it.
+     *
+     * @param invalid failure code of an output that stayed invalid
+     * @param accepted what to do with a validated proposal
+     */
+    private <C extends ContractContext, T> Processed ask(MemorySummaries.Lease lease, TaskContract<C, T> contract, C context,
+            String invalid, Function<T, Processed> accepted) {
+        ContractCall<T> call;
         try {
             call = runner.start(contract, context, summaries.settings().slot(), summaries.settings().budget());
         } catch (IllegalArgumentException oversized) {
             return failed(lease, Processed.Outcome.FAILED, ContextAssembler.TOO_LARGE, false);
         }
-        ContractOutcome<SummaryProposal> outcome = await(call);
-        return switch (outcome) {
-            case ContractOutcome.Accepted<SummaryProposal> accepted -> switch (accepted.value()) {
-                case SummaryProposal.Summarized summarized -> record(lease, contract, context, stamp, summarized,
-                        invalidationMark);
-                case SummaryProposal.CannotSummarize declined ->
-                        failed(lease, Processed.Outcome.DECLINED, "SUMMARIZER_DECLINED", false);
-            };
-            case ContractOutcome.Rejected<SummaryProposal> rejected ->
-                    failed(lease, Processed.Outcome.INVALID, "INVALID_SUMMARY", true);
-            case ContractOutcome.Refused<SummaryProposal> refused ->
-                    failed(lease, Processed.Outcome.FAILED, "CONTEXT_SCOPE", false);
-            case ContractOutcome.NotCompleted<SummaryProposal> notCompleted ->
-                    notCompleted.status() == TaskResult.Status.UNAVAILABLE
-                            ? failed(lease, Processed.Outcome.UNAVAILABLE, "RUNTIME_UNAVAILABLE", true)
-                            : failed(lease, Processed.Outcome.FAILED, "RUNTIME_FAILED", true);
+        return switch (await(call)) {
+            case ContractOutcome.Accepted<T> done -> accepted.apply(done.value());
+            case ContractOutcome.Rejected<T> rejected -> failed(lease, Processed.Outcome.INVALID, invalid, true);
+            case ContractOutcome.Refused<T> refused -> failed(lease, Processed.Outcome.FAILED, "CONTEXT_SCOPE", false);
+            case ContractOutcome.NotCompleted<T> notCompleted -> notCompleted.status() == TaskResult.Status.UNAVAILABLE
+                    ? failed(lease, Processed.Outcome.UNAVAILABLE, "RUNTIME_UNAVAILABLE", true)
+                    : failed(lease, Processed.Outcome.FAILED, "RUNTIME_FAILED", true);
         };
     }
 
-    /** Store the accepted summary; a source that changed meanwhile releases the attempt for a retry. */
+    /** @return the newest invalidation of a campaign, read before anything a text is written from */
+    private long invalidationMark(UUID campaign) {
+        return Objects.requireNonNull(jdbc.queryForObject("select coalesce(max(sequence), 0) from memory_invalidation "
+                + "where campaign_id = ?", Long.class, campaign));
+    }
+
+    /** @return the identity of one attempt's task */
+    private static UUID taskId(String prefix, MemorySummaries.Lease lease) {
+        return UUID.nameUUIDFromBytes((prefix + lease.jobId() + ":" + lease.attempt()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Store the accepted summary. */
     private Processed record(MemorySummaries.Lease lease, SummaryContract contract, SummaryContext context,
             ContextEnvelope.Stamp stamp, SummaryProposal.Summarized summarized, long invalidationMark) {
         var body = new LinkedHashMap<String, Object>();
@@ -215,7 +281,11 @@ public class ContinuitySummarizer {
                 contract.render(context, List.of()).contextDigest(), contract.templateHash(), stamp.campaignGeneration(),
                 stamp.stateRevision(), stamp.locale().tag(), stamp.localeRevision(), stamp.glossaryRevision(),
                 invalidationMark);
-        var recorded = summaries.record(lease, recording);
+        return stored(lease, summaries.record(lease, recording));
+    }
+
+    /** Report a stored text, or release the attempt for a retry when something changed before it could be stored. */
+    private Processed stored(MemorySummaries.Lease lease, MemorySummaries.Recorded recorded) {
         if (recorded.summaryId() == null) {
             return failed(lease, Processed.Outcome.STALE, "STALE_SOURCE", true);
         }
@@ -371,7 +441,7 @@ public class ContinuitySummarizer {
     }
 
     /** Wait for the contract outcome; an expired wait cancels the call and counts as not completed. */
-    private ContractOutcome<SummaryProposal> await(ContractCall<SummaryProposal> call) {
+    private <T> ContractOutcome<T> await(ContractCall<T> call) {
         Duration wait = summaries.settings().budget().plus(MemorySettings.WAIT_MARGIN);
         try {
             return call.outcome().toCompletableFuture().get(wait.toMillis(), TimeUnit.MILLISECONDS);
@@ -403,9 +473,9 @@ public class ContinuitySummarizer {
     public record Processed(UUID jobId, Outcome outcome, String code, UUID summaryId) {
         /** Processing outcomes. */
         public enum Outcome {
-            /** The summary passed validation and the source recheck and is stored. */
+            /** The summary, chapter or book passed validation and the source recheck and is stored. */
             RECORDED,
-            /** A supplied source changed before recording; the attempt was released for a retry. */
+            /** A supplied source changed before recording; the attempt was released. */
             STALE,
             /** The summarizer answered cannot-complete. */
             DECLINED,

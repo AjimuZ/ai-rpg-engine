@@ -37,5 +37,8 @@
  *
  * <p>P22.13-A adds the turning points of the story ({@link org.rpgengine.panels.Milestones}) to the contexts of the public and privileged
  * audiences, as one labelled {@code milestone} item that needs no summary.
+ *
+ * <p>P22.13-C retells consecutive summaries as chapters and consecutive chapters as books ({@link org.rpgengine.memory.Chapters}), in the
+ * same jobs and under the same rules, so a context can tell the whole story in little room, as one labelled {@code chapter} item.
  */
 package org.rpgengine.memory;

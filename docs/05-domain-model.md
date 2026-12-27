@@ -45,7 +45,7 @@ One game action can emit many events but advances the game turn once. An NPC com
 | `DomainEvent` | Campaign sequence, event type/version, operation, causation, correlation, rule/source, payload |
 | `NarrativeRecord` | Ordered attributed passages, message IDs, public speaker identity, audience, source events, submitted-player linkage, delivery revision |
 | `Checkpoint` | Snapshot revision/hash, pending decision, memory references, combat state, RNG cursor |
-| `MemorySummary` | Source event interval, source revision, audience, text, covered entities, freshness status |
+| `MemorySummary` | Source event interval, source revision, audience, text, covered entities, freshness status. Since P22.13-C also chapters and books, which retell several of them |
 | `AiSession` | Logical role, private thread reference, generation number, counters, source checkpoint hash. Since P08.3 its isolation key exists in memory as `SessionScope` (campaign, recovery generation, role, audience, pack and policy hashes) in the `ScopedSessions` registry ([docs/06 section 7](06-codex-integration.md#p083-session-scoping)); since P09.4 the durable record is `ai_session_record` (V17): line generation and predecessor, opening cause, retirement reason, turn/completed/context counters, rehydration basis and digest, and the verified checkpoint hash ([docs/08 section 7](08-memory-and-continuity.md#p094-renewal-triggers-session-records-and-rehydration)) |
 | `AssetRecord` | Category, content hash, path/object reference, rights metadata, entity links, audience |
 | `VisualIdentity` | Stable subject/definition identity, appearance/style revision, category, accepted asset reference and generation status |
@@ -276,6 +276,10 @@ check of `book_page_mark` knows the section `endings` ([ADR 0098](adr/0098-an-en
 V56 (P22.12-B) adds no table and no column. A unique index on `campaign_event` refuses the same standing twice in one round of a contest
 ([ADR 0100](adr/0100-a-person-is-won-over-in-a-short-race.md)). `actor_episode.kind` gains `CONTEST`, how one ended, and
 `relationship_change` the cause `CONTEST_ENDED`, whose `cause_ref` is the person's own name for the contest.
+
+V57 (P22.13-C) adds no table. `memory_summary_job.kind` says what a job writes and is frozen like its range. `memory_summary.kind` may also be
+`CHAPTER` or `BOOK`, for the audience `public` only; such a row may name 4,096 events instead of 64, and more sources and entities, because it has
+those of all its parts ([ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md)).
 
 ### Stream, cancellation and presentation jobs (P07.5)
 

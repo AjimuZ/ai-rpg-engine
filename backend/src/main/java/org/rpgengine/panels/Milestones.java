@@ -163,7 +163,7 @@ public class Milestones {
             + "where p.campaign_id = ? and p.noticed and p.kind in ('JOINED', 'LEFT')";
     private static final String WEIGHT = "case k.kind " + Arrays.stream(Kind.values()).map(kind -> "when '" + kind.name() + "' then "
             + kind.weight).collect(Collectors.joining(" ")) + " end";
-    /** One row for each event with a turning point. Further parameters: campaign, revision, cursor, limit. */
+    /** One row for each event with a turning point. Further parameters: campaign, revision, first event, cursor, limit. */
     private static final String EVENTS = "select e.sequence, e.operation_id, e.event_type, e.event_version, e.state_revision, "
             + "e.world_time_seconds, e.payload::text, array_agg(m.kind order by m.weight desc, m.kind, m.person), "
             + "array_agg(cast(m.person as text) order by m.weight desc, m.kind, m.person), case when e.event_type = 'PROMISE_MADE' then "
@@ -173,7 +173,7 @@ public class Milestones {
             + "b.learned_event_sequence = e.sequence and c.superseded_revision is not null) from (select k.sequence, k.kind, k.person, "
             + WEIGHT + " as weight from (" + MARKS
             + ") k where k.kind is not null) m join campaign_event e on e.sequence = m.sequence where e.campaign_id = ? and "
-            + "e.state_revision <= ? and e.sequence < ? group by e.id order by ";
+            + "e.state_revision <= ? and e.sequence >= ? and e.sequence < ? group by e.id order by ";
 
     private final JdbcTemplate jdbc;
     private final PanelContents contents;
@@ -213,7 +213,7 @@ public class Milestones {
      * The turning points that matter most.
      *
      * @param list the heaviest first and among equals the newest, at most {@value #MAX_TOLD}
-     * @param total how many events of the campaign have one, those that no sentence can tell included
+     * @param total how many of the events asked for have one, those that no sentence can tell included
      */
     public record Told(List<Milestone> list, int total) {
         /** Freeze the list. */
@@ -252,9 +252,20 @@ public class Milestones {
      */
     public Told within(UUID campaign, SupportedLocale locale, long revision, Texts texts,
             Function<Collection<UUID>, Map<UUID, String>> names) {
+        return within(campaign, locale, revision, 1, Long.MAX_VALUE, texts, names);
+    }
+
+    /**
+     * Read the turning points of one stretch of events for a model, under the same rules.
+     *
+     * @param from first event sequence
+     * @param before the event sequence after the last one
+     */
+    public Told within(UUID campaign, SupportedLocale locale, long revision, long from, long before, Texts texts,
+            Function<Collection<UUID>, Map<UUID, String>> names) {
         UUID player = jdbc.queryForList("select actor_id from campaign_creation where campaign_id = ?", UUID.class, campaign).stream()
                 .findFirst().orElse(null);
-        var rows = rows(campaign, revision, Long.MAX_VALUE, "max(m.weight) desc, e.sequence desc", MAX_TOLD);
+        var rows = rows(campaign, revision, from, before, "max(m.weight) desc, e.sequence desc", MAX_TOLD);
         var called = names.apply(people(rows, player));
         var voice = new Voice(new EventWording(locale, texts.content, called.get(player), fights(campaign, rows)), called, player,
                 stepped(campaign, player, texts.content, rows, called.keySet()));
@@ -279,7 +290,7 @@ public class Milestones {
         int examined = 0;
         boolean more = true;
         while (more && lines.size() < limit && examined < Chronicle.MAX_SCAN) {
-            var rows = rows(teller.campaign(), teller.revision(), cursor, "e.sequence desc", BATCH);
+            var rows = rows(teller.campaign(), teller.revision(), 1, cursor, "e.sequence desc", BATCH);
             var called = KnownNames.of(jdbc, teller.campaign(), teller.player(), people(rows, teller.player()));
             var voice = new Voice(new EventWording(teller.locale(), teller.content(), teller.hero(), fights(teller.campaign(), rows)),
                     called, teller.player(), stepped(teller.campaign(), teller.player(), teller.content(), rows, called.keySet()));
@@ -300,8 +311,8 @@ public class Milestones {
         return new Chronicle.Part(List.copyOf(lines), more ? cursor : null);
     }
 
-    /** Read events with a turning point before a cursor, in an order written in this class. */
-    private List<Row> rows(UUID campaign, long revision, long before, String order, int limit) {
+    /** Read events with a turning point from one event on and before another, in an order written in this class. */
+    private List<Row> rows(UUID campaign, long revision, long from, long before, String order, int limit) {
         return jdbc.query(EVENTS + order + " limit ?", (row, index) -> {
             var kinds = (String[]) row.getArray(8).getArray();
             var people = (String[]) row.getArray(9).getArray();
@@ -311,7 +322,7 @@ public class Milestones {
             }
             return new Row(row.getLong(1), row.getObject(2, UUID.class), row.getString(3), row.getInt(4), row.getLong(5), row.getLong(6),
                     JSON.readTree(row.getString(7)), List.copyOf(marks), row.getString(10), row.getInt(11), row.getBoolean(12));
-        }, campaign, TYPES, campaign, campaign, campaign, revision, before, limit);
+        }, campaign, TYPES, campaign, campaign, campaign, revision, from, before, limit);
     }
 
     /** Everybody the sentences of some events can name. */

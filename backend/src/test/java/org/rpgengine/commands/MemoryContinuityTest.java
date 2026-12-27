@@ -115,7 +115,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * a recorded summary has exact coverage and versioned sources, stays inside its audience and is
  * assembled as a labelled, optional {@code summary} item; that freshness detects newer events,
  * explicit invalidations and a restore-style generation change while play that goes on leaves a
- * summary usable; and that a stretch a correction took away is told again.
+ * summary usable; that a stretch a correction took away is told again; and that summaries become chapters and
+ * chapters a book (P22.13-C), which a correction takes away as well.
  *
  * <p>P09.4 cases prove renewal triggers, session records and rehydration. P09.5 cases prove restart
  * reconciliation (docs/08 section 10): unusable checkpoints are replaced from canonical state,
@@ -133,6 +134,7 @@ class MemoryContinuityTest {
     private static final String HELD = "The warden hides a key under the waystone.";
     private static final String PROMISE = "I will show you the hidden ford before dusk.";
     private static final String SUMMARY = "The traveller waited at the trailhead while the warden kept watch.";
+    private static final String CHAPTER = "The traveller spent the whole day at the trailhead while the warden kept watch.";
     @Autowired private CommandExecutionService executions;
     @Autowired private CanonicalCommitService commits;
     @Autowired private MutationLeaseService leases;
@@ -591,6 +593,149 @@ class MemoryContinuityTest {
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PRIVILEGED).outcome());
         assertEquals(2, jdbc.queryForObject("select max_attempts from memory_summary_job where audience = 'privileged' and campaign_id = "
                 + "?", Integer.class, campaign));
+    }
+
+    /**
+     * Six summaries become a chapter (P22.13-C). It takes over their events, a context tells it beside the summaries it does not tell,
+     * and a correction of one of its events takes it away until the summary and then the chapter are written again.
+     */
+    @Test
+    void sixSummariesBecomeAChapterUntilACorrectionNamesOneOfItsEvents() {
+        seedKnowledge();
+        var eager = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var ordinary = summaries(MemorySettings.defaults().withSummaries(true));
+        var summarizer = summarizer(eager);
+        var told = tell(eager, summarizer, 6);
+        var requested = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
+        assertEquals(MemorySummaries.Kind.CHAPTER, requested.kind());
+        assertEquals(List.of(publicEvents().getFirst(), publicEvents().getLast()), List.of(requested.rangeFrom(), requested.rangeTo()));
+        assertEquals(MemorySummaries.Kind.CHAPTER, ordinary.request(campaign, Audience.PUBLIC).kind(), "the waiting job");
+
+        long before = revision();
+        UUID chapter = chapter(summarizer);
+        assertEquals(before, revision(), "a chapter never changes canonical state");
+        JsonNode envelope = port.seen.getLast().envelope();
+        assertEquals("chapter", envelope.path("taskKind").asString());
+        assertEquals("public", envelope.path("audience").asString());
+        JsonNode seen = port.seen.getLast().context();
+        assertEquals("chapter", seen.path("level").asString());
+        assertEquals(6, seen.path("parts").size());
+        seen.path("parts").forEach(part -> assertEquals(SUMMARY, part.path("text").asString()));
+        assertFalse(seen.toString().contains(SECRET));
+
+        var row = jdbc.queryForMap("select kind, covered_events::text as covered, sources::text as sources, body::text as body from "
+                + "memory_summary where id = ?", chapter);
+        assertEquals("CHAPTER", row.get("kind"));
+        assertEquals(publicEvents().toString().replace("[", "{").replace("]", "}").replace(" ", ""), row.get("covered"));
+        assertTrue(((String) row.get("sources")).contains("commitment:" + promise), "the sources of its summaries are its own");
+        var parts = new ArrayList<String>();
+        JSON.readTree((String) row.get("body")).path("parts").forEach(part -> parts.add(part.asString()));
+        assertEquals(told.stream().map(id -> "summary:" + id).toList(), parts);
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, ordinary.request(campaign, Audience.PUBLIC).outcome());
+
+        var context = assembled(AiRole.NARRATOR, Audience.PUBLIC);
+        assertEquals("summary:" + told.getLast(), only(context, Standing.SUMMARY).ref(), "the newest summary keeps its place");
+        assertEquals(List.of("chapter " + requested.rangeFrom() + "-" + requested.rangeTo() + " " + CHAPTER), story(context));
+        assertEquals(0, only(context, Standing.CHAPTER).fields().get("leftOut"));
+        assertTrue(assembled(AiRole.QUEST_PLANNER, Audience.PRIVILEGED).all().stream()
+                .noneMatch(item -> item.standing() == Standing.CHAPTER), "a public chapter stays public");
+
+        // Two more summaries: the older one is told after the chapter, the newest one where it always is.
+        tell(eager, summarizer, 2);
+        assertEquals(List.of("chapter", "summary"), levels(assembled(AiRole.NARRATOR, Audience.PUBLIC)));
+        var ready = assertInstanceOf(org.rpgengine.inference.session.Rehydrator.Ready.class, rehydration.prepare(narrator(),
+                "turn-ceiling", false));
+        assertTrue(ready.text().contains(CHAPTER) && ready.text().contains("\"standing\":\"event\""), "there is room for both");
+
+        // A correction of one event: the chapter and one summary are gone, and both are written again, the summary first.
+        eager.invalidate(campaign, "CORRECTION", List.of("event:" + covered(told.get(2)).getFirst()));
+        assertEquals(Freshness.Status.STALE, eager.freshness(chapter).status());
+        assertEquals(List.of("summary", "summary", "summary", "summary", "summary", "summary"),
+                levels(assembled(AiRole.NARRATOR, Audience.PUBLIC)));
+        execute(new TypedCommand.Wait(60));
+        var again = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Kind.CONTINUITY, again.kind());
+        assertEquals(covered(told.get(2)), List.of(again.rangeFrom(), again.rangeTo()));
+        recorded(summarizer);
+        var retold = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, retold.outcome());
+        assertEquals(new MemorySummaries.Request(MemorySummaries.Request.Outcome.REQUESTED, MemorySummaries.Kind.CHAPTER, retold.jobId(),
+                requested.rangeFrom(), requested.rangeTo()), retold, "the same stretch");
+        chapter(summarizer);
+        assertEquals(List.of("chapter", "summary"), levels(assembled(AiRole.NARRATOR, Audience.PUBLIC)));
+    }
+
+    /**
+     * A quest that ended closes a chapter earlier, and its end stands among the turning points the chapter is written from. A chapter
+     * that loses a part while it is written is not stored and not asked for a second time in vain; the hole is told at once.
+     */
+    @Test
+    void aQuestThatEndedClosesAChapterAndACorrectionMeanwhileStopsIt() {
+        var eager = summaries(MemorySettings.defaults().withSummaries(true).withPressure(1));
+        var ordinary = summaries(MemorySettings.defaults().withSummaries(true));
+        var summarizer = summarizer(eager);
+        var told = new ArrayList<>(tell(eager, summarizer, 2));
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, ordinary.request(campaign, Audience.PUBLIC).outcome());
+        commit(EventVisibility.PUBLIC, 1, new CampaignEvent.Body("QUEST_FAILED", 1, 1,
+                "{\"questId\":\"lost-errand\",\"outcomeId\":\"lapsed\"}"), List.of());
+        long ended = publicEvents().getLast();
+        assertEquals(MemorySummaries.Kind.CONTINUITY, eager.request(campaign, Audience.PUBLIC).kind());
+        told.add(recorded(summarizer));
+
+        var requested = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Kind.CHAPTER, requested.kind());
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
+        assertEquals(ended, requested.rangeTo());
+        port.then(seen -> {
+            assertEquals(3, seen.context().path("parts").size());
+            var points = new ArrayList<String>();
+            seen.context().path("milestones").forEach(point -> points.add(point.path("id").asString() + " "
+                    + point.path("text").asString()));
+            assertTrue(points.stream().anyMatch(point -> point.startsWith("event:" + ended + " ") && point.contains("has failed")),
+                    points.toString());
+            eager.invalidate(campaign, "CORRECTION", List.of("event:" + covered(told.get(1)).getFirst()));
+            return chaptered(seen);
+        });
+        Processed raced = summarizer.processNext(UUID.randomUUID()).orElseThrow();
+        assertEquals(Processed.Outcome.STALE, raced.outcome(), String.valueOf(raced.code()));
+        assertEquals("QUEUED", jobStatus(raced.jobId()));
+        int asked = port.seen.size();
+        makeDue(raced.jobId());
+        assertEquals("STALE_SOURCE", summarizer.processNext(UUID.randomUUID()).orElseThrow().code());
+        assertEquals("FAILED", jobStatus(raced.jobId()));
+        assertEquals(asked, port.seen.size(), "without its part there is nothing to ask");
+        assertEquals(0, jdbc.queryForObject("select count(*) from memory_summary where kind = 'CHAPTER'", Integer.class));
+
+        execute(new TypedCommand.Wait(60));
+        var hole = ordinary.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, hole.outcome(), "no pause");
+        assertEquals(covered(told.get(1)), List.of(hole.rangeFrom(), hole.rangeTo()));
+    }
+
+    /** Ten chapters become a book. A context tells it, and the newest chapter whole beside it. */
+    @Test
+    void tenChaptersBecomeABook() {
+        while (publicEvents().size() < 10) {
+            execute(new TypedCommand.Wait(60));
+        }
+        var events = publicEvents().subList(0, 10);
+        for (long event : events) {
+            stored(MemorySummaries.Kind.CHAPTER, List.of(event), "The traveller waited.");
+        }
+        var summaries = summaries(MemorySettings.defaults().withSummaries(true).withPressure(MemorySummaries.MAX_RANGE));
+        var requested = summaries.request(campaign, Audience.PUBLIC);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
+        assertEquals(MemorySummaries.Kind.BOOK, requested.kind());
+        assertEquals(List.of(events.getFirst(), events.getLast()), List.of(requested.rangeFrom(), requested.rangeTo()));
+        UUID book = chapter(summarizer(summaries));
+        JsonNode seen = port.seen.getLast().context();
+        assertEquals("book", seen.path("level").asString());
+        assertEquals("Hour " + events.getFirst() + ". The traveller waited.", seen.path("parts").get(0).path("text").asString());
+        assertEquals("BOOK", jdbc.queryForObject("select kind from memory_summary where id = ?", String.class, book));
+        assertEquals(List.of("book " + events.getFirst() + "-" + events.getLast() + " " + CHAPTER, "chapter " + events.getLast() + "-"
+                + events.getLast() + " The traveller waited."), story(assembled(AiRole.NARRATOR, Audience.PUBLIC)));
+        assertEquals(MemorySummaries.Request.Outcome.NOT_DUE, summaries.request(campaign, Audience.PUBLIC).outcome());
     }
 
     /** The background pass asks for no summary while a campaign's narration is still owed, and tells the story afterwards. */
@@ -1377,6 +1522,120 @@ class MemoryContinuityTest {
         return PlannerTaskPort.output(seen, "proposed", body);
     }
 
+    /** A longer text hides only what it was written from: a summary it was written without is told beside it. */
+    @Test
+    void whatALongerTextLeftOutIsToldBesideIt() {
+        while (publicEvents().size() < 4) {
+            execute(new TypedCommand.Wait(60));
+        }
+        var events = publicEvents();
+        long first = events.get(0);
+        long third = events.get(2);
+        stored(MemorySummaries.Kind.CONTINUITY, List.of(first), "Told by the chapter.");
+        stored(MemorySummaries.Kind.CONTINUITY, List.of(events.get(1)), "Told by none.");
+        stored(MemorySummaries.Kind.CONTINUITY, List.of(events.get(3)), "The newest.");
+        stored(MemorySummaries.Kind.CHAPTER, List.of(first, third), "The traveller waited.");
+        assertEquals(List.of("chapter " + first + "-" + third + " The traveller waited.", "summary " + events.get(1) + "-" + events.get(1)
+                + " Told by none."), story(assembled(AiRole.NARRATOR, Audience.PUBLIC)));
+    }
+
+    /** What is told of a long story shrinks with the room there is: first fewer whole texts, then the newest chapter alone. */
+    @Test
+    void aLongStoryIsToldShorterWhereThereIsLittleRoom() {
+        while (publicEvents().size() < 9) {
+            execute(new TypedCommand.Wait(60));
+        }
+        for (long event : publicEvents().subList(0, 9)) {
+            stored(MemorySummaries.Kind.CHAPTER, List.of(event), "x".repeat(880));
+        }
+        var told = new ArrayList<String>();
+        for (int room = 1_000; room <= 8_000; room += 200) {
+            var budget = new ContextBudget(room, 0, 0, Map.of(ContextItem.Section.HISTORY, room));
+            var result = assembler.assemble(new ContextAssembler.Request(adventure, campaign, AiRole.NARRATOR, Audience.PUBLIC, null,
+                    List.of(), null, 0, budget, POLICY));
+            if (result instanceof ContextAssembler.Assembled context && context.envelope().all().stream().anyMatch(item ->
+                    item.standing() == Standing.CHAPTER)) {
+                var list = (List<?>) only(context.envelope(), Standing.CHAPTER).fields().get("list");
+                long whole = list.stream().filter(piece -> ((Map<?, ?>) piece).containsKey("text")).count();
+                told.add(whole + " whole, " + (list.size() - whole) + " in a line");
+            }
+        }
+        assertEquals(List.of("1 whole, 0 in a line", "1 whole, 8 in a line", "3 whole, 6 in a line"), told.stream().distinct().toList());
+    }
+
+    /** A valid chapter of every supplied part. */
+    private static String chaptered(PlannerTaskPort.Seen seen) {
+        var parts = new ArrayList<Object>();
+        seen.context().path("parts").forEach(part -> parts.add(part.path("id").asString()));
+        var body = new LinkedHashMap<String, Object>();
+        body.put("title", "The long watch");
+        body.put("text", CHAPTER);
+        body.put("line", "The traveller waited and the warden watched.");
+        body.put("parts", parts);
+        body.put("reasonCode", null);
+        return PlannerTaskPort.output(seen, "proposed", body);
+    }
+
+    /** Wait so many times and have each time told by a summary of its own. */
+    private List<UUID> tell(MemorySummaries eager, ContinuitySummarizer summarizer, int count) {
+        var told = new ArrayList<UUID>();
+        for (int index = 0; index < count; index++) {
+            execute(new TypedCommand.Wait(60));
+            var requested = eager.request(campaign, Audience.PUBLIC);
+            assertEquals(MemorySummaries.Request.Outcome.REQUESTED, requested.outcome());
+            assertEquals(MemorySummaries.Kind.CONTINUITY, requested.kind());
+            told.add(recorded(summarizer));
+        }
+        return told;
+    }
+
+    /** Run the waiting chapter or book with a valid answer; returns what was recorded. */
+    private UUID chapter(ContinuitySummarizer summarizer) {
+        port.then(MemoryContinuityTest::chaptered);
+        Processed processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
+        assertEquals(Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
+        return processed.summaryId();
+    }
+
+    /** Store a text that tells some events, as if it had been written from something that is no matter here. */
+    private void stored(MemorySummaries.Kind kind, List<Long> events, String text) {
+        long from = events.getFirst();
+        long to = events.getLast();
+        var body = kind == MemorySummaries.Kind.CONTINUITY
+                ? Map.of("summary", text, "obligations", List.of(), "entities", List.of(), "uncertainties", List.of())
+                : Map.of("title", "Hour " + from, "text", text, "line", "Nothing happened.", "parts", List.of());
+        UUID job = UUID.randomUUID();
+        jdbc.update("insert into memory_summary_job (id, adventure_id, campaign_id, campaign_generation, audience, kind, range_from, "
+                + "range_to, status, max_attempts, due_at, expires_at, failure_code, created_at, updated_at) select ?, adventure_id, id, "
+                + "recovery_generation, 'public', ?, ?, ?, 'CANCELLED', 1, now(), now() + interval '1 hour', 'TEST', now(), now() "
+                + "from campaign where id = ?", job, kind.name(), from, to, campaign);
+        jdbc.update("insert into memory_summary (id, campaign_id, job_id, campaign_generation, audience, kind, covered_from, covered_to, "
+                + "covered_events, source_revision, event_high_water, locale, locale_revision, glossary_revision, "
+                + "invalidation_high_water, context_digest, template_hash, sources, entity_refs, body, body_digest, created_at) select ?, "
+                + "id, ?, recovery_generation, 'public', ?, ?, ?, cast(? as bigint[]), state_revision, event_sequence, 'en', "
+                + "0, 0, 0, ?, ?, cast('[]' as jsonb), cast('[]' as jsonb), cast(? as jsonb), ?, now() from campaign where id = ?",
+                UUID.randomUUID(), job, kind.name(), from, to, events.toArray(new Long[0]), HASH, HASH, JSON.writeValueAsString(body), HASH,
+                campaign);
+    }
+
+    /** @return the first and the last event a stored text tells */
+    private List<Long> covered(UUID summary) {
+        return jdbc.queryForObject("select covered_from, covered_to from memory_summary where id = ?", (row, index) ->
+                List.of(row.getLong(1), row.getLong(2)), summary);
+    }
+
+    /** @return level, events and text of everything a context tells before the newest summary */
+    @SuppressWarnings("unchecked")
+    private static List<String> story(ContextEnvelope envelope) {
+        return ((List<Map<String, Object>>) only(envelope, Standing.CHAPTER).fields().get("list")).stream().map(piece ->
+                piece.get("level") + " " + piece.get("events") + " " + piece.get("text")).toList();
+    }
+
+    /** @return the levels alone */
+    private static List<String> levels(ContextEnvelope envelope) {
+        return story(envelope).stream().map(piece -> piece.substring(0, piece.indexOf(' '))).toList();
+    }
+
     private static Map<String, Object> note(String ref, String note) {
         var entry = new LinkedHashMap<String, Object>();
         entry.put("ref", ref);
@@ -1507,6 +1766,11 @@ class MemoryContinuityTest {
 
     /** Commit a trusted internal operation with knowledge changes; returns its revision. */
     private long internal(int events, List<KnowledgeChange> knowledge) {
+        return commit(EventVisibility.INTERNAL, events, new CampaignEvent.Body("test-knowledge", 1, 1, "{}"), knowledge);
+    }
+
+    /** Commit an operation of the engine with some equal events; returns its revision. */
+    private long commit(EventVisibility visibility, int events, CampaignEvent.Body body, List<KnowledgeChange> knowledge) {
         long base = revision();
         UUID operation = accepted();
         long version = jdbc.queryForObject("select operation_version from operation_journal where id = ?", Long.class,
@@ -1515,8 +1779,7 @@ class MemoryContinuityTest {
         try {
             var list = new ArrayList<ResolvedCommit.Event>();
             for (int index = 0; index < events; index++) {
-                list.add(new ResolvedCommit.Event(null, null, EventVisibility.INTERNAL,
-                        new CampaignEvent.Body("test-knowledge", 1, 1, "{}")));
+                list.add(new ResolvedCommit.Event(null, null, visibility, body));
             }
             return commits.commit(new ResolvedCommit(new ResolvedCommit.Context(adventure, campaign, operation,
                     revision, HASH, base, version, grant.token()),

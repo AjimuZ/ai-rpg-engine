@@ -228,6 +228,8 @@ public record ContextEnvelope(Stamp stamp, ContextBudget budget, Map<Section, Li
         legend.put(Standing.NARRATION, "Text already told to the player; not a source of truth.");
         legend.put(Standing.ASSUMPTION, "A private planning assumption; unverified, never admitted, never public.");
         legend.put(Standing.SUMMARY, "A derived summary of the listed earlier events; current state and events win over it.");
+        legend.put(Standing.CHAPTER,
+                "Earlier parts of the story, retold from summaries, oldest first; state, events and milestones win over them.");
         legend.put(Standing.MILESTONE, "Turning points of the story, oldest first; they happened, and more happened between them.");
         return Collections.unmodifiableMap(legend);
     }

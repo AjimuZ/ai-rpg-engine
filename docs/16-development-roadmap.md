@@ -10093,6 +10093,28 @@ old packs working unchanged, and ships in English and Italian.
     - Not proven: every test, the queries on a database, the number of calls over 500 turns, and whether a model tells a better story with
       summaries that last.
     - **Left open.** Chapters, books and the setting. Nothing asks for summaries of the privileged audience.
+    - The hosted run of its commit passed every job, the new tests included ([docs/38](38-checks-still-to-run.md)).
+  - P22.13-C, chapters and books, 27 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** Three to six consecutive summaries are retold as a chapter, sooner when a quest or the story ends, and ten chapters as a book
+      ([ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md)). They are rows of `memory_summary` with another kind (V57), for the public audience only, and share
+      the jobs and ceilings of the summaries.
+    - Each has the events, sources and entities of its parts, so a correction takes away the chapter that tells what was corrected and the book
+      above it, and both are written again after the summary.
+    - The model gets the parts and the turning points of the same events under the new `chapter` contract
+      ([docs/21](21-ai-task-contracts-and-prompts.md#15h-implemented-chapters-and-books-p2213-c)).
+    - A renewed session is told the newest chapter whole and older ones in a line, beside the turning points and the newest summary, in at most 4,000
+      bytes ([docs/08](08-memory-and-continuity.md#p2213-c-chapters-and-books)). Its block may have 9,600 estimated tokens instead of 7,600.
+    - Tests (new and changed, not executed): `ChaptersTest`, `ChapterContractTest`, `ContractSchemaTest`, `MemoryContinuityTest`, `CanonCorrectionsTest`,
+      `EngineApplicationTest`.
+    - Review (27 December 2026): one independent reading of the code, the SQL, the migration, the tests and the documents. Corrected before the commit: chapters
+      that did not fit into a context kept out the recent events too, and are now told shorter; a summary that a longer text was written without vanished
+      from every context; a correction did not reach a text that tells only how somebody learned the corrected fact; numbers took places among the
+      names looked up for a chapter; three sentences promised too much.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the migration and the queries on a database, the number of calls over 500 turns, and whether a chapter tells what matters.
+    - **Left open.** The setting. The player cannot read the chapters. A romance turned off later is still told to a model by older summaries, chapters and
+      recent events, which [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md) excludes; the recent events did so before this step.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
   themselves, with a stance and one order.
   **Requires tasks:** P22.16.

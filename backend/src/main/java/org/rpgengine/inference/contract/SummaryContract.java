@@ -236,7 +236,22 @@ public final class SummaryContract implements TaskContract<SummaryContext, Summa
                 }
             }
         }
-        var supplied = suppliedTexts(context);
+        // Grounded quotations keep their source language, so they are excluded from the locale signal.
+        PublicText.check(reader, context, texts, grounded(reader, suppliedTexts(context), texts), warnings);
+        if (summary == null || covered == null || obligations == null || entities == null || uncertainties == null) {
+            return null;
+        }
+        return new SummaryProposal.Summarized(summary, covered, obligations, entities, uncertainties);
+    }
+
+    /**
+     * Check that every number and every quoted span of some texts occurs in what was supplied; also used for chapters.
+     *
+     * @param supplied every supplied human text
+     * @param texts output texts with their places
+     * @return the quoted spans that are grounded
+     */
+    static List<String> grounded(StrictJson reader, List<String> supplied, List<PublicText.Located> texts) {
         Set<String> numbers = new HashSet<>();
         supplied.forEach(text -> numbers.addAll(TextChecks.numbers(text)));
         String corpus = TextChecks.fold(String.join("\n", supplied));
@@ -258,12 +273,7 @@ public final class SummaryContract implements TaskContract<SummaryContext, Summa
                 quoted.add(span);
             }
         }
-        // Grounded quotations keep their source language, so they are excluded from the locale signal.
-        PublicText.check(reader, context, texts, quoted, warnings);
-        if (summary == null || covered == null || obligations == null || entities == null || uncertainties == null) {
-            return null;
-        }
-        return new SummaryProposal.Summarized(summary, covered, obligations, entities, uncertainties);
+        return quoted;
     }
 
     /** Read a list of notes; returns null after recording a violation for any unreadable entry. */

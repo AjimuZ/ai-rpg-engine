@@ -314,10 +314,11 @@ P22.13 completes [memory and continuity](08-memory-and-continuity.md):
   boundary, after the narration is published [L2]. At most two jobs per turn, with a daily ceiling.
 - Characters never receive a chapter that covers an event they did not witness.
 
-*Written so far (27 December 2026; the second part not run):* the milestones (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). They are
+*Written so far (27 December 2026; the third part not run):* the milestones (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). They are
 in the block a renewed session starts with, and the book can show its chronicle with them alone. Pressure and the ceilings (P22.13-B,
 [ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)): a summary is due at 16 untold events, or at 8 when a
-scene ends, and only a correction or a restore takes it away. Chapters, books and the setting are still to come.
+scene ends, and only a correction or a restore takes it away. Chapters of three to six summaries and books of ten chapters (P22.13-C,
+[ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md), which says why not twenty). The setting is still to come.
 
 Estimated cost at 500 significant actions: about 40 to 110 light calls for summaries and up to 20 for chapters, zero when off. Turning it
 on by default waits for live measurements, as docs/08 requires.

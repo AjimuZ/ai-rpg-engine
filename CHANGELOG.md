@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Chapters of a long story (P22.13, third part), 27 December 2026
+
+- For installations that turned the background summaries on; they are off by default. Several summaries are now retold as a chapter, sooner when a quest
+  or the story ends, and ten chapters as a book. When a model has to start a new conversation, it is told the newest chapter whole and the older
+  ones in a line each, beside the turning points, where it knew only the last stretch and a list before.
+- A correction takes away only the chapters that tell what was corrected, and they are written again.
+- Chapters share the limits of the summaries: at most two texts between two moves and 40 attempts per playthrough in 24 hours.
+- You cannot read the chapters in the game yet.
+- The database changes (version 57); what is stored stays as it is.
+- Checked: read; the static analysis of the backend sources, which builds nothing, reports no error; the repository checks pass. Not checked: the new
+  tests were not executed when this was written, and no model wrote a chapter.
+
 ## Unreleased — Summaries that last (P22.13, second part), 27 December 2026
 
 - For installations that turned the background summaries on; they are off by default. A summary is now written when enough has happened, or at the

@@ -34,7 +34,7 @@ A correction cannot bypass engine security. An evolving campaign can supersede a
 | Operational checkpoint | Current situation, next decision, source revision, encounter/RNG cursors | At safe boundaries; regenerate from canonical state |
 | Scene/continuity summary | Recent events, tone, commitments, goals, unresolved issues | When enough events are told by no summary, earlier at the end of a scene ([ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)) |
 | Entity summaries | One NPC, quest, location, faction, ability | Only when relevant source events change |
-| Chapter summary | Long arc and consequences with event references | Explicit arc boundary |
+| Chapter and book | What several summaries, or several chapters, tell together, with all their events | A chapter after three to six summaries, at once when a quest or the story ends in the last of them; a book after ten chapters ([ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md)) |
 | Search indexes | Structured/full-text references; optional later semantic vectors | Asynchronous, rebuildable |
 
 Store important dialogue as an exact quote only if future continuity needs its wording, together with speaker, listeners, event, and time. A general summary must not invent a promise or convert speculation into a quotation.
@@ -411,8 +411,8 @@ session carries a continuity block in front of its own instructions:
    pending decision as `starting-situation`, `free-input` or `other`, and the number of committed
    actions whose narration is pending), `checkpoint` (verification status and revision),
    `basis` and `context`: a `ContextAssembler` envelope for exactly the session's role and
-   audience under a 7,600-token budget (4,000 before P22.13-A, 6,400 before P22.13-B), with the audience's
-   newest usable summary and the turning points of the story included;
+   audience under a 9,600-token budget (4,000 before P22.13-A, 6,400 before P22.13-B, 7,600 before P22.13-C), with
+   the audience's newest usable summary, the chapters before it and the turning points of the story included;
 3. `END OF SESSION RENEWAL`.
 
 The checkpoint is used only when `verify` reports `VALID` at the resume revision and its snapshot
@@ -520,18 +520,19 @@ per campaign (`engine.memory.checkpoint-retention`, 2–64); a checkpoint is a r
 backup (section 9).
 
 **Summary record** (`memory_summary`, immutable). One accepted summary of one audience, `public`
-or `privileged`; character audiences have no history yet (P09.2). It stores:
+or `privileged`; character audiences have no history yet (P09.2). Since P22.13-C (V57) `kind` says whether it is a summary (`CONTINUITY`), a
+`CHAPTER` or a `BOOK`; the last two exist for `public` only and are described [below](#p2213-c-chapters-and-books). It stores:
 
 | Field | Meaning |
 | --- | --- |
-| `covered_events` | Exact, increasing event sequences supplied and claimed (1–32) |
+| `covered_events` | Exact, increasing event sequences supplied and claimed (1–32); of a chapter or book those of all its parts and of the turning points it was given |
 | `sources` | Every supplied knowledge record as `{ref, version}`: `belief:`, `claim:` or `commitment:` with its row version |
 | `entity_refs` | Actor and location references the summary names |
 | `source_revision`, `event_high_water` | Revision the context was assembled at; newest event at that revision |
 | `campaign_generation`, `locale`, `locale_revision`, `glossary_revision` | Presentation and recovery binding of the context |
 | `invalidation_high_water` | Newest invalidation of the campaign when the summary was recorded |
 | `context_digest`, `template_hash`, `body_digest` | Provenance of the context, prompt template and stored body |
-| `body` | `summary`, `obligations`, `entities` and `uncertainties` notes |
+| `body` | `summary`, `obligations`, `entities` and `uncertainties` notes; of a chapter or book `title`, `text`, `line` and `parts` |
 
 **Freshness** (`MemorySummaries.freshness`, computed, never stored):
 
@@ -575,7 +576,8 @@ references (`event:<sequence>`, `actor:`, `location:`, `claim:`, `belief:`, `com
 empty list invalidates every earlier summary of the campaign. Correcting writers call it inside
 their canonical transaction, as they bump query epochs. Since P16.3-A the backend service
 `corrections.CanonCorrections` is one: a claim correction records reason `CANON_CORRECTION` with
-the claim, the replaced beliefs, the claim's source events and its subject and object. When a
+the claim, the replaced beliefs, the events at which they were learned (since P22.13-C), the claim's source
+events and its subject and object. When a
 reference does not fit this grammar (a `pack#id` location, for example) or there are more than
 64, it records the empty list instead. No route or page offers corrections yet.
 
@@ -590,7 +592,7 @@ reference does not fit this grammar (a `pack#id` location, for example) or there
    told when a summary that is not stale covers it, and as left out when two jobs of this generation failed on
    it: for good when its text was refused, for 24 hours when the runtime failed. A runtime that did not answer, an expired
    job and moved sources do not count.
-4. Returns `NOT_DUE` while too little is untold. A hole that fits into one summary is always due. Otherwise a
+4. Returns `NOT_DUE` while too little is untold and no chapter or book is due either (P22.13-C, [below](#p2213-c-chapters-and-books)). A hole that fits into one summary is always due. Otherwise a
    summary is due up to the end of the last scene, when that is at least half of
    `engine.memory.summary-pressure` (default 16, at most 32) events, or, at the full number, up to the last
    command that ends within 32 events. A command that goes on beyond them is cut only when less than half of the pressure
@@ -641,7 +643,7 @@ Decisions and limits:
 
 - Summaries are off by default. Since P09.4 rehydration uses a usable summary when one exists
   (section 7); every context still falls back to the recent-event window and current state.
-- One summary kind exists, `CONTINUITY`. Entity and chapter summaries (section 3) are not
+- Chapters and books exist since P22.13-C ([below](#p2213-c-chapters-and-books)). Entity summaries (section 3) are not
   implemented. Narration passages are not summary input.
 - Freshness checks the records supplied to the summary, not every record the prose could imply.
   A summary that paraphrases a secret or calls a promise kept is beyond mechanical validation.
@@ -649,6 +651,50 @@ Decisions and limits:
   Switching the intent, narration and planner callers to envelopes is later gameplay work (P10
   onward). Restart reconciliation of stale summaries and missing dependencies, and the resume
   card, arrived with P09.5 (section 10).
+
+### P22.13-C chapters and books
+
+Written on 27 December 2026, not built and not run ([ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md)). A chapter retells
+consecutive summaries of the public audience, and a book consecutive chapters. They use the jobs, leases, ceilings and records of
+the summaries; the job's `kind` says what it writes.
+
+**When one is due** (`Chapters.next`). `request` looks for a chapter only when no summary is due, and for a book only when no chapter is. It takes the
+usable parts in order and leaves out those that a usable longer text tells, or that were refused or failed too often, by the rule of step 3 above.
+
+| The first parts that are left | What is retold |
+| --- | --- |
+| Three to six summaries with a `QUEST_COMPLETED`, `QUEST_FAILED` or `ENDING_REACHED` in the last of them | Those, as many as possible |
+| Six summaries, or ten chapters | All of them |
+| Parts between two texts that exist | All, even one; when there are more than fit, so many that at least three summaries or five chapters are left for the next |
+| Otherwise | Nothing yet |
+
+**Writing.** The task ([docs/21 section 15h](21-ai-task-contracts-and-prompts.md#15h-implemented-chapters-and-books-p2213-c)) has the texts of the parts and up to 24 turning
+points of the same events. When a part went stale after the job was asked for, the job ends as `STALE_SOURCE`; no model is asked, and no rest follows.
+Under the memory lock the recording checks again that every part is usable, that language and glossary are the same and that no correction names
+one of the turning points.
+
+**What it takes over.** `covered_events` are the events of all parts and the turning points; `sources` and `entity_refs` those of all parts, each source with its
+newest version. So [freshness](#p093-checkpoints-summaries-freshness-and-bounded-jobs) needs no rule of its own: what makes a part stale makes the chapter stale, and the book above it.
+Other chapters stay. The corrected stretch is summarized again first, then its chapter is written, then the book. The preview of a correction counts
+chapters and books among its summaries.
+
+A stretch that was left out can lie within a longer text that was written without it. It is not retold, but what tells it stays in every
+context: a longer text hides only the texts whose events it has.
+
+**In a context.** Beside the newest summary stands one optional `history` item with standing `chapter` and the reference `story:<newest event>`. `list` has, oldest
+first, every usable book, the chapters no book tells, the newest chapter also when a book tells it, and the summaries no chapter tells. Each entry
+names its `level`, its `events` from first to last and its `lang`, and has either its `text` or its `line`. All together take at most 4,000 bytes
+(`Chapters.choose`):
+
+1. the newest chapter whole;
+2. the other chapters and books in one line each, newest first, in at most half of what is left;
+3. the untold summaries, newest first;
+4. lines that had no room in step 2;
+5. whole texts in place of lines, newest first.
+
+`leftOut` counts the rest. When the item does not fit beside the turning points and the summary, it is chosen again with 2,000 bytes and then with
+1,000, because an item that does not fit keeps out the single events below it. The item ranks below the turning points and the summary and above single events. Like them it is absent from the summarizer's
+own requests. No character's context has it.
 
 ## 9. Archiving and backups
 

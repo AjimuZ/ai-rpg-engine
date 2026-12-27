@@ -1,10 +1,13 @@
 package org.rpgengine.memory;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,9 +15,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.rpgengine.inference.contract.ChapterContext;
 import org.rpgengine.inference.session.Audience;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -62,6 +68,11 @@ import tools.jackson.databind.json.JsonMapper;
  * A failed job never invalidates a committed action and never blocks a command;
  * context assembly then uses the recent-event window and the operational checkpoint.
  *
+ * <p><b>Chapters and books</b> (P22.13-C, ADR 0106) are kept in the same way ({@link Kind}), for the public audience only. A chapter
+ * retells consecutive summaries and a book consecutive chapters ({@link Chapters}). Its events, sources and entities are those of its
+ * parts together, so a correction that makes a part stale makes the chapter and the book stale that tell it, and no other. They share the
+ * jobs and ceilings of the summaries, and are asked for only when no summary is due.
+ *
  * <p><b>Ordering.</b> Recording a summary and writing an invalidation take the same per-campaign
  * advisory transaction lock, so invalidation sequences become visible in order per campaign and a
  * summary's invalidation high-water mark never skips a concurrent invalidation.
@@ -82,6 +93,8 @@ public class MemorySummaries {
     static final Duration DAY = Duration.ofDays(1);
     /** Events that end a scene whoever they are about; the player's character walking to another place does too. */
     private static final Set<String> SCENE_ENDS = Set.of("ENCOUNTER_SETTLED", "QUEST_COMPLETED", "QUEST_FAILED", "ENDING_REACHED");
+    /** Events that end a chapter. */
+    private static final String[] CHAPTER_ENDS = {"QUEST_COMPLETED", "QUEST_FAILED", "ENDING_REACHED"};
     /**
      * Condition on a summary {@code m} joined with its campaign {@code c}: it is not stale. It says in one query for all summaries what
      * {@link #evaluate} explains for one, and the two must agree.
@@ -92,17 +105,20 @@ public class MemorySummaries {
             + "|| e from unnest(m.covered_events) e) || array(select s ->> 'ref' from jsonb_array_elements(m.sources) s) || array(select "
             + "x #>> '{}' from jsonb_array_elements(m.entity_refs) x))))";
     /**
-     * The stretches of a campaign that need no summary now, as {@code told(low, high)}: those a usable summary tells and those that
+     * The stretches of a campaign that need no text of a kind now, as {@code told(low, high)}: those a usable one tells and those that
      * failed too often. A refused text counts for good. A runtime that failed counts for {@link #DAY}: the stretch may be what it fails
      * on, so later ones go first, but it may as well be the runtime. A job that nothing answered, that never ended or whose sources moved
-     * says nothing about its stretch. Arguments: campaign, audience, campaign, audience, a day ago, {@link #FAILURES}.
+     * says nothing about its stretch. Arguments: {@link #told}.
      */
     private static final String TOLD = "with told as (select m.covered_from as low, m.covered_to as high from memory_summary m join "
-            + "campaign c on c.id = m.campaign_id where m.campaign_id = ? and m.audience = ? and " + NOT_STALE + " union all select "
-            + "j.range_from, max(j.range_to) from memory_summary_job j join campaign c on c.id = j.campaign_id and c.recovery_generation = "
-            + "j.campaign_generation where j.campaign_id = ? and j.audience = ? and j.status = 'FAILED' and j.failure_code not in "
-            + "('RUNTIME_UNAVAILABLE', 'LEASE_EXPIRED', 'EXPIRED', 'STALE_SOURCE', 'GENERATION_RETIRED') and (j.failure_code <> "
-            + "'RUNTIME_FAILED' or j.updated_at > ?) group by j.range_from having count(*) >= ?) ";
+            + "campaign c on c.id = m.campaign_id where m.campaign_id = ? and m.audience = ? and m.kind = ? and " + NOT_STALE
+            + " union all select j.range_from, max(j.range_to) from memory_summary_job j join campaign c on c.id = j.campaign_id and "
+            + "c.recovery_generation = j.campaign_generation where j.campaign_id = ? and j.audience = ? and j.kind = ? and j.status = "
+            + "'FAILED' and j.failure_code not in ('RUNTIME_UNAVAILABLE', 'LEASE_EXPIRED', 'EXPIRED', 'STALE_SOURCE', "
+            + "'GENERATION_RETIRED') and (j.failure_code <> 'RUNTIME_FAILED' or j.updated_at > ?) group by j.range_from having count(*) "
+            + ">= ?) ";
+    /** The columns of a {@link Told}, of a summary {@code m}. */
+    private static final String TEXT = "m.id, m.kind, m.covered_from, m.covered_to, m.locale, m.source_revision, m.body::text";
     private static final Set<String> AUDIENCES = Set.of("public", "privileged");
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final Pattern REASON = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
@@ -140,7 +156,8 @@ public class MemorySummaries {
 
     /**
      * Request a continuity summary of the oldest public events no summary of the audience tells, when one is due and no ceiling is
-     * reached. Never waits for inference and never writes canonical state.
+     * reached. When none is due, a chapter or a book of the public audience may be. Never waits for inference and never writes canonical
+     * state.
      *
      * @param campaign campaign identity
      * @param audience {@link Audience#PUBLIC} or {@link Audience#PRIVILEGED}
@@ -151,7 +168,7 @@ public class MemorySummaries {
         Objects.requireNonNull(campaign, "campaign");
         String wire = audienceWire(audience);
         if (!settings.summariesEnabled()) {
-            return new Request(Request.Outcome.DISABLED, null, 0, 0);
+            return new Request(Request.Outcome.DISABLED, Kind.CONTINUITY, null, 0, 0);
         }
         Instant now = clock.instant();
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -167,9 +184,9 @@ public class MemorySummaries {
             UUID adventure = (UUID) rows.getFirst()[0];
             long generation = (long) rows.getFirst()[1];
             UUID player = (UUID) rows.getFirst()[2];
-            var pending = jdbc.query("select id, range_from, range_to from memory_summary_job where campaign_id = ? "
-                    + "and audience = ? and status in ('QUEUED', 'RUNNING')", (row, index) -> new Request(
-                            Request.Outcome.PENDING, row.getObject(1, UUID.class), row.getLong(2), row.getLong(3)),
+            var pending = jdbc.query("select kind, id, range_from, range_to from memory_summary_job where campaign_id = ? "
+                    + "and audience = ? and status in ('QUEUED', 'RUNNING')", (row, index) -> new Request(Request.Outcome.PENDING,
+                            Kind.valueOf(row.getString(1)), row.getObject(2, UUID.class), row.getLong(3), row.getLong(4)),
                     campaign, wire);
             if (!pending.isEmpty()) {
                 return pending.getFirst();
@@ -180,45 +197,58 @@ public class MemorySummaries {
                     + "campaign_id = ? and visibility = 'PUBLIC' and sequence > ? and sequence < ? order by sequence limit ?",
                     (row, index) -> new Untold(row.getLong(1), row.getObject(2, UUID.class), endsScene(row.getString(3),
                             row.getString(4), player)), campaign, gap.after(), gap.before(), MAX_RANGE + 1);
-            if (untold.isEmpty()) {
-                return new Request(Request.Outcome.UP_TO_DATE, null, 0, 0);
-            }
-            int due = due(untold, gap.closed(), settings.pressure());
-            long from = untold.getFirst().sequence();
-            long to = untold.get(due == 0 ? untold.size() - 1 : due - 1).sequence();
+            int due = untold.isEmpty() ? 0 : due(untold, gap.closed(), settings.pressure());
+            Kind kind = Kind.CONTINUITY;
+            long from = untold.isEmpty() ? 0 : untold.getFirst().sequence();
+            long to = untold.isEmpty() ? 0 : untold.get(due == 0 ? untold.size() - 1 : due - 1).sequence();
             if (due == 0) {
-                return new Request(Request.Outcome.NOT_DUE, null, from, to);
+                // A stretch between two summaries is always due, so every part a chapter could have is told by now.
+                List<Chapters.Part> parts = List.of();
+                for (Kind longer : wire.equals("public") ? List.of(Kind.CHAPTER, Kind.BOOK) : List.<Kind>of()) {
+                    if (parts.isEmpty()) {
+                        kind = longer;
+                        parts = retold(campaign, wire, longer, now);
+                    }
+                }
+                if (parts.isEmpty()) {
+                    return new Request(untold.isEmpty() ? Request.Outcome.UP_TO_DATE : Request.Outcome.NOT_DUE, Kind.CONTINUITY, null,
+                            from, to);
+                }
+                from = parts.getFirst().from();
+                to = parts.getLast().to();
             }
-            // A job that expired was cut off, as when the game was closed: that is no reason to wait.
-            boolean resting = jdbc.query("select status = 'FAILED' and failure_code not in ('EXPIRED', 'LEASE_EXPIRED') and updated_at > "
-                    + "? from memory_summary_job where campaign_id = ? and campaign_generation = ? and audience = ? order by created_at "
-                    + "desc, id limit 1", (row, index) -> row.getBoolean(1), Timestamp.from(now.minus(REST)), campaign, generation,
-                    wire).stream().anyMatch(rests -> rests);
+            // A job that expired was cut off, as when the game was closed, and a chapter can lose a part to a correction before it is
+            // written: neither is a reason to wait.
+            boolean resting = jdbc.query("select status = 'FAILED' and failure_code not in ('EXPIRED', 'LEASE_EXPIRED') and (kind = "
+                    + "'CONTINUITY' or failure_code <> 'STALE_SOURCE') and updated_at > ? from memory_summary_job where campaign_id = ? "
+                    + "and campaign_generation = ? and audience = ? order by created_at desc, id limit 1", (row, index) ->
+                            row.getBoolean(1), Timestamp.from(now.minus(REST)), campaign, generation, wire).stream()
+                    .anyMatch(rests -> rests);
             if (resting) {
-                return new Request(Request.Outcome.RESTING, null, from, to);
+                return new Request(Request.Outcome.RESTING, kind, null, from, to);
             }
             Integer started = jdbc.queryForObject("select count(*) from memory_summary_job where campaign_id = ? and campaign_generation "
                     + "= ? and audience = ? and attempt_count > 0 and created_at > (select created_at from campaign_event where "
                     + "campaign_id = ? order by sequence desc limit 1)", Integer.class, campaign, generation, wire, campaign);
             if (started != null && started >= MAX_PER_TURN) {
-                return new Request(Request.Outcome.TURN_LIMIT, null, from, to);
+                return new Request(Request.Outcome.TURN_LIMIT, kind, null, from, to);
             }
             int left = settings.dailyAttempts() - spent(campaign, now);
             if (left <= 0) {
-                return new Request(Request.Outcome.DAILY_LIMIT, null, from, to);
+                return new Request(Request.Outcome.DAILY_LIMIT, kind, null, from, to);
             }
             Integer unfinished = jdbc.queryForObject("select count(*) from memory_summary_job where status in "
                     + "('QUEUED', 'RUNNING')", Integer.class);
             if (unfinished != null && unfinished >= settings.maxPending()) {
-                return new Request(Request.Outcome.THROTTLED, null, from, to);
+                return new Request(Request.Outcome.THROTTLED, kind, null, from, to);
             }
             UUID id = UUID.randomUUID();
-            jdbc.update("insert into memory_summary_job (id, adventure_id, campaign_id, campaign_generation, audience, "
+            jdbc.update("insert into memory_summary_job (id, adventure_id, campaign_id, campaign_generation, audience, kind, "
                     + "range_from, range_to, status, max_attempts, due_at, expires_at, created_at, updated_at) values "
-                    + "(?, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?)", id, adventure, campaign, generation, wire, from, to,
-                    Math.min(settings.maxAttempts(), left), Timestamp.from(now), Timestamp.from(now.plus(settings.timeToLive())),
+                    + "(?, ?, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?)", id, adventure, campaign, generation, wire, kind.name(), from,
+                    to, Math.min(settings.maxAttempts(), left), Timestamp.from(now), Timestamp.from(now.plus(settings.timeToLive())),
                     Timestamp.from(now), Timestamp.from(now));
-            return new Request(Request.Outcome.REQUESTED, id, from, to);
+            return new Request(Request.Outcome.REQUESTED, kind, id, from, to);
         }));
     }
 
@@ -269,14 +299,59 @@ public class MemorySummaries {
 
     /** @return the first stretch of a campaign that no summary of the audience tells; open at its end when nothing later is told */
     private Gap gap(UUID campaign, String audience, Instant now) {
-        Timestamp yesterday = Timestamp.from(now.minus(DAY));
         return jdbc.query(TOLD + "select reached, low from (select low, coalesce(max(high) over (order by low, high rows between "
                 + "unbounded preceding and 1 preceding), 0) as reached from told) edges where low > reached + 1 and exists(select 1 "
                 + "from campaign_event e where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.sequence > reached and "
-                + "e.sequence < low) order by low limit 1", (row, index) -> new Gap(row.getLong(1), row.getLong(2)), campaign,
-                audience, campaign, audience, yesterday, FAILURES, campaign).stream().findFirst().orElseGet(() -> new Gap(
+                + "e.sequence < low) order by low limit 1", (row, index) -> new Gap(row.getLong(1), row.getLong(2)),
+                told(campaign, audience, Kind.CONTINUITY, now, campaign)).stream().findFirst().orElseGet(() -> new Gap(
                         Objects.requireNonNull(jdbc.queryForObject(TOLD + "select coalesce(max(high), 0) from told", Long.class,
-                                campaign, audience, campaign, audience, yesterday, FAILURES)), Long.MAX_VALUE));
+                                told(campaign, audience, Kind.CONTINUITY, now))), Long.MAX_VALUE));
+    }
+
+    /** @return the arguments of {@link #TOLD}, then those of the query that goes on after it */
+    private static Object[] told(UUID campaign, String audience, Kind kind, Instant now, Object... more) {
+        var arguments = new ArrayList<Object>(List.of(campaign, audience, kind.name(), campaign, audience, kind.name(),
+                Timestamp.from(now.minus(DAY)), FAILURES));
+        arguments.addAll(List.of(more));
+        return arguments.toArray();
+    }
+
+    /** @return the parts the next chapter or book of a campaign retells, in order; empty when none is due */
+    private List<Chapters.Part> retold(UUID campaign, String audience, Kind kind, Instant now) {
+        var parts = jdbc.query("select m.id, m.covered_from, m.covered_to, exists(select 1 from campaign_event e where e.campaign_id = "
+                + "m.campaign_id and e.visibility = 'PUBLIC' and e.sequence between m.covered_from and m.covered_to and e.event_type = "
+                + "any(cast(? as text[]))) from memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and "
+                + "m.audience = ? and m.kind = ? and " + NOT_STALE + " order by m.covered_from, m.covered_to desc, m.created_at desc, m.id",
+                (row, index) -> new Chapters.Part(row.getObject(1, UUID.class), row.getLong(2), row.getLong(3),
+                        kind == Kind.CHAPTER && row.getBoolean(4)), CHAPTER_ENDS, campaign, audience, kind.part().name());
+        var told = jdbc.query(TOLD + "select low, high from told", (row, index) -> new Chapters.Span(row.getLong(1), row.getLong(2)),
+                told(campaign, audience, kind, now));
+        return Chapters.next(parts, told, kind.least(), kind.most());
+    }
+
+    /**
+     * Read what a claimed chapter or book retells.
+     *
+     * @param lease lease of a job that is not about a summary
+     * @return its parts in order, or empty when they are no longer what was asked for, because one of them went stale meanwhile
+     */
+    List<Told> parts(Lease lease) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            Instant now = clock.instant();
+            var parts = gap(lease.campaignId(), lease.audience(), now).closed() ? List.<Chapters.Part>of()
+                    : retold(lease.campaignId(), lease.audience(), lease.kind(), now);
+            if (parts.isEmpty() || parts.getFirst().from() != lease.rangeFrom() || parts.getLast().to() != lease.rangeTo()) {
+                return List.<Told>of();
+            }
+            return jdbc.query("select " + TEXT + " from memory_summary m where m.id = any(?) order by m.covered_from", (row, index) ->
+                    text(row), (Object) parts.stream().map(Chapters.Part::id).toArray(UUID[]::new));
+        }));
+    }
+
+    /** Read a row of {@link #TEXT}. */
+    private static Told text(ResultSet row) throws SQLException {
+        return new Told(row.getObject(1, UUID.class), Kind.valueOf(row.getString(2)), row.getLong(3), row.getLong(4), row.getString(5),
+                row.getLong(6), JSON.readTree(row.getString(7)));
     }
 
     /**
@@ -339,10 +414,10 @@ public class MemorySummaries {
                 + "join campaign c on c.id = q.campaign_id and c.recovery_generation = q.campaign_generation "
                 + "where q.status = 'QUEUED' and q.due_at <= ? and q.expires_at > ? order by q.due_at, q.id "
                 + "limit 1 for update of q skip locked) returning id, adventure_id, campaign_id, campaign_generation, "
-                + "audience, range_from, range_to, attempt_count, fence", (row, index) -> new Lease(
+                + "audience, kind, range_from, range_to, attempt_count, fence", (row, index) -> new Lease(
                         row.getObject(1, UUID.class), row.getObject(2, UUID.class), row.getObject(3, UUID.class),
-                        row.getLong(4), row.getString(5), row.getLong(6), row.getLong(7), row.getInt(8), row.getLong(9),
-                        holder), holder, Timestamp.from(now.plus(settings.lease())), Timestamp.from(now),
+                        row.getLong(4), row.getString(5), Kind.valueOf(row.getString(6)), row.getLong(7), row.getLong(8), row.getInt(9),
+                        row.getLong(10), holder), holder, Timestamp.from(now.plus(settings.lease())), Timestamp.from(now),
                 Timestamp.from(now), Timestamp.from(now)).stream().findFirst());
     }
 
@@ -399,26 +474,9 @@ public class MemorySummaries {
         Objects.requireNonNull(recording, "recording");
         Instant now = clock.instant();
         return Objects.requireNonNull(transactions.execute(status -> {
-            lockCampaign(lease.campaignId());
-            Integer held = jdbc.queryForObject("select count(*) from memory_summary_job where id = ? and status = "
-                    + "'RUNNING' and lease_holder = ? and fence = ? and lease_expires_at > ?", Integer.class, lease.jobId(),
-                    lease.holder(), lease.fence(), Timestamp.from(now));
-            if (held == null || held != 1) {
-                throw new IllegalStateException("summary job lease lost");
-            }
-            var tokens = jdbc.query("select c.recovery_generation, coalesce(p.narrative_locale, w.source_locale), "
-                    + "coalesce(p.locale_revision, 0), coalesce(p.glossary_revision, 0) from campaign c join "
-                    + "adventure_workspace w on w.id = c.adventure_id left join presentation_campaign_settings p on "
-                    + "p.campaign_id = c.id where c.id = ?", (row, index) -> new Object[] {row.getLong(1),
-                            row.getString(2), row.getLong(3), row.getLong(4)}, lease.campaignId()).getFirst();
-            if ((long) tokens[0] != lease.generation() || (long) tokens[0] != recording.generation()) {
-                return new Recorded(null, "generation");
-            }
-            if (!tokens[1].equals(recording.locale()) || (long) tokens[2] != recording.localeRevision()) {
-                return new Recorded(null, "locale");
-            }
-            if ((long) tokens[3] != recording.glossaryRevision()) {
-                return new Recorded(null, "glossary");
+            var changed = changed(lease, recording.provenance(), now);
+            if (changed.isPresent()) {
+                return new Recorded(null, changed.get());
             }
             var versions = sourceVersions(lease.campaignId(), recording.sourceRefs(), recording.revision());
             for (String ref : recording.sourceRefs()) {
@@ -430,41 +488,124 @@ public class MemorySummaries {
             recording.coveredEvents().forEach(sequence -> refs.add("event:" + sequence));
             refs.addAll(recording.sourceRefs());
             refs.addAll(recording.entityRefs());
-            var invalidated = jdbc.queryForList("select reason from memory_invalidation where campaign_id = ? and "
-                    + "sequence > ? and (cardinality(refs) = 0 or refs && cast(? as text[])) order by sequence limit 1",
-                    String.class, lease.campaignId(), recording.invalidationMark(), refs.toArray(new String[0]));
-            if (!invalidated.isEmpty()) {
-                return new Recorded(null, "invalidated:" + invalidated.getFirst());
+            var invalidated = invalidated(lease.campaignId(), recording.invalidationMark(), refs);
+            if (invalidated.isPresent()) {
+                return new Recorded(null, invalidated.get());
             }
-            long highWater = jdbc.queryForObject("select coalesce(max(sequence), 0) from memory_invalidation where "
-                    + "campaign_id = ?", Long.class, lease.campaignId());
-            long eventHighWater = jdbc.queryForObject("select coalesce(max(sequence), 0) from campaign_event where "
-                    + "campaign_id = ? and state_revision <= ?", Long.class, lease.campaignId(), recording.revision());
-            var sources = new ArrayList<Map<String, Object>>();
-            for (String ref : recording.sourceRefs()) {
-                var entry = new java.util.LinkedHashMap<String, Object>();
-                entry.put("ref", ref);
-                entry.put("version", versions.get(ref));
-                sources.add(entry);
-            }
-            UUID id = UUID.randomUUID();
-            List<Long> covered = recording.coveredEvents();
-            jdbc.update("insert into memory_summary (id, campaign_id, job_id, campaign_generation, audience, kind, "
-                    + "covered_from, covered_to, covered_events, source_revision, event_high_water, locale, locale_revision, "
-                    + "glossary_revision, invalidation_high_water, context_digest, template_hash, sources, entity_refs, "
-                    + "body, body_digest, created_at) values (?, ?, ?, ?, ?, 'CONTINUITY', ?, ?, cast(? as bigint[]), ?, ?, "
-                    + "?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?, ?)", id,
-                    lease.campaignId(), lease.jobId(), lease.generation(), lease.audience(), covered.getFirst(),
-                    covered.getLast(), covered.toArray(new Long[0]), recording.revision(), eventHighWater,
-                    recording.locale(), recording.localeRevision(), recording.glossaryRevision(), highWater,
-                    recording.contextDigest(), recording.templateHash(), JSON.writeValueAsString(sources),
-                    JSON.writeValueAsString(recording.entityRefs()), recording.bodyJson(), ContextEnvelope.sha256(
-                            recording.bodyJson()), Timestamp.from(now));
-            jdbc.update("update memory_summary_job set status = 'COMPLETED', summary_id = ?, failure_code = null, "
-                    + "lease_holder = null, lease_expires_at = null, updated_at = ?, row_version = row_version + 1 "
-                    + "where id = ?", id, Timestamp.from(now), lease.jobId());
-            return new Recorded(id, null);
+            var sources = new java.util.LinkedHashMap<String, Long>();
+            recording.sourceRefs().forEach(ref -> sources.put(ref, versions.get(ref)));
+            return new Recorded(store(lease, recording.coveredEvents(), sources, recording.entityRefs(), recording.bodyJson(),
+                    recording.provenance(), now), null);
         }));
+    }
+
+    /**
+     * Store an accepted chapter or book and complete its job, unless a part or the campaign's language changed meanwhile. It takes over
+     * the events, sources and entities of its parts, so whatever makes one of them stale later makes it stale too.
+     *
+     * @param lease the attempt's lease
+     * @param retelling the validated text and what it was written from
+     * @return RECORDED with the text, or STALE with the first changed component
+     * @throws IllegalStateException when the lease is no longer held
+     */
+    Recorded record(Lease lease, Retelling retelling) {
+        Objects.requireNonNull(lease, "lease");
+        Objects.requireNonNull(retelling, "retelling");
+        Instant now = clock.instant();
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var changed = changed(lease, retelling.provenance(), now);
+            if (changed.isPresent()) {
+                return new Recorded(null, changed.get());
+            }
+            var covered = new TreeSet<>(retelling.milestones());
+            var sources = new TreeMap<String, Long>();
+            var entities = new TreeSet<String>();
+            int parts = jdbc.query("select m.covered_events, m.sources::text, m.entity_refs::text from memory_summary m join campaign c "
+                    + "on c.id = m.campaign_id where m.campaign_id = ? and m.id = any(?) and " + NOT_STALE, (row, index) -> {
+                        covered.addAll(List.of((Long[]) row.getArray(1).getArray()));
+                        JSON.readTree(row.getString(2)).forEach(source -> sources.merge(source.path("ref").asString(),
+                                source.path("version").asLong(), Long::max));
+                        JSON.readTree(row.getString(3)).forEach(entity -> entities.add(entity.asString()));
+                        return index;
+                    }, lease.campaignId(), retelling.parts().toArray(new UUID[0])).size();
+            if (parts != retelling.parts().size()) {
+                return new Recorded(null, "parts");
+            }
+            // A turning point can lie in a stretch that was left out of the summaries, so no part vouches for it.
+            var invalidated = invalidated(lease.campaignId(), retelling.provenance().invalidationMark(), retelling.milestones().stream()
+                    .map(sequence -> "event:" + sequence).toList());
+            if (invalidated.isPresent()) {
+                return new Recorded(null, invalidated.get());
+            }
+            return new Recorded(store(lease, List.copyOf(covered), sources, entities, retelling.bodyJson(), retelling.provenance(), now),
+                    null);
+        }));
+    }
+
+    /**
+     * Take the campaign's memory lock and check that an attempt may still record what it wrote.
+     *
+     * @return the first of generation, locale and glossary that changed since its context was read
+     * @throws IllegalStateException when the lease is no longer held
+     */
+    private Optional<String> changed(Lease lease, Provenance written, Instant now) {
+        lockCampaign(lease.campaignId());
+        Integer held = jdbc.queryForObject("select count(*) from memory_summary_job where id = ? and status = "
+                + "'RUNNING' and lease_holder = ? and fence = ? and lease_expires_at > ?", Integer.class, lease.jobId(),
+                lease.holder(), lease.fence(), Timestamp.from(now));
+        if (held == null || held != 1) {
+            throw new IllegalStateException("summary job lease lost");
+        }
+        var tokens = jdbc.query("select c.recovery_generation, coalesce(p.narrative_locale, w.source_locale), "
+                + "coalesce(p.locale_revision, 0), coalesce(p.glossary_revision, 0) from campaign c join "
+                + "adventure_workspace w on w.id = c.adventure_id left join presentation_campaign_settings p on "
+                + "p.campaign_id = c.id where c.id = ?", (row, index) -> new Object[] {row.getLong(1),
+                        row.getString(2), row.getLong(3), row.getLong(4)}, lease.campaignId()).getFirst();
+        if ((long) tokens[0] != lease.generation() || (long) tokens[0] != written.generation()) {
+            return Optional.of("generation");
+        }
+        if (!tokens[1].equals(written.locale()) || (long) tokens[2] != written.localeRevision()) {
+            return Optional.of("locale");
+        }
+        return (long) tokens[3] == written.glossaryRevision() ? Optional.empty() : Optional.of("glossary");
+    }
+
+    /** @return the first invalidation after a mark that names one of some references or the whole campaign */
+    private Optional<String> invalidated(UUID campaign, long mark, List<String> refs) {
+        return jdbc.queryForList("select reason from memory_invalidation where campaign_id = ? and sequence > ? and (cardinality(refs) = 0 "
+                + "or refs && cast(? as text[])) order by sequence limit 1", String.class, campaign, mark, refs.toArray(new String[0]))
+                .stream().findFirst().map(reason -> "invalidated:" + reason);
+    }
+
+    /** Insert a checked text of the lease's kind and complete its job; returns its identity. */
+    private UUID store(Lease lease, List<Long> covered, Map<String, Long> versions, Collection<String> entities, String bodyJson,
+            Provenance written, Instant now) {
+        long highWater = jdbc.queryForObject("select coalesce(max(sequence), 0) from memory_invalidation where "
+                + "campaign_id = ?", Long.class, lease.campaignId());
+        long eventHighWater = jdbc.queryForObject("select coalesce(max(sequence), 0) from campaign_event where "
+                + "campaign_id = ? and state_revision <= ?", Long.class, lease.campaignId(), written.revision());
+        var sources = new ArrayList<Map<String, Object>>();
+        versions.forEach((ref, version) -> {
+            var entry = new java.util.LinkedHashMap<String, Object>();
+            entry.put("ref", ref);
+            entry.put("version", version);
+            sources.add(entry);
+        });
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into memory_summary (id, campaign_id, job_id, campaign_generation, audience, kind, "
+                + "covered_from, covered_to, covered_events, source_revision, event_high_water, locale, locale_revision, "
+                + "glossary_revision, invalidation_high_water, context_digest, template_hash, sources, entity_refs, "
+                + "body, body_digest, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, cast(? as bigint[]), ?, ?, "
+                + "?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?, ?)", id,
+                lease.campaignId(), lease.jobId(), lease.generation(), lease.audience(), lease.kind().name(), covered.getFirst(),
+                covered.getLast(), covered.toArray(new Long[0]), written.revision(), eventHighWater,
+                written.locale(), written.localeRevision(), written.glossaryRevision(), highWater,
+                written.contextDigest(), written.templateHash(), JSON.writeValueAsString(sources),
+                JSON.writeValueAsString(entities), bodyJson, ContextEnvelope.sha256(bodyJson), Timestamp.from(now));
+        jdbc.update("update memory_summary_job set status = 'COMPLETED', summary_id = ?, failure_code = null, "
+                + "lease_holder = null, lease_expires_at = null, updated_at = ?, row_version = row_version + 1 "
+                + "where id = ?", id, Timestamp.from(now), lease.jobId());
+        return id;
     }
 
     /**
@@ -523,7 +664,8 @@ public class MemorySummaries {
      */
     public static Optional<Usable> usableWithin(JdbcTemplate jdbc, UUID campaign, String audience) {
         return jdbc.query("select m.id from memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and "
-                + "m.audience = ? and " + NOT_STALE + " order by m.covered_to desc, m.created_at desc, m.id limit 1",
+                + "m.audience = ? and m.kind = 'CONTINUITY' and " + NOT_STALE + " order by m.covered_to desc, m.created_at desc, m.id "
+                + "limit 1",
                 (row, index) -> row.getObject(1, UUID.class), campaign, audience).stream().findFirst().map(id -> {
                     Freshness freshness = evaluate(jdbc, id);
                     return jdbc.query("select covered_from, covered_to, covered_events, locale, source_revision, "
@@ -538,6 +680,27 @@ public class MemorySummaries {
                                         row.getLong(5), JSON.readTree(row.getString(6)), List.copyOf(entities), freshness);
                             }, id).getFirst();
                 });
+    }
+
+    /**
+     * What tells the story before the summary {@link #usableWithin} gives: every usable book, the chapters no book tells and the newest
+     * chapter in any case, and the summaries no chapter tells. One that only lies between the first and the last event of a longer text,
+     * which was written without it, is told by none. Read through the caller's connection.
+     *
+     * @param jdbc storage, inside the caller's transaction
+     * @param campaign campaign identity
+     * @param audience {@code public} or {@code privileged}
+     * @return the texts, oldest first
+     */
+    static List<Told> storyWithin(JdbcTemplate jdbc, UUID campaign, String audience) {
+        return jdbc.query("with usable as (select m.*, case m.kind when 'BOOK' then 3 when 'CHAPTER' then 2 else 1 end as level from "
+                + "memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and m.audience = ? and " + NOT_STALE
+                + "), newest as (select distinct on (kind) id, kind from usable order by kind, covered_to desc, created_at desc, id) "
+                + "select " + TEXT + " from usable m where m.id in (select id from newest where kind = 'CHAPTER') or m.id not in (select "
+                + "id from newest where kind = 'CONTINUITY') and not exists(select 1 from usable a where a.level > m.level and "
+                + "a.covered_from <= m.covered_from and a.covered_to >= m.covered_to and a.covered_events @> m.covered_events) order by "
+                + "m.covered_from, m.covered_to desc, m.id",
+                (row, index) -> text(row), campaign, audience);
     }
 
     /** Freshness of one stored summary; see the class description. */
@@ -634,24 +797,60 @@ public class MemorySummaries {
         return wire;
     }
 
+    /** What a stored text tells. Each kind but the first is written from texts of the one before it. */
+    public enum Kind {
+        /** Public events. */
+        CONTINUITY(null, 0, 0),
+        /** Three to six summaries: it closes when a quest or the story ended in the last of them, or when it is full. */
+        CHAPTER(CONTINUITY, 3, 6),
+        /** Ten chapters; fewer, but not fewer than five where there is a choice, between two books that exist. */
+        BOOK(CHAPTER, 5, ChapterContext.MAX_PARTS);
+
+        private final Kind part;
+        private final int least;
+        private final int most;
+
+        Kind(Kind part, int least, int most) {
+            this.part = part;
+            this.least = least;
+            this.most = most;
+        }
+
+        /** @return the kind it is written from; null for {@link #CONTINUITY} */
+        Kind part() {
+            return part;
+        }
+
+        /** @return fewest parts of one that closes early */
+        int least() {
+            return least;
+        }
+
+        /** @return most parts */
+        int most() {
+            return most;
+        }
+    }
+
     /**
      * Result of {@link #request}.
      *
      * @param outcome what happened
+     * @param kind what is due, waits or was refused; {@link Kind#CONTINUITY} when nothing is
      * @param jobId new or pending job; null otherwise
      * @param rangeFrom first untold event sequence considered (0 when none)
-     * @param rangeTo last event sequence of the summary that is due or was refused, otherwise the last considered (0 when none)
+     * @param rangeTo last event sequence of the text that is due or was refused, otherwise the last considered (0 when none)
      */
-    public record Request(Outcome outcome, UUID jobId, long rangeFrom, long rangeTo) {
+    public record Request(Outcome outcome, Kind kind, UUID jobId, long rangeFrom, long rangeTo) {
         /** Request outcomes; only {@link #REQUESTED} writes. */
         public enum Outcome {
             /** Summaries are off. */
             DISABLED,
             /** The audience has an unfinished job. */
             PENDING,
-            /** Every public event is told, or is left out after it failed too often. */
+            /** Every public event is told, or is left out after it failed too often, and no chapter or book is due. */
             UP_TO_DATE,
-            /** The untold events are still few and end no scene. */
+            /** The untold events are still few and end no scene, and no chapter or book is due. */
             NOT_DUE,
             /** The audience's newest job failed less than an hour ago, and not because it was cut off. */
             RESTING,
@@ -697,14 +896,71 @@ public class MemorySummaries {
      * @param campaignId owning campaign
      * @param generation recovery generation the job belongs to
      * @param audience {@code public} or {@code privileged}
+     * @param kind what is to be written
      * @param rangeFrom first requested event sequence
      * @param rangeTo last requested event sequence
      * @param attempt attempt number, from 1
      * @param fence fence of this attempt
      * @param holder worker identity
      */
-    public record Lease(UUID jobId, UUID adventureId, UUID campaignId, long generation, String audience, long rangeFrom,
+    public record Lease(UUID jobId, UUID adventureId, UUID campaignId, long generation, String audience, Kind kind, long rangeFrom,
             long rangeTo, int attempt, long fence, UUID holder) {
+    }
+
+    /**
+     * Where a text comes from.
+     *
+     * @param contextDigest digest of the contract context
+     * @param templateHash contract template hash (prompt provenance)
+     * @param generation recovery generation of the context
+     * @param revision state revision of the context
+     * @param locale output locale tag
+     * @param localeRevision locale revision of the context
+     * @param glossaryRevision glossary revision of the context
+     * @param invalidationMark newest invalidation sequence read before the context
+     */
+    record Provenance(String contextDigest, String templateHash, long generation, long revision, String locale, long localeRevision,
+            long glossaryRevision, long invalidationMark) {
+        Provenance {
+            Objects.requireNonNull(contextDigest, "contextDigest");
+            Objects.requireNonNull(templateHash, "templateHash");
+            Objects.requireNonNull(locale, "locale");
+        }
+    }
+
+    /**
+     * A validated chapter or book with what it was written from.
+     *
+     * @param parts the summaries or chapters it retells, at least one
+     * @param milestones sequences of the turning points it was given
+     * @param bodyJson stored body: title, text, line and the references of the parts
+     * @param provenance where it comes from
+     */
+    record Retelling(List<UUID> parts, List<Long> milestones, String bodyJson, Provenance provenance) {
+        /** @throws IllegalArgumentException without parts */
+        Retelling {
+            parts = List.copyOf(parts);
+            milestones = List.copyOf(milestones);
+            Objects.requireNonNull(bodyJson, "bodyJson");
+            Objects.requireNonNull(provenance, "provenance");
+            if (parts.isEmpty()) {
+                throw new IllegalArgumentException("a chapter retells at least one part");
+            }
+        }
+    }
+
+    /**
+     * A stored text that is not stale.
+     *
+     * @param id its identity
+     * @param kind summary, chapter or book
+     * @param from first event sequence it tells
+     * @param to last event sequence it tells
+     * @param locale language of the text
+     * @param sourceRevision revision of its sources
+     * @param body stored body
+     */
+    record Told(UUID id, Kind kind, long from, long to, String locale, long sourceRevision, JsonNode body) {
     }
 
     /**
@@ -747,6 +1003,12 @@ public class MemorySummaries {
             }
             Objects.requireNonNull(bodyJson, "bodyJson");
             Objects.requireNonNull(locale, "locale");
+        }
+
+        /** @return where the summary comes from */
+        Provenance provenance() {
+            return new Provenance(contextDigest, templateHash, generation, revision, locale, localeRevision, glossaryRevision,
+                    invalidationMark);
         }
     }
 

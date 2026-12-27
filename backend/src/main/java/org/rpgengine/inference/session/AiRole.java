@@ -39,7 +39,8 @@ public enum AiRole {
     CHARACTER_VOICE("character-voice", true, EnumSet.of(Audience.Kind.CHARACTER)),
     /**
      * Memory summary; a summary has exactly the audience of its inputs (docs/08 section 8). Since
-     * P09.3 the {@code summary} and {@code summary-privileged} contracts run in this role.
+     * P09.3 the {@code summary} and {@code summary-privileged} contracts run in this role, and since
+     * P22.13-C {@code chapter}.
      */
     SUMMARIZER("summarizer", false, EnumSet.allOf(Audience.Kind.class)),
     /** Candidate world content from canon and author constraints. */

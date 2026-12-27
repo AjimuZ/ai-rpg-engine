@@ -467,14 +467,17 @@ public class CanonCorrections {
     }
 
     /**
-     * References whose summaries the correction makes stale: the claim, the replaced beliefs, the claim's source
-     * events and the entities it names. When they do not fit the invalidation grammar or bound, the empty list
-     * invalidates every summary of the campaign instead.
+     * References whose summaries the correction makes stale: the claim, the replaced beliefs, the events at which
+     * they were learned, the claim's source events and the entities it names. When they do not fit the invalidation
+     * grammar or bound, the empty list invalidates every summary of the campaign instead.
      */
     private static List<String> invalidationRefs(Target claim, List<Held> held) {
         Set<String> refs = new LinkedHashSet<>();
         refs.add("claim:" + claim.id());
-        held.forEach(belief -> refs.add("belief:" + belief.id()));
+        held.forEach(belief -> {
+            refs.add("belief:" + belief.id());
+            refs.add("event:" + belief.learnedEvent());
+        });
         refs.add("event:" + claim.establishedEvent());
         refs.add("event:" + claim.truthEvent());
         refs.add(claim.subjectRef());

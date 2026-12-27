@@ -280,6 +280,20 @@ class CanonCorrectionsTest {
         assertEquals(written, written(), "a refusal wrote a row");
     }
 
+    /** A summary may tell only how somebody learned the claim. It goes stale with it too (P22.13-C). */
+    @Test
+    void aSummaryOfTheMomentSomebodyLearnedItIsStaleToo() {
+        UUID listener = UUID.randomUUID();
+        jdbc.update("insert into actor (id, campaign_id, kind, display_name, created_revision, created_at) values (?, ?, 'NPC', "
+                + "'Listener', ?, now())", listener, campaign, revision);
+        jdbc.update("insert into knowledge_belief (id, campaign_id, holder_actor_id, claim_id, stance, acquisition, learned_revision, "
+                + "learned_world_time, learned_event_sequence) values (?, ?, ?, ?, 'BELIEVES', 'OBSERVED', ?, 120, ?)",
+                UUID.randomUUID(), campaign, listener, claim, revision, lastEvent());
+        UUID heard = summary(lastEvent());
+        var preview = corrections.preview(OWNER, adventure, campaign, request(UUID.randomUUID().toString(), REASON));
+        assertEquals(List.of(heard.toString()), texts(JSON.readTree(preview.document()).at("/summaries/stale")));
+    }
+
     /** Every refusal is decided before any write; an approval of an older impact is refused, not reinterpreted. */
     @Test
     void refusalsWriteNothing() {

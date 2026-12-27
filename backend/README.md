@@ -2538,10 +2538,15 @@ continuity summaries (migration V16). None of it writes canonical state. The des
   reasons, and the supplied records that changed since (`moved`), whose notes a context leaves out;
   `usableWithin` gives the assembler the newest summary that is not stale, and
   `invalidate(campaign, reason, refs)` records an explicit invalidation.
+  When no summary is due, `request` looks for a chapter and then for a book (P22.13-C, V57); `storyWithin` gives the assembler
+  what tells the story before the newest summary.
+- **`Chapters`** (pure): when consecutive summaries become a chapter and chapters a book, and how much of all of them a context tells.
 - **`ContinuitySummarizer.processNext(holder)`:** recovers, claims one job, assembles the
   audience's envelope (`ContextAssembler.Request` with `summaries = false`), runs the `summary` or
   `summary-privileged` contract (`SummaryContract`, `ai-contract/1/summary.schema.json`) as
-  `CONTINUITY` work through the fair scheduler, and records the result after a source recheck.
+  `CONTINUITY` work through the fair scheduler, and records the result after a source recheck. A chapter or book is
+  written from its parts and the turning points of its events (`ContextAssembler.ground`) under the `chapter`
+  contract (`ChapterContract`, `ai-contract/1/chapter.schema.json`).
 - **`ContextAssembler`:** a usable summary is an optional `history` item with standing
   `summary`; `Request` gained a trailing `summaries` flag (the 10-argument constructor keeps it
   on).
@@ -2575,6 +2580,8 @@ Tests:
   change; a corrected stretch told again; the source race; bounded retries, fencing, throttling and
   database guards.
 - `SummaryPressureTest` (pure): when a summary is due and how far it reaches.
+- `ChaptersTest` (pure): when a chapter or book closes, and what is told when not all of a story has room.
+- `ChapterContractTest` (pure): every part told and no other, grounded numbers and quotations, scope and language.
 - `CanonicalMigrationUpgradeTest` covers the V16 step.
 
 ## Session renewal, records and rehydration (P09.4)
@@ -2596,8 +2603,8 @@ Migration V17 adds `ai_session_record`. Nothing here writes canonical state or t
   line generation, predecessor, opening cause, retirement reason, counters and the rehydration
   basis, code, revision, digest, checkpoint and summary. Failures are logged and never block.
 - **`Rehydrator` / `SessionRehydration`** build the continuity block of a renewed line's first
-  task: capture and verify a checkpoint (deferral at an unsafe boundary), assemble a 7,600-token
-  envelope for the scope's own role and audience with the usable summary and the turning points, and check that the resume point and the envelope share one revision. The
+  task: capture and verify a checkpoint (deferral at an unsafe boundary), assemble a 9,600-token
+  envelope for the scope's own role and audience with the usable summary, the chapters before it and the turning points, and check that the resume point and the envelope share one revision. The
   summarizer role gets no block.
 - **`SessionRenewalService` / `SessionRenewalController`**:
   `POST /api/v1/campaigns/{id}/ai-session/renew?adventureId=…` with `{}` renews an idle campaign

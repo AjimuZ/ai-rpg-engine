@@ -3,6 +3,7 @@ package org.rpgengine.memory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,9 +14,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
 import java.util.regex.Pattern;
 
+import org.rpgengine.inference.contract.ChapterContext;
 import org.rpgengine.inference.contract.GlossaryTerm;
+import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.inference.session.AiRole;
 import org.rpgengine.inference.session.Audience;
 import org.rpgengine.knowledge.KnowledgeChange;
@@ -84,6 +88,12 @@ import tools.jackson.databind.json.JsonMapper;
  * they do not all fit, the lightest and then the oldest are left out and {@code leftOut} counts them. It comes and goes with the summary:
  * a summary is written from events, not from a choice of them.
  *
+ * <p><b>Chapters</b> (P22.13-C, ADR 0106): what tells the story before that summary is one more optional history item, labelled
+ * {@link Standing#CHAPTER}: books, chapters and the summaries no chapter tells yet, oldest first, the newest chapter whole and older
+ * ones in a line ({@link Chapters#choose}). {@code leftOut} counts what had no room. When the item does not fit, a shorter one is tried
+ * ({@link #STORY_BYTES}), because one that does not fit would keep out the events that rank below it. It comes and goes with the summary,
+ * like the turning points.
+ *
  * <p><b>Mandatory material</b> is the audience's own state, the actors it currently sees at its
  * location, the open commitments it is party to and the focus operation's public events. It is
  * never dropped; if it does not fit the budget the result is {@link TooLarge}.
@@ -110,6 +120,8 @@ public class ContextAssembler {
     static final int MAX_MILESTONES = 24;
     /** Most UTF-8 bytes their moments and sentences take together. */
     static final int MAX_MILESTONE_BYTES = 2_400;
+    /** Most UTF-8 bytes the chapters and older summaries of one context take together: the first of these that fits beside the rest. */
+    static final List<Integer> STORY_BYTES = List.of(4_000, 2_000, 1_000);
     /** Separates importance from recency inside one score. */
     private static final long IMPORTANCE = 1L << 40;
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
@@ -178,9 +190,17 @@ public class ContextAssembler {
                 list.stream().mapToLong(ContextEnvelope::glossaryCost).sum()));
         int fixed = Math.addExact(request.instructionTokens(),
                 ContextEnvelope.overhead(gathered.stamp(), request.budget(), available));
-        var result = ContextSelection.select(gathered.candidates(), request.budget(), fixed,
-                item -> item.terms().stream().distinct().mapToLong(term -> termCost.getOrDefault(term, 0L)).sum(),
-                privileged);
+        ToLongFunction<ContextItem> extra = item -> item.terms().stream().distinct().mapToLong(term -> termCost.getOrDefault(term, 0L))
+                .sum();
+        var result = ContextSelection.select(gathered.candidates(), request.budget(), fixed, extra, privileged);
+        for (ContextItem story : gathered.stories()) {
+            var candidates = new ArrayList<>(gathered.candidates());
+            candidates.add(story);
+            result = ContextSelection.select(candidates, request.budget(), fixed, extra, privileged);
+            if (result instanceof ContextSelection.Selected fitting && fitting.items().get(Section.HISTORY).contains(story)) {
+                break;
+            }
+        }
         if (result instanceof ContextSelection.TooLarge overflow) {
             return new TooLarge(gathered.stamp(), overflow);
         }
@@ -336,30 +356,11 @@ public class ContextAssembler {
     /** Read every candidate inside the snapshot; see the class description for what may be read. */
     private Gathered gather(Request request, Milestones.Texts texts) {
         UUID campaign = request.campaignId();
-        var tokens = jdbc.query("select c.state_revision, c.recovery_generation, c.world_time_seconds, "
-                + "c.content_revision_id, r.content_hash, r.ruleset_hash, coalesce(p.narrative_locale, w.source_locale), "
-                + "coalesce(p.locale_revision, 0), coalesce(p.glossary_revision, 0) from campaign c join content_revision r "
-                + "on r.id = c.content_revision_id and r.adventure_id = c.adventure_id join adventure_workspace w "
-                + "on w.id = c.adventure_id left join presentation_campaign_settings p on p.campaign_id = c.id "
-                + "where c.id = ? and c.adventure_id = ?",
-                (row, index) -> new Object[] {row.getLong(1), row.getLong(2), row.getLong(3),
-                        row.getObject(4, UUID.class), row.getString(5), row.getString(6), row.getString(7),
-                        row.getLong(8), row.getLong(9)}, campaign, request.adventureId());
-        if (tokens.isEmpty()) {
-            throw new IllegalArgumentException("unknown campaign");
-        }
-        var token = tokens.getFirst();
-        SupportedLocale locale = SupportedLocale.fromTag((String) token[6]);
+        Tokens token = tokens(request.adventureId(), campaign);
+        SupportedLocale locale = token.locale();
         Audience audience = request.audience();
         UUID holder = switch (audience.kind()) {
-            case PUBLIC -> {
-                var players = jdbc.queryForList("select actor_id from campaign_creation where campaign_id = ?",
-                        UUID.class, campaign);
-                if (players.isEmpty()) {
-                    throw new IllegalStateException("public context needs the campaign's player character");
-                }
-                yield players.getFirst();
-            }
+            case PUBLIC -> player(campaign);
             case CHARACTER -> {
                 var matcher = ACTOR.matcher(audience.subject());
                 if (!matcher.matches()) {
@@ -383,9 +384,9 @@ public class ContextAssembler {
                 KnowledgeLedger.knowledgeScope(holder), KnowledgeLedger.sightingScope(holder),
                 KnowledgeLedger.commitmentScope(holder), "actor:" + holder);
         scopes.forEach(scope -> epochs.put(scope, QueryEpochs.current(jdbc, campaign, scope)));
-        var stamp = new ContextEnvelope.Stamp(request.adventureId(), campaign, (long) token[1], (long) token[0],
-                (long) token[2], request.role(), audience, holder, request.operationId(), (String) token[4],
-                (String) token[5], request.policyHash(), locale, (long) token[7], (long) token[8], epochs);
+        var stamp = new ContextEnvelope.Stamp(request.adventureId(), campaign, token.generation(), token.revision(),
+                token.worldTime(), request.role(), audience, holder, request.operationId(), token.packHash(),
+                token.rulesetHash(), request.policyHash(), locale, token.localeRevision(), token.glossaryRevision(), epochs);
 
         var drafts = new ArrayList<Draft>();
         var focus = new LinkedHashSet<>(request.focusRefs());
@@ -400,18 +401,80 @@ public class ContextAssembler {
             privilegedKnowledge(campaign, query, drafts);
             assumptions(campaign, drafts);
         }
+        var stories = new LinkedHashSet<ContextItem>();
         if (history) {
             history(campaign, request.operationId(), locale, holder, query, focus, drafts);
             if (request.story()) {
                 summary(campaign, audience, drafts);
-                turningPoints(campaign, holder, locale, (long) token[0], texts, drafts);
+                turningPoints(campaign, holder, locale, token.revision(), texts, drafts);
+                for (Draft draft : stories(campaign, audience)) {
+                    stories.add(draft.finish(focus, focusRevision));
+                }
             }
         }
         var items = new ArrayList<ContextItem>();
         for (Draft draft : drafts) {
             items.add(draft.finish(focus, focusRevision));
         }
-        return new Gathered(stamp, (UUID) token[3], List.copyOf(items));
+        return new Gathered(stamp, token.contentRevision(), List.copyOf(items), List.copyOf(stories));
+    }
+
+    /** Read what a context is stamped with; throws for an unknown campaign. */
+    private Tokens tokens(UUID adventure, UUID campaign) {
+        return jdbc.query("select c.state_revision, c.recovery_generation, c.world_time_seconds, "
+                + "c.content_revision_id, r.content_hash, r.ruleset_hash, coalesce(p.narrative_locale, w.source_locale), "
+                + "coalesce(p.locale_revision, 0), coalesce(p.glossary_revision, 0) from campaign c join content_revision r "
+                + "on r.id = c.content_revision_id and r.adventure_id = c.adventure_id join adventure_workspace w "
+                + "on w.id = c.adventure_id left join presentation_campaign_settings p on p.campaign_id = c.id "
+                + "where c.id = ? and c.adventure_id = ?",
+                (row, index) -> new Tokens(row.getLong(1), row.getLong(2), row.getLong(3), row.getObject(4, UUID.class),
+                        row.getString(5), row.getString(6), SupportedLocale.fromTag(row.getString(7)), row.getLong(8),
+                        row.getLong(9)), campaign, adventure).stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("unknown campaign"));
+    }
+
+    /** @return the player's character, whose knowledge the public audience has */
+    private UUID player(UUID campaign) {
+        return jdbc.queryForList("select actor_id from campaign_creation where campaign_id = ?", UUID.class, campaign).stream()
+                .findFirst().orElseThrow(() -> new IllegalStateException("public context needs the campaign's player character"));
+    }
+
+    /**
+     * Read what a chapter of the public audience rests on besides its parts: the turning points of its events, and how the places and
+     * abilities these events name are called.
+     *
+     * @param adventure adventure owning the campaign
+     * @param campaign campaign the caller authorized
+     * @param from first event sequence of the chapter
+     * @param to last event sequence of the chapter
+     * @return the ground, read in one snapshot; an unavailable glossary has no terms
+     * @throws IllegalArgumentException for an unknown campaign
+     * @throws IllegalStateException inside an ambient transaction or without a player's character
+     */
+    Ground ground(UUID adventure, UUID campaign, long from, long to) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("context assembly requires an independent snapshot");
+        }
+        var texts = milestones.texts(adventure, campaign);
+        var definitions = new ArrayList<String>();
+        var read = Objects.requireNonNull(snapshot.execute(status -> {
+            Tokens token = tokens(adventure, campaign);
+            UUID holder = player(campaign);
+            definitions.addAll(jdbc.queryForList("select distinct d.id #>> '{}' as id from campaign_event e cross join lateral (values "
+                    + "(e.payload -> 'from'), (e.payload -> 'to'), (e.payload -> 'abilityId')) d(id) where e.campaign_id = ? and "
+                    + "e.visibility = 'PUBLIC' and e.sequence between ? and ? and jsonb_typeof(d.id) = 'string' order by 1 limit ?",
+                    String.class, campaign, from, to, ChapterContext.MAX_GLOSSARY));
+            var told = milestones.within(campaign, token.locale(), token.revision(), from, to + 1, texts,
+                    actors -> names(campaign, holder, actors));
+            var points = told.list().stream().limit(ChapterContext.MAX_MILESTONES)
+                    .sorted(Comparator.comparingLong(Milestones.Milestone::sequence)).toList();
+            return new Ground(token, holder, points.stream().map(Milestones.Milestone::sequence).toList(), points.stream()
+                    .map(point -> new PublicFact("event:" + point.sequence(), EventStatements.when(token.locale(), point.seconds())
+                            + ": " + point.statement())).toList(), List.of());
+        }));
+        var glossary = glossaries.bind(adventure, read.tokens().contentRevision(), read.tokens().locale(), definitions).orElse(Map.of())
+                .values().stream().flatMap(List::stream).limit(ChapterContext.MAX_GLOSSARY).toList();
+        return new Ground(read.tokens(), read.holder(), read.sequences(), read.milestones(), glossary);
     }
 
     /** Focus operation's public events: mandatory history; the actors they name join the focus. */
@@ -752,8 +815,58 @@ public class ContextAssembler {
                     "summary", body.path("summary").asString(), "obligations", notes(body.path("obligations"),
                             usable.freshness().moved()), "uncertainties", notes(body.path("uncertainties"), usable.freshness().moved()));
             drafts.add(new Draft("summary:" + usable.id(), Section.HISTORY, Standing.SUMMARY, false, usable.locale(),
-                    data, List.of(), Set.copyOf(usable.entityRefs()), usable.sourceRevision(), null, 3));
+                    data, List.of(), Set.copyOf(usable.entityRefs()), usable.sourceRevision(), null, 4));
         });
+    }
+
+    /**
+     * What tells the story before the newest summary, as one item after it: a context without it still knows the last scenes, and one
+     * without the summary would not. Its texts keep the language they were written in.
+     *
+     * @return the item once for each of {@link #STORY_BYTES}, the longest first; empty without anything to tell
+     */
+    private List<Draft> stories(UUID campaign, Audience audience) {
+        var told = MemorySummaries.storyWithin(jdbc, campaign, audience.kind() == Audience.Kind.PRIVILEGED ? "privileged" : "public");
+        var lines = new ArrayList<Map<String, Object>>();
+        var texts = new ArrayList<Map<String, Object>>();
+        var pieces = new ArrayList<Chapters.Piece>();
+        for (MemorySummaries.Told piece : told) {
+            JsonNode body = piece.body();
+            boolean summary = piece.kind() == MemorySummaries.Kind.CONTINUITY;
+            var head = fields("level", summary ? "summary" : wire(piece.kind()), "events", piece.from() + "-" + piece.to(), "lang",
+                    piece.locale());
+            if (!summary) {
+                head.put("title", body.path("title").asString());
+            }
+            var line = new LinkedHashMap<>(head);
+            line.put("line", body.path("line").asString(""));
+            head.put("text", body.path(summary ? "summary" : "text").asString());
+            lines.add(line);
+            texts.add(head);
+            pieces.add(new Chapters.Piece(piece.kind(), bytes(line), bytes(head)));
+        }
+        var drafts = new ArrayList<Draft>();
+        for (int most : STORY_BYTES) {
+            var forms = Chapters.choose(pieces, most);
+            var chosen = new ArrayList<Map<String, Object>>();
+            long newest = 0;
+            for (int index = 0; index < forms.size(); index++) {
+                if (forms.get(index) != null) {
+                    chosen.add(forms.get(index) == Chapters.Form.WHOLE ? texts.get(index) : lines.get(index));
+                    newest = Math.max(newest, told.get(index).to());
+                }
+            }
+            if (!chosen.isEmpty()) {
+                drafts.add(new Draft("story:" + newest, Section.HISTORY, Standing.CHAPTER, false, null, fields("list", chosen, "leftOut",
+                        forms.size() - chosen.size()), List.of(), Set.of(), told.getLast().sourceRevision(), null, 3));
+            }
+        }
+        return drafts;
+    }
+
+    /** @return UTF-8 bytes of some fields in a list */
+    private static int bytes(Map<String, Object> fields) {
+        return JSON.writeValueAsString(fields).getBytes(StandardCharsets.UTF_8).length + 1;
     }
 
     /**
@@ -779,7 +892,7 @@ public class ContextAssembler {
                     .mapToLong(Milestones.Milestone::revision).max().orElseThrow();
             drafts.add(new Draft("milestones:" + chosen.lastKey(), Section.HISTORY, Standing.MILESTONE, false, locale.tag(),
                     fields("list", List.copyOf(chosen.values()), "leftOut", told.total() - chosen.size()), List.of(), Set.of(), newest,
-                    null, 4));
+                    null, 5));
         }
     }
 
@@ -984,8 +1097,25 @@ public class ContextAssembler {
     private record StoredEvent(long sequence, String type, int version, JsonNode payload, long revision) {
     }
 
-    /** Everything read inside the snapshot. */
-    private record Gathered(ContextEnvelope.Stamp stamp, UUID contentRevision, List<ContextItem> candidates) {
+    /** What a context is stamped with, read from the campaign, its pack and its language. */
+    record Tokens(long revision, long generation, long worldTime, UUID contentRevision, String packHash, String rulesetHash,
+            SupportedLocale locale, long localeRevision, long glossaryRevision) {
+    }
+
+    /**
+     * What a chapter rests on besides its parts.
+     *
+     * @param tokens campaign, pack and language it was read under
+     * @param holder the player's character
+     * @param sequences events of the milestones
+     * @param milestones the turning points that weigh most, oldest first, each with its time
+     * @param glossary how places and abilities are called in the output language
+     */
+    record Ground(Tokens tokens, UUID holder, List<Long> sequences, List<PublicFact> milestones, List<GlossaryTerm> glossary) {
+    }
+
+    /** Everything read inside the snapshot; of {@code stories}, the longest first, at most one is told. */
+    private record Gathered(ContextEnvelope.Stamp stamp, UUID contentRevision, List<ContextItem> candidates, List<ContextItem> stories) {
     }
 
     /**
@@ -1045,14 +1175,14 @@ public class ContextAssembler {
      * @param instructionTokens estimated tokens of the task instructions rendered around the context
      * @param budget input budget
      * @param policyHash audience policy hash of the caller
-     * @param story whether the audience's newest usable continuity summary and the turning points are
-     *        candidates; the summarizer itself passes false so a summary is never built from an earlier
-     *        summary or from a choice of events
+     * @param story whether the audience's newest usable continuity summary, what tells the story before it and
+     *        the turning points are candidates; the summarizer itself passes false so a summary is never built
+     *        from an earlier summary or from a choice of events
      */
     public record Request(UUID adventureId, UUID campaignId, AiRole role, Audience audience, UUID operationId,
             List<String> focusRefs, String query, int instructionTokens, ContextBudget budget, String policyHash,
             boolean story) {
-        /** A request that includes the audience's usable summary and the turning points, as every task caller wants. */
+        /** A request that includes the audience's usable summary, the chapters and the turning points, as every task caller wants. */
         public Request(UUID adventureId, UUID campaignId, AiRole role, Audience audience, UUID operationId,
                 List<String> focusRefs, String query, int instructionTokens, ContextBudget budget, String policyHash) {
             this(adventureId, campaignId, role, audience, operationId, focusRefs, query, instructionTokens, budget,
