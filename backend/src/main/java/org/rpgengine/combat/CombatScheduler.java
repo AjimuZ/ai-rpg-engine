@@ -52,7 +52,7 @@ import org.rpgengine.rules.CombatProfile;
  *
  * <p><b>Non-player tactics</b> are deliberately small until constrained choices and the full fallback exist
  * (P12.3/P12.4): a participant without an attack passes; an armed one first moves one edge toward the nearest opponent
- * when none is in reach, makes at most one strike at the first opponent in reach (nearest, then roster order), and
+ * when none is in reach, makes at most one strike at the first opponent in reach ({@link TacticCandidates#preference}), and
  * takes the Guard action with what is left. One strike per activation bounds the draws of an operation: nine strikes at
  * seven draws each plus eighteen initiative dice stay well inside {@code DeterministicDraw.MAX_DRAWS}.
  *
@@ -710,13 +710,14 @@ public final class CombatScheduler {
                     "seconds", profile.roundSeconds()), false);
         }
 
-        /** Open the next round: its number grows by one and reaction budgets refresh once. */
+        /** Open the next round: its number grows by one, reaction budgets refresh once and nobody has been struck in it. */
         private void openRound() {
             round++;
             for (Working participant : participants.values()) {
                 if (participant.status == EncounterState.Status.ACTIVE) {
                     participant.reactions = profile.reactionsPerRound();
                 }
+                participant.struck = 0;
             }
             step(EncounterPhase.ROUND_OPEN);
             note("ROUND_STARTED", Map.of("encounterId", base.id().toString(), "round", round), false);
@@ -1364,16 +1365,15 @@ public final class CombatScheduler {
         private record Reach(CombatAttack attack, Working target) {
         }
 
-        /** @return the first declared attack that reaches an opponent, at the nearest such opponent, then roster order */
+        /** @return the first declared attack that reaches an opponent, at the one {@link TacticCandidates#preference} puts first */
         private Reach reach(Working actor) {
             var current = state();
             var attacker = current.participant(actor.source.id());
             var space = current.space();
+            var preference = TacticCandidates.preference(current, space, attacker);
             for (CombatAttack attack : attacker.sheet().attacks()) {
                 var target = current.participants().stream()
-                        .filter(other -> TacticalRules.attackBlock(space, attacker, attack, other) == null)
-                        .min(Comparator.comparingInt((EncounterState.Combatant other) ->
-                                space.distance(attacker.zone(), other.zone())).thenComparingInt(EncounterState.Combatant::ordinal));
+                        .filter(other -> TacticalRules.attackBlock(space, attacker, attack, other) == null).min(preference);
                 if (target.isPresent()) {
                     return new Reach(attack, participants.get(target.get().id()));
                 }
@@ -1766,6 +1766,9 @@ public final class CombatScheduler {
             if (attack.ammunition() != null) {
                 spend(attack.ammunition());
             }
+            if (base.revision().spreadsStrikes()) {
+                target.struck++;
+            }
             var provocation = new Provocation(attacker, target, attack);
             react(CombatReaction.Trigger.ATTACKED, provocation, null);
             String scope = repeatable();
@@ -1946,7 +1949,7 @@ public final class CombatScheduler {
                             participant.reactions, participant.status,
                             participant.source.player() ? null : (Integer) participant.health, participant.guarding,
                             participant.source.player() ? null : (Integer) participant.focus, participant.effects,
-                            participant.policies, participant.uses, participant.readied));
+                            participant.policies, participant.uses, participant.readied, participant.struck));
                 }
             }
             flush("operation");
@@ -2026,12 +2029,13 @@ public final class CombatScheduler {
                 var s = w.source;
                 list.add(new EncounterState.Combatant(s.id(), s.ordinal(), s.actorId(), s.side(), w.zone, w.status,
                         s.finesse(), s.initiativeModifier(), w.initiative, w.rank, w.reactions, s.rowVersion(), w.health,
-                        s.healthMax(), w.guarding, w.sheet, w.focus, s.focusMax(), w.effects, w.policies, w.uses));
+                        s.healthMax(), w.guarding, w.sheet, w.focus, s.focusMax(), w.effects, w.policies, w.uses,
+                        w.struck));
             }
             return new EncounterState(base.id(), base.rowVersion(), phase, round, cursor, points, speech, passages,
                     profile, base.frozenSpace(), base.escapeZones(), base.actions(), base.opening(),
                     base.openingTarget(), openingStatus, list, ammunition, library, effectsApplied, base.objectives(), offer,
-                    agreement, base.disengagement());
+                    agreement, base.disengagement(), base.revision());
         }
 
         /** Record the current encounter row state after checking its arrow. */
@@ -2101,6 +2105,8 @@ public final class CombatScheduler {
         private EncounterState.Sheet sheet;
         /** The values this operation's Ready/equip action set; null when it readied nothing. */
         private ReadiedGear readied;
+        /** Strikes aimed at the participant this round. */
+        private int struck;
 
         /** Start from the stored facts. */
         Working(EncounterState.Combatant source) {
@@ -2117,6 +2123,7 @@ public final class CombatScheduler {
             effects = new ArrayList<>(source.effects());
             policies = new TreeMap<>(source.policies());
             uses = new TreeMap<>(source.uses());
+            struck = source.struck();
         }
 
         /** @return the participant's policy for a reaction; a reaction without one never fires */
@@ -2130,7 +2137,7 @@ public final class CombatScheduler {
                     || !java.util.Objects.equals(rank, source.rank()) || reactions != source.reactions()
                     || status != source.status() || health != source.health() || guarding != source.guarding()
                     || focus != source.focus() || !effects.equals(source.effects()) || !policies.equals(source.policies())
-                    || !uses.equals(source.uses()) || readied != null;
+                    || !uses.equals(source.uses()) || struck != source.struck() || readied != null;
         }
     }
 

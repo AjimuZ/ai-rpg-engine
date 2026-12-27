@@ -465,8 +465,8 @@ the `AWAITING_ACTION` of a standing non-player participant (an opponent or a com
   hidden in an obscured zone appears nowhere, neither as an observation nor as a target.
 - **Candidates, in a fixed order.**
   1. `move` with every affordable zone one legal edge away.
-  2. `strike:<attackId>` for each frozen attack with the observed opponents it reaches now, nearest first, when
-     `strikeCost` is affordable.
+  2. `strike:<attackId>` for each frozen attack with the observed opponents it reaches now, when `strikeCost` is
+     affordable: nearest first, and since P22.16-B, for an opponent of the player, the one struck least this round before the others.
   3. `guard`, once per activation.
   4. `end-activation`, always.
 - **What removes candidates.** An effect that prevents actions leaves only `end-activation`. One that prevents movement
@@ -572,7 +572,7 @@ acting participant's menu, read again from the committed state, into a `Decision
 | `NotCompleted` cancelled | `Fallback` | `INTERRUPTED`, the fixed error code |
 
 - A `Fallback` means the fixed tactic of `CombatScheduler` plays the activation: approach the nearest opponent when none is in
-  reach, at most one strike at the first reachable opponent (nearest, then roster order), Guard with what is left, and
+  reach, at most one strike at the first reachable opponent (in the order of the menu above), Guard with what is left, and
   otherwise end the activation. It reads the committed state only and does not depend on the runtime, so a failing runtime
   never stalls a fight. No declared objective is pursued, because non-player participants carry none.
 - Each fallback carries a `Notice`: a stable code (`tactic-fallback.invalid`, `.unavailable`, `.interrupted`), the binding's

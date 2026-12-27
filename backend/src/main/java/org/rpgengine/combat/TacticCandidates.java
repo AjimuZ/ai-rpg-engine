@@ -1,6 +1,7 @@
 package org.rpgengine.combat;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -94,7 +95,7 @@ public final class TacticCandidates {
      * @param kind what it does
      * @param cost action points it costs; for a move, the cheapest destination's cost
      * @param attackId frozen attack of a strike, otherwise null
-     * @param targets roster IDs a strike may hit, nearest then roster order; empty for other kinds
+     * @param targets roster IDs a strike may hit, in {@link TacticCandidates#preference} order; empty for other kinds
      * @param destinations zones a move may reach, in zone order; empty for other kinds
      */
     public record Candidate(String id, Kind kind, int cost, String attackId, List<String> targets,
@@ -233,6 +234,7 @@ public final class TacticCandidates {
             }
         }
         int strikeCost = profile.value("strikeCost");
+        var preference = preference(state, space, actor);
         if (acts && strikeCost <= points) {
             for (CombatAttack attack : actor.sheet().attacks()) {
                 if (candidates.size() >= MAX_CANDIDATES - 2) {
@@ -241,9 +243,7 @@ public final class TacticCandidates {
                 var targets = state.participants().stream()
                         .filter(other -> perceives(space, actor, other)
                                 && TacticalRules.attackBlock(space, actor, attack, other) == null)
-                        .sorted(java.util.Comparator.comparingInt((EncounterState.Combatant other) ->
-                                space.distance(actor.zone(), other.zone())).thenComparingInt(EncounterState.Combatant::ordinal))
-                        .map(EncounterState.Combatant::id).toList();
+                        .sorted(preference).map(EncounterState.Combatant::id).toList();
                 if (!targets.isEmpty()) {
                     candidates.add(new Candidate(STRIKE_PREFIX + attack.id(), Kind.STRIKE, strikeCost, attack.id(), targets,
                             List.of()));
@@ -257,6 +257,24 @@ public final class TacticCandidates {
         candidates.add(new Candidate(END_ACTIVATION, Kind.END_ACTIVATION, 0, null, List.of(), List.of()));
         return new Menu(state.id(), state.rowVersion(), state.round(), actor.id(), actor.actorId(), actor.zone(), points,
                 actor.health(), actor.healthMax(), actor.focus(), actor.focusMax(), actor.guarding(), observed, candidates);
+    }
+
+    /**
+     * The order in which a non-player participant prefers its targets: the nearest zone first, then, for an opponent of the
+     * player under rules that spread strikes, whoever was struck least this round, then roster order. Companions keep to roster
+     * order, so together they bring one opponent down after the other. Every strike is public, so the order tells nobody
+     * anything hidden.
+     *
+     * @param state the fight as it stands
+     * @param space its current zone graph
+     * @param actor the participant that strikes
+     * @return the order, first choice first; it never calls two different participants equal
+     */
+    static Comparator<EncounterState.Combatant> preference(EncounterState state, ZoneGraph space,
+            EncounterState.Combatant actor) {
+        boolean spreads = state.revision().spreadsStrikes() && actor.side() == EncounterTemplate.Side.HOSTILE;
+        return Comparator.comparingInt((EncounterState.Combatant other) -> space.distance(actor.zone(), other.zone()))
+                .thenComparingInt(other -> spreads ? other.struck() : 0).thenComparingInt(EncounterState.Combatant::ordinal);
     }
 
     /**

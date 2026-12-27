@@ -31,8 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
  * and the encounter row its application counter; V25 bounds them and refuses a counter that goes back. Since P11.5 the
  * encounter row also stores the offer on the table and the accepted truce as canonical JSON, under the V30 guards, and the
  * player's row the {@link ReadiedGear} of its last Ready/equip action (V31), which {@link #state} reads in place of the
- * frozen Guard, armor and attacks. The disengagement policy at the round cap is read from the frozen definition and needs no
- * column.
+ * frozen Guard, armor and attacks. The disengagement policy at the round cap and the revision of the combat rules are read from
+ * the frozen definition and need no column. Since P22.16 a participant row also counts the strikes aimed at it this round (V59).
  */
 public final class EncounterWriter {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -155,7 +155,7 @@ public final class EncounterWriter {
                             // Likewise its Focus; a profile without Focus, or a player without the pool, reads as none.
                             + "coalesce(p.focus_current, f.current_value - f.minimum_value, 0), "
                             + "coalesce(f.maximum_value - f.minimum_value, 0), p.effects::text, p.reaction_policies::text, "
-                            + "p.ability_uses::text, p.readied::text from encounter_participant p "
+                            + "p.ability_uses::text, p.readied::text, p.struck from encounter_participant p "
                             + "left join actor_resource r on r.campaign_id = p.campaign_id and r.actor_id = p.actor_id "
                             + "and r.resource_key = ? "
                             + "left join actor_resource f on f.campaign_id = p.campaign_id and f.actor_id = p.actor_id "
@@ -194,7 +194,7 @@ public final class EncounterWriter {
                                 participant.getBoolean(14), sheet,
                                 participant.getInt(15),
                                 local ? ((Number) frozen.get("focusMax")).intValue() : participant.getInt(16), held, policies,
-                                uses);
+                                uses, participant.getInt(21));
                     }, profile.health(), profile.focus(), id, campaign);
             // Only unworn stacks can be spent: a worn instance is bound to its slot.
             var consumed = new java.util.TreeSet<String>();
@@ -217,7 +217,8 @@ public final class EncounterWriter {
                     row[15] == null ? null : Negotiation.Agreement.fromCanonical(JSON.readValue((String) row[15], Map.class)),
                     // A definition without the member is a stalemate, as every one frozen before P11.5.
                     definition.get("disengagement") == null ? Disengagement.STALEMATE
-                            : Disengagement.parse((String) definition.get("disengagement"))));
+                            : Disengagement.parse((String) definition.get("disengagement")),
+                    CombatRevision.fromCanonical(definition.get("combatRevision"))));
         } catch (RuntimeException unreadable) {
             throw new IllegalStateException("stored encounter " + id + " cannot be read back", unreadable);
         }
@@ -243,13 +244,13 @@ public final class EncounterWriter {
             if (jdbc.update("update encounter_participant set zone_id = ?, initiative = ?, initiative_rank = ?, "
                             + "reactions = ?, status = ?, health_current = ?, guarding = ?, focus_current = ?, "
                             + "effects = ?::jsonb, reaction_policies = ?::jsonb, ability_uses = ?::jsonb, "
-                            + "readied = coalesce(?::jsonb, readied), row_version = row_version + 1 "
+                            + "readied = coalesce(?::jsonb, readied), struck = ?, row_version = row_version + 1 "
                             + "where encounter_id = ? and campaign_id = ? and participant_id = ? and row_version = ?",
                     update.zone(), update.initiative(), update.rank(), update.reactions(), update.status().name(),
                     update.health(), update.guarding(), update.focus(),
                     CanonicalJson.write(update.effects().stream().map(active -> (Object) active.canonicalForm()).toList()),
                     policies(update.policies()), CanonicalJson.write(uses),
-                    update.readied() == null ? null : CanonicalJson.write(update.readied().canonicalForm()),
+                    update.readied() == null ? null : CanonicalJson.write(update.readied().canonicalForm()), update.struck(),
                     plan.encounterId(), campaign, update.participantId(), update.expectedRowVersion()) != 1) {
                 throw new IllegalStateException("stale encounter participant");
             }

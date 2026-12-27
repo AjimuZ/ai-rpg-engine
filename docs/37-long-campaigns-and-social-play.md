@@ -375,6 +375,7 @@ ready-made characters of a pack and preselects the first one
 **Rules, each a versioned revision (P22.16):**
 
 1. Opponents choose the nearest target, then the one struck least this round. Four against four standard bodies: 78 to 99.6 percent.
+   (Written in P22.16-B, [ADR 0109](adr/0109-a-fight-keeps-the-combat-rules-it-began-with.md).)
 2. Allies may continue when the player falls, if the template says so.
 3. One small ability for Resolve (heal) and one for Insight (precise damage). The gap between the best and the worst build falls
    from 56 to 9 points at pool 24.
@@ -391,7 +392,7 @@ ready-made characters of a pack and preselects the first one
 a lower creation cap. They move the result without creating a decision.
 
 A test-side simulator that drives the real scheduler comes before rules 1 to 8, with accepted ranges checked by a test
-[N7]. *Start*: Gentle at least 95 percent, Standard 85–95, Hard 65–85, Severe 45–65.
+[N7]. (The simulator is written, P22.16-A; [docs/15](15-quality-and-acceptance.md#reference-fights) has its bodies and shares.) *Start*: Gentle at least 95 percent, Standard 85–95, Hard 65–85, Severe 45–65.
 
 **Improvised manoeuvres** come later: the player's idea becomes at most two items of a closed list, with the chance, cost and effect
 shown before the roll [N8].

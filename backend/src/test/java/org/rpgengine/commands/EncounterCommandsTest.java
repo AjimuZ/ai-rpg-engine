@@ -21,6 +21,7 @@ import org.rpgengine.adventure.AdventureWorkspace;
 import org.rpgengine.campaign.CampaignCreationService;
 import org.rpgengine.campaign.CharacterChoices;
 import org.rpgengine.characters.ArmoryPack;
+import org.rpgengine.combat.CombatRevision;
 import org.rpgengine.combat.EncounterDifficulty;
 import org.rpgengine.combat.EncounterOption.Placement;
 import org.rpgengine.combat.EncounterPack;
@@ -137,6 +138,7 @@ class EncounterCommandsTest {
         assertEquals(CombatProfile.defaults(), integers(column("profile").get("values")));
         assertEquals(stored.profileHash(), CanonicalJson.sha256(CanonicalJson.write(column("profile"))));
         assertEquals(stored.definitionHash(), CanonicalJson.sha256(CanonicalJson.write(column("definition"))));
+        assertEquals(CombatRevision.CURRENT.number(), column("definition").get("combatRevision"));
         assertEquals(jdbc.queryForObject("select ruleset_hash from content_revision", String.class),
                 jdbc.queryForObject("select ruleset_hash from encounter", String.class));
         // The roster: the actor-backed player and the template participant with encounter-local pools.

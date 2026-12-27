@@ -114,6 +114,7 @@ class StrikeCommandsTest {
         assertEquals(List.of(10, 10), missed.stream().map(draw -> draw.get("sides")).toList());
         assertEquals(1, combat(miss).get("actionPoints"), "a legal miss pays its points");
         assertEquals(20, number("wall", "health_current"));
+        assertEquals(1, number("wall", "struck"), "a miss counts as a strike aimed at it");
         var missLine = (Map<?, ?>) ((List<?>) combat(miss).get("strikes")).getFirst();
         assertEquals(false, missLine.get("hit"));
         assertEquals(0, missLine.get("damage"));
@@ -130,6 +131,7 @@ class StrikeCommandsTest {
         int total = value(dice, 0) + value(dice, 1) + 4;
         int damage = value(dice, 2) + 2 + value(dice, 3);
         assertEquals(999 - damage, number("dummy", "health_current"));
+        assertEquals(List.of(0, 1), List.of(number("wall", "struck"), number("dummy", "struck")), "each round counts anew");
         var line = (Map<?, ?>) ((List<?>) combat(hit).get("strikes")).getFirst();
         assertEquals(total, line.get("attackTotal"));
         assertEquals(true, line.get("strongHit"));

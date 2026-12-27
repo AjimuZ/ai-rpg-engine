@@ -14,8 +14,9 @@ import org.rpgengine.rules.ZoneGraph;
 /**
  * Detached tactical state of one active encounter as read under the campaign lock (P11.2): the lifecycle cursor
  * (phase, round, acting initiative rank, remaining action points, speech used in the current activation), the
- * passage states changed by scene actions, the frozen profile, space, escape zones, declared actions and disengagement
- * policy read back from the stored canonical definition, and every participant's mutable tactical facts. It is a value: the pure
+ * passage states changed by scene actions, the frozen profile, space, escape zones, declared actions, disengagement
+ * policy and combat rules read back from the stored canonical definition, and every participant's mutable tactical facts. It is
+ * a value: the pure
  * {@link TacticalRules} and {@link CombatScheduler} read it and the canonical commit writes their plan guarded by
  * the row versions recorded here.
  *
@@ -47,13 +48,26 @@ import org.rpgengine.rules.ZoneGraph;
  * @param openOffer terms waiting for the player's explicit answer, or null; set only at the player's decision (P11.5)
  * @param agreement the truce the player accepted, or null; set only once the fight has its outcome (P11.5)
  * @param disengagement frozen policy of an undecided fight at the round cap (P11.5)
+ * @param revision frozen revision of the engine's combat rules (P22.16)
  */
 public record EncounterState(UUID id, long rowVersion, EncounterPhase phase, int round, Integer cursor,
         Integer actionPoints, int speechUsed, List<EncounterAction.Passage> passages, CombatProfile profile,
         ZoneGraph frozenSpace, Set<String> escapeZones, List<EncounterAction> actions, OpeningPolicy opening,
         String openingTarget, String openingStatus, List<Combatant> participants, List<Ammunition> ammunition,
         Map<String, CombatEffect> effects, int effectsApplied, List<EncounterObjective> objectives,
-        Negotiation.Offer openOffer, Negotiation.Agreement agreement, Disengagement disengagement) {
+        Negotiation.Offer openOffer, Negotiation.Agreement agreement, Disengagement disengagement, CombatRevision revision) {
+    /** Tactical state under the first combat rules, the shape used before P22.16. */
+    public EncounterState(UUID id, long rowVersion, EncounterPhase phase, int round, Integer cursor,
+            Integer actionPoints, int speechUsed, List<EncounterAction.Passage> passages, CombatProfile profile,
+            ZoneGraph frozenSpace, Set<String> escapeZones, List<EncounterAction> actions, OpeningPolicy opening,
+            String openingTarget, String openingStatus, List<Combatant> participants, List<Ammunition> ammunition,
+            Map<String, CombatEffect> effects, int effectsApplied, List<EncounterObjective> objectives,
+            Negotiation.Offer openOffer, Negotiation.Agreement agreement, Disengagement disengagement) {
+        this(id, rowVersion, phase, round, cursor, actionPoints, speechUsed, passages, profile, frozenSpace, escapeZones,
+                actions, opening, openingTarget, openingStatus, participants, ammunition, effects, effectsApplied, objectives,
+                openOffer, agreement, disengagement, CombatRevision.FIRST);
+    }
+
     /** Tactical state under the default stalemate at the round cap, the shape used before the policy existed. */
     public EncounterState(UUID id, long rowVersion, EncounterPhase phase, int round, Integer cursor,
             Integer actionPoints, int speechUsed, List<EncounterAction.Passage> passages, CombatProfile profile,
@@ -254,12 +268,24 @@ public record EncounterState(UUID id, long rowVersion, EncounterPhase phase, int
      * @param effects active effect instances in application order (P11.4)
      * @param policies predeclared reaction policies by reaction ID; a reaction without one does not fire (P11.4)
      * @param uses last use of each ability used in this encounter (P11.4)
+     * @param struck strikes aimed at the participant in the current round, hit or miss, counters and the opening strike
+     *        included; always 0 under rules that do not spread strikes (P22.16)
      */
     public record Combatant(String id, int ordinal, UUID actorId, EncounterTemplate.Side side, String zone,
             Status status, int finesse, int initiativeModifier, Integer initiative, Integer rank, int reactions,
             long rowVersion, int health, int healthMax, boolean guarding, Sheet sheet, int focus, int focusMax,
             List<CombatEffects.Active> effects, Map<String, CombatReaction.Policy> policies,
-            Map<String, CombatAbility.Use> uses) {
+            Map<String, CombatAbility.Use> uses, int struck) {
+        /** Participant nobody has struck this round, the shape used before P22.16. */
+        public Combatant(String id, int ordinal, UUID actorId, EncounterTemplate.Side side, String zone,
+                Status status, int finesse, int initiativeModifier, Integer initiative, Integer rank, int reactions,
+                long rowVersion, int health, int healthMax, boolean guarding, Sheet sheet, int focus, int focusMax,
+                List<CombatEffects.Active> effects, Map<String, CombatReaction.Policy> policies,
+                Map<String, CombatAbility.Use> uses) {
+            this(id, ordinal, actorId, side, zone, status, finesse, initiativeModifier, initiative, rank, reactions,
+                    rowVersion, health, healthMax, guarding, sheet, focus, focusMax, effects, policies, uses, 0);
+        }
+
         /** Participant without effects, reaction policies or ability uses, the shape used before P11.4. */
         public Combatant(String id, int ordinal, UUID actorId, EncounterTemplate.Side side, String zone,
                 Status status, int finesse, int initiativeModifier, Integer initiative, Integer rank, int reactions,
@@ -291,6 +317,9 @@ public record EncounterState(UUID id, long rowVersion, EncounterPhase phase, int
             }
             if (focus < 0 || focus > focusMax) {
                 throw new IllegalArgumentException("Focus outside its bounds");
+            }
+            if (struck < 0) {
+                throw new IllegalArgumentException("a count of strikes is never negative");
             }
             effects = List.copyOf(effects);
             policies = Map.copyOf(policies);
@@ -326,6 +355,7 @@ public record EncounterState(UUID id, long rowVersion, EncounterPhase phase, int
         Objects.requireNonNull(frozenSpace, "frozenSpace");
         Objects.requireNonNull(opening, "opening");
         Objects.requireNonNull(disengagement, "disengagement");
+        Objects.requireNonNull(revision, "revision");
         passages = List.copyOf(passages);
         escapeZones = java.util.Collections.unmodifiableSet(new TreeSet<>(escapeZones));
         actions = List.copyOf(actions);

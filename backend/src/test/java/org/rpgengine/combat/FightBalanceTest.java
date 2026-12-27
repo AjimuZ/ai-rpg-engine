@@ -19,8 +19,8 @@ import org.rpgengine.combat.EncounterTemplate.Threat;
 
 /**
  * How often the reference party wins on the real scheduler (P22.16-A, docs/15 section 6). The shares in {@link Measured} describe
- * the rules as they are, faults included; they are not the ranges docs/37 section 13 wants. A change of the combat rules changes
- * them on purpose, together with the table of docs/15.
+ * the rules a fight entered now is played with, faults included; they are not the ranges docs/37 section 13 wants. A change of the
+ * combat rules changes them on purpose, together with the table of docs/15.
  */
 class FightBalanceTest {
     /** Fights of one share. */
@@ -39,10 +39,13 @@ class FightBalanceTest {
         ONE_AGAINST_THREE_MINORS(1, 95.1, 86.6, MINOR, MINOR, MINOR),
         ONE_AGAINST_AN_ELITE(1, 67.7, 42.2, ELITE),
         ONE_AGAINST_AN_ANCHOR(1, 5.1, 1.1, ANCHOR),
-        TWO_AGAINST_TWO_STANDARDS(2, 93.5, 85.5, STANDARD, STANDARD),
+        TWO_AGAINST_TWO_STANDARDS(2, 99.2, 96.4, STANDARD, STANDARD),
         TWO_AGAINST_AN_ANCHOR(2, 39.5, 22.1, ANCHOR),
-        THREE_AGAINST_THREE_STANDARDS(3, 81.0, 71.2, STANDARD, STANDARD, STANDARD),
-        FOUR_AGAINST_FOUR_STANDARDS(4, 64.1, 55.9, STANDARD, STANDARD, STANDARD, STANDARD);
+        THREE_AGAINST_THREE_STANDARDS(3, 99.4, 96.6, STANDARD, STANDARD, STANDARD),
+        THREE_AGAINST_FOUR_STANDARDS(3, 93.3, 79.8, STANDARD, STANDARD, STANDARD, STANDARD),
+        THREE_AGAINST_FIVE_STANDARDS(3, 73.3, 49.0, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD),
+        FOUR_AGAINST_FOUR_STANDARDS(4, 99.4, 96.3, STANDARD, STANDARD, STANDARD, STANDARD),
+        FOUR_AGAINST_FIVE_STANDARDS(4, 95.8, 85.8, STANDARD, STANDARD, STANDARD, STANDARD, STANDARD);
 
         private final int party;
         private final double steady;
@@ -70,15 +73,30 @@ class FightBalanceTest {
                 play(measured.party, measured.roster, ReferenceFights.WITHOUT_RECOVERY));
     }
 
-    /** With one standard opponent for each member, a larger party wins less: every opponent aims at the player, whose fall ends it. */
+    /**
+     * With one standard opponent for each member, a larger party won less under the first rules: every opponent aimed at the
+     * player, whose fall ends the fight. Since they share their strikes out, the size of the party makes no difference.
+     */
     @Test
-    void aLargerPartyWinsLessAgainstOneStandardOpponentEach() {
+    void aLargerPartyIsNoLongerWeaker() {
         double before = 100;
         for (int party = 1; party <= 4; party++) {
-            double won = play(party, Collections.nCopies(party, STANDARD), ReferenceFights.STEADY).won();
-            assertTrue(won < before, party + " members win " + won + " percent, " + (party - 1) + " win " + before);
-            before = won;
+            var roster = Collections.nCopies(party, STANDARD);
+            double first = FightLab.play(ReferenceFights.fight(party, roster, CombatRevision.FIRST), ReferenceFights.STEADY,
+                    FIGHTS, SEED).won();
+            assertTrue(first < before, party + " members win " + first + " percent, " + (party - 1) + " win " + before);
+            before = first;
+            double now = play(party, roster, ReferenceFights.STEADY).won();
+            assertTrue(now > 97, party + " members win " + now + " percent");
         }
+    }
+
+    /** A player without companions is the only target, so both rules play the same fights. */
+    @Test
+    void aloneNothingChanges() {
+        var roster = List.of(STANDARD, MINOR);
+        assertEquals(FightLab.play(ReferenceFights.fight(1, roster, CombatRevision.FIRST), ReferenceFights.STEADY, 200, SEED),
+                FightLab.play(ReferenceFights.fight(1, roster), ReferenceFights.STEADY, 200, SEED));
     }
 
     /** One seed always gives the same counts, and another seed other fights. */

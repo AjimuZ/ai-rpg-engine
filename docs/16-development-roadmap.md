@@ -9691,6 +9691,8 @@ old packs working unchanged, and ships in English and Italian.
     - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, the changed queries on a database, their time in a long story, and what a model says after the switch.
+      The hosted run of its commit passed every job on 27 December 2026 ([docs/38](38-checks-still-to-run.md)), so the tests and the changed queries have run there;
+      the rest stays open.
     - **Left open.** Words that speak of love without a recorded step are not recognized. The page that marks news of a person is not covered by a test of
       its own.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
@@ -10172,8 +10174,26 @@ old packs working unchanged, and ships in English and Italian.
     - Verification (27 December 2026): read; the static analysis of the backend sources reports no error;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: the new test and the changed one, and how long 20,000 fights take in the hosted run.
+      The hosted run of its commit passed every job on 27 December 2026 ([docs/38](38-checks-still-to-run.md)), both tests included.
     - **Next.** Rules 1 and 2 of [docs/37, section 13](37-long-campaigns-and-social-play.md#13-combat-what-was-measured-and-what-to-change), as a revision that a fight
       keeps from its start.
+  - P22.16-B, a revision of the rules and strikes that are shared out, 27 December 2026 (written, not built and not run).
+    - **Why.** Every opponent aimed at the player, whose fall ends the fight, so companions made it harder: with one standard opponent for each member the reference
+      party won 99 percent alone and 64 with four.
+    - **Delivered.** What the scheduler does by itself has a revision, frozen into each fight at entry
+      ([ADR 0109](adr/0109-a-fight-keeps-the-combat-rules-it-began-with.md)). A fight in progress goes on under the first one. Under the second an opponent strikes the nearest,
+      then the one struck least this round (rule 1 of docs/37). The count is stored with the fight (V59), because a round spans several commands. A model that chooses
+      the tactics gets the targets in the same order.
+    - **Decided while writing.** Only the opponents share their strikes out. Calculated for companions too, three against five standards falls from 73 to 58 percent.
+    - **Review.** An independent reading found a test with nine bodies beside the player, where a fight holds eight, and a wrong sentence about prepared fights. Both are
+      corrected. It found no fault in the count, the queries or the migration.
+    - Tests (new and changed, not executed): `CombatRevisionTest`; `FightBalanceTest`, with the shares of the second revision; `StrikeCommandsTest`,
+      `EncounterCommandsTest` and `TacticalCommandsTest` on a database.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, migration V59 on a database with a fight in progress, and the calculated shares on the real scheduler.
+    - **Left open.** No sample declares a companion in a fight yet, so only the fights of other packs change. With companions the bands are now too easy.
+    - **Next.** Rule 2: companions may go on when the player falls. It needs a decision of the player for each round, because one command may only draw so many dice.
 - [ ] P22.17 Ship a social reference adventure in both languages that never requires a fight. Exit: it is completed from the page
   without combat, and an Italian reader reviews its text.
 

@@ -1617,6 +1617,18 @@ checks the null member outside a fight.
 Limits: the frontend does not read the member yet (P12.1); renewals are prepared through `SessionRehydration`, not a running
 runtime session; the restore is simulated on the same database.
 
+## The revision of the combat rules (P22.16-B)
+
+`combat/CombatRevision` says which rules the scheduler plays a fight by, beside the values of its frozen profile. `FrozenEncounter.freeze` takes
+`CombatRevision.CURRENT`, the definition records it as `combatRevision`, and `EncounterWriter.state` reads it back: a definition without it has
+`CombatRevision.FIRST`, and an unknown one makes the fight unreadable rather than played by other rules. Whoever changes what the scheduler does with the same
+state adds a revision, a method that says what it brought, a row in docs/11 section 17, and asks that method where the behavior differs.
+
+Revision 2 (`spreadsStrikes`): `TacticCandidates.preference` orders the targets of the fixed tactic and of the menu, and `encounter_participant.struck` (V59)
+counts the strikes aimed at each participant in the round ([ADR 0109](../docs/adr/0109-a-fight-keeps-the-combat-rules-it-began-with.md)).
+
+Tests: `CombatRevisionTest` (5, pure) and `FightBalanceTest`, which plays the reference fights of docs/15 through `FightLab`.
+
 ## Knowledge-scoped tactic candidates and the tactic contract (P12.3-A)
 
 `combat/TacticCandidates.menu(state)` is a pure function of an `EncounterState` at a standing non-player participant's

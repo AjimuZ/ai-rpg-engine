@@ -55,10 +55,26 @@ final class ReferenceFights {
     }
 
     /**
-     * Freeze one reference fight.
+     * Freeze one reference fight under chosen combat rules.
      *
      * @param party the player and the allies together, at least 1
-     * @param roster the opponents in roster order; the engine admits at most the party size plus two
+     * @param roster the opponents in roster order
+     * @param revision the rules it is played with
+     * @return the encounter at entry, everybody unhurt
+     */
+    static FrozenEncounter fight(int party, List<Threat> roster, CombatRevision revision) {
+        var now = fight(party, roster);
+        return new FrozenEncounter(now.id(), now.templateId(), now.location(), now.profile(), now.zones(), now.escapeZones(),
+                now.objectives(), now.opening(), now.openingTarget(), now.participants(), now.actions(), now.effects(),
+                now.disengagement(), revision);
+    }
+
+    /**
+     * Freeze one reference fight as a fight entered now.
+     *
+     * @param party the player and the allies together, at least 1
+     * @param roster the opponents in roster order; the engine admits at most the party size plus two, and eight bodies beside
+     *        the player
      * @return the encounter at entry, everybody unhurt
      */
     static FrozenEncounter fight(int party, List<Threat> roster) {

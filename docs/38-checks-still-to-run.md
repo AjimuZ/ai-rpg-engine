@@ -22,8 +22,10 @@ finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever
 | [52130219917](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52130219917) | `a53104e` | **All four jobs passed, every step of them**, with the tests of when a summary is written (P22.13-B) |
 | [52135027617](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52135027617) | `ab45c55` | **All four jobs passed, every step of them**, with the tests of the chapters and books (P22.13-C) |
 | [52137827668](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52137827668) | `2fbc1f9` | **All four jobs passed, every step of them**, with the tests of the story memory (P22.13-D) |
+| [52141406938](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52141406938) | `9178311` | **All four jobs passed, every step of them**, with the tests of a romance that is turned off (P22.7) |
+| [52142577534](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52142577534) | `88c1f4f` | **All four jobs passed, every step of them**, with the simulator and the reference fights (P22.16-A) |
 
-So the automatic tests written up to P22.13-D have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
+So the automatic tests written up to P22.16-A have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
 say what was true when they were written.
 
 One of the tests that failed in the first run showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The
@@ -69,6 +71,7 @@ In this order, because each step needs the one before:
 | Sharing and importing adventures | P16.2 | `PackImportsTest`, `PackImportHttpTest`; `pack-import.spec.ts` |
 | Narration runtimes, model choices, API keys, downloads | P17, P20, P21 | `SelectedRuntimeTest`, `ClaudePortContractTest`, `CodexPortContractTest`, `HostedTaskAdapterTest`, `ModelBackendsControllerTest`; `test_claude_runtime.py`, `test_gateway_key_launcher.py`, `test_model_downloads.py` |
 | Balance of the samples and of the reference fights | P22.1, P22.16 | `SampleFightsTest`, `FightBalanceTest` |
+| Rules a fight keeps, shared strikes | P22.16 | `CombatRevisionTest`, `FightBalanceTest`, `TacticCandidatesTest`, `StrikeCommandsTest`, `EncounterCommandsTest`, `TacticalCommandsTest`, `AssistedCombatCommandsTest`, `EngineApplicationTest`; `test_backup.py` (V59) |
 | What the narrator is told | P22.2, P22.3 | `SceneCardTest`, `NarrationSceneTest`, `RecallTest`, `NarrationRecallTest` |
 | Characters, names, topics, rumors, promises | P22.4, P22.5 | `NamesLearnedInPlayTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest` |
 | Lives, memories, replies | P22.6 | `LivesInPlayTest`, `EpisodesInPlayTest`, `CharacterReplyInPlayTest` |

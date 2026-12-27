@@ -95,7 +95,7 @@ final class FightLab {
     }
 
     /** The state the writer stores for a frozen fight before initiative. */
-    private static EncounterState entering(FrozenEncounter frozen) {
+    static EncounterState entering(FrozenEncounter frozen) {
         var roster = new ArrayList<EncounterState.Combatant>();
         for (var participant : frozen.participants()) {
             roster.add(new EncounterState.Combatant(participant.id(), roster.size(), participant.actorId(), participant.side(),
@@ -106,6 +106,6 @@ final class FightLab {
         }
         return new EncounterState(frozen.id(), 0, EncounterPhase.ENTERING, 0, null, null, 0, List.of(), frozen.profile(),
                 frozen.zones(), frozen.escapeZones(), frozen.actions(), frozen.opening(), null, "NONE", roster, List.of(),
-                frozen.effects(), 0, frozen.objectives());
+                frozen.effects(), 0, frozen.objectives(), null, null, frozen.disengagement(), frozen.revision());
     }
 }

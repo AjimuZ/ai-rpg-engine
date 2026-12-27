@@ -391,8 +391,11 @@ V58 scope (P22.13-D) adds the table `campaign_story_memory`: whether the player 
 whole like every other, so a restored database keeps the decision, while a copy of one playthrough starts with it off (`CampaignRestores`).
 `test_backup.py` has not been run on it, and no live V58 dump/restore rehearsal has been run.
 
+V59 scope (P22.16-B) adds no table: one column on `encounter_participant`, the strikes aimed at a participant in the round in progress. The table is
+dumped whole, and a restore needs no new step. `test_backup.py` has not been run on it, and no live V59 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V58 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V59 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Opponents no longer all strike at you (P22.16, second part), 27 December 2026
+
+- In a fight with companions the opponents now share their strikes out: each one goes for whoever is nearest and, among those equally near, for whoever was
+  struck least in this round. Before, everybody aimed at you, so a larger party had a harder time.
+- Your companions go on as before: together they bring one opponent down after the other.
+- Alone nothing changes, and a fight you are in the middle of goes on by the rules it began with. Both sample adventures have you fight alone.
+- For authors: fights with companions are now easier than their difficulty says. The bands follow in a later step.
+- The database changes (version 59). Exports made before cannot be restored into this version.
+- Checked: read; the static analysis of the backend sources, which builds nothing, reports no error; the repository checks pass. Not checked: the new
+  tests were not executed when this was written, and nobody played such a fight.
+
 ## Unreleased — A romance you turn off is no longer told (P22.7, correction), 27 December 2026
 
 - When you turn romance off in a playthrough, what had already happened disappears from the journal and the book as well, and the narrator, the people and

@@ -33,7 +33,7 @@ class EngineApplicationTest {
     private Flyway flyway;
 
     /**
-     * Tables created by V1–V58 (V39, V43, V44, V47 and V52 only add columns, V48, V53, V55 and V56 indexes and checks, V51 an index,
+     * Tables created by V1–V59 (V39, V43, V44, V47, V52 and V59 only add columns, V48, V53, V55 and V56 indexes and checks, V51 an index,
      * V54 a check, V57 a column and checks), sorted by name; identifiers are constants, never user input.
      */
     private static final List<String> CANONICAL_TABLES = List.of(

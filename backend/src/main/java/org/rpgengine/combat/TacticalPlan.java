@@ -122,20 +122,12 @@ public record TacticalPlan(UUID encounterId, long baseRowVersion, List<Step> ste
      * @param uses ability uses after the operation
      * @param readied the player's equipment-derived values a Ready/equip action of this operation set (P11.5), or null when
      *        the operation readied nothing, which keeps whatever the row holds
+     * @param struck strikes aimed at the participant in the round the operation leaves (P22.16)
      */
     public record ParticipantUpdate(String participantId, long expectedRowVersion, String zone, Integer initiative,
             Integer rank, int reactions, EncounterState.Status status, Integer health, boolean guarding, Integer focus,
             List<CombatEffects.Active> effects, Map<String, CombatReaction.Policy> policies,
-            Map<String, CombatAbility.Use> uses, ReadiedGear readied) {
-        /** Final facts of an operation that readied nothing, the shape used before P11.5. */
-        public ParticipantUpdate(String participantId, long expectedRowVersion, String zone, Integer initiative,
-                Integer rank, int reactions, EncounterState.Status status, Integer health, boolean guarding, Integer focus,
-                List<CombatEffects.Active> effects, Map<String, CombatReaction.Policy> policies,
-                Map<String, CombatAbility.Use> uses) {
-            this(participantId, expectedRowVersion, zone, initiative, rank, reactions, status, health, guarding, focus, effects,
-                    policies, uses, null);
-        }
-
+            Map<String, CombatAbility.Use> uses, ReadiedGear readied, int struck) {
         /** Require identities; copy the collections. */
         public ParticipantUpdate {
             Objects.requireNonNull(participantId, "participantId");

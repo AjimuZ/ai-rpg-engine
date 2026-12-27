@@ -15,7 +15,7 @@ import org.rpgengine.presentation.SupportedLocale;
  * only ever a proposal: it becomes {@link Decision.Proposed} when, and only when, the menu read again from the committed state
  * still admits its intention. Everything else is a {@link Decision.Fallback}, which tells the caller to let the fixed
  * deterministic tactic of {@code CombatScheduler} play the activation: approach the nearest opponent when none is in reach, make
- * at most one strike at the first reachable opponent (nearest, then roster order), take the Guard action with what is left, and
+ * at most one strike at the first reachable opponent (the menu's order), take the Guard action with what is left, and
  * otherwise end the activation. That tactic reads the committed state alone and draws nothing for its own decision, so it does not
  * depend on the runtime, its repair or its timing. A declared objective is not pursued yet: non-player participants carry none.
  *

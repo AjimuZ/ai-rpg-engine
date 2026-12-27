@@ -286,6 +286,9 @@ off, and no model is asked for a summary, chapter or book of that campaign. Like
 revision and no event. An export holds the row; a restored copy does not get it
 ([ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)).
 
+V59 (P22.16-B) adds no table. `encounter_participant.struck` counts the strikes aimed at a participant in the round in progress, hit or miss. Only fights
+entered with combat revision 2 or later count, and a new round begins from zero ([ADR 0109](adr/0109-a-fight-keeps-the-combat-rules-it-began-with.md)).
+
 ### Stream, cancellation and presentation jobs (P07.5)
 
 V11 adds, without backfilling history:

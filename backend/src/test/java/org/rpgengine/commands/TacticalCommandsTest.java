@@ -433,6 +433,8 @@ class TacticalCommandsTest {
                 + "row_version = row_version + 1 where participant_id = 'player'"));
         assertThrows(DataAccessException.class, () -> jdbc.update("update encounter_participant set initiative_rank = 5, "
                 + "row_version = row_version + 1 where participant_id = 'player'"));
+        assertThrows(DataAccessException.class, () -> jdbc.update("update encounter_participant set struck = -1, "
+                + "row_version = row_version + 1 where participant_id = 'player'"));
         jdbc.update("update encounter set action_points = 1, row_version = row_version + 1 where id = ?", id);
         assertThrows(DataAccessException.class, () -> jdbc.update("update encounter set action_points = 3, "
                 + "row_version = row_version + 1 where id = ?", id), "no refund in the middle of an activation");

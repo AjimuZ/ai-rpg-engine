@@ -884,13 +884,14 @@ class EncounterOutcomeTest {
             list.add(u == null ? p : new EncounterState.Combatant(p.id(), p.ordinal(), p.actorId(), p.side(), u.zone(), u.status(), p.finesse(),
                     p.initiativeModifier(), u.initiative(), u.rank(), u.reactions(), p.rowVersion() + 1,
                     u.health() == null ? p.health() + plan.playerHealthDelta() : u.health(), p.healthMax(), u.guarding(), p.sheet(),
-                    u.focus() == null ? p.focus() + plan.playerFocusDelta() : u.focus(), p.focusMax(), u.effects(), u.policies(), u.uses()));
+                    u.focus() == null ? p.focus() + plan.playerFocusDelta() : u.focus(), p.focusMax(), u.effects(), u.policies(), u.uses(),
+                    u.struck()));
         }
         var last = plan.last();
         return new EncounterState(state.id(), state.rowVersion() + plan.steps().size(), last.phase(), last.round(), last.cursor(),
                 last.actionPoints(), last.speechUsed(), last.passages(), state.profile(), state.frozenSpace(), state.escapeZones(), state.actions(),
                 state.opening(), state.openingTarget(), last.openingStatus(), list, state.ammunition(), state.effects(), last.effectsApplied(),
-                state.objectives(), last.openOffer(), last.agreement());
+                state.objectives(), last.openOffer(), last.agreement(), state.disengagement(), state.revision());
     }
 
     /** The phases a plan writes, in order. */

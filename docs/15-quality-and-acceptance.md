@@ -2256,24 +2256,29 @@ Everybody is level 1, under the default profile, in two open zones one step apar
 | Anchor (cost 20) | 34 | 13 | 2 | 2, 2, 2 | skill 2, 1d8 + Force |
 
 The *steady* player stays on one opponent until it falls, heals 2 for one action point every second round, and takes Guard with what is left. The other policy
-is the same without healing. What the rules of today give, faults included:
+is the same without healing. The table gives the share of fights won, in percent, under the two revisions of the combat rules
+([combat, section 17](11-combat-system.md#17-provisional-numerical-defaults)), faults included. Alone, both play the same fights:
 
-| Fight | Threat, in percent of the party's capacity | Won, steady | Won, without healing |
-| --- | --- | --- | --- |
-| One against a standard | 100 | 99.3 | 95.5 |
-| One against a standard and a minor | 150 | 88.0 | 74.3 |
-| One against three minors | 150 | 95.1 | 86.6 |
-| One against an elite | 150 | 67.7 | 42.2 |
-| One against an anchor | 250 | 5.1 | 1.1 |
-| Two against two standards | 100 | 93.5 | 85.5 |
-| Two against an anchor | 125 | 39.5 | 22.1 |
-| Three against three standards | 100 | 81.0 | 71.2 |
-| Four against four standards | 100 | 64.1 | 55.9 |
+| Fight | Threat, in percent of the party's capacity | Revision 1: steady | Revision 1: without healing | Revision 2: steady | Revision 2: without healing |
+| --- | --- | --- | --- | --- | --- |
+| One against a standard | 100 | 99.3 | 95.5 | 99.3 | 95.5 |
+| One against a standard and a minor | 150 | 88.0 | 74.3 | 88.0 | 74.3 |
+| One against three minors | 150 | 95.1 | 86.6 | 95.1 | 86.6 |
+| One against an elite | 150 | 67.7 | 42.2 | 67.7 | 42.2 |
+| One against an anchor | 250 | 5.1 | 1.1 | 5.1 | 1.1 |
+| Two against two standards | 100 | 93.5 | 85.5 | 99.2 | 96.4 |
+| Two against an anchor | 125 | 39.5 | 22.1 | 39.5 | 22.1 |
+| Three against three standards | 100 | 81.0 | 71.2 | 99.4 | 96.6 |
+| Three against four standards | 133 | 37.0 | 28.1 | 93.3 | 79.8 |
+| Three against five standards | 167 | 8.0 | 5.3 | 73.3 | 49.0 |
+| Four against four standards | 100 | 64.1 | 55.9 | 99.4 | 96.3 |
+| Four against five standards | 125 | 25.1 | 19.7 | 95.8 | 85.8 |
 
 These shares were calculated by a separate small port of the same rules, 20,000 fights each. For the ready-made and the untrained character of the first sample
 that port gives 61.3, 93.3, 0.9 and 10.8 percent, where [docs/37](37-long-campaigns-and-social-play.md#13-combat-what-was-measured-and-what-to-change) has 61.4, 93, 0.8 and 10.3. The table shows two of the faults named there: rosters of
-the same cost differ by 27 points, and a larger party wins less. It is not a balance claim, and the ranges wanted for each difficulty are not set yet: they come with the
-rules that change these numbers.
+the same cost differ by 27 points, and under revision 1 a larger party wins less. Revision 2 (P22.16-B) repairs the second one. The test plays the fights of
+revision 2, and for revision 1 only that a larger party wins less against one standard each. It is not a balance claim, and the ranges wanted for each difficulty
+are not set yet: they come with the rules that change these numbers.
 
 ## 7. Fault injection
 
