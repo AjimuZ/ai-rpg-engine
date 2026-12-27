@@ -68,7 +68,7 @@ In this order, because each step needs the one before:
 | People from the packs, new sample versions | P15.7 | `NpcPlacementTest`, `SampleBalanceTest` |
 | Sharing and importing adventures | P16.2 | `PackImportsTest`, `PackImportHttpTest`; `pack-import.spec.ts` |
 | Narration runtimes, model choices, API keys, downloads | P17, P20, P21 | `SelectedRuntimeTest`, `ClaudePortContractTest`, `CodexPortContractTest`, `HostedTaskAdapterTest`, `ModelBackendsControllerTest`; `test_claude_runtime.py`, `test_gateway_key_launcher.py`, `test_model_downloads.py` |
-| Balance of the samples | P22.1 | `SampleFightsTest` |
+| Balance of the samples and of the reference fights | P22.1, P22.16 | `SampleFightsTest`, `FightBalanceTest` |
 | What the narrator is told | P22.2, P22.3 | `SceneCardTest`, `NarrationSceneTest`, `RecallTest`, `NarrationRecallTest` |
 | Characters, names, topics, rumors, promises | P22.4, P22.5 | `NamesLearnedInPlayTest`, `TopicsInPlayTest`, `RumorsInPlayTest`, `PromisesInPlayTest` |
 | Lives, memories, replies | P22.6 | `LivesInPlayTest`, `EpisodesInPlayTest`, `CharacterReplyInPlayTest` |

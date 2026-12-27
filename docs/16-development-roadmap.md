@@ -10163,6 +10163,17 @@ old packs working unchanged, and ships in English and Italian.
 - [ ] P22.16 Change the combat rules as versioned revisions, after a simulator that drives the real scheduler: spread targets,
   standing allies, uses for Resolve and Insight, pools and growth by level, tier bands, `threat-heuristic/2`, morale, tactic
   profiles. Exit: win ranges per band checked by a test, with the bodies and policies used.
+  - P22.16-A, the simulator, 27 December 2026 (written, not built and not run).
+    - **Delivered.** Test code only: `FightLab` plays seeded fights on the real scheduler, `ReferenceFights` holds the party, one body for each threat tier and two
+      policies, and `FightBalanceTest` pins how often the reference party wins under the rules of today ([docs/15](15-quality-and-acceptance.md#reference-fights)).
+      `SampleFightsTest` now uses the same simulator with its own seeds, so its counts stay the same.
+    - **Where the numbers come from.** A separate small port of the rules, which also repeats the figures of docs/37 for the first sample. The test is what proves
+      them on the real scheduler.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: the new test and the changed one, and how long 20,000 fights take in the hosted run.
+    - **Next.** Rules 1 and 2 of [docs/37, section 13](37-long-campaigns-and-social-play.md#13-combat-what-was-measured-and-what-to-change), as a revision that a fight
+      keeps from its start.
 - [ ] P22.17 Ship a social reference adventure in both languages that never requires a fight. Exit: it is completed from the page
   without combat, and an Italian reader reviews its text.
 

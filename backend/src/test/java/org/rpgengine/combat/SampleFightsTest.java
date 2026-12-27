@@ -5,14 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.SplittableRandom;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Function;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -20,8 +17,8 @@ import org.rpgengine.content.PackStaging;
 
 /**
  * Seeded fights of both bundled samples on the real scheduler (P22.1, docs/37 section 13). A scripted player closes in, strikes
- * and spends what is left on the pack's recovery ability or on Guard. Fight {@code i} always draws from its own generator seeded
- * with {@code SEED + i}, so every run gives the same counts. The bounds are wide on purpose: they prove the direction of the
+ * and spends what is left on the pack's recovery ability or on Guard. {@link FightLab} plays the fights from one
+ * fixed seed, so every run gives the same counts. The bounds are wide on purpose: they prove the direction of the
  * content change and which character it helps, not a balance claim, which docs/11 section 17 reserves for a revision with human
  * playtests.
  */
@@ -29,8 +26,6 @@ class SampleFightsTest {
     /** Fights of one cell; the half-width of a 95 percent interval is then at most about three points. */
     private static final int FIGHTS = 1_000;
     private static final long SEED = 20_261_224L;
-    /** Safety stop of one fight, far above the player's decisions within the round cap. */
-    private static final int MAX_DECISIONS = 1_000;
 
     /** One bundled sample: its folder, encounter, opponent, ready-made character and what that character starts with. */
     enum Sample {
@@ -126,43 +121,13 @@ class SampleFightsTest {
      * @return how often each verdict fell
      */
     private static Map<EncounterOutcome.Kind, Integer> play(Sample sample, CombatRules rules, Map<String, Long> attributes,
-            Map<String, Long> skills, int pool, Set<String> learned, Function<EncounterState, List<TacticalIntent>> wishes) {
+            Map<String, Long> skills, int pool, Set<String> learned, FightLab.Policy wishes) {
         var template = rules.templates().get(sample.encounter);
         var health = new FrozenEncounter.Pool(pool, pool);
         var frozen = FrozenEncounter.freeze(new UUID(0, 1), template, rules.profiles().get(template.pack()),
                 new FrozenEncounter.PlayerFacts(new UUID(0, 2), attributes, health, null, sample.worn, Set.of(), skills, learned),
                 null, rules.library());
-        var outcomes = new EnumMap<EncounterOutcome.Kind, Integer>(EncounterOutcome.Kind.class);
-        for (int fight = 0; fight < FIGHTS; fight++) {
-            var random = new SplittableRandom(SEED + fight);
-            CombatScheduler.Dice dice = (ordinal, sides) -> random.nextInt(1, sides + 1);
-            var state = entering(frozen);
-            state = EncounterOutcomeTest.after(state, CombatScheduler.apply(state, new TacticalIntent.RollInitiative(), dice));
-            for (int decision = 0; state.phase() != EncounterPhase.OUTCOME_PENDING; decision++) {
-                assertTrue(decision < MAX_DECISIONS, "fight " + fight + " never ends");
-                var now = state;
-                var intent = wishes.apply(now).stream().filter(wish -> TacticalRules.refusal(now, wish) == null).findFirst()
-                        .orElseGet(TacticalIntent.EndActivation::new);
-                state = EncounterOutcomeTest.after(now, CombatScheduler.apply(now, intent, dice));
-            }
-            outcomes.merge(EncounterOutcome.decide(state).kind(), 1, Integer::sum);
-        }
-        return outcomes;
-    }
-
-    /** The state the writer stores for a frozen fight before initiative. */
-    private static EncounterState entering(FrozenEncounter frozen) {
-        var roster = new ArrayList<EncounterState.Combatant>();
-        for (var participant : frozen.participants()) {
-            roster.add(new EncounterState.Combatant(participant.id(), roster.size(), participant.actorId(), participant.side(),
-                    participant.zone(), EncounterState.Status.ACTIVE, Math.toIntExact(participant.roles().get("finesse")),
-                    Math.toIntExact(participant.initiativeModifier()), null, null, 0, 0, Math.toIntExact(participant.health()),
-                    Math.toIntExact(participant.healthMax()), false, participant.sheet(), 0, 0, List.of(), participant.policies(),
-                    Map.of()));
-        }
-        return new EncounterState(frozen.id(), 0, EncounterPhase.ENTERING, 0, null, null, 0, List.of(), frozen.profile(),
-                frozen.zones(), frozen.escapeZones(), frozen.actions(), frozen.opening(), null, "NONE", roster, List.of(),
-                frozen.effects(), 0, frozen.objectives());
+        return FightLab.play(frozen, wishes, FIGHTS, SEED).outcomes();
     }
 
     /** Compile the bundled bytes of a sample and project its combat rules. */

@@ -2239,6 +2239,42 @@ Specific properties: damage and resources remain in bounds; an invalid action co
 
 Balance targets are provisional. Establish reference build and encounter suites before setting acceptance ranges for expected combat duration or win rate. Present observed distributions rather than declaring every budget-compliant fight balanced.
 
+### Reference fights
+
+Written on 27 December 2026 (P22.16-A), not built and not run on the machine where it was written. `FightLab` plays seeded fights on the real `CombatScheduler`: a
+scripted policy decides for the player, and everybody else plays the tactic of the engine. `ReferenceFights` holds the bodies and the policies, and
+`FightBalanceTest` compares the share of fights won with the table below, with 1,000 fights for each value and six points of tolerance.
+
+Everybody is level 1, under the default profile, in two open zones one step apart. The engine defines no body for a threat tier, so these are assumptions:
+
+| Body | Health | Guard | Armor | Force, Finesse, Insight | Attack |
+| --- | --- | --- | --- | --- | --- |
+| Player and each ally | 18 | 12 | 1 | 2, 2, 2 | skill 2, 1d6 + Force, with a strong hit |
+| Minor (cost 4) | 7 | 11 | 0 | 1, 1, 1 | skill 0, 1d4 + Force |
+| Standard (cost 8), the raider of the first sample | 14 | 12 | 1 | 1, 1, 1 | skill 1, 1d6 + Force |
+| Elite (cost 12) | 22 | 13 | 1 | 2, 2, 1 | skill 1, 1d6 + Force |
+| Anchor (cost 20) | 34 | 13 | 2 | 2, 2, 2 | skill 2, 1d8 + Force |
+
+The *steady* player stays on one opponent until it falls, heals 2 for one action point every second round, and takes Guard with what is left. The other policy
+is the same without healing. What the rules of today give, faults included:
+
+| Fight | Threat, in percent of the party's capacity | Won, steady | Won, without healing |
+| --- | --- | --- | --- |
+| One against a standard | 100 | 99.3 | 95.5 |
+| One against a standard and a minor | 150 | 88.0 | 74.3 |
+| One against three minors | 150 | 95.1 | 86.6 |
+| One against an elite | 150 | 67.7 | 42.2 |
+| One against an anchor | 250 | 5.1 | 1.1 |
+| Two against two standards | 100 | 93.5 | 85.5 |
+| Two against an anchor | 125 | 39.5 | 22.1 |
+| Three against three standards | 100 | 81.0 | 71.2 |
+| Four against four standards | 100 | 64.1 | 55.9 |
+
+These shares were calculated by a separate small port of the same rules, 20,000 fights each. For the ready-made and the untrained character of the first sample
+that port gives 61.3, 93.3, 0.9 and 10.8 percent, where [docs/37](37-long-campaigns-and-social-play.md#13-combat-what-was-measured-and-what-to-change) has 61.4, 93, 0.8 and 10.3. The table shows two of the faults named there: rosters of
+the same cost differ by 27 points, and a larger party wins less. It is not a balance claim, and the ranges wanted for each difficulty are not set yet: they come with the
+rules that change these numbers.
+
 ## 7. Fault injection
 
 Exercise malformed JSON, huge frames, truncated stdout, stderr floods, RPC timeout, early turn events, process death, stale callbacks, duplicate notifications, lost leases, database deadlock, rollback, browser reload, expired stream cursor, missing assets, broken remote media, stale summaries, incompatible pack upgrades, and corrupted archives.
