@@ -281,6 +281,11 @@ V57 (P22.13-C) adds no table. `memory_summary_job.kind` says what a job writes a
 `CHAPTER` or `BOOK`, for the audience `public` only; such a row may name 4,096 events instead of 64, and more sources and entities, because it has
 those of all its parts ([ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md)).
 
+V58 (P22.13-D) adds `campaign_story_memory`, one row for each campaign in which the player decided about the story memory: `enabled`. Without a row it is
+off, and no model is asked for a summary, chapter or book of that campaign. Like `campaign_romance` it belongs to the player: no
+revision and no event. An export holds the row; a restored copy does not get it
+([ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)).
+
 ### Stream, cancellation and presentation jobs (P07.5)
 
 V11 adds, without backfilling history:

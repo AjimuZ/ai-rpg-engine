@@ -20,8 +20,9 @@ finished run. Nobody plays in these runs: sections 3, 5 and 6 stay open whatever
 | [51976700115](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51976700115) | `0e8d879` | **All four jobs passed, every step of them**, with the corrected test |
 | [51980877740](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/51980877740) | `8ca0ac3` | **All four jobs passed, every step of them**, with the tests of the turning points (P22.13-A) |
 | [52130219917](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52130219917) | `a53104e` | **All four jobs passed, every step of them**, with the tests of when a summary is written (P22.13-B) |
+| [52135027617](https://github.com/AjimuZ/ai-rpg-engine/actions/runs/52135027617) | `ab45c55` | **All four jobs passed, every step of them**, with the tests of the chapters and books (P22.13-C) |
 
-So the automatic tests written up to P22.13-B have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
+So the automatic tests written up to P22.13-C have run and passed in the hosted workflow. Roadmap entries that call them "not executed"
 say what was true when they were written.
 
 One of the tests that failed in the first run showed a defect of the product, in the gateway: a reply cut off at the time limit passed as complete on Linux. The
@@ -88,6 +89,7 @@ In this order, because each step needs the one before:
 | Turning points | P22.13 | `MilestonesTest`, `MilestonesInPlayTest`, `RomanceInPlayTest`, `BookTest`, `PlayPanelsTest`, `NamesLearnedInPlayTest`, `ContextAssemblerTest`, `MemoryContinuityTest`; `campaign-book.spec.ts`, `italian-variant.spec.ts` |
 | When a summary is written | P22.13 | `SummaryPressureTest`, `MemoryContinuityTest`, `AdventureIsolationTest`, `CanonCorrectionsTest`, `MemoryStartupReconciliationTest` |
 | Chapters and books | P22.13 | `ChaptersTest`, `ChapterContractTest`, `ContractSchemaTest`, `MemoryContinuityTest`, `CanonCorrectionsTest`, `EngineApplicationTest` |
+| Story memory | P22.13 | `MemoryContinuityTest`, `CampaignRestoresTest`, `AdventureIsolationTest`, `EngineApplicationTest`; `story-memory.spec.ts`, `campaign-contract.spec.ts`, `italian-variant.spec.ts` |
 
 A step written later adds its row in the same commit.
 

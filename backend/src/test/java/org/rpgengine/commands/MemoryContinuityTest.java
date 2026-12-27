@@ -17,6 +17,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +40,7 @@ import org.rpgengine.content.CampaignDependencies;
 import org.rpgengine.content.ClosureDiagnosis;
 import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
+import org.rpgengine.identity.LocalHttpAdmission;
 import org.rpgengine.identity.OwnerProfile;
 import org.rpgengine.inference.CompletedTaskHandle;
 import org.rpgengine.inference.InferenceSlot;
@@ -87,6 +89,8 @@ import org.rpgengine.memory.PackGlossaries;
 import org.rpgengine.memory.ResumeCards;
 import org.rpgengine.memory.SessionRehydration;
 import org.rpgengine.memory.SessionRenewalService;
+import org.rpgengine.memory.StoryMemory;
+import org.rpgengine.memory.StoryMemoryController;
 import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.PresentationEventStore;
 import org.rpgengine.presentation.PresentationJobService;
@@ -94,7 +98,9 @@ import org.rpgengine.presentation.PresentationScopePort;
 import org.rpgengine.presentation.SupportedLocale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -116,7 +122,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * assembled as a labelled, optional {@code summary} item; that freshness detects newer events,
  * explicit invalidations and a restore-style generation change while play that goes on leaves a
  * summary usable; that a stretch a correction took away is told again; and that summaries become chapters and
- * chapters a book (P22.13-C), which a correction takes away as well.
+ * chapters a book (P22.13-C), which a correction takes away as well. The story memory is on in every case but those about turning it on
+ * and off (P22.13-D).
  *
  * <p>P09.4 cases prove renewal triggers, session records and rehydration. P09.5 cases prove restart
  * reconciliation (docs/08 section 10): unusable checkpoints are replaced from canonical state,
@@ -169,7 +176,7 @@ class MemoryContinuityTest {
     /** Construct the injected fixture; missing database infrastructure fails startup. */
     MemoryContinuityTest() { }
 
-    /** Register the dependency and root packs, then create an English campaign through production code. */
+    /** Register the dependency and root packs, then create an English campaign through production code and turn its story memory on. */
     @BeforeEach
     void prepare() throws Exception {
         clear();
@@ -193,12 +200,13 @@ class MemoryContinuityTest {
         player = created.actorId();
         warden = CreatedNpcs.id(jdbc, campaign, "warden");
         hermit = CreatedNpcs.id(jdbc, campaign, "hermit");
+        jdbc.update("insert into campaign_story_memory (campaign_id, enabled) values (?, true)", campaign);
     }
 
     /** Remove disposable rows, preserving production constraints and triggers. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate campaign_romance, book_page_mark, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, "
+        jdbc.execute("truncate campaign_story_memory, campaign_romance, book_page_mark, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, "
                 + "knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, "
                 + "campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, "
                 + "campaign_creation, character_state, item_instance, learned_ability, plan_activation, "
@@ -746,11 +754,117 @@ class MemoryContinuityTest {
         execute(new TypedCommand.Wait(60));
         worker.pass();
         assertEquals(0, count("memory_summary_job"));
-        new PresentationJobService(entities, jdbc, manager, request -> NarrationPort.Result.of(NarrationPort.Outcome.UNAVAILABLE),
-                presentationEvents, presentationScopes).drain(4);
+        endNarration();
         port.then(MemoryContinuityTest::summarized);
         worker.pass();
         assertEquals(1, count("memory_summary"));
+    }
+
+    /** No text is asked for or written before the player turns the story memory on, neither by a request nor in the background. */
+    @Test
+    void theStoryMemoryStartsTurnedOff() {
+        jdbc.update("delete from campaign_story_memory where campaign_id = ?", campaign);
+        var summaries = summaries(MemorySettings.defaults().withPressure(1));
+        var memory = new StoryMemory(jdbc, manager, summaries);
+        var worker = new MemoryWorker(checkpoints, summaries, summarizer(summaries), jdbc, false, 5_000);
+        execute(new TypedCommand.Wait(60));
+        endNarration();
+        assertEquals(new StoryMemory.View(true, false, 0, 40), memory.read(owner, adventure, campaign).orElseThrow());
+        assertEquals(MemorySummaries.Request.Outcome.DISABLED, summaries.request(campaign, Audience.PUBLIC).outcome());
+        worker.pass();
+        assertEquals(0, count("memory_summary_job"));
+
+        long before = revision();
+        assertEquals(new StoryMemory.View(true, true, 0, 40), memory.store(owner, adventure, campaign, true).orElseThrow());
+        assertEquals(before, revision(), "it is the player's decision and no change of the world");
+        port.then(MemoryContinuityTest::summarized);
+        worker.pass();
+        assertEquals(1, count("memory_summary"));
+        assertEquals(new StoryMemory.View(true, true, 1, 40), memory.read(owner, adventure, campaign).orElseThrow());
+        assertEquals(Optional.empty(), memory.read(UUID.randomUUID(), adventure, campaign), "nobody else's decision");
+        assertEquals(Optional.empty(), memory.store(UUID.randomUUID(), adventure, campaign, false));
+        assertTrue(memory.read(owner, adventure, campaign).orElseThrow().on());
+    }
+
+    /**
+     * Turning the story memory off cancels what waits. What is being written may be finished, but it is not tried again, and what is
+     * written already goes on being told.
+     */
+    @Test
+    void turningTheStoryMemoryOffStopsNewTextsOnly() {
+        var summaries = summaries(MemorySettings.defaults().withPressure(1));
+        var summarizer = summarizer(summaries);
+        var memory = new StoryMemory(jdbc, manager, summaries);
+        tell(summaries, summarizer, 1);
+        execute(new TypedCommand.Wait(60));
+        UUID waiting = summaries.request(campaign, Audience.PUBLIC).jobId();
+        for (int time = 0; time < 2; time++) {
+            assertEquals(new StoryMemory.View(true, false, 1, 40), memory.store(owner, adventure, campaign, false).orElseThrow());
+        }
+        assertEquals("CANCELLED|TURNED_OFF", ending(waiting));
+        assertEquals(MemorySummaries.Request.Outcome.DISABLED, summaries.request(campaign, Audience.PUBLIC).outcome());
+        assertEquals(SUMMARY, only(assembled(AiRole.NARRATOR, Audience.PUBLIC), Standing.SUMMARY).fields().get("summary"));
+
+        // It is turned off while an attempt runs: the attempt fails, and no other follows.
+        memory.store(owner, adventure, campaign, true);
+        UUID running = summaries.request(campaign, Audience.PUBLIC).jobId();
+        var lease = summaries.claim(UUID.randomUUID()).orElseThrow();
+        assertEquals(running, lease.jobId());
+        assertEquals(2, memory.store(owner, adventure, campaign, false).orElseThrow().attempts());
+        assertEquals("RUNNING", jobStatus(running));
+        assertTrue(summaries.fail(lease, "RUNTIME_FAILED", true));
+        makeDue(running);
+        assertEquals(Optional.empty(), summaries.claim(UUID.randomUUID()));
+        assertEquals(1, summaries.recover());
+        assertEquals("CANCELLED|TURNED_OFF", ending(running));
+
+        // Turned on again, it goes on where it stopped, without the rest that follows a failure.
+        memory.store(owner, adventure, campaign, true);
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC).outcome());
+
+        // An attempt nothing answered was not counted before it is turned off, and is not counted after.
+        var unanswered = summaries.claim(UUID.randomUUID()).orElseThrow();
+        assertTrue(summaries.fail(unanswered, "RUNTIME_UNAVAILABLE", true));
+        assertEquals(2, memory.read(owner, adventure, campaign).orElseThrow().attempts());
+        assertEquals(new StoryMemory.View(true, false, 2, 40), memory.store(owner, adventure, campaign, false).orElseThrow());
+        assertEquals("CANCELLED|RUNTIME_UNAVAILABLE", ending(unanswered.jobId()));
+    }
+
+    /**
+     * The route answers with what is in force or a fixed code and takes exactly its documented member. The installation has the last
+     * word.
+     */
+    @Test
+    void theStoryMemoryRouteAnswersWithFixedCodes() {
+        var controller = new StoryMemoryController(new StoryMemory(jdbc, manager, summaries(MemorySettings.defaults())));
+        String on = "{\"scope\":{\"adventureId\":\"" + adventure + "\",\"campaignId\":\"" + campaign + "\"},\"offered\":true,\"on\":true,"
+                + "\"attempts\":{\"used\":0,\"limit\":40}}";
+        String off = on.replace("\"on\":true", "\"on\":false");
+        var read = controller.read(admitted(null), campaign.toString(), adventure.toString());
+        assertEquals(200, read.getStatusCode().value());
+        assertEquals(JSON.readTree(on), JSON.valueToTree(read.getBody()));
+        for (boolean wanted : List.of(false, true, false)) {
+            var stored = controller.store(admitted("{\"on\":" + wanted + "}"), campaign.toString(), adventure.toString());
+            assertEquals(200, stored.getStatusCode().value());
+            assertEquals(JSON.readTree(wanted ? on : off), JSON.valueToTree(stored.getBody()));
+        }
+        for (String body : List.of("", "[]", "{}", "on: true", "{\"on\":\"true\"}", "{\"on\":null}", "{\"on\":true,\"limit\":900}")) {
+            code(400, "CAMPAIGN_READ_INPUT_INVALID", controller.store(admitted(body), campaign.toString(), adventure.toString()));
+        }
+        code(400, "CAMPAIGN_READ_INPUT_INVALID", controller.read(admitted(null), campaign.toString(), null));
+        code(404, "CAMPAIGN_SCOPE_UNAVAILABLE", controller.read(admitted(null), UUID.randomUUID().toString(), adventure.toString()));
+        code(404, "CAMPAIGN_SCOPE_UNAVAILABLE", controller.store(admitted("{\"on\":true}"), campaign.toString(),
+                UUID.randomUUID().toString()));
+        code(413, "COMMAND_BODY_TOO_LARGE", controller.store(admitted("{\"on\":true}" + " ".repeat(600)), campaign.toString(),
+                adventure.toString()));
+        code(403, "LOCAL_ADMISSION_DENIED", controller.read(new MockHttpServletRequest(), campaign.toString(), adventure.toString()));
+
+        var closed = new StoryMemoryController(new StoryMemory(jdbc, manager, summaries(MemorySettings.defaults().withSummaries(false))));
+        code(409, "STORY_MEMORY_NOT_OFFERED", closed.store(admitted("{\"on\":true}"), campaign.toString(), adventure.toString()));
+        assertEquals(List.of(false), jdbc.queryForList("select enabled from campaign_story_memory where campaign_id = ?", Boolean.class,
+                campaign), "what is refused stores nothing");
+        assertEquals(JSON.readTree(off.replace("\"offered\":true", "\"offered\":false")), JSON.valueToTree(closed.store(
+                admitted("{\"on\":false}"), campaign.toString(), adventure.toString()).getBody()), "it can always be turned off");
     }
 
     /**
@@ -767,7 +881,7 @@ class MemoryContinuityTest {
         var summarizer = summarizer(summaries);
         execute(new TypedCommand.Wait(60));
         long before = revision();
-        assertEquals(MemorySummaries.Request.Outcome.DISABLED, summaries(MemorySettings.defaults())
+        assertEquals(MemorySummaries.Request.Outcome.DISABLED, summaries(settings.withSummaries(false))
                 .request(campaign, Audience.PUBLIC).outcome());
         assertEquals(0, count("memory_summary_job"));
 
@@ -1281,7 +1395,7 @@ class MemoryContinuityTest {
         assertNull(card.encounter());
         assertEquals(before, campaignRow(), "reading the card writes nothing");
         var report = new MemoryReconciliation(jdbc, manager, restarted, checkpoints,
-                summaries(MemorySettings.defaults())).reconcile();
+                summaries(MemorySettings.defaults().withSummaries(false))).reconcile();
         assertEquals(1, report.paused());
         assertEquals(0, report.failures());
     }
@@ -1724,6 +1838,33 @@ class MemoryContinuityTest {
     /** @return the job status */
     private String jobStatus(UUID job) {
         return jdbc.queryForObject("select status from memory_summary_job where id = ?", String.class, job);
+    }
+
+    /** @return status and failure code of a job */
+    private String ending(UUID job) {
+        return jdbc.queryForObject("select status || '|' || failure_code from memory_summary_job where id = ?", String.class, job);
+    }
+
+    /** @return a request of the admitted owner, with a body when one is given */
+    private MockHttpServletRequest admitted(String body) {
+        var request = new MockHttpServletRequest();
+        request.setAttribute(LocalHttpAdmission.OWNER_ATTRIBUTE, owner);
+        if (body != null) {
+            request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        }
+        return request;
+    }
+
+    /** Require a fixed error answer. */
+    private static void code(int status, String code, ResponseEntity<?> answer) {
+        assertEquals(status, answer.getStatusCode().value());
+        assertEquals(Map.of("code", code), answer.getBody());
+    }
+
+    /** End the narration that is still owed, without a runtime that could write it. */
+    private void endNarration() {
+        new PresentationJobService(entities, jdbc, manager, request -> NarrationPort.Result.of(NarrationPort.Outcome.UNAVAILABLE),
+                presentationEvents, presentationScopes).drain(4);
     }
 
     /** Skip a retry backoff without waiting. */

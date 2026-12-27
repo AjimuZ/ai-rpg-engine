@@ -88,6 +88,11 @@ export class TranscriptServer {
       return Promise.resolve(new Response(JSON.stringify({ scope: SCOPE, capability: 'disabled',
         budget: { charged: 0, limit: 12, queued: 0, running: false }, subjects: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
+    if (!answer && method === 'GET' && path === `/api/v1/campaigns/${CAMPAIGN}/story-memory?adventureId=${ADVENTURE}`) {
+      // The story memory (P22.13-D) postdates the transcript too. It is answered as in a new playthrough: offered and turned off.
+      return Promise.resolve(new Response(JSON.stringify({ scope: SCOPE, offered: true, on: false, attempts: { used: 0, limit: 40 } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (!answer && method === 'GET' && path === `/api/v1/campaigns/${CAMPAIGN}/actions?adventureId=${ADVENTURE}`) {
       // The list of possible actions (P08.8) postdates the transcript too. It is answered at the revision of the state recorded for
       // this phase and offers nothing, so no place, person or name is invented.

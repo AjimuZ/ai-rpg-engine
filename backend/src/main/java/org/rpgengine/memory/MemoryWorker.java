@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  *       on later passes), skipping any campaign not at a safe boundary, and prunes each to
  *       {@link MemorySettings#checkpointRetention()} checkpoints;</li>
  *   <li>when summaries are enabled, asks for a public continuity summary for at most
- *       {@value #CAMPAIGNS} campaigns whose narration is not still being written (the request policy
+ *       {@value #CAMPAIGNS} campaigns whose story memory is on and whose narration is not still being written (the request policy
  *       decides whether one is due) and runs at most one summary job, which may hold the thread for
  *       the contract budget plus margin while the fair scheduler serves interactive work first.</li>
  * </ol>
@@ -114,9 +114,9 @@ public class MemoryWorker implements SmartLifecycle {
                 }
             }
             if (summaries.settings().summariesEnabled()) {
-                for (UUID campaign : jdbc.queryForList("select c.id from campaign c where not exists(select 1 from presentation_job p "
-                        + "where p.campaign_id = c.id and p.status in ('QUEUED', 'RUNNING')) order by random() limit ?", UUID.class,
-                        CAMPAIGNS)) {
+                for (UUID campaign : jdbc.queryForList("select s.campaign_id from campaign_story_memory s where s.enabled and not "
+                        + "exists(select 1 from presentation_job p where p.campaign_id = s.campaign_id and p.status in ('QUEUED', "
+                        + "'RUNNING')) order by random() limit ?", UUID.class, CAMPAIGNS)) {
                     summaries.request(campaign, Audience.PUBLIC);
                 }
                 summarizer.processNext(holder);

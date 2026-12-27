@@ -10113,8 +10113,28 @@ old packs working unchanged, and ships in English and Italian.
     - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
       `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, the migration and the queries on a database, the number of calls over 500 turns, and whether a chapter tells what matters.
-    - **Left open.** The setting. The player cannot read the chapters. A romance turned off later is still told to a model by older summaries, chapters and
+      The hosted run of its commit passed every job on 27 December 2026 ([docs/38](38-checks-still-to-run.md)), so the tests, the migration and its queries have
+      run there; the rest stays open.
+    - **Left open.** The setting, which P22.13-D adds. The player cannot read the chapters. A romance turned off later is still told to a model by older summaries, chapters and
       recent events, which [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md) excludes; the recent events did so before this step.
+  - P22.13-D, the setting, 27 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Delivered.** The player turns the "story memory" on for one playthrough, on its page ([ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)). Summaries,
+      chapters and books are written only there; it is off until then (`campaign_story_memory`, V58). `engine.memory.summaries.enabled` now says whether it is
+      offered, and is `true` by default.
+    - `StoryMemory` and `StoryMemoryController`: `GET` and `POST /api/v1/campaigns/{id}/story-memory` ([docs/13](13-api-and-ui.md#p2213-d-story-memory)). The page section
+      `story-memory.ts` says what it is for, the most attempts there can be in 24 hours and those used, in English and Italian (nine new texts).
+    - Turning it off cancels what waits and leaves what is written in use. A restored copy starts with it off (`CampaignRestores.NOT_RESTORED`).
+    - Tests (new and changed, not executed): `MemoryContinuityTest`, `CampaignRestoresTest`, `AdventureIsolationTest`, `EngineApplicationTest`, `story-memory.spec.ts`,
+      `campaign-contract.spec.ts`, `italian-variant.spec.ts`; the table joins the cleanup of 72 test classes. `AdventureRestoreCheck` also expects that a start
+      after a restore asks for nothing in a story that is still short.
+    - Review (27 December 2026): one independent reading of the code, the SQL, the tests, the page and the documents. Corrected before the commit: an attempt nothing
+      had answered began to count when the story memory was turned off; a failure stayed on the page beside the state that had been saved after all;
+      docs/08 said the opposite of what a restored export and a restored database do with the texts. The cost of a restored database is now written down.
+    - Verification (27 December 2026): read; the static analysis of the backend sources, which does not read SQL, and the type check of the page, which does not
+      read templates, report no error; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the migration on a database, the section in a browser, with a keyboard and with a screen reader, and the exit of the task: the
+      probes of P22.3 with the story memory on and off, and its measured cost. It stays off by default until then.
+    - **Left open.** The player cannot read the chapters. The romance turned off later, as said above, is corrected next.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
   themselves, with a stance and one order.
   **Requires tasks:** P22.16.

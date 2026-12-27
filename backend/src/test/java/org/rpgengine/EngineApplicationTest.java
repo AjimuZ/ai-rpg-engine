@@ -33,13 +33,13 @@ class EngineApplicationTest {
     private Flyway flyway;
 
     /**
-     * Tables created by V1–V57 (V39, V43, V44, V47 and V52 only add columns, V48, V53, V55 and V56 indexes and checks, V51 an index,
+     * Tables created by V1–V58 (V39, V43, V44, V47 and V52 only add columns, V48, V53, V55 and V56 indexes and checks, V51 an index,
      * V54 a check, V57 a column and checks), sorted by name; identifiers are constants, never user input.
      */
     private static final List<String> CANONICAL_TABLES = List.of(
             "actor", "actor_commitment", "actor_condition", "actor_episode", "actor_life_change", "actor_resource", "actor_sighting", "adventure_workspace", "ai_job", "ai_job_attempt", "ai_session_record", "asset_association", "book_page_mark", "campaign", "campaign_checkpoint", "campaign_creation", "campaign_event",
             "campaign_known_fact", "campaign_known_quest", "campaign_mutation_lease", "campaign_random_seed", "campaign_romance",
-            "campaign_stream_head", "campaign_stream_message", "canon_correction", "canonical_outbox", "character_state", "combat_reply", "content_revision", "content_revision_file", "content_revision_report", "encounter", "encounter_participant", "encounter_plan", "equipment_assignment", "faction_clock_change", "identity_owner_profile", "inference_runtime_change", "inference_runtime_selection", "inference_scheduler_state", "inference_slot_fallback", "inference_slot_setting", "inference_task", "item_creation", "item_instance", "knowledge_belief", "knowledge_claim", "learned_ability", "learned_recipe", "location_visit", "managed_asset", "memory_invalidation", "memory_summary", "memory_summary_job", "narration_publication", "operation_journal",
+            "campaign_story_memory", "campaign_stream_head", "campaign_stream_message", "canon_correction", "canonical_outbox", "character_state", "combat_reply", "content_revision", "content_revision_file", "content_revision_report", "encounter", "encounter_participant", "encounter_plan", "equipment_assignment", "faction_clock_change", "identity_owner_profile", "inference_runtime_change", "inference_runtime_selection", "inference_scheduler_state", "inference_slot_fallback", "inference_slot_setting", "inference_task", "item_creation", "item_instance", "knowledge_belief", "knowledge_claim", "learned_ability", "learned_recipe", "location_visit", "managed_asset", "memory_invalidation", "memory_summary", "memory_summary_job", "narration_publication", "operation_journal",
             "operation_random_draw",
             "plan_activation", "plan_admission", "plan_dependency", "plan_disposition", "planning_snapshot",
             "presentation_campaign_settings", "presentation_event", "presentation_job", "query_epoch", "quest_objective", "quest_plan_artifact", "quest_state",

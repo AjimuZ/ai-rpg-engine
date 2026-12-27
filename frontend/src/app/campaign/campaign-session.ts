@@ -36,6 +36,7 @@ import { CueState } from './presentation-cues';
 import { ActionListing, parseActionListing, RomanceSettings } from './campaign-actions-protocol';
 import { BookIndex, BookMark, BookPage, BookSection, parseBookIndex, parseBookMark, parseBookPage } from './campaign-book-protocol';
 import { ImageAnswer, ImageCategory, ImageRequests, parseImageAnswer, parseImageRequests } from './runtime-artwork-protocol';
+import { parseStoryMemory, StoryMemoryView } from './story-memory-protocol';
 
 /** Adventure and campaign identity; display names never address a record. */
 export interface CampaignScope { readonly adventureId: string; readonly campaignId: string }
@@ -219,6 +220,24 @@ export class CampaignTransport {
     let response = await this.post(path, settings, await this.csrf(false, signal), signal);
     if (response.status === 403) response = await this.post(path, settings, await this.csrf(true, signal), signal);
     if (response.status !== 204) throw await this.failure(response);
+  }
+
+  /** Read whether summaries of this playthrough are written in the background and what that has cost (P22.13-D). Reading it starts nothing. */
+  async storyMemory(scope: CampaignScope, signal: AbortSignal): Promise<StoryMemoryView> {
+    const body = await this.json(`/api/v1/campaigns/${scope.campaignId}/story-memory?adventureId=${scope.adventureId}`, signal);
+    return parseStoryMemory(body, scope.adventureId, scope.campaignId);
+  }
+
+  /**
+   * Turn the story memory of this playthrough on or off (P22.13-D), called only from its own button. The world does not change, and
+   * repeating an equal call after a lost reply is safe. A 403 renews the session once.
+   *
+   * @returns what is in force now
+   * @throws CampaignProtocolError `api` with `STORY_MEMORY_NOT_OFFERED` when the installation does not offer it, or as {@link askGuide}
+   */
+  async turnStoryMemory(scope: CampaignScope, on: boolean, signal: AbortSignal): Promise<StoryMemoryView> {
+    return parseStoryMemory(await this.ask(`/api/v1/campaigns/${scope.campaignId}/story-memory?adventureId=${scope.adventureId}`, { on }, signal),
+      scope.adventureId, scope.campaignId);
   }
 
   /**

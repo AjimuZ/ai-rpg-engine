@@ -81,6 +81,8 @@ class AdventureRestoreCheck extends AdventureIsolationFixture {
             assertEquals(List.of("CANCELLED", "GENERATION_RETIRED"), jdbc.queryForObject(
                     "select status, failure_code from memory_summary_job where id = ?", (row, index) ->
                             List.of(row.getString(1), row.getString(2)), scope.pendingJob()));
+            assertEquals(0, jdbc.queryForObject("select count(*) from memory_summary_job where campaign_id = ? and status in ('QUEUED', "
+                    + "'RUNNING')", Integer.class, scope.campaign()), "too little has happened here for the start to ask for a new one");
             assertEquals("ABANDONED", jdbc.queryForObject("select status from inference_task where id = ?", String.class, scope.queuedTask()));
             assertEquals(0, jdbc.queryForObject("select count(*) from inference_task where campaign_id = ? and status "
                     + "in ('QUEUED', 'DISPATCHED')", Integer.class, scope.campaign()));

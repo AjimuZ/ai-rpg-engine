@@ -13044,5 +13044,86 @@
       <target>Nessun punto di svolta trovato.</target>
       </segment>
     </unit>
+    <unit id="campaign.memory.title">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:29</note>
+      </notes>
+      <segment>
+        <source>Story memory</source>
+      <target>Memoria della storia</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.help">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:30</note>
+      </notes>
+      <segment>
+        <source>While you play, the configured AI service can write short summaries of what has happened, so that a long story is told with more of its beginning in mind. Without them the narrator knows the turning points and the latest events.</source>
+      <target>Mentre giochi, il servizio di IA configurato può scrivere brevi riassunti di ciò che è successo, così una storia lunga viene raccontata tenendo più presente il suo inizio. Senza riassunti il narratore conosce i punti di svolta e gli ultimi avvenimenti.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.turnOn">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:53</note>
+      </notes>
+      <segment>
+        <source>Turn on the story memory</source>
+      <target>Attiva la memoria della storia</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.turnOff">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:54</note>
+      </notes>
+      <segment>
+        <source>Turn off the story memory</source>
+      <target>Disattiva la memoria della storia</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.on">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:55</note>
+      </notes>
+      <segment>
+        <source>The story memory is turned on.</source>
+      <target>La memoria della storia è attiva.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.off">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:56</note>
+      </notes>
+      <segment>
+        <source>The story memory is turned off.</source>
+      <target>La memoria della storia è disattivata.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.cost">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:88</note>
+      </notes>
+      <segment>
+        <source>The summaries are extra requests to that service: at most <ph id="0" equiv="limit" disp="limit"/> attempts in 24 hours for this playthrough, of one or two requests each. You can turn them off at any time; those already written are still used.</source>
+      <target>I riassunti sono richieste in più a quel servizio: al massimo <ph id="0" equiv="limit" disp="limit"/> tentativi in 24 ore per questa partita, di una o due richieste ciascuno. Puoi disattivarli in qualsiasi momento; quelli già scritti continuano a essere usati.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.memory.used">
+      <notes>
+        <note category="location">src/app/campaign/story-memory.ts:93</note>
+      </notes>
+      <segment>
+        <source>Attempts in the last 24 hours: <ph id="0" equiv="used" disp="used"/> of <ph id="1" equiv="limit" disp="limit"/>.</source>
+      <target>Tentativi nelle ultime 24 ore: <ph id="0" equiv="used" disp="used"/> di <ph id="1" equiv="limit" disp="limit"/>.</target>
+      </segment>
+    </unit>
+    <unit id="campaign.error.storyMemory">
+      <notes>
+        <note category="location">src/app/campaign/campaign-messages.ts:78</note>
+      </notes>
+      <segment>
+        <source>The story memory is not available in this installation. Nothing was saved.</source>
+      <target>La memoria della storia non è disponibile in questa installazione. Nulla è stato salvato.</target>
+      </segment>
+    </unit>
   </file>
 </xliff>

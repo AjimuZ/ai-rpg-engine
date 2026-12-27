@@ -305,6 +305,11 @@ export function interpretation(requestId: string, status: string, change: object
     locale: 'en', ...change };
 }
 
+/** The story memory (P22.13-D) as an installation answers that offers it, before the player turned it on. */
+export function storyMemoryBody(change: object = {}): object {
+  return { scope: { adventureId: ADVENTURE, campaignId: CAMPAIGN }, offered: true, on: false, attempts: { used: 0, limit: 40 }, ...change };
+}
+
 /** Scriptable fake server for the campaign endpoints. */
 export class CampaignServer {
   readonly calls: string[] = [];
@@ -355,6 +360,12 @@ export class CampaignServer {
   readonly romanceWrites: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to such a write; throwing a TypeError models a lost reply. */
   romanceReply: () => Response | Promise<Response> = () => new Response(null, { status: 204 });
+  /** Story memory (P22.13-D), called on every read; null answers 404, as for a server without the route, so other screen tests see none. */
+  storyMemoryBody: (() => unknown) | null = null;
+  /** Choices about it with the CSRF header and the decoded body, in order. */
+  readonly storyMemoryWrites: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
+  /** Reply to such a choice; throwing a TypeError models a lost reply, a pending promise a slow one. */
+  storyMemoryReply: (body: Record<string, any>) => Response | Promise<Response> = (body) => json(storyMemoryBody({ on: body['on'] }));
   /** Image requests received (P17.6-C) with their CSRF header and decoded body, in order. */
   readonly imageAsks: { readonly csrf: string | undefined; readonly body: Record<string, any> }[] = [];
   /** Reply to an image request; throwing a TypeError models a lost reply. */
@@ -405,6 +416,14 @@ export class CampaignServer {
     if (url.includes('/romance?')) {
       this.romanceWrites.push({ csrf: (init?.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body: JSON.parse(String(init?.body)) });
       return Promise.resolve().then(() => this.romanceReply());
+    }
+    if (url.includes('/story-memory?')) {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        this.storyMemoryWrites.push({ csrf: (init.headers as Record<string, string> | undefined)?.['X-CSRF-Token'], body });
+        return Promise.resolve().then(() => this.storyMemoryReply(body));
+      }
+      return Promise.resolve(this.storyMemoryBody === null ? json({ code: 'CAMPAIGN_SCOPE_UNAVAILABLE' }, 404) : json(this.storyMemoryBody()));
     }
     if (url.includes('/book/')) {
       if (init?.method === 'POST') {

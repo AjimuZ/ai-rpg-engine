@@ -10,12 +10,13 @@ import org.springframework.core.env.Environment;
  * Validated limits of checkpoints and continuity summaries (P09.3, docs/08 sections 8 and 9), read
  * from {@code engine.memory.*}. An out-of-range value fails startup with the property name only.
  *
- * <p>Summaries are <b>off by default</b>: they cost background inference. Since P09.4 session
+ * <p>Summaries cost background inference, so they are <b>off in every campaign</b> until its player turns the story memory on
+ * ({@link StoryMemory}, P22.13-D). {@code engine.memory.summaries.enabled} says whether that is offered at all. Since P09.4 session
  * rehydration ({@link SessionRehydration}) includes a usable summary when one exists; without
  * one it rests on the verified checkpoint and the bounded recent-event window. Operational checkpoints are deterministic database work without
  * inference and follow the worker switch alone.
  *
- * @param summariesEnabled whether summary jobs may be requested and run
+ * @param summariesEnabled whether summary jobs may be requested and run in the campaigns whose story memory is on
  * @param slot logical inference slot of summary tasks
  * @param budget total budget of one attempt's contract call, including its single repair; it must
  *        leave {@link #WAIT_MARGIN} inside the job lease
@@ -57,18 +58,18 @@ public record MemorySettings(boolean summariesEnabled, InferenceSlot slot, Durat
     }
 
     /**
-     * Defaults: summaries disabled; {@code light} slot; 60-second budget; 120-second lease; three
+     * Defaults: summaries offered to every campaign; {@code light} slot; 60-second budget; 120-second lease; three
      * attempts; one-hour claim window; a summary when 16 events are told by none; 40 attempts a day per campaign; 256
      * unfinished jobs installation-wide; eight checkpoints per campaign.
      *
      * @return the default settings
      */
     public static MemorySettings defaults() {
-        return new MemorySettings(false, InferenceSlot.LIGHT, Duration.ofSeconds(60), Duration.ofSeconds(120), 3,
+        return new MemorySettings(true, InferenceSlot.LIGHT, Duration.ofSeconds(60), Duration.ofSeconds(120), 3,
                 Duration.ofHours(1), PRESSURE, 40, 256, 8);
     }
 
-    /** @return these settings with summaries switched on or off */
+    /** @return these settings with summaries offered or not */
     public MemorySettings withSummaries(boolean value) {
         return new MemorySettings(value, slot, budget, lease, maxAttempts, timeToLive, pressure, dailyAttempts, maxPending,
                 checkpointRetention);

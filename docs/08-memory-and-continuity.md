@@ -457,8 +457,8 @@ retired), 404, 400 or 503 with fixed codes ([docs/13](13-api-and-ui.md)).
 
 Decisions and limits:
 
-- Continuity summaries stay **off by default** (`engine.memory.summaries.enabled=false`) after
-  P09.4. They cost background inference; without them rehydration rests on the verified
+- Continuity summaries stayed **off by default** after P09.4, and still are in every playthrough until its player turns them on (P22.13-D,
+  [section 8](#p2213-d-the-story-memory)). They cost background inference; without them rehydration rests on the verified
   checkpoint and recent events. Turning them on by default needs live cost and quality
   measurements (P21, QA-08 human rubric).
 - The session registry is still in memory; records explain history, they do not resume a
@@ -583,8 +583,8 @@ reference does not fit this grammar (a `pack#id` location, for example) or there
 
 **Jobs** (`memory_summary_job`). `MemorySummaries.request(campaign, audience)`, as P22.13-B wrote it:
 
-1. Returns `DISABLED` without writing when summaries are off (`engine.memory.summaries.enabled`,
-   default false).
+1. Returns `DISABLED` without writing when the player has not turned the story memory on for this campaign, or when the installation does not
+   offer it (`engine.memory.summaries.enabled`, default true; [below](#p2213-d-the-story-memory)).
 2. Returns `PENDING` while the audience has an unfinished job (one per campaign and audience,
    enforced by a partial unique index).
 3. Otherwise looks at the oldest stretch of public events that no summary tells: a hole between two
@@ -607,8 +607,8 @@ reference does not fit this grammar (a `pack#id` location, for example) or there
    advisory lock); otherwise `REQUESTED`.
 
 `ContinuitySummarizer.processNext` first recovers (queued jobs past their window fail `EXPIRED`;
-queued jobs of a retired generation are `CANCELLED` with `GENERATION_RETIRED`; a running job whose
-lease expired is queued again with a new fence, or fails `LEASE_EXPIRED` when attempts or window
+queued jobs of a retired generation are `CANCELLED` with `GENERATION_RETIRED`, those of a campaign whose story memory
+is off with `TURNED_OFF`; a running job whose lease expired is queued again with a new fence, or fails `LEASE_EXPIRED` when attempts or window
 are spent). It then claims one due job of a current generation, which increments its attempt and
 fence:
 
@@ -635,13 +635,13 @@ expired worker can neither fail nor record again, because the fence moved.
 
 **Worker** (`MemoryWorker`, `engine.memory.worker.enabled`, default true, every 5 seconds). One
 bounded pass captures checkpoints for at most 16 campaigns whose newest checkpoint is older than
-their revision, prunes them to the retention bound and, when summaries are enabled, requests
-public summaries for at most 16 campaigns whose narration is not still to be written and runs at most one
+their revision, prunes them to the retention bound and, when summaries are offered, requests
+public summaries for at most 16 campaigns whose story memory is on and whose narration is not still to be written, and runs at most one
 job. Nothing asks for privileged summaries. A failing pass is logged by exception class and retried.
 
 Decisions and limits:
 
-- Summaries are off by default. Since P09.4 rehydration uses a usable summary when one exists
+- Summaries are off until the player turns them on. Since P09.4 rehydration uses a usable summary when one exists
   (section 7); every context still falls back to the recent-event window and current state.
 - Chapters and books exist since P22.13-C ([below](#p2213-c-chapters-and-books)). Entity summaries (section 3) are not
   implemented. Narration passages are not summary input.
@@ -696,6 +696,24 @@ names its `level`, its `events` from first to last and its `lang`, and has eithe
 1,000, because an item that does not fit keeps out the single events below it. The item ranks below the turning points and the summary and above single events. Like them it is absent from the summarizer's
 own requests. No character's context has it.
 
+### P22.13-D the story memory
+
+Written on 27 December 2026, not built and not run ([ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)). To the player, the summaries, chapters and books of
+a playthrough are its "story memory" (`StoryMemory`). The player turns it on and off on the page
+([docs/13](13-api-and-ui.md#p2213-d-story-memory)), and it is off until then.
+
+- **Two conditions.** A text is asked for and written only when the installation offers it (`engine.memory.summaries.enabled`, default true)
+  and the campaign has a row in `campaign_story_memory` (V58) that says yes. `request`, `claim`, the sweep of the worker and the pass after a restart all check both.
+- **Turning it off** cancels the jobs that wait (`CANCELLED`, `TURNED_OFF`), under the advisory lock every request takes. An attempt that is running may
+  still record its text. If it fails it is queued again, but nobody claims it, and the next `recover` cancels it. A cancelled job is no failure, so no rest
+  follows when it is turned on again. One whose last attempt nothing answered keeps `RUNTIME_UNAVAILABLE`, so that attempt goes on not being counted.
+- **What is written stays in use**, on or off: contexts, the resume card and corrections do not ask for the decision.
+- **What it used.** The page shows the attempts of the last 24 hours. The ceiling of step 5 above is stricter: it also counts what an unfinished job may still use.
+- **Copies.** A restored export has the texts, which stay in use, and no decision, so it starts with the story memory off. The attempts its source made in the
+  last 24 hours came with the texts and count there too. A restored database backup has the decision. Its texts are only a record, because
+  [the restore](../tools/database_backup/README.md) starts a new recovery generation. Where the story memory was on, the story is therefore told again
+  from the beginning, within the daily ceiling.
+
 ## 9. Archiving and backups
 
 The demo's suggestions of backups every 25 turns and archival after approximately 150 events are useful prototype policies, not database limits. AI RPG Engine should retain all committed events while moving cold ranges out of the interactive query path as needed. Do not delete events merely to shorten an AI prompt.
@@ -732,8 +750,8 @@ safety decision below is re-derived where it is used.
 1. *Summary jobs.* `MemorySummaries.recover` runs once, whether or not summaries are enabled:
    expired queued jobs fail `EXPIRED`, queued jobs of a retired generation are `CANCELLED`
    (`GENERATION_RETIRED`), queued jobs whose range ends beyond the campaign's newest event are
-   `CANCELLED` (`RANGE_UNAVAILABLE`; such a range never counts as given up), and expired leases
-   are released.
+   `CANCELLED` (`RANGE_UNAVAILABLE`; such a range never counts as given up), those of a campaign whose story memory is off are
+   `CANCELLED` (`TURNED_OFF`, as in a restored copy), and expired leases are released.
 2. *Pinned content.* The campaign's pinned closure is diagnosed (below). A `MISSING` closure is
    logged with its codes and public coordinates and pauses mutation.
 3. *Checkpoint.* The newest operational checkpoint is verified. `CORRUPT`, `UNSUPPORTED`,
@@ -751,7 +769,7 @@ safety decision below is re-derived where it is used.
    reports it `STALE` with reason `rolled-back`, and the pass appends one whole-campaign
    invalidation `STATE_ROLLED_BACK`, so the summary stays stale after the campaign grows past it
    again (it is never repeated while one already covers it). The state of the public and the privileged
-   summaries is reported. When public ones exist but none is usable and summaries are enabled, a replacement is
+   summaries is reported. When public ones exist but none is usable and the story memory is on, a replacement is
    requested if one is due (section 8); a pending job is not duplicated. Until P22.13-B the privileged audience got one too.
 5. *Narration.* Committed actions still awaiting narration are counted: resuming (a queued or
    running presentation job) or pending (the receipt is the presentation; narration-only retries

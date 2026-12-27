@@ -387,8 +387,12 @@ V57 scope (P22.13-C) adds no table: one column on `memory_summary_job`, which sa
 wider checks on `memory_summary`, where chapters and books are kept. Both tables are dumped whole, and a restore needs no new step.
 `test_backup.py` has not been run on it, and no live V57 dump/restore rehearsal has been run.
 
+V58 scope (P22.13-D) adds the table `campaign_story_memory`: whether the player has turned the story memory on in a campaign. It is dumped
+whole like every other, so a restored database keeps the decision, while a copy of one playthrough starts with it off (`CampaignRestores`).
+`test_backup.py` has not been run on it, and no live V58 dump/restore rehearsal has been run.
+
 V40 to V42 and V43 to V48 were written side by side and joined on 25 December 2026. The tool now expects the whole history from V1 to
-V57 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
+V58 and refuses a database without one of these versions. `test_backup.py` has not been run on the joined files.
 
 ## Live two-genre rehearsal (P06.5-B.1, V26)
 

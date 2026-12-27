@@ -116,7 +116,7 @@ class CampaignRestoresTest {
     /** Remove disposable rows. */
     @AfterEach
     void clear() {
-        jdbc.execute("truncate campaign_romance, book_page_mark, combat_reply, encounter_plan, asset_association, managed_asset, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
+        jdbc.execute("truncate campaign_story_memory, campaign_romance, book_page_mark, combat_reply, encounter_plan, asset_association, managed_asset, encounter_participant, encounter, quest_objective, quest_state, location_visit, item_creation, equipment_assignment, actor_condition, ai_session_record, memory_invalidation, memory_summary, memory_summary_job, actor_episode, actor_life_change, relationship_change, faction_clock_change, learned_recipe, canon_correction, actor_commitment, actor_sighting, knowledge_belief, knowledge_claim, inference_task, narration_publication, presentation_event, presentation_job, campaign_stream_message, campaign_stream_head, campaign_known_fact, campaign_known_quest, campaign_creation, character_state, item_instance, "
                 + "learned_ability, plan_activation, plan_disposition, plan_admission, plan_dependency, quest_plan_artifact, ai_job_attempt, "
                 + "ai_job, planning_snapshot, query_epoch, campaign_mutation_lease, operation_random_draw, "
                 + "campaign_random_seed, canonical_outbox, campaign_checkpoint, reward_settlement, campaign_event, "
@@ -344,6 +344,17 @@ class CampaignRestoresTest {
         UUID copy = restores.restore(OWNER, destination, export.document(), export.sha256(), Identities.FRESH).campaignId();
         assertEquals(List.of(campaign), jdbc.queryForList("select campaign_id from encounter_plan", UUID.class),
                 "only the source keeps its plan, and " + copy + " has none");
+    }
+
+    /** The story memory costs requests to a model, so a copy starts with it off, whatever the player decided for the source. */
+    @Test
+    void aCopyStartsWithoutTheStoryMemory() throws Exception {
+        jdbc.update("insert into campaign_story_memory (campaign_id, enabled) values (?, true)", campaign);
+        CampaignExports.Export export = exports.export(OWNER, source, campaign, Audience.FULL_OWNER);
+        assertEquals(1, JSON.readTree(export.text()).at("/tables/campaign_story_memory").size());
+        UUID copy = restores.restore(OWNER, destination, export.document(), export.sha256(), Identities.FRESH).campaignId();
+        assertEquals(List.of(campaign), jdbc.queryForList("select campaign_id from campaign_story_memory", UUID.class),
+                "only the source keeps it on, and " + copy + " has none");
     }
 
     /** A generated reply is part of the owner's full export, and no copy receives it, whatever its state. */

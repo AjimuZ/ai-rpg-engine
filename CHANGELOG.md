@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — You decide about the story memory (P22.13, fourth part), 27 December 2026
+
+- Each playthrough has a new section, "Story memory". There you turn on or off that the configured AI service writes short summaries of what has
+  happened while you play, so that a long story is told with more of its beginning in mind.
+- It is off until you turn it on, because the summaries are extra requests to that service: at most 40 attempts in 24 hours for a playthrough,
+  of one or two requests each. The section shows how many were used.
+- When you turn it off, nothing new is written. What is already written is still used.
+- A playthrough restored from an export starts with it off.
+- For whoever runs the installation: `engine.memory.summaries.enabled` now says whether the section is offered, and is `true` unless you change it. It
+  no longer writes summaries by itself. If you had set it to `true`, turn the story memory on in the playthroughs that should have it.
+- The database changes (version 58). Exports made before cannot be restored into this version.
+- Checked: read; the static analysis of the backend sources and the type check of the page, which build nothing, report no error; the
+  repository checks pass. Not checked: the new tests were not executed when this was written, no browser showed the section, and no model wrote a summary.
+
 ## Unreleased — Chapters of a long story (P22.13, third part), 27 December 2026
 
 - For installations that turned the background summaries on; they are off by default. Several summaries are now retold as a chapter, sooner when a quest

@@ -75,6 +75,7 @@ const ERRORS: Readonly<Record<string, () => string>> = {
   BOOK_MARK_CHANGED: () => $localize`:@@campaign.error.bookMark:This page was changed in another window, and your change was not saved. Look at what is saved now, then save again.`,
   BOOK_NOTES_FULL: () => $localize`:@@campaign.error.bookNotes:Five notes are already shared with the narrator. Stop sharing one of them first. Nothing was saved.`,
   ROMANCE_NOT_OFFERED: () => $localize`:@@campaign.error.romance:Nobody in this adventure can be interested in a romance, so there is nothing to turn on. Nothing was saved.`,
+  STORY_MEMORY_NOT_OFFERED: () => $localize`:@@campaign.error.storyMemory:The story memory is not available in this installation. Nothing was saved.`,
   STREAM_CAPACITY_EXCEEDED: () => $localize`:@@campaign.error.streamCapacity:Too many live updates are open. Close another tab and try again.`,
 };
 

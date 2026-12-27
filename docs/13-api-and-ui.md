@@ -297,6 +297,7 @@ schema versions for persisted/imported data.
 | `POST /api/v1/campaigns/{id}/book/{section}/opened`, `POST /api/v1/campaigns/{id}/book/{section}/mark` | How far the player has read, a bookmark and a note (P22.9-C; written, not built, not run) | The player's own marks: no revision, event or world time changes; only a note the player shares reaches the narrator ([details](#p229-in-game-book)) |
 | `GET /api/v1/campaigns/{id}/actions` | What the player can do now outside a fight (P08.8-B, extended by P08.8-C): reachable places, people to speak to, learned abilities and held items with the reason one cannot be used, steps of known quests, possible rests, and the longest wait | No advancement or write; no hidden-information hints ([details](#p088-exploration-actions)) |
 | `POST /api/v1/campaigns/{id}/romance` | What the player allows in matters of love (P22.7-D; written, not built, not run) | The player's own setting: no revision, event or world time changes. Off by default ([details](#p227-d-romance)) |
+| `GET /api/v1/campaigns/{id}/story-memory`, `POST /api/v1/campaigns/{id}/story-memory` | Whether summaries of this playthrough are written in the background, and the attempts they used in 24 hours (P22.13-D; written, not built, not run) | The player's own setting: no revision, event or world time changes. Off by default ([details](#p2213-d-story-memory)) |
 | `POST /api/v1/campaigns/{id}/interpretations`, `GET …/{requestId}`, `POST …/{requestId}/cancel` | Typed words read as one proposed action, a question or a reason (P08.8-E; written, not built, not run) | Submits and stores nothing; the player confirms a proposal through the command route ([details](#p088-interpretation-of-typed-words)) |
 | `GET /api/v1/campaigns/{id}/guide`, `POST /api/v1/campaigns/{id}/guide` | In-game help (P15.3-B): read the topics; ask one question about the game or about what the character has discovered | No advancement or campaign write; the question is neither stored nor logged; hidden truth is never a source ([details](#p153-b-in-game-help)) |
 | `POST /api/v1/campaigns/{id}/commands` | Submit one typed action | Returns durable operation |
@@ -1192,6 +1193,28 @@ when nothing changed; 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed body or 
 stored before "Save these choices". Then the page reads everything again. A question and an ending are rows like every other action and are
 reviewed first. The card says that asking costs nothing, when one can ask again and that a no is final. The Bonds panel and the book tell where a
 romance stands in one sentence.
+
+### P22.13-D story memory
+
+*Written, not built and not run* ([ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)).
+
+`GET /api/v1/campaigns/{campaignId}/story-memory?adventureId={uuid}` answers 200 with exactly:
+
+- `scope`: `adventureId` and `campaignId`;
+- `offered`: whether this installation lets a playthrough have a story memory (`engine.memory.summaries.enabled`);
+- `on`: what the player decided. Without `offered` it has no effect;
+- `attempts`: `used`, those of the last 24 hours, and `limit`, the most there can be. An attempt is one request to a model, or two when the first
+  answer cannot be used. One that nothing answered is not counted. A restored copy counts those its source made.
+
+Reading starts nothing. `POST` on the same address, with the CSRF token and a body of exactly `{"on": true}` or `{"on": false}`, stores the
+decision and answers like the `GET`, with what is in force now, also when nothing changed. Refusals: 400 `CAMPAIGN_READ_INPUT_INVALID`; 403
+`LOCAL_ADMISSION_DENIED`; 404 `CAMPAIGN_SCOPE_UNAVAILABLE`; 409 `STORY_MEMORY_NOT_OFFERED` when it is turned on where it is not offered (it can always be
+turned off); 413 `COMMAND_BODY_TOO_LARGE`; 503 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`.
+
+**On the page.** The section "Story memory" (`story-memory.ts`) follows the help. It says what the summaries are for, that they are extra requests to
+the configured AI service and how many attempts there can be, and has one button that turns them on or off. The number of attempts used is read
+again after each committed change. When the reply to the button is lost, the page reads what is in force instead of guessing. Where it is not offered,
+or when it cannot be read, there is no section.
 
 ### P08.8 interpretation of typed words
 

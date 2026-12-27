@@ -73,6 +73,9 @@ import tools.jackson.databind.json.JsonMapper;
  * parts together, so a correction that makes a part stale makes the chapter and the book stale that tell it, and no other. They share the
  * jobs and ceilings of the summaries, and are asked for only when no summary is due.
  *
+ * <p><b>The player decides</b> (P22.13-D, ADR 0107): texts are asked for and written only in a campaign whose story memory is turned on
+ * ({@link StoryMemory}), and in none when {@link MemorySettings#summariesEnabled()} is false. What is written already is used either way.
+ *
  * <p><b>Ordering.</b> Recording a summary and writing an invalidation take the same per-campaign
  * advisory transaction lock, so invalidation sequences become visible in order per campaign and a
  * summary's invalidation high-water mark never skips a concurrent invalidation.
@@ -117,6 +120,14 @@ public class MemorySummaries {
             + "'FAILED' and j.failure_code not in ('RUNTIME_UNAVAILABLE', 'LEASE_EXPIRED', 'EXPIRED', 'STALE_SOURCE', "
             + "'GENERATION_RETIRED') and (j.failure_code <> 'RUNTIME_FAILED' or j.updated_at > ?) group by j.range_from having count(*) "
             + ">= ?) ";
+    /**
+     * Cancels the jobs {@code j} that wait in a campaign whose story memory is off. One whose last attempt nothing answered keeps saying
+     * so, because {@link #attempts(UUID)} does not count that attempt. Argument: the time.
+     */
+    private static final String TURNED_OFF = "update memory_summary_job j set status = 'CANCELLED', failure_code = case when "
+            + "j.failure_code = 'RUNTIME_UNAVAILABLE' then j.failure_code else 'TURNED_OFF' end, updated_at = ?, row_version = "
+            + "j.row_version + 1 where j.status = 'QUEUED' and not exists(select 1 from campaign_story_memory s where s.campaign_id = "
+            + "j.campaign_id and s.enabled)";
     /** The columns of a {@link Told}, of a summary {@code m}. */
     private static final String TEXT = "m.id, m.kind, m.covered_from, m.covered_to, m.locale, m.source_revision, m.body::text";
     private static final Set<String> AUDIENCES = Set.of("public", "privileged");
@@ -173,13 +184,16 @@ public class MemorySummaries {
         Instant now = clock.instant();
         return Objects.requireNonNull(transactions.execute(status -> {
             // One installation-wide lock makes the pending-count bound exact.
-            jdbc.queryForObject("select 1 from (select pg_advisory_xact_lock(hashtextextended('memory_summary_job', 0))) l",
-                    Integer.class);
+            lockJobs();
             var rows = jdbc.query("select c.adventure_id, c.recovery_generation, (select actor_id from campaign_creation "
-                    + "where campaign_id = c.id) from campaign c where c.id = ?", (row, index) -> new Object[] {
-                            row.getObject(1, UUID.class), row.getLong(2), row.getObject(3, UUID.class)}, campaign);
+                    + "where campaign_id = c.id), exists(select 1 from campaign_story_memory s where s.campaign_id = c.id and s.enabled) "
+                    + "from campaign c where c.id = ?", (row, index) -> new Object[] {row.getObject(1, UUID.class), row.getLong(2),
+                            row.getObject(3, UUID.class), row.getBoolean(4)}, campaign);
             if (rows.isEmpty()) {
                 throw new IllegalArgumentException("unknown campaign");
+            }
+            if (!(boolean) rows.getFirst()[3]) {
+                return new Request(Request.Outcome.DISABLED, Kind.CONTINUITY, null, 0, 0);
             }
             UUID adventure = (UUID) rows.getFirst()[0];
             long generation = (long) rows.getFirst()[1];
@@ -233,7 +247,7 @@ public class MemorySummaries {
             if (started != null && started >= MAX_PER_TURN) {
                 return new Request(Request.Outcome.TURN_LIMIT, kind, null, from, to);
             }
-            int left = settings.dailyAttempts() - spent(campaign, now);
+            int left = settings.dailyAttempts() - attempts(campaign, now, true);
             if (left <= 0) {
                 return new Request(Request.Outcome.DAILY_LIMIT, kind, null, from, to);
             }
@@ -355,21 +369,42 @@ public class MemorySummaries {
     }
 
     /**
-     * @return attempts a campaign has used in the last 24 hours, an unfinished job counted with all it may use. Of an attempt only the
-     *         outcome of a job's last one is known: when nothing answered that one, it is not counted
+     * @param campaign campaign identity
+     * @return attempts the campaign has made in the last 24 hours, of the {@link MemorySettings#dailyAttempts()} it may make
      */
-    private int spent(UUID campaign, Instant now) {
-        return Objects.requireNonNull(jdbc.queryForObject("select coalesce(sum(case when status in ('QUEUED', 'RUNNING') then "
+    int attempts(UUID campaign) {
+        return attempts(campaign, clock.instant(), false);
+    }
+
+    /**
+     * @param promised whether an unfinished job counts with all it may still use
+     * @return attempts of a campaign in the last 24 hours. Of an attempt only the outcome of a job's last one is known: when nothing
+     *         answered that one, it is not counted
+     */
+    private int attempts(UUID campaign, Instant now, boolean promised) {
+        return Objects.requireNonNull(jdbc.queryForObject("select coalesce(sum(case when ? and status in ('QUEUED', 'RUNNING') then "
                 + "max_attempts when failure_code = 'RUNTIME_UNAVAILABLE' then attempt_count - 1 else attempt_count end), 0) from "
-                + "memory_summary_job where campaign_id = ? and created_at > ?", Integer.class, campaign, Timestamp.from(now.minus(DAY))));
+                + "memory_summary_job where campaign_id = ? and created_at > ?", Integer.class, promised, campaign,
+                Timestamp.from(now.minus(DAY))));
+    }
+
+    /** Take the lock under which jobs are asked for, until the caller's transaction ends. */
+    void lockJobs() {
+        jdbc.queryForObject("select 1 from (select pg_advisory_xact_lock(hashtextextended('memory_summary_job', 0))) l", Integer.class);
+    }
+
+    /** Cancel what waits in a campaign whose story memory the caller's transaction has turned off, under {@link #lockJobs}. */
+    void cancelWaiting(UUID campaign) {
+        jdbc.update(TURNED_OFF + " and j.campaign_id = ?", Timestamp.from(clock.instant()), campaign);
     }
 
     /**
      * Retire what can no longer run: queued jobs past their window fail {@code EXPIRED}, queued jobs
      * of a retired recovery generation are {@code CANCELLED} ({@code GENERATION_RETIRED}), queued
      * jobs whose range ends beyond the campaign's newest event are {@code CANCELLED}
-     * ({@code RANGE_UNAVAILABLE}, P09.5: the events were rolled back), and a running job whose lease
-     * expired is queued again with a fresh fence when attempts and window remain, otherwise failed
+     * ({@code RANGE_UNAVAILABLE}, P09.5: the events were rolled back), queued jobs of a campaign whose story memory is off are
+     * {@code CANCELLED} ({@code TURNED_OFF}: a copy of a playthrough, or a job that ran while it was turned off), and a running job whose
+     * lease expired is queued again with a fresh fence when attempts and window remain, otherwise failed
      * {@code LEASE_EXPIRED}. Re-running a summary attempt is always safe: it writes only derived
      * rows, idempotently per job. Runs whether or not summaries are enabled, so startup
      * reconciliation leaves no job of a retired history waiting for a later re-enable.
@@ -387,6 +422,7 @@ public class MemorySummaries {
             changed += jdbc.update("update memory_summary_job j set status = 'CANCELLED', failure_code = "
                     + "'RANGE_UNAVAILABLE', updated_at = ?, row_version = j.row_version + 1 from campaign c where "
                     + "c.id = j.campaign_id and j.status = 'QUEUED' and j.range_to > c.event_sequence", now);
+            changed += jdbc.update(TURNED_OFF, now);
             changed += jdbc.update("update memory_summary_job set status = case when attempt_count < max_attempts and "
                     + "expires_at > ? then 'QUEUED' else 'FAILED' end, failure_code = 'LEASE_EXPIRED', lease_holder = null, "
                     + "lease_expires_at = null, fence = fence + 1, due_at = case when attempt_count < max_attempts and "
@@ -397,7 +433,7 @@ public class MemorySummaries {
     }
 
     /**
-     * Claim the next due job of a current generation.
+     * Claim the next due job of a current generation, in a campaign whose story memory is on.
      *
      * @param holder worker identity
      * @return the fenced lease, or empty when summaries are off or nothing is due
@@ -412,6 +448,7 @@ public class MemorySummaries {
                 + "attempt_count = attempt_count + 1, fence = fence + 1, lease_holder = ?, lease_expires_at = ?, "
                 + "updated_at = ?, row_version = row_version + 1 where id = (select q.id from memory_summary_job q "
                 + "join campaign c on c.id = q.campaign_id and c.recovery_generation = q.campaign_generation "
+                + "join campaign_story_memory s on s.campaign_id = q.campaign_id and s.enabled "
                 + "where q.status = 'QUEUED' and q.due_at <= ? and q.expires_at > ? order by q.due_at, q.id "
                 + "limit 1 for update of q skip locked) returning id, adventure_id, campaign_id, campaign_generation, "
                 + "audience, kind, range_from, range_to, attempt_count, fence", (row, index) -> new Lease(
@@ -844,7 +881,7 @@ public class MemorySummaries {
     public record Request(Outcome outcome, Kind kind, UUID jobId, long rangeFrom, long rangeTo) {
         /** Request outcomes; only {@link #REQUESTED} writes. */
         public enum Outcome {
-            /** Summaries are off. */
+            /** The installation or the player does not have the story told in summaries. */
             DISABLED,
             /** The audience has an unfinished job. */
             PENDING,

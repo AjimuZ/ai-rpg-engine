@@ -19,7 +19,8 @@
  * ({@link CampaignPlaythrough.decide}, P13.6-G) and a purchase or a sale confirmed in the list of a merchant
  * ({@link CampaignPlaythrough.trade}, P17.1-D.5), plus a request for a runtime image that the player starts with its button
  * in {@link RuntimeArtwork} (P17.6-C), which changes no game state. A question to the help section ({@link CampaignGuide}, P15.3-B) and the
- * ask for a prepared fight ({@link PreparedFight}, P13.2-C.7) change none either. The stream/status reads go through
+ * ask for a prepared fight ({@link PreparedFight}, P13.2-C.7) change none either, nor does turning the story memory on or off
+ * ({@link StoryMemory}, P22.13-D). The stream/status reads go through
  * {@link CampaignSession}, which persists the operation identities and cursor so the explicit
  * EN↔IT reload resumes without duplicating or dropping deliveries.
  *
@@ -56,6 +57,7 @@ import { PlayerChoice, playerChoiceKey, resolvePlayerChoice } from './player-cho
 import { PlayerChoicesPanel } from './player-choices-panel';
 import { pause } from './pause';
 import { ShopOffers } from './shop-offers';
+import { StoryMemory } from './story-memory';
 import { ShopView } from './shop-protocol';
 import { resolveTrade, TradeChoice, tradeKey } from './shop-trade';
 import { MusicPanel } from '../music/music-panel';
@@ -94,7 +96,7 @@ function decided(operation: OperationView): boolean {
 /** Show a playthrough's authorized public projection and follow its resumable stream while mounted. */
 @Component({
   selector: 'app-campaign-playthrough', changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignActions, CampaignBook, CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, PlayerChoicesPanel, RuntimeArtwork, ShopOffers],
+  imports: [CampaignActions, CampaignBook, CampaignGuide, CampaignPanels, CampaignCues, CampaignStory, CombatPanel, EncounterOffers, MusicPanel, PlayerChoicesPanel, RuntimeArtwork, ShopOffers, StoryMemory],
   template: `
     <section class="panel campaign-playthrough" [attr.data-campaign-id]="campaignId()" aria-labelledby="campaign-title">
       @if (view(); as current) {
@@ -187,6 +189,8 @@ function decided(operation: OperationView): boolean {
       <app-music [scope]="musicScope()" [mood]="mood()" [tracks]="packMusic()?.tracks ?? null" />
 
       <app-campaign-guide [scope]="scope()" [active]="view() !== null" />
+
+      <app-story-memory [scope]="scope()" [revision]="panels()?.stateRevision ?? null" />
 
       <h3 i18n="@@campaign.view.operations">Actions</h3>
       <p role="status" aria-live="polite" data-connection>{{ connectionMessage() }}</p>

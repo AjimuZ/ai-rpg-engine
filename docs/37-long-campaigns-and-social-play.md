@@ -53,7 +53,7 @@ running.
 | Bonds are invisible and can be farmed | In part written, not executed: repeating counts less, causes have limits, and endings and deeds count (P22.7-A); a bond has stages that begin with a scene, and people have tastes (P22.7-B); the page shows both in words (P22.7-C); a romance is asked for and answered (P22.7-D). Open: the other person starting (P22.11) |
 | Quests cannot read the social world | In part written, not executed: meetings, talks, bonds, stages, companions, promises, facts and ended fights (P22.8), the part of the day, the weekday and dated events (P22.10), moments and choices (P22.11-A) |
 | The past is a list of events | In part written, not executed: a page per place, person, thing, recipe, quest, statement, faction and adversary, a searchable chronicle, lines with names, marks for what is new, bookmarks and notes (P22.9). Open: the time of a page on a long campaign |
-| Old story is stored and never read again | Open: only the newest summary is used, and summaries are off by default (P22.13) |
+| Old story is stored and never read again | Written, not measured: turning points, chapters and books are told again, the last two only where the player turned the story memory on (P22.13) |
 | Companions follow and never fight or answer | Open: nobody can invite or dismiss one (P22.14) |
 | The stage shows only the last passage | Open: up to seven earlier passages of the same reply are visible only in the chronicle (P22.15) |
 | Fights offer no decision | Open: see section 13 (P22.1, P22.16) |
@@ -314,11 +314,12 @@ P22.13 completes [memory and continuity](08-memory-and-continuity.md):
   boundary, after the narration is published [L2]. At most two jobs per turn, with a daily ceiling.
 - Characters never receive a chapter that covers an event they did not witness.
 
-*Written so far (27 December 2026; the third part not run):* the milestones (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). They are
+*Written (27 December 2026; the last part not run):* the milestones (P22.13-A, [ADR 0104](adr/0104-turning-points-are-read-out-of-the-events.md)). They are
 in the block a renewed session starts with, and the book can show its chronicle with them alone. Pressure and the ceilings (P22.13-B,
 [ADR 0105](adr/0105-pressure-asks-for-a-summary-and-play-does-not-make-one-stale.md)): a summary is due at 16 untold events, or at 8 when a
 scene ends, and only a correction or a restore takes it away. Chapters of three to six summaries and books of ten chapters (P22.13-C,
-[ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md), which says why not twenty). The setting is still to come.
+[ADR 0106](adr/0106-chapters-retell-summaries-and-books-retell-chapters.md), which says why not twenty). The setting (P22.13-D, [ADR 0107](adr/0107-the-player-turns-the-story-memory-on.md)): the player turns the story memory on for one
+playthrough, on its page, and sees the attempts it used.
 
 Estimated cost at 500 significant actions: about 40 to 110 light calls for summaries and up to 20 for chapters, zero when off. Turning it
 on by default waits for live measurements, as docs/08 requires.

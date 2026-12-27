@@ -373,6 +373,7 @@ abstract class AdventureIsolationFixture {
                 Clock.systemUTC(), () -> 0.5);
         scheduler.recover();
         var summarizer = new ContinuitySummarizer(jdbc, summaries, assembler, new ContractRunner(scheduler, Clock.systemUTC()));
+        jdbc.update("insert into campaign_story_memory (campaign_id, enabled) values (?, true)", scope.campaign());
         assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(scope.campaign(), Audience.PUBLIC).outcome());
         port.then(seen -> MemoryContinuityTest.summarized(seen, body -> body.put("summary", scope.genre().summary())));
         var processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();

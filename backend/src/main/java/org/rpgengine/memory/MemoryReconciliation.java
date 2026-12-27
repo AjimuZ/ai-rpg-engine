@@ -266,7 +266,8 @@ public class MemoryReconciliation {
      *
      * @param audience {@code public} or {@code privileged}
      * @param state the audience's summaries now
-     * @param requested request outcome for a stale history when summaries are enabled, otherwise null
+     * @param requested request outcome for a stale history when summaries are enabled, otherwise null; {@code DISABLED} where the
+     *        player has not turned the story memory on
      */
     public record SummaryResult(String audience, State state, MemorySummaries.Request.Outcome requested) {
         /** Summary state of an audience. */

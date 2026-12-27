@@ -2551,15 +2551,18 @@ continuity summaries (migration V16). None of it writes canonical state. The des
   `summary`; `Request` gained a trailing `summaries` flag (the 10-argument constructor keeps it
   on).
 - **`MemoryWorker`:** one daemon thread with bounded passes (checkpoints for at most 16
-  campaigns, then, when summaries are enabled, public summary requests for at most 16 campaigns
-  whose narration is not still to be written, and one job).
+  campaigns, then, when summaries are offered, public summary requests for at most 16 campaigns
+  whose story memory is on and whose narration is not still to be written, and one job).
+- **`StoryMemory`** and **`StoryMemoryController`** (P22.13-D, V58): the player's decision for one campaign, off without a row of
+  `campaign_story_memory`, with the attempts of the last 24 hours (`GET` and `POST /api/v1/campaigns/{id}/story-memory`). `request`, `claim` and the sweep obey
+  it; turning it off cancels the jobs that wait.
 
 | Property | Default | Meaning |
 | --- | --- | --- |
 | `engine.memory.worker.enabled` | `true` | Run the maintenance thread (the test configuration sets `false`) |
 | `engine.memory.worker.poll-ms` | `5000` | Delay between passes, 100–300,000 ms |
 | `engine.memory.checkpoint-retention` | `8` | Newest checkpoints kept per campaign, 2–64 |
-| `engine.memory.summaries.enabled` | `false` | Request and run continuity summaries |
+| `engine.memory.summaries.enabled` | `true` | Offer the story memory. The player turns it on for each playthrough; `false` stops all summaries, chapters and books |
 | `engine.memory.summary-pressure` | `16` | Public events told by no summary that make one due, 1–32; the end of a scene does from half of it on |
 | `engine.memory.daily-attempts` | `40` | Summary attempts per campaign in 24 hours, 1–1,000; an attempt includes one repair |
 | `engine.memory.max-pending` | `256` | Unfinished summary jobs installation-wide, 1–1,024 |
@@ -2655,7 +2658,8 @@ No migration. Nothing here writes canonical state, the transcript or a counter.
   repair (unusable checkpoints discarded newest first, `CHECKPOINT_DIVERGED` invalidation after a
   divergence, recapture at a safe boundary); a one-time `STATE_ROLLED_BACK` invalidation for
   summaries built from a revision the campaign no longer has; a replacement request, when one is due,
-  for the public audience if its summaries are all stale (summaries enabled only); and counts of narration still
+  for the public audience if its summaries are all stale (only where summaries are offered and the player has turned the story
+  memory on); and counts of narration still
   owed. **`MemoryStartupReconciliation`** runs it once per start in lifecycle phase
   `Integer.MAX_VALUE - 4096`: after every startup recovery, before HTTP and the workers.
 - **`ResumeCards` / `ResumeCardController`**: `GET /api/v1/campaigns/{id}/resume?adventureId=…`
