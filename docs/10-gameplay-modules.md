@@ -170,7 +170,9 @@ adult. Only an NPC with `adult: true` can have rules for it.
 - Somebody can want to be the only one, which is the default: then they say "not yet" while the player is a couple with somebody else.
 - Words the player types never count as asking. The narrator speaks of love only when an event or a fact says so, never explicitly, and closes
   the scene before intimacy. The player can ask for a more reserved tone and set the last step to be offered.
-- Turned off, nothing is offered, asked or told; what was recorded stays.
+- Turned off, nothing is offered, asked or told; what was recorded stays. Since 27 December 2026 this also holds for the journal, for what a model is
+  told of the past and for the conversations that are open ([ADR 0108](adr/0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md); written, not
+  built, not run).
 
 Disabled behavior: a pack that does not enable the module cannot declare `relationship` (`MODULE_DISABLED`). Its campaigns read nothing and write nothing for relationships, and they behave exactly as before.
 

@@ -32,6 +32,7 @@ import org.rpgengine.narration.SceneCard.Person;
 import org.rpgengine.narration.SceneReader.Moment;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.rules.WorldClock;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>a scene is an earlier operation with public words of the player or a published narration, both already shown to them.
  *       A scene that established or taught a statement the owner has since corrected is left out, and so is one that was played
- *       before the correction and has words only the old wording had;</li>
+ *       before the correction and has words only the old wording had, and one of a romance while the player has turned romance
+ *       off ({@link Romances#MAY_BE_TOLD});</li>
  *   <li>a promise is one the player is party to, open or ended;</li>
  *   <li>a fact is a current statement the player holds a belief about, told with that stance and never with its truth, or common
  *       knowledge;</li>
@@ -117,15 +119,15 @@ final class RecallReader {
         var people = new LinkedHashSet<>(others);
         people.addAll(named);
         var met = met(moment, people);
-        // Scenes that hold a corrected statement: the ones that established or taught it, then the ones that repeat it.
-        var corrected = corrected(moment);
-        var scenes = scenes(moment, terms, met, corrected, 0, moment.revision() - Recall.FRESH);
+        // Scenes nobody may go on from; those that repeat a corrected statement are added while the scenes are read.
+        var withdrawn = withdrawn(moment);
+        var scenes = scenes(moment, terms, met, withdrawn, 0, moment.revision() - Recall.FRESH);
         var worth = Worth.over(scenes.values());
 
         var ready = new HashMap<String, Memory>();
         var matches = new ArrayList<Candidate>();
         scenes.forEach((operation, found) -> {
-            if (!found.clues().isEmpty() && !corrected.contains(operation)) {
+            if (!found.clues().isEmpty() && !withdrawn.contains(operation)) {
                 matches.add(new Candidate(Kind.SCENE, operation.toString(), found.revision(), found.clues()));
             }
         });
@@ -142,7 +144,7 @@ final class RecallReader {
         }
         promises(moment, terms, others, people, scene.promises(), matches, called, ready);
         facts(moment, terms, matches, ready);
-        lastMeeting(moment, others, scenes, met, corrected).ifPresent(called::add);
+        lastMeeting(moment, others, scenes, met, withdrawn).ifPresent(called::add);
 
         var ordered = Recall.order(matches, called, worth);
         var memories = new ArrayList<Memory>();
@@ -159,9 +161,9 @@ final class RecallReader {
      * @param terms the telling words, stemmed
      * @param scenes every earlier operation with something to quote and the words it shares, the latest commits included
      * @param worth what the words are worth
-     * @param corrected operations that established, taught or repeat a statement the owner has since corrected
+     * @param withdrawn operations nobody may go on from ({@link RecallReader#withdrawn(Moment, long, long)})
      */
-    record Cue(String[] terms, Map<UUID, Found> scenes, Worth worth, Set<UUID> corrected) {
+    record Cue(String[] terms, Map<UUID, Found> scenes, Worth worth, Set<UUID> withdrawn) {
     }
 
     /**
@@ -175,23 +177,25 @@ final class RecallReader {
         String line = SceneCard.line(words);
         String[] terms = line == null ? new String[0]
                 : terms(Recall.topic(SceneCard.shorten(line, MAX_CUE), moment.locale()));
-        var corrected = corrected(moment);
-        var scenes = scenes(moment, terms, Map.of(), corrected, 0, moment.revision() - 1);
-        return new Cue(terms, scenes, Worth.over(scenes.values()), corrected);
+        var withdrawn = withdrawn(moment);
+        var scenes = scenes(moment, terms, Map.of(), withdrawn, 0, moment.revision() - 1);
+        return new Cue(terms, scenes, Worth.over(scenes.values()), withdrawn);
     }
 
     /**
-     * Find the operations that nobody may go on from, because the owner has corrected what they said.
+     * Find the operations that nobody may go on from, because the owner has corrected what they said or the player has turned romance
+     * off and they belong to one.
      *
      * @param moment any commit of the campaign
      * @param from first commit whose words are read
      * @param until last commit whose words are read
-     * @return operations that established or taught a corrected statement, and those between the two commits that repeat it
+     * @return operations that established or taught a corrected statement, those of a romance that may not be told, and those between
+     *         the two commits that repeat a corrected statement
      */
-    Set<UUID> corrected(Moment moment, long from, long until) {
-        var corrected = corrected(moment);
-        scenes(moment, new String[0], Map.of(), corrected, from, until);
-        return corrected;
+    Set<UUID> withdrawn(Moment moment, long from, long until) {
+        var withdrawn = withdrawn(moment);
+        scenes(moment, new String[0], Map.of(), withdrawn, from, until);
+        return withdrawn;
     }
 
     /**
@@ -229,9 +233,9 @@ final class RecallReader {
     /**
      * Every scene with something to quote between two commits, with the terms it has and
      * the people it was with. The player's words carry no language, so they are read in the campaign's. A scene that repeats the
-     * old wording of a corrected statement is added to {@code corrected}.
+     * old wording of a corrected statement is added to {@code withdrawn}.
      */
-    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected,
+    private Map<UUID, Found> scenes(Moment moment, String[] terms, Map<UUID, Map<UUID, Long>> met, Set<UUID> withdrawn,
             long from, long until) {
         var scenes = new LinkedHashMap<UUID, Found>();
         var clue = new HashSet<>(List.of(terms));
@@ -256,7 +260,7 @@ final class RecallReader {
                     var text = Set.of(strings(row.getArray(3)));
                     text.stream().filter(clue::contains).forEach(clues::add);
                     if (reworded.stream().anyMatch(statement -> statement.repeated(revision, text))) {
-                        corrected.add(operation);
+                        withdrawn.add(operation);
                     }
                 }, searched, moment.campaign(), from, until, moment.locale().tag(), searched, moment.campaign(), from, until);
         return scenes;
@@ -289,14 +293,19 @@ final class RecallReader {
         return met;
     }
 
-    /** Operations that established a statement the owner has since corrected, or that taught it to the player. */
-    private Set<UUID> corrected(Moment moment) {
-        return new HashSet<>(jdbc.queryForList("select e.operation_id from knowledge_claim s join campaign_event f on "
+    /**
+     * Operations that established a statement the owner has since corrected, or that taught it to the player, and those with an event of a
+     * romance that may not be told now.
+     */
+    private Set<UUID> withdrawn(Moment moment) {
+        return new HashSet<>(jdbc.queryForList("select e.operation_id from campaign_event e where e.campaign_id = ? and e.visibility = "
+                + "'PUBLIC' and e.operation_id is not null and not " + Romances.MAY_BE_TOLD + " union select e.operation_id from "
+                + "knowledge_claim s join campaign_event f on "
                 + "f.campaign_id = s.campaign_id and f.sequence = s.established_event_sequence and f.event_type = ? "
                 + "join knowledge_claim c on c.campaign_id = s.campaign_id and c.id = s.supersedes join campaign_event e on "
                 + "e.campaign_id = c.campaign_id and (e.sequence = c.established_event_sequence or e.sequence in (select "
                 + "b.learned_event_sequence from knowledge_belief b where b.campaign_id = c.campaign_id and b.claim_id = c.id "
-                + "and b.holder_actor_id = ?)) where s.campaign_id = ?", UUID.class, CORRECTED, moment.player(),
+                + "and b.holder_actor_id = ?)) where s.campaign_id = ?", UUID.class, moment.campaign(), CORRECTED, moment.player(),
                 moment.campaign()));
     }
 
@@ -390,7 +399,7 @@ final class RecallReader {
 
     /** The last scene with somebody the events name whom the player has not met in the latest commits: the newest of them. */
     private static Optional<Candidate> lastMeeting(Moment moment, Set<UUID> involved, Map<UUID, Found> scenes,
-            Map<UUID, Map<UUID, Long>> met, Set<UUID> corrected) {
+            Map<UUID, Map<UUID, Long>> met, Set<UUID> withdrawn) {
         Candidate newest = null;
         for (UUID person : involved) {
             long last = met.values().stream().map(people -> people.get(person)).filter(Objects::nonNull)
@@ -400,7 +409,7 @@ final class RecallReader {
             }
             for (var meeting : met.entrySet()) {
                 Found found = scenes.get(meeting.getKey());
-                if (found != null && meeting.getValue().containsKey(person) && !corrected.contains(meeting.getKey())
+                if (found != null && meeting.getValue().containsKey(person) && !withdrawn.contains(meeting.getKey())
                         && (newest == null || found.revision() > newest.revision())) {
                     newest = new Candidate(Kind.SCENE, meeting.getKey().toString(), found.revision(), found.clues());
                 }

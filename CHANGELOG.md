@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — A romance you turn off is no longer told (P22.7, correction), 27 December 2026
+
+- When you turn romance off in a playthrough, what had already happened disappears from the journal and the book as well, and the narrator, the people and
+  the interpretation of what you type are no longer told of it. Before, only the offers, the bonds and the turning points respected your choice.
+- Nothing is deleted. When you turn it on again, the journal and the texts written before are told again. Only the summaries written in the meantime
+  stay without it.
+- The passages you have already read stay in the story. Words of love that belong to no recorded step, for example in something you typed, are not
+  recognized and can still be remembered.
+- After you turn it off, the playthrough goes on in new conversations with the AI service, because the old ones still know of it.
+- Checked: read; the static analysis of the backend sources, which builds nothing, reports no error; the repository checks pass. Not checked: the new
+  tests were not executed when this was written, and no model told a story after the switch.
+
 ## Unreleased — You decide about the story memory (P22.13, fourth part), 27 December 2026
 
 - Each playthrough has a new section, "Story memory". There you turn on or off that the configured AI service writes short summaries of what has

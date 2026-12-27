@@ -714,6 +714,23 @@ a playthrough are its "story memory" (`StoryMemory`). The player turns it on and
   [the restore](../tools/database_backup/README.md) starts a new recovery generation. Where the story memory was on, the story is therefore told again
   from the beginning, within the daily ceiling.
 
+### What is left out while romance is off
+
+Written on 27 December 2026, not built and not run ([ADR 0108](adr/0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md)). While the player has
+romance turned off in a playthrough, its past is told without it. The rule is `Romances.MAY_BE_TOLD`, read each time:
+
+| What | While it is off |
+| --- | --- |
+| Events `ROMANCE_ANSWERED` and `ROMANCE_ENDED` | In no context: not among the recent events, not by reference and not found by search |
+| Narrations of a command with such an event | The same. They are also no scene to recall, no memory of a person and no latest exchange |
+| Summaries, chapters and books that cover such an event | Not told and not retold. What they were written from comes up in their place, except the summary that covers the event itself |
+| New summaries | Written without these events, so their `covered_events` have a hole there. It stays: the stretch counts as told, also when romance is on again |
+| Turning points | Without those of a romance, as before |
+| Conversations with a model | One that may know of a romance has a policy hash of its own (`Romances.policy`), so the next task begins a new one ([renewal](#7-renewal-policy)) |
+
+Such a text is not stale: it goes on counting as told, no job writes it again, and it is back when romance is turned on. A command that was
+committed before is still narrated as it happened, in a conversation that ends with it.
+
 ## 9. Archiving and backups
 
 The demo's suggestions of backups every 25 turns and archival after approximately 150 events are useful prototype policies, not database limits. AI RPG Engine should retain all committed events while moving cold ranges out of the interactive query path as needed. Do not delete events merely to shorten an AI prompt.

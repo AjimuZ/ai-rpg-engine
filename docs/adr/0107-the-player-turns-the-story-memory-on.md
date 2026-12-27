@@ -53,3 +53,4 @@ default waits for live measurements.
 - A copy made from an export counts the attempts its source made in the last 24 hours, because their jobs are restored with the texts.
 - The player still cannot read the texts.
 - The setting does not lift the gap named in ADR 0106: a romance turned off later is still told by texts written before.
+  ([ADR 0108](0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md) does.)

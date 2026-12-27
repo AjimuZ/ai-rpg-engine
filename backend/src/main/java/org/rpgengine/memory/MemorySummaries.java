@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 
 import org.rpgengine.inference.contract.ChapterContext;
 import org.rpgengine.inference.session.Audience;
+import org.rpgengine.world.Romances;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -107,6 +108,12 @@ public class MemorySummaries {
             + "m.campaign_id and i.sequence > m.invalidation_high_water and (cardinality(i.refs) = 0 or i.refs && (array(select 'event:' "
             + "|| e from unnest(m.covered_events) e) || array(select s ->> 'ref' from jsonb_array_elements(m.sources) s) || array(select "
             + "x #>> '{}' from jsonb_array_elements(m.entity_refs) x))))";
+    /**
+     * Condition on a summary {@code m}: everything it tells may be told now. While the player has romance turned off, a text written from
+     * an event of one is neither told nor retold, and it needs no other in its place: it is there again when they turn it on (ADR 0108).
+     */
+    private static final String MAY_BE_TOLD = "not exists(select 1 from campaign_event e where e.campaign_id = m.campaign_id and "
+            + "e.sequence = any(m.covered_events) and not " + Romances.MAY_BE_TOLD + ")";
     /**
      * The stretches of a campaign that need no text of a kind now, as {@code told(low, high)}: those a usable one tells and those that
      * failed too often. A refused text counts for good. A runtime that failed counts for {@link #DAY}: the stretch may be what it fails
@@ -207,8 +214,9 @@ public class MemorySummaries {
             }
             Gap gap = gap(campaign, wire, now);
             // One event more than a summary may tell shows whether the last command goes on beyond it.
-            var untold = jdbc.query("select sequence, operation_id, event_type, payload ->> 'actorId' from campaign_event where "
-                    + "campaign_id = ? and visibility = 'PUBLIC' and sequence > ? and sequence < ? order by sequence limit ?",
+            var untold = jdbc.query("select e.sequence, e.operation_id, e.event_type, e.payload ->> 'actorId' from campaign_event e "
+                    + "where e.campaign_id = ? and e.visibility = 'PUBLIC' and " + Romances.MAY_BE_TOLD + " and e.sequence > ? and "
+                    + "e.sequence < ? order by e.sequence limit ?",
                     (row, index) -> new Untold(row.getLong(1), row.getObject(2, UUID.class), endsScene(row.getString(3),
                             row.getString(4), player)), campaign, gap.after(), gap.before(), MAX_RANGE + 1);
             int due = untold.isEmpty() ? 0 : due(untold, gap.closed(), settings.pressure());
@@ -315,8 +323,9 @@ public class MemorySummaries {
     private Gap gap(UUID campaign, String audience, Instant now) {
         return jdbc.query(TOLD + "select reached, low from (select low, coalesce(max(high) over (order by low, high rows between "
                 + "unbounded preceding and 1 preceding), 0) as reached from told) edges where low > reached + 1 and exists(select 1 "
-                + "from campaign_event e where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.sequence > reached and "
-                + "e.sequence < low) order by low limit 1", (row, index) -> new Gap(row.getLong(1), row.getLong(2)),
+                + "from campaign_event e where e.campaign_id = ? and e.visibility = 'PUBLIC' and " + Romances.MAY_BE_TOLD
+                + " and e.sequence > reached and e.sequence < low) order by low limit 1", (row, index) -> new Gap(row.getLong(1),
+                        row.getLong(2)),
                 told(campaign, audience, Kind.CONTINUITY, now, campaign)).stream().findFirst().orElseGet(() -> new Gap(
                         Objects.requireNonNull(jdbc.queryForObject(TOLD + "select coalesce(max(high), 0) from told", Long.class,
                                 told(campaign, audience, Kind.CONTINUITY, now))), Long.MAX_VALUE));
@@ -335,7 +344,8 @@ public class MemorySummaries {
         var parts = jdbc.query("select m.id, m.covered_from, m.covered_to, exists(select 1 from campaign_event e where e.campaign_id = "
                 + "m.campaign_id and e.visibility = 'PUBLIC' and e.sequence between m.covered_from and m.covered_to and e.event_type = "
                 + "any(cast(? as text[]))) from memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and "
-                + "m.audience = ? and m.kind = ? and " + NOT_STALE + " order by m.covered_from, m.covered_to desc, m.created_at desc, m.id",
+                + "m.audience = ? and m.kind = ? and " + NOT_STALE + " and " + MAY_BE_TOLD + " order by m.covered_from, m.covered_to desc, "
+                + "m.created_at desc, m.id",
                 (row, index) -> new Chapters.Part(row.getObject(1, UUID.class), row.getLong(2), row.getLong(3),
                         kind == Kind.CHAPTER && row.getBoolean(4)), CHAPTER_ENDS, campaign, audience, kind.part().name());
         var told = jdbc.query(TOLD + "select low, high from told", (row, index) -> new Chapters.Span(row.getLong(1), row.getLong(2)),
@@ -691,8 +701,8 @@ public class MemorySummaries {
     }
 
     /**
-     * The summary of an audience that tells the newest events and is not stale, read through the caller's connection so the
-     * context assembler can use it inside its own snapshot.
+     * The summary of an audience that tells the newest events, is not stale and may be told ({@link #MAY_BE_TOLD}), read through the
+     * caller's connection so the context assembler can use it inside its own snapshot.
      *
      * @param jdbc storage, inside the caller's transaction
      * @param campaign campaign identity
@@ -701,8 +711,8 @@ public class MemorySummaries {
      */
     public static Optional<Usable> usableWithin(JdbcTemplate jdbc, UUID campaign, String audience) {
         return jdbc.query("select m.id from memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and "
-                + "m.audience = ? and m.kind = 'CONTINUITY' and " + NOT_STALE + " order by m.covered_to desc, m.created_at desc, m.id "
-                + "limit 1",
+                + "m.audience = ? and m.kind = 'CONTINUITY' and " + NOT_STALE + " and " + MAY_BE_TOLD + " order by m.covered_to desc, "
+                + "m.created_at desc, m.id limit 1",
                 (row, index) -> row.getObject(1, UUID.class), campaign, audience).stream().findFirst().map(id -> {
                     Freshness freshness = evaluate(jdbc, id);
                     return jdbc.query("select covered_from, covered_to, covered_events, locale, source_revision, "
@@ -732,7 +742,8 @@ public class MemorySummaries {
     static List<Told> storyWithin(JdbcTemplate jdbc, UUID campaign, String audience) {
         return jdbc.query("with usable as (select m.*, case m.kind when 'BOOK' then 3 when 'CHAPTER' then 2 else 1 end as level from "
                 + "memory_summary m join campaign c on c.id = m.campaign_id where m.campaign_id = ? and m.audience = ? and " + NOT_STALE
-                + "), newest as (select distinct on (kind) id, kind from usable order by kind, covered_to desc, created_at desc, id) "
+                + " and " + MAY_BE_TOLD + "), newest as (select distinct on (kind) id, kind from usable order by kind, covered_to desc, "
+                + "created_at desc, id) "
                 + "select " + TEXT + " from usable m where m.id in (select id from newest where kind = 'CHAPTER') or m.id not in (select "
                 + "id from newest where kind = 'CONTINUITY') and not exists(select 1 from usable a where a.level > m.level and "
                 + "a.covered_from <= m.covered_from and a.covered_to >= m.covered_to and a.covered_events @> m.covered_events) order by "

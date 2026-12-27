@@ -38,6 +38,7 @@ import org.rpgengine.inference.session.AiRole;
 import org.rpgengine.inference.session.Audience;
 import org.rpgengine.memory.ContextItem.Section;
 import org.rpgengine.memory.ContextItem.Standing;
+import org.rpgengine.world.Romances;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -65,8 +66,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Failure mapping.</b> Invalid output after the repair, a runtime that did not complete and a
  * source that changed before recording use the job's bounded attempts; a declined summary, a
- * context refused by its scope guard, an oversized context and a range without suppliable events
- * end the job. Nothing here is on the path of a player action, and no failure touches canonical
+ * context refused by its scope guard, an oversized context and a range whose events may no longer
+ * be told end the job. Nothing here is on the path of a player action, and no failure touches canonical
  * state.
  */
 @Component
@@ -140,13 +141,16 @@ public class ContinuitySummarizer {
     /** Assemble, run, validate and record one claimed attempt. */
     private Processed run(MemorySummaries.Lease lease) {
         UUID campaign = lease.campaignId();
+        boolean romance = Romances.settings(jdbc, campaign).on();
         boolean privileged = lease.audience().equals("privileged");
         Audience audience = privileged ? Audience.PRIVILEGED : Audience.PUBLIC;
-        var requested = jdbc.queryForList("select sequence from campaign_event where campaign_id = ? and visibility = "
-                + "'PUBLIC' and sequence between ? and ? order by sequence limit ?", Long.class, campaign,
-                lease.rangeFrom(), lease.rangeTo(), MemorySummaries.MAX_RANGE);
+        // The events of a romance that may not be told now are left out, so that this text can be told.
+        var requested = jdbc.queryForList("select e.sequence from campaign_event e where e.campaign_id = ? and e.visibility = "
+                + "'PUBLIC' and " + Romances.MAY_BE_TOLD + " and e.sequence between ? and ? order by e.sequence limit ?", Long.class,
+                campaign, lease.rangeFrom(), lease.rangeTo(), MemorySummaries.MAX_RANGE);
         if (requested.isEmpty()) {
-            return failed(lease, Processed.Outcome.FAILED, "EMPTY_RANGE", false);
+            // The job was asked for events that could be told then.
+            return failed(lease, Processed.Outcome.STALE, "STALE_SOURCE", false);
         }
         long invalidationMark = invalidationMark(campaign);
         ContextEnvelope envelope;
@@ -175,7 +179,7 @@ public class ContinuitySummarizer {
         }
         var binding = new TaskBinding(taskId("summary-task:", lease), lease.adventureId(), campaign, stamp.campaignGeneration(),
                 stamp.stateRevision(), stamp.locale(), stamp.localeRevision(), stamp.glossaryRevision(), stamp.packHash(),
-                POLICY_HASH);
+                policy(campaign, romance));
         var guard = privileged ? DisclosureGuard.none()
                 : new DisclosureGuard(assembler.withheldPhrases(campaign, stamp.holderId()));
         List<GlossaryTerm> glossary = envelope.glossary().size() > SummaryContext.MAX_GLOSSARY
@@ -189,9 +193,19 @@ public class ContinuitySummarizer {
         });
     }
 
+    /**
+     * The policy hash of a task whose sources have been read, in more than one statement.
+     *
+     * @param romance whether the player allowed romance before the first of them
+     */
+    private String policy(UUID campaign, boolean romance) {
+        return Romances.policy(POLICY_HASH, romance || Romances.settings(jdbc, campaign).on());
+    }
+
     /** Retell the parts of a claimed chapter or book; see the class description. */
     private Processed retell(MemorySummaries.Lease lease) {
         UUID campaign = lease.campaignId();
+        boolean romance = Romances.settings(jdbc, campaign).on();
         long invalidationMark = invalidationMark(campaign);
         var parts = summaries.parts(lease);
         if (parts.isEmpty()) {
@@ -203,7 +217,8 @@ public class ContinuitySummarizer {
             return failed(lease, Processed.Outcome.FAILED, "GENERATION_RETIRED", false);
         }
         var binding = new TaskBinding(taskId("chapter-task:", lease), lease.adventureId(), campaign, tokens.generation(),
-                tokens.revision(), tokens.locale(), tokens.localeRevision(), tokens.glossaryRevision(), tokens.packHash(), POLICY_HASH);
+                tokens.revision(), tokens.locale(), tokens.localeRevision(), tokens.glossaryRevision(), tokens.packHash(),
+                policy(campaign, romance));
         var texts = new ArrayList<ChapterContext.Part>();
         for (MemorySummaries.Told part : parts) {
             var body = part.body();

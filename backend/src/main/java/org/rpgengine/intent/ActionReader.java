@@ -13,6 +13,7 @@ import org.rpgengine.commands.TypedCommand;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,8 +70,14 @@ public class ActionReader {
      */
     record Line(String speaker, String text) { }
 
-    /** The options, and the narration the player read last, in its order; empty before the first one or without options. */
-    record Scene(Snapshot snapshot, List<Line> story) {
+    /**
+     * The options, and the narration the player read last.
+     *
+     * @param snapshot the options
+     * @param story the passages, in their order; empty before the first narration or without options
+     * @param romance whether the player allows romance, so that the story may tell of one
+     */
+    record Scene(Snapshot snapshot, List<Line> story, boolean romance) {
         /** Freeze the passages. */
         Scene {
             story = List.copyOf(story);
@@ -106,7 +113,7 @@ public class ActionReader {
             var seen = new Snapshot(head(owner, adventure, campaign), ExplorationOptions.read(jdbc, campaign, content));
             var options = seen.reading().options();
             return new Scene(seen, options == null ? List.of()
-                    : story(campaign, options.self().actorId(), seen.head().stateRevision()));
+                    : story(campaign, options.self().actorId(), seen.head().stateRevision()), Romances.settings(jdbc, campaign).on());
         });
     }
 
@@ -132,12 +139,16 @@ public class ActionReader {
         }));
     }
 
-    /** The passages of the newest published narration, whatever language it was told in. */
+    /**
+     * The passages of the newest published narration, whatever language it was told in; none when it told something of a romance and the
+     * player has turned romance off since, because an older one is not what the typed words go on from.
+     */
     private List<Line> story(UUID campaign, UUID player, long revision) {
         record Told(UUID speaker, String text) { }
         var told = new ArrayList<Told>();
-        jdbc.query("select passages::text from narration_publication where campaign_id = ? and committed_revision <= ? "
-                + "order by committed_revision desc limit 1", row -> {
+        jdbc.query("select n.passages::text from (select p.campaign_id, p.operation_id, p.passages from narration_publication p where "
+                + "p.campaign_id = ? and p.committed_revision <= ? order by p.committed_revision desc limit 1) n where "
+                + Romances.NARRATION_MAY_BE_TOLD, row -> {
             for (JsonNode passage : JSON.readTree(row.getString(1))) {
                 String speaker = passage.path("speakerActorId").asString("");
                 told.add(new Told(speaker.isEmpty() ? null : UUID.fromString(speaker), passage.path("text").asString("")));

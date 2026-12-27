@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.rpgengine.rules.CanonicalJson;
 import org.rpgengine.rules.WorldClock;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -14,7 +15,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * <p><b>Two switches.</b> The pack enables the module and the player turns it on for one campaign, confirming that their character is
  * an adult ({@code campaign_romance}, migration V50). Without the row, or with it turned off, there is no romance: nothing is offered,
- * asked or told, and what was recorded before stays as it is.
+ * asked or told, and what was recorded before stays as it is. Whoever reads events or narrations to tell them again asks
+ * {@link #MAY_BE_TOLD} or {@link #NARRATION_MAY_BE_TOLD} (ADR 0108).
  *
  * <p><b>The record.</b> The public events {@code ROMANCE_ANSWERED} and {@code ROMANCE_ENDED} of the player's commands are the only record
  * of a step. A person steps back when the bond falls below what they set for it. A rule of the world cannot add an event to a commit, so
@@ -25,6 +27,14 @@ public final class Romances {
     public static final String ANSWERED = "ROMANCE_ANSWERED";
     /** The player's character stepped back. */
     public static final String ENDED = "ROMANCE_ENDED";
+    /** Whether the player allows romance in the campaign of an event {@code e}; what {@link Settings#on} is for one campaign. */
+    public static final String ALLOWED = "exists(select 1 from campaign_romance r where r.campaign_id = e.campaign_id and r.enabled and "
+            + "r.adult_confirmed)";
+    /** Whether an event {@code e} may be told now, to the player or to a model: one of a romance only while the player allows it. */
+    public static final String MAY_BE_TOLD = "(e.event_type not in ('" + ANSWERED + "', '" + ENDED + "') or " + ALLOWED + ")";
+    /** Whether the narration {@code n} may be told again now, because everything that happened in its command may. */
+    public static final String NARRATION_MAY_BE_TOLD = "not exists(select 1 from campaign_event e where e.campaign_id = n.campaign_id and "
+            + "e.operation_id = n.operation_id and not " + MAY_BE_TOLD + ")";
 
     /** Static readers only. */
     private Romances() { }
@@ -103,6 +113,19 @@ public final class Romances {
         return jdbc.query("select enabled and adult_confirmed, farthest, reserved from campaign_romance where campaign_id = ?",
                 (row, index) -> new Settings(row.getBoolean(1), RomanceRules.Step.valueOf(row.getString(2)), row.getBoolean(3)),
                 campaign).stream().findFirst().orElse(Settings.OFF);
+    }
+
+    /**
+     * Bind the audience policy of a model's task to whether its context may hold something of a romance. A conversation belongs to one
+     * policy hash, so one that may know of a romance is never gone on with by a task that may not, however late the first of them was
+     * sent (ADR 0108).
+     *
+     * @param policyHash hash of the audience policy
+     * @param told whether the player allows romance, or the task is about a command that has an event of one
+     * @return the hash of the task's binding
+     */
+    public static String policy(String policyHash, boolean told) {
+        return told ? CanonicalJson.sha256(policyHash + "|romance") : policyHash;
     }
 
     /**

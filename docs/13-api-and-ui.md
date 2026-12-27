@@ -1188,6 +1188,11 @@ when nothing changed; 400 `CAMPAIGN_READ_INPUT_INVALID` for a malformed body or 
 `CAMPAIGN_SCOPE_UNAVAILABLE`; 409 `ROMANCE_NOT_OFFERED` when it is turned on where nobody can be interested; 413 `COMMAND_BODY_TOO_LARGE`; 503
 `CAMPAIGN_READ_STORAGE_UNAVAILABLE`.
 
+While it is off, the journal and the book do not list its events, and a person's page is not marked as new for them
+([ADR 0108](adr/0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md); written, not built and not run). The story keeps the passages the player has read, also
+on the page of that turn. The next task of a model begins a new conversation
+([docs/08](08-memory-and-continuity.md#what-is-left-out-while-romance-is-off)).
+
 **On the page.** Where the adventure has somebody who can be interested, "What you can do here" ends with a closed form
 (`romance-settings.ts`) that says whether romance is on. It cannot be turned on before "My character is an adult" is ticked, and nothing is
 stored before "Save these choices". Then the page reads everything again. A question and an ending are rows like every other action and are

@@ -34,6 +34,7 @@ import org.rpgengine.panels.Milestones;
 import org.rpgengine.preparation.PlanAssumptions;
 import org.rpgengine.preparation.QueryEpochs;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -704,23 +705,24 @@ public class ContextAssembler {
      * ({@code event:<sequence>} or {@code narration:<operation>}, so ID retrieval reaches beyond
      * the window) and full-text matches over the whole campaign. Every read keeps the
      * {@code PUBLIC} visibility filter; a focus reference to an internal event, another campaign's
-     * record or a missing one simply finds nothing.
+     * record or a missing one simply finds nothing. Neither does one to what happened in a romance, or was
+     * told of it, while the player has romance turned off (ADR 0108).
      */
     private void history(UUID campaign, UUID focusOperation, SupportedLocale locale, UUID holder, String query,
             Set<String> focus, List<Draft> drafts) {
         var events = new LinkedHashMap<Long, StoredEvent>();
-        jdbc.query("select sequence, event_type, event_version, payload::text, state_revision from campaign_event "
-                + "where campaign_id = ? and visibility = 'PUBLIC' and operation_id is distinct from cast(? as uuid) "
-                + "order by sequence desc limit ?", row -> {
+        jdbc.query("select e.sequence, e.event_type, e.event_version, e.payload::text, e.state_revision from campaign_event e "
+                + "where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.operation_id is distinct from cast(? as uuid) and "
+                + Romances.MAY_BE_TOLD + " order by e.sequence desc limit ?", row -> {
                     events.put(row.getLong(1), new StoredEvent(row.getLong(1), row.getString(2), row.getInt(3),
                             JSON.readTree(row.getString(4)), row.getLong(5)));
                 }, campaign, focusOperation, RECENT_EVENTS);
         var namedEvents = focusIds(focus, EVENT_REF).stream().map(Long::valueOf)
                 .filter(sequence -> !events.containsKey(sequence)).toArray(Long[]::new);
         if (namedEvents.length > 0) {
-            jdbc.query("select sequence, event_type, event_version, payload::text, state_revision from campaign_event "
-                    + "where campaign_id = ? and visibility = 'PUBLIC' and operation_id is distinct from cast(? as uuid) "
-                    + "and sequence = any(?) order by sequence", row -> {
+            jdbc.query("select e.sequence, e.event_type, e.event_version, e.payload::text, e.state_revision from campaign_event e "
+                    + "where e.campaign_id = ? and e.visibility = 'PUBLIC' and e.operation_id is distinct from cast(? as uuid) and "
+                    + Romances.MAY_BE_TOLD + " and e.sequence = any(?) order by e.sequence", row -> {
                         events.put(row.getLong(1), new StoredEvent(row.getLong(1), row.getString(2), row.getInt(3),
                                 JSON.readTree(row.getString(4)), row.getLong(5)));
                     }, campaign, focusOperation, namedEvents);
@@ -729,7 +731,8 @@ public class ContextAssembler {
         if (query != null) {
             matchedEvents.addAll(jdbc.queryForList("select e.sequence from campaign_event e cross join lateral "
                     + "(select " + config("?") + " as cfg) l where e.campaign_id = ? and e.visibility = 'PUBLIC' "
-                    + "and e.operation_id is distinct from cast(? as uuid) and jsonb_to_tsvector(l.cfg, e.payload, '[\"string\"]') "
+                    + "and e.operation_id is distinct from cast(? as uuid) and " + Romances.MAY_BE_TOLD
+                    + " and jsonb_to_tsvector(l.cfg, e.payload, '[\"string\"]') "
                     + "@@ websearch_to_tsquery(l.cfg, ?) order by ts_rank(jsonb_to_tsvector(l.cfg, e.payload, "
                     + "'[\"string\"]'), websearch_to_tsquery(l.cfg, ?)) desc, e.sequence desc limit ?", Long.class,
                     locale.tag(), campaign, focusOperation, query, query, TEXT_MATCHES));
@@ -749,8 +752,9 @@ public class ContextAssembler {
         }
 
         var narrations = new LinkedHashMap<UUID, Object[]>();
-        jdbc.query("select operation_id, committed_revision, passage_locale, passages::text from narration_publication "
-                + "where campaign_id = ? and operation_id is distinct from cast(? as uuid) order by committed_revision desc limit ?",
+        jdbc.query("select n.operation_id, n.committed_revision, n.passage_locale, n.passages::text from narration_publication n "
+                + "where n.campaign_id = ? and n.operation_id is distinct from cast(? as uuid) and "
+                + Romances.NARRATION_MAY_BE_TOLD + " order by n.committed_revision desc limit ?",
                 row -> {
                     narrations.put(row.getObject(1, UUID.class), new Object[] {row.getLong(2), row.getString(3),
                             JSON.readTree(row.getString(4))});
@@ -758,9 +762,9 @@ public class ContextAssembler {
         var namedNarrations = focusIds(focus, NARRATION_REF).stream().map(UUID::fromString)
                 .filter(id -> !id.equals(focusOperation) && !narrations.containsKey(id)).toArray(UUID[]::new);
         if (namedNarrations.length > 0) {
-            jdbc.query("select operation_id, committed_revision, passage_locale, passages::text "
-                    + "from narration_publication where campaign_id = ? and operation_id = any(?) "
-                    + "order by committed_revision desc", row -> {
+            jdbc.query("select n.operation_id, n.committed_revision, n.passage_locale, n.passages::text "
+                    + "from narration_publication n where n.campaign_id = ? and n.operation_id = any(?) and "
+                    + Romances.NARRATION_MAY_BE_TOLD + " order by n.committed_revision desc", row -> {
                         narrations.put(row.getObject(1, UUID.class), new Object[] {row.getLong(2), row.getString(3),
                                 JSON.readTree(row.getString(4))});
                     }, campaign, namedNarrations);
@@ -771,7 +775,8 @@ public class ContextAssembler {
                     + "cross join lateral (select " + config("n.passage_locale") + " as cfg) l cross join lateral "
                     + "(select to_tsvector(l.cfg, coalesce((select string_agg(p ->> 'text', ' ') from "
                     + "jsonb_array_elements(n.passages) p), '')) as doc, websearch_to_tsquery(l.cfg, ?) as q) v "
-                    + "where n.campaign_id = ? and n.operation_id is distinct from cast(? as uuid) and v.doc @@ v.q "
+                    + "where n.campaign_id = ? and n.operation_id is distinct from cast(? as uuid) and " + Romances.NARRATION_MAY_BE_TOLD
+                    + " and v.doc @@ v.q "
                     + "order by ts_rank(v.doc, v.q) desc, n.committed_revision desc limit ?", UUID.class, query, campaign,
                     focusOperation, TEXT_MATCHES));
             var missing = matchedNarrations.stream().filter(id -> !narrations.containsKey(id)).toArray(UUID[]::new);

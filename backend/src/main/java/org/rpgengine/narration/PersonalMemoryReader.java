@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 0082):
  * <ul>
  *   <li>their own memories ({@code actor_episode}): without a row they do not remember. A memory of a statement the owner has since
- *       corrected is left out;</li>
+ *       corrected is left out, and so is one of a romance while the player has turned romance off;</li>
  *   <li>what they said then, from the narration that was shown;</li>
  *   <li>statements they hold, or everybody knows, that the player's character has too. What only the person knows is not read: it
  *       reaches the player through an event that teaches it, never through free words.</li>
@@ -76,12 +76,12 @@ final class PersonalMemoryReader {
         UUID who = person.actorId();
         var cue = recall.cue(moment, words);
         var recent = lately.with(moment.campaign(), moment.player(), who, moment.revision()).stream()
-                .filter(exchange -> !cue.corrected().contains(exchange.operation())).toList();
+                .filter(exchange -> !cue.withdrawn().contains(exchange.operation())).toList();
         var rows = rows(moment, who, present);
         var candidates = new LinkedHashMap<UUID, Candidate>();
         boolean more = rows.size() == MAX_ROWS || older(moment, who);
         for (Row row : rows) {
-            if (cue.corrected().contains(row.operation())) {
+            if (cue.withdrawn().contains(row.operation())) {
                 more = true;
             } else if (recent.stream().noneMatch(exchange -> exchange.operation().equals(row.operation()))) {
                 var found = cue.scenes().get(row.operation());

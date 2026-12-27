@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.narration.SceneReader.Moment;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
  * person's own conversation, so the narrator's one does not have it; and the narrator lets people speak in scenes that their own
  * conversation does not have. {@link Recall} leaves the latest {@value Recall#FRESH} commits out, because it takes them for present in
  * the conversation; these facts fill what is not. Everything told here was already shown to the player, and nothing the owner has
- * corrected since is told again.
+ * corrected since is told again, nor anything of a romance while the player has turned romance off.
  */
 final class LatelySaid {
     /** Most exchanges told. */
@@ -37,7 +38,8 @@ final class LatelySaid {
             + "e.payload ->> 'recipientActorId', actor_name_for(?, a) from narration_publication n left join campaign_event e on "
             + "e.campaign_id = n.campaign_id and e.operation_id = n.operation_id and e.visibility = 'PUBLIC' and e.event_type = "
             + "'SPEECH_DELIVERED' left join actor a on a.campaign_id = n.campaign_id and a.id::text = e.payload ->> "
-            + "'recipientActorId' where n.campaign_id = ? and n.committed_revision < ? and n.committed_revision > ? and ";
+            + "'recipientActorId' where n.campaign_id = ? and n.committed_revision < ? and n.committed_revision > ? and "
+            + Romances.NARRATION_MAY_BE_TOLD + " and ";
 
     private final JdbcTemplate jdbc;
 
@@ -77,12 +79,12 @@ final class LatelySaid {
      * @param moment campaign, player's character and language of the narration
      * @param revision commit being narrated, which can be older than the campaign's current one
      * @param narrator template of the narrator's contract, which marks what it told itself
-     * @param corrected operations that say what the owner has corrected ({@link RecallReader#corrected(Moment, long, long)})
+     * @param withdrawn operations nobody may go on from ({@link RecallReader#withdrawn(Moment, long, long)})
      * @return the facts, the oldest first
      */
-    List<PublicFact> untold(Moment moment, long revision, String narrator, Set<UUID> corrected) {
+    List<PublicFact> untold(Moment moment, long revision, String narrator, Set<UUID> withdrawn) {
         return facts(exchanges("n.template_hash <> ?", moment.player(), moment.campaign(), revision, narrator, passage -> true).stream()
-                .filter(exchange -> !corrected.contains(exchange.operation())).toList(), moment.playerName(), moment.locale());
+                .filter(exchange -> !withdrawn.contains(exchange.operation())).toList(), moment.playerName(), moment.locale());
     }
 
     /**

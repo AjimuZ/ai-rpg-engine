@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.narration.EventStatements;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Reads the public past of a campaign as sentences, for the journal of the panels (P10.5) and for the in-game book (P22.9).
  *
  * <p>Only {@code PUBLIC} events are read, worded by {@link EventWording} with what the player calls people and with the public names of
- * things. An event that cannot be worded faithfully is skipped, because a line without a sentence would only be noise. One call examines
+ * things. An event that cannot be worded faithfully is skipped, because a line without a sentence would only be noise, and so is one of a
+ * romance while the player has turned romance off ({@link Romances#MAY_BE_TOLD}). One call examines
  * at most {@value #MAX_SCAN} stored events and names the cursor to go on from, so its time does not grow with the campaign.
  *
  * <p>It runs in the caller's snapshot, which has already authorized the campaign, and writes nothing.
@@ -109,7 +111,8 @@ final class Chronicle {
             values.add(batch);
             var rows = jdbc.query("select e.sequence, e.operation_id, e.event_type, e.event_version, e.state_revision, "
                     + "e.world_time_seconds, e.payload::text from campaign_event e where e.campaign_id = ? and e.visibility = 'PUBLIC' "
-                    + "and e.state_revision <= ? and e.sequence < ? and " + only.sql() + " order by e.sequence desc limit ?",
+                    + "and e.state_revision <= ? and e.sequence < ? and " + Romances.MAY_BE_TOLD + " and " + only.sql()
+                    + " order by e.sequence desc limit ?",
                     (row, index) -> new Stored(row.getLong(1), row.getObject(2, UUID.class), row.getString(3), row.getInt(4),
                             row.getLong(5), row.getLong(6), JSON.readTree(row.getString(7))), values.toArray());
             exhausted = rows.size() < batch;
@@ -139,8 +142,8 @@ final class Chronicle {
         var values = new ArrayList<Object>(List.of(teller.campaign(), teller.revision(), cursor));
         values.addAll(only.values());
         return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from campaign_event e where e.campaign_id = ? and "
-                + "e.visibility = 'PUBLIC' and e.state_revision <= ? and e.sequence < ? and " + only.sql() + ")", Boolean.class,
-                values.toArray()));
+                + "e.visibility = 'PUBLIC' and e.state_revision <= ? and e.sequence < ? and " + Romances.MAY_BE_TOLD + " and "
+                + only.sql() + ")", Boolean.class, values.toArray()));
     }
 
     /**

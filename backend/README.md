@@ -2136,6 +2136,9 @@ are provisional. No route or page changed.
   holds what the pack declares and gives the answer, `world.Romances` reads where a romance stands from the events and from
   `relationship_change`, and `CommandRules` admits the question. `RomanceSettings` stores what the player allows, and `intent.RomanceController`
   serves it. `Bonds` keeps the answer of the present command for the narrator and says what the player knows of somebody elsewhere.
+  Whoever reads events or narrations to tell them again adds `Romances.MAY_BE_TOLD` or `NARRATION_MAY_BE_TOLD` to the query
+  ([ADR 0108](../docs/adr/0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md)), and whoever
+  builds a task from them binds it to `Romances.policy`, which keeps it out of a conversation that may not know of a romance.
 - Since P22.6-A `Lives` holds what the pack says can become of a person ([ADR 0080](../docs/adr/0080-what-becomes-of-a-person-is-an-event-with-a-cause.md)).
   `LocalActionResolver` lets the due changes happen after the quests, the canonical commit stores them before every rule of the
   world, and `world.LifeStatus` says who takes part in those rules. Visited places are now also recorded in packs without quests, as
@@ -2536,7 +2539,7 @@ continuity summaries (migration V16). None of it writes canonical state. The des
   installation-wide cap). `recover`, `claim`, `fail` and `record`
   manage fenced job attempts. `freshness(summary)` returns `CURRENT`, `BEHIND` or `STALE` with
   reasons, and the supplied records that changed since (`moved`), whose notes a context leaves out;
-  `usableWithin` gives the assembler the newest summary that is not stale, and
+  `usableWithin` gives the assembler the newest summary that is not stale and may be told, and
   `invalidate(campaign, reason, refs)` records an explicit invalidation.
   When no summary is due, `request` looks for a chapter and then for a book (P22.13-C, V57); `storyWithin` gives the assembler
   what tells the story before the newest summary.

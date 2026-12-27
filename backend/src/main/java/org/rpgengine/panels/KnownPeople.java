@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.rpgengine.knowledge.KnowledgeRefs;
 import org.rpgengine.world.LifeStatus;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -96,8 +97,8 @@ final class KnownPeople {
                 + "s.acquisition = 'OBSERVED', s.informant_actor_id, s.absence_world_time, m.event_sequence, m.episode_world_time, "
                 + "m.location_id, greatest(m.episode_revision, case when s.acquisition = 'TOLD' or m.event_sequence is null then "
                 + "s.observed_revision end, (select max(e.state_revision) from campaign_event e where e.campaign_id = a.campaign_id and "
-                + "e.event_type in ('BOND_DEEPENED', 'ROMANCE_ANSWERED', 'ROMANCE_ENDED') and e.payload ->> 'counterpartyActorId' = "
-                + "a.id::text and e.payload ->> 'actorId' = cast(? as text)), (select "
+                + "e.event_type in ('BOND_DEEPENED', 'ROMANCE_ANSWERED', 'ROMANCE_ENDED') and " + Romances.MAY_BE_TOLD + " and "
+                + "e.payload ->> 'counterpartyActorId' = a.id::text and e.payload ->> 'actorId' = cast(? as text)), (select "
                 + "max(greatest(v.made_revision, v.resolved_revision)) from actor_commitment v where v.campaign_id = a.campaign_id and "
                 + "(v.debtor_actor_id = a.id and v.creditor_actor_id = ? or v.debtor_actor_id = ? and "
                 + "v.creditor_actor_id = a.id)), (select max(b.learned_revision) from knowledge_belief b join knowledge_claim c on "

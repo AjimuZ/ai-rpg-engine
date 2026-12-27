@@ -26,6 +26,7 @@ import org.rpgengine.inference.contract.TaskBinding;
 import org.rpgengine.memory.ContextAssembler;
 import org.rpgengine.memory.PackGlossaries;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.stereotype.Component;
 
 /**
@@ -156,7 +157,7 @@ public class IntentContextAssembler {
         }
         var facts = facts(adventure, head, options, scene.story(), narrowed, named);
         var binding = new TaskBinding(UUID.randomUUID(), adventure, campaign, head.generation(), head.stateRevision(), head.locale(),
-                head.localeRevision(), head.glossaryRevision(), head.contentHash(), POLICY_HASH);
+                head.localeRevision(), head.glossaryRevision(), head.contentHash(), Romances.policy(POLICY_HASH, scene.romance()));
         UUID player = options.self().actorId();
         return new Assembly.Ready(new IntentContext(binding, player, words, kinds, destinations, recipients, abilities,
                 Math.max(1, options.maxWaitSeconds()), facts, glossary(adventure, head, named),

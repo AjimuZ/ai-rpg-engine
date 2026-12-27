@@ -9675,6 +9675,24 @@ old packs working unchanged, and ships in English and Italian.
     - **Left open.** Conditions of quests on a romance, a boundary of the player towards one person, the settings in the export of a
       campaign, and the other person asking first (P22.11). Neither sample declares a romance.
     - **Next.** The exit of P22.7 needs the tests to run.
+  - P22.7, a romance turned off later is no longer told, 27 December 2026 (written, not built and not run; this box stays unchecked).
+    - **Why.** [ADR 0091](adr/0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md) says that a romance turned off is told neither on the
+      page nor to a model. The journal and every context of a model still told what had been recorded before; P22.13-C found it.
+    - **Delivered.** One rule, `Romances.MAY_BE_TOLD` ([ADR 0108](adr/0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md)), in the journal and the
+      book, the contexts, recalled scenes, the memories of a person, the latest exchanges, the interpretation of typed words, and the summaries, chapters
+      and books. New summaries are written without these events. A conversation with a model that may know of a romance is never gone on with by a task
+      that may not ([docs/08](08-memory-and-continuity.md#what-is-left-out-while-romance-is-off)). Nothing is deleted, and turned on again the texts are told again.
+    - Tests (new, not executed): `RomanceInPlayTest.whatWasRecordedIsToldOnlyWhileItIsOn` and
+      `IntentContextAssemblerTest.aRomanceThatIsTurnedOffIsNotPartOfTheContext`.
+    - Review (27 December 2026, a separate reading of the whole change). One real gap: ending the open conversations when the switch is turned let a step that is
+      narrated afterwards bring the romance into a new conversation that stayed. Conversations are now told apart by their policy hash instead. Three smaller
+      points are corrected: a person whose last three exchanges were left out had none at all although earlier ones could be told, a job whose events may no longer be told counts as moved and
+      not as failed, and the documents promised too much for what is summarized while romance is off. The corrections themselves had no second reading.
+    - Verification (27 December 2026): read; the static analysis of the backend sources reports no error, and it does not read SQL;
+      `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
+    - Not proven: every test, the changed queries on a database, their time in a long story, and what a model says after the switch.
+    - **Left open.** Words that speak of love without a recorded step are not recognized. The page that marks news of a person is not covered by a test of
+      its own.
 - [ ] P22.8 Let quests and every other condition read the social world, also after speech and settlement. Exit: each atom has a
   valid, a false and a refused case, and a bad reference fails at compile time.
   - P22.8, conditions over the social world, 25 December 2026 (written, not built and not run; this box stays unchecked).
@@ -10134,7 +10152,9 @@ old packs working unchanged, and ships in English and Italian.
       read templates, report no error; `python -B tools/repository_checks/checks.py all` printed `all: 0 finding(s)`.
     - Not proven: every test, the migration on a database, the section in a browser, with a keyboard and with a screen reader, and the exit of the task: the
       probes of P22.3 with the story memory on and off, and its measured cost. It stays off by default until then.
-    - **Left open.** The player cannot read the chapters. The romance turned off later, as said above, is corrected next.
+      The hosted run of its commit passed every job on 27 December 2026 ([docs/38](38-checks-still-to-run.md)), so the tests and the migration have run there;
+      the rest stays open.
+    - **Left open.** The player cannot read the chapters. The romance turned off later, as said above, is corrected under P22.7.
 - [ ] P22.14 Make the party a choice: invite, wait, call back, part ways, warnings before leaving; then companions in fights as
   themselves, with a stance and one order.
   **Requires tasks:** P22.16.

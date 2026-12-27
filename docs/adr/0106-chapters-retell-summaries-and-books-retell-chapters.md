@@ -55,7 +55,8 @@ the chapters, with the newest told in full and older ones in one sentence. It al
   of it, and the context says that they win.
 - **A romance the player turned off later is still told to a model** by the summaries and chapters written while it was on, and, as before this
   step, by the recent events, although [ADR 0091](0091-a-romance-is-a-question-with-an-answer-and-is-off-by-default.md) says that nothing of it is
-  told then. The turning points do respect it. This needs a correction of its own.
+  told then. The turning points do respect it. This needs a correction of its own. ([ADR 0108](0108-a-romance-that-is-turned-off-is-left-out-wherever-the-past-is-told.md)
+  is that correction.)
 - A chapter that lost a part to a correction before it was written ends its job without a rest: the hole is told first.
 - A chapter keeps the language it was written in and is labelled with it. A story that changed its language has both.
 - Long summaries can take the room of older lines. The item says how many texts are left out.

@@ -12,6 +12,7 @@ import org.rpgengine.inference.contract.PublicFact;
 import org.rpgengine.inference.contract.TaskBinding;
 import org.rpgengine.presentation.NarrationPort;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,9 +29,10 @@ import tools.jackson.databind.json.JsonMapper;
  * @param glossaryRevision campaign glossary revision
  * @param player the player's character
  * @param events the operation's {@code PUBLIC} events, 1..{@value NarrationContext#MAX_EVENTS}, in sequence order
+ * @param romance whether what is told of it may hold something of a romance: the player allows one now, or an event is a step of one
  */
 record CommittedOperation(UUID revision, String contentHash, long stateRevision, long worldSeconds, SupportedLocale locale,
-        long localeRevision, long glossaryRevision, UUID player, List<Event> events) {
+        long localeRevision, long glossaryRevision, UUID player, List<Event> events, boolean romance) {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** Freeze the events. */
@@ -98,9 +100,11 @@ record CommittedOperation(UUID revision, String contentHash, long stateRevision,
         if (events.size() > NarrationContext.MAX_EVENTS) {
             return new Reading(null, "too-many-events");
         }
+        boolean romance = Romances.settings(jdbc, campaign).on()
+                || events.stream().anyMatch(event -> event.type().equals(Romances.ANSWERED) || event.type().equals(Romances.ENDED));
         return new Reading(new CommittedOperation(head.revision(), head.contentHash(), head.stateRevision(), head.worldSeconds(),
                 SupportedLocale.fromTag((String) settings.getFirst()[0]), (long) settings.getFirst()[1],
-                (long) settings.getFirst()[2], players.getFirst(), events), null);
+                (long) settings.getFirst()[2], players.getFirst(), events, romance), null);
     }
 
     /** @return the player and everybody the events name, the player first */
@@ -148,11 +152,12 @@ record CommittedOperation(UUID revision, String contentHash, long stateRevision,
      * @param request the request that names it
      * @param task identity of the task, unique for each live call
      * @param policy hash of the audience policy the context was built under
-     * @return the binding
+     * @return the binding, under a policy of its own when a romance may be told ({@link Romances#policy})
      */
     TaskBinding binding(NarrationPort.Request request, UUID task, String policy) {
         return new TaskBinding(task, request.adventureId(), request.campaignId(), request.campaignGeneration(),
-                request.committedRevision(), locale, localeRevision, glossaryRevision, contentHash, policy);
+                request.committedRevision(), locale, localeRevision, glossaryRevision, contentHash,
+                Romances.policy(policy, romance));
     }
 
     /** The campaign as the snapshot sees it. */

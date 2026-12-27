@@ -21,6 +21,7 @@ import org.rpgengine.knowledge.KnownNames;
 import org.rpgengine.narration.BondView;
 import org.rpgengine.narration.EventStatements;
 import org.rpgengine.presentation.SupportedLocale;
+import org.rpgengine.world.Romances;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -65,9 +66,6 @@ public class Milestones {
     private static final String STANDS = "exists(select 1 from knowledge_belief b join knowledge_claim c on c.campaign_id = b.campaign_id "
             + "and c.id = b.claim_id where b.campaign_id = e.campaign_id and b.learned_event_sequence = e.sequence and "
             + "c.superseded_revision is null and %s)";
-    /** Whether the player allows romance to be told (ADR 0091). */
-    private static final String ROMANCE = "exists(select 1 from campaign_romance r where r.campaign_id = e.campaign_id and r.enabled and "
-            + "r.adult_confirmed)";
 
     /**
      * What makes an event a turning point, with its weight: 3 for what cannot be undone, 2 for what changes how things stand, 1 for what
@@ -83,15 +81,15 @@ public class Milestones {
         QUEST_ENDED(3, "true", "QUEST_COMPLETED", "QUEST_FAILED"),
         PROMISE_BROKEN(3, "true", "PROMISE_BROKEN"),
         /** Two became a couple, or promised each other a life together. */
-        TOGETHER(3, "e.payload ->> 'answer' = 'yes' and e.payload ->> 'step' in ('together', 'committed') and " + ROMANCE,
+        TOGETHER(3, "e.payload ->> 'answer' = 'yes' and e.payload ->> 'step' in ('together', 'committed') and " + Romances.ALLOWED,
                 "ROMANCE_ANSWERED"),
         /** The character stepped back. That the other person did is no event; {@link #TOGETHER} says it. */
-        PARTED(3, ROMANCE, "ROMANCE_ENDED"),
+        PARTED(3, Romances.ALLOWED, "ROMANCE_ENDED"),
         /** Somebody was taken captive, freed, went away or came back. */
         LIFE(2, "true", "LIFE_CHANGED"),
         BOND(2, "true", "BOND_DEEPENED"),
         /** A yes on the way to becoming a couple. */
-        COURTING(2, "e.payload ->> 'answer' = 'yes' and " + ROMANCE, "ROMANCE_ANSWERED"),
+        COURTING(2, "e.payload ->> 'answer' = 'yes' and " + Romances.ALLOWED, "ROMANCE_ANSWERED"),
         /** Somebody began to travel with the character. */
         JOINED(2, null),
         /** Somebody stopped travelling with them, and they noticed. */

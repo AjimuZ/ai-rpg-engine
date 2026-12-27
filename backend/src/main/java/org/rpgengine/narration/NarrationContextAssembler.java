@@ -176,7 +176,7 @@ public class NarrationContextAssembler {
                 locale);
         long narrated = request.committedRevision();
         var background = new ArrayList<PublicFact>(ifFound(() -> lately.untold(moment, narrated, narratorTemplate,
-                memories.corrected(moment, narrated - Recall.FRESH, narrated - 1))));
+                memories.withdrawn(moment, narrated - Recall.FRESH, narrated - 1))));
         if (operation.stateRevision() == narrated) {
             SceneTexts.Content pinned = operation.revision().equals(loaded) ? content : null;
             var scene = scenes.read(moment, pinned, referenced);

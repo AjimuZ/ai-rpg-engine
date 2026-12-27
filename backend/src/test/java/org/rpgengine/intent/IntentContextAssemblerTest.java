@@ -176,6 +176,28 @@ class IntentContextAssemblerTest {
         assertEquals(PublicFact.MAX_TEXT, facts.get(2).text().length());
     }
 
+    /** Typed words do not go on from a story that told something of a romance while the player has romance turned off (ADR 0108). */
+    @Test
+    void aRomanceThatIsTurnedOffIsNotPartOfTheContext() {
+        execute(0, new TypedCommand.Wait(60));
+        publish(List.of(passage(null, "The two say that they like each other.")));
+        assertEquals(2, ready(world.campaign(), WORDS, null).context().facts().size());
+        // Nobody in this pack can be interested, so the event is written beside the one of the command.
+        assertEquals(1, jdbc.update("insert into campaign_event (id, campaign_id, sequence, operation_id, actor_id, correlation_id, "
+                + "event_type, event_version, state_revision, world_time_seconds, ruleset_hash, visibility, payload_schema_version, "
+                + "payload, created_at) select gen_random_uuid(), campaign_id, 100000, operation_id, actor_id, correlation_id, "
+                + "'ROMANCE_ANSWERED', 1, state_revision, world_time_seconds, ruleset_hash, 'PUBLIC', payload_schema_version, "
+                + "'{}'::jsonb, created_at from campaign_event where campaign_id = ? and event_type = 'TIME_PASSED'",
+                world.campaign()));
+        var without = ready(world.campaign(), WORDS, null).context();
+        assertEquals(List.of("place"), without.facts().stream().map(PublicFact::id).toList());
+        jdbc.update("insert into campaign_romance (campaign_id, enabled, adult_confirmed, farthest, reserved) values (?, true, true, "
+                + "'COMMITTED', false)", world.campaign());
+        var with = ready(world.campaign(), WORDS, null).context();
+        assertEquals(List.of("place", "story.1"), with.facts().stream().map(PublicFact::id).toList());
+        assertNotEquals(without.binding().policyHash(), with.binding().policyHash(), "both would share one conversation");
+    }
+
     /** A chosen reading leaves only what it names, and says what was asked. */
     @Test
     void aChosenReadingLeavesOnlyWhatItNames() {

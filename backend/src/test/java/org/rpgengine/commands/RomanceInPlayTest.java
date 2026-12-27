@@ -4,8 +4,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,12 +27,28 @@ import org.rpgengine.content.PackRegistry;
 import org.rpgengine.content.PackStaging;
 import org.rpgengine.identity.LocalHttpAdmission;
 import org.rpgengine.identity.OwnerProfile;
+import org.rpgengine.inference.contract.ContractRunner;
 import org.rpgengine.inference.contract.PublicFact;
+import org.rpgengine.inference.scheduling.InferenceScheduler;
+import org.rpgengine.inference.scheduling.SchedulerSettings;
+import org.rpgengine.inference.scheduling.TaskLedger;
+import org.rpgengine.inference.session.AiRole;
+import org.rpgengine.inference.session.Audience;
+import org.rpgengine.inference.session.ScopedSessions;
 import org.rpgengine.intent.RomanceController;
+import org.rpgengine.memory.ContextAssembler;
+import org.rpgengine.memory.ContextBudget;
+import org.rpgengine.memory.ContinuitySummarizer;
+import org.rpgengine.memory.MemorySettings;
+import org.rpgengine.memory.MemorySummaries;
+import org.rpgengine.narration.CharacterReplyAssembler;
 import org.rpgengine.narration.NarrationContextAssembler;
 import org.rpgengine.panels.Book;
 import org.rpgengine.panels.PlayPanels;
 import org.rpgengine.presentation.NarrationPort;
+import org.rpgengine.presentation.PresentationEventStore;
+import org.rpgengine.presentation.PresentationJobService;
+import org.rpgengine.presentation.PresentationScopePort;
 import org.rpgengine.presentation.SupportedLocale;
 import org.rpgengine.world.RomanceRules.Step;
 import org.rpgengine.world.Romances;
@@ -51,7 +69,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The romance module on real PostgreSQL (P22.7-D, ADR 0091), through the production admission, resolver and canonical commit. Three
  * declared adults stand at the trailhead: the guide goes as far as being a couple and wants to be the only one, the keeper courts at most,
  * and the ranger is not interested. The suite proves that nothing exists before the player turns it on, that a question costs nothing
- * whatever the answer is, that a no is final, that either side can step back, and that a person elsewhere is known as of the last meeting.
+ * whatever the answer is, that a no is final, that either side can step back, that a person elsewhere is known as of the last meeting, and
+ * that turned off none of it is told any more (ADR 0108).
  */
 @SpringBootTest
 class RomanceInPlayTest {
@@ -65,6 +84,11 @@ class RomanceInPlayTest {
     @Autowired private PlayPanels panels;
     @Autowired private Book book;
     @Autowired private NarrationContextAssembler narrator;
+    @Autowired private CharacterReplyAssembler replies;
+    @Autowired private ContextAssembler assembler;
+    @Autowired private TaskLedger ledger;
+    @Autowired private PresentationEventStore events;
+    @Autowired private PresentationScopePort scopes;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -278,6 +302,59 @@ class RomanceInPlayTest {
         assertEquals(List.of("Player and Guide like each other and have said so. Tone: words and small gestures only."), told());
     }
 
+    /**
+     * While it is off, nothing recorded of a romance is told any more, neither in the journal nor to the narrator, to the person or to a
+     * conversation that begins, and no task that may not tell it goes on with a conversation that knows of it. The story goes on being told
+     * without it, and turned on again all of it is back (ADR 0108).
+     */
+    @Test
+    void whatWasRecordedIsToldOnlyWhileItIsOn() throws Exception {
+        start(true);
+        allow(true, Step.TOGETHER);
+        jdbc.update("insert into campaign_story_memory (campaign_id, enabled) values (?, true)", campaign);
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        publish(run(new TypedCommand.AskRomance(guide, Step.INTERESTED)), null, "The silver bell rings while Guide blushes.");
+        var port = new PlannerTaskPort();
+        var sessions = new ScopedSessions(port, 16);
+        var scheduler = new InferenceScheduler(sessions, port, ledger, SchedulerSettings.defaults(), Clock.systemUTC(), () -> 0.5);
+        scheduler.recover();
+        var summaries = new MemorySummaries(jdbc, manager, MemorySettings.defaults().withPressure(1), Clock.systemUTC());
+        var summarizer = new ContinuitySummarizer(jdbc, summaries, assembler, new ContractRunner(scheduler, Clock.systemUTC()));
+        summarize(summaries, summarizer, port, "Under the old bridge the two said what they feel.");
+        assertTrue(port.seen.getLast().context().toString().contains("like each other"));
+        sleep();
+        run(new TypedCommand.Speak(guide, "Good morning"));
+        UUID asked = run(new TypedCommand.AskRomance(guide, Step.COURTING));
+        publish(asked, guide, "My heart is a lantern.");
+        // The first scene is old enough to be called back now, and the last one is still one of the latest.
+        run(new TypedCommand.Wait(60));
+        run(new TypedCommand.Wait(60));
+        UUID question = run(new TypedCommand.Speak(guide, "Do you remember the silver bell?"));
+        romanceIsTold(retold(question));
+
+        UUID knowing = port.seen.getLast().request().sessionId();
+        String allowed = policy(question);
+        allow(false, Step.TOGETHER);
+        romanceIsWithheld(retold(question).values());
+        assertNotEquals(allowed, policy(question), "the narrator would go on with a conversation that knows of it");
+        assertEquals(allowed, policy(asked), "a command that tells of it itself belongs to a conversation that may know of it");
+        summarize(summaries, summarizer, port, "A quiet day went by.");
+        romanceIsWithheld(List.of(port.seen.getLast().context().toString()));
+        assertNotEquals(knowing, port.seen.getLast().request().sessionId(), "the summary was asked in a conversation that knows of it");
+        assertEquals(1, sessions.status().active(), "the conversation that knows of it is over");
+        var without = retold(question);
+        romanceIsWithheld(without.values());
+        assertTrue(without.get("conversation").contains("A quiet day went by."), without.get("conversation"));
+
+        allow(true, Step.TOGETHER);
+        var again = retold(question);
+        romanceIsTold(again);
+        assertEquals(allowed, policy(question));
+        assertTrue(again.get("conversation").contains("A quiet day went by."), again.get("conversation"));
+        assertEquals(MemorySummaries.Request.Outcome.UP_TO_DATE, summaries.request(campaign, Audience.PUBLIC).outcome(),
+                "no text is written a second time");
+    }
+
     /** The route answers with fixed codes, takes exactly its documented members, and shows on the page's listing. */
     @Test
     void theSettingsRouteAnswersWithFixedCodes() throws Exception {
@@ -300,6 +377,65 @@ class RomanceInPlayTest {
     }
 
     // ---- helpers --------------------------------------------------------------------------------
+
+    /** Everything the past is told from now, by who is told: the page's journal, the narrator, the guide and a new conversation. */
+    private Map<String, String> retold(UUID question) {
+        var narration = new NarrationPort.Request(adventure, campaign, question, revision(), 1, UUID.randomUUID(), 0);
+        return Map.of("journal", panels.read(owner, adventure, campaign, null, PlayPanels.MAX_EVENT_PAGE).journal().toString(),
+                "narrator", assertInstanceOf(NarrationContextAssembler.Assembly.Ready.class, narrator.assemble(narration)).context()
+                        .toString(),
+                "guide", replies.assemble(narration).orElseThrow().toString(),
+                "conversation", assertInstanceOf(ContextAssembler.Assembled.class, assembler.assemble(new ContextAssembler.Request(
+                        adventure, campaign, AiRole.NARRATOR, Audience.PUBLIC, null, List.of(), "silver bell", 1_000,
+                        ContextBudget.standard(false), "d".repeat(64)))).envelope().json());
+    }
+
+    /** The audience policy an operation is narrated under, which decides the conversation it is told in. */
+    private String policy(UUID operation) {
+        long committed = jdbc.queryForObject("select committed_revision from operation_journal where id = ?", Long.class, operation);
+        return assertInstanceOf(NarrationContextAssembler.Assembly.Ready.class, narrator.assemble(new NarrationPort.Request(adventure,
+                campaign, operation, committed, 1, UUID.randomUUID(), 0))).context().binding().policyHash();
+    }
+
+    /** Each of them has what it can have of the romance: its events, the words of its scenes, and the summary that tells it. */
+    private static void romanceIsTold(Map<String, String> told) {
+        Map.of("journal", List.of("like each other", "courting"),
+                "narrator", List.of("The silver bell rings", "My heart is a lantern"),
+                "guide", List.of("like each other", "My heart is a lantern"),
+                "conversation", List.of("courting", "The silver bell rings", "Under the old bridge"))
+                .forEach((who, words) -> words.forEach(word -> assertTrue(told.get(who).contains(word), who + " lacks " + word + ": "
+                        + told.get(who))));
+    }
+
+    /** None of these texts has anything of it. */
+    private static void romanceIsWithheld(Collection<String> texts) {
+        for (String text : texts) {
+            for (String word : List.of("like each other", "courting", "The silver bell rings", "My heart is a lantern",
+                    "Under the old bridge")) {
+                assertFalse(text.contains(word), word + " in " + text);
+            }
+        }
+    }
+
+    /** Have the summary that is due written with these words. */
+    private void summarize(MemorySummaries summaries, ContinuitySummarizer summarizer, PlannerTaskPort port, String words) {
+        assertEquals(MemorySummaries.Request.Outcome.REQUESTED, summaries.request(campaign, Audience.PUBLIC).outcome());
+        port.then(seen -> MemoryContinuityTest.summarized(seen, body -> body.put("summary", words)));
+        var processed = summarizer.processNext(UUID.randomUUID()).orElseThrow();
+        assertEquals(ContinuitySummarizer.Processed.Outcome.RECORDED, processed.outcome(), String.valueOf(processed.code()));
+    }
+
+    /** Publish scripted words for one operation through the real job service, and a plain sentence for the others that wait. */
+    private void publish(UUID operation, UUID speaker, String words) {
+        var plain = new NarrationPort.Passage(NarrationPort.PassageKind.NARRATION, null, null, "The day goes on.", List.of("event.1"));
+        var told = new NarrationPort.Passage(speaker == null ? NarrationPort.PassageKind.NARRATION
+                : NarrationPort.PassageKind.CHARACTER_SPEECH, speaker, speaker == null ? null : "Guide", words, List.of("event.1"));
+        new PresentationJobService(entities, jdbc, manager, request -> NarrationPort.Result.delivered(new NarrationPort.Publication(
+                SupportedLocale.EN, 0, 0, "c".repeat(64), false, List.of(request.operationId().equals(operation) ? told : plain),
+                List.of(), null, null, null)), events, scopes).drain(16);
+        assertEquals(1, jdbc.queryForObject("select count(*) from narration_publication where operation_id = ?", Integer.class,
+                operation));
+    }
 
     private ResponseEntity<?> stored(UUID id, String body) {
         var request = new MockHttpServletRequest();
@@ -389,11 +525,12 @@ class RomanceInPlayTest {
         }
     }
 
-    /** Run a player intention end to end at the current revision and require its commit. */
-    private void run(TypedCommand command) {
+    /** Run a player intention end to end at the current revision and require its commit; returns its operation. */
+    private UUID run(TypedCommand command) {
         var result = execution.execute(owner, adventure, campaign, new OperationAdmissionService.Command(UUID.randomUUID().toString(),
                 revision(), command.type(), command.payload()));
         assertEquals(OperationStatus.COMMITTED, result.operation().status(), command.toString());
+        return result.operation().operationId();
     }
 
     /** A command that is not possible is refused in the same words whatever the reason, and leaves nothing behind. */
